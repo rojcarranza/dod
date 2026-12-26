@@ -43,6 +43,8 @@ pub struct Side {
     pub settings: Settings,
     /// What its settings say of the test runs that dod does not follow.
     pub unfollowed: Vec<String>,
+    /// What its settings files say to run a failed test again.
+    pub retries: Vec<String>,
 }
 
 pub struct Main {
@@ -147,12 +149,14 @@ impl Side {
         keep_inside(&mut tree)?;
         let mut sealed = cargo_config::seal(&tree)?;
         let mut unfollowed = std::mem::take(&mut sealed.tests);
-        unfollowed.extend(nextest_config::seal(&tree)?);
+        let mut retries = std::mem::take(&mut sealed.retries);
+        unfollowed.extend(nextest_config::seal(&tree, &mut retries)?);
         let settings = Settings::read(&tree, sealed);
         Ok(Self {
             tree,
             settings,
             unfollowed,
+            retries,
         })
     }
 }

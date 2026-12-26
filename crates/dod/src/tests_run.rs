@@ -146,6 +146,19 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
     (judged, layers)
 }
 
+/// The files and folders that the unit layer's command has bats run.
+pub fn unit_paths(root: &Path, tracked: &[File]) -> Vec<String> {
+    let names: Vec<String> = tracked.iter().map(|file| file.path.clone()).collect();
+    let text = text(root, &names, rule_file::FILE).ok().flatten();
+    // The language is that of the example in a refusal, which nobody reads here.
+    let rows = layer_table::read(text.as_deref(), Language::Shell).unwrap_or_default();
+    let unit = rows.into_iter().find(|row| row.layer == Layer::Unit);
+    match unit.and_then(|row| row.command.ok()?.selection) {
+        Some(Selection::Bats(chosen)) => chosen.paths().to_vec(),
+        _ => Vec::new(),
+    }
+}
+
 /// Why nothing of the later stages runs under `--static`.
 fn only_static() -> Fix {
     Fix {

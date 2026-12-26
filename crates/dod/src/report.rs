@@ -55,6 +55,8 @@ pub struct Check {
     /// Why there is nothing to fix here, though the check refuses.
     pub waits: Option<Wait>,
     pub listed: Vec<Listed>,
+    /// How many of those are settings that are looser than the tool's own.
+    pub looser: usize,
     /// Findings that main has too, each with its place in the change.
     pub older_findings: Vec<String>,
 }
@@ -79,6 +81,7 @@ impl Check {
             issues: Vec::new(),
             waits: None,
             listed: Vec::new(),
+            looser: 0,
             older_findings: Vec::new(),
         }
     }

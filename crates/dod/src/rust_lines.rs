@@ -15,17 +15,24 @@ use syn::{Block, Expr, Stmt, Token};
 
 use crate::code_lines::{Lines, Range};
 
-pub fn read(text: &str) -> Result<Lines, String> {
+/// The tokens of a source, each with its line in it.
+pub fn tokens(text: &str) -> Result<TokenStream, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let is_script = |rest: &str| !rest.trim_start().starts_with('[');
     let code = match text.strip_prefix("#!") {
         Some(rest) if is_script(rest) => &text[text.find('\n').unwrap_or(text.len())..],
         _ => text,
     };
-    let refused = |line: LineColumn, why: String| format!("line {}: {why}", line.line);
-    let tokens: TokenStream = code
-        .parse()
-        .map_err(|why: proc_macro2::LexError| refused(why.span().start(), why.to_string()))?;
+    code.parse()
+        .map_err(|why: proc_macro2::LexError| refused(why.span().start(), &why))
+}
+
+fn refused(at: LineColumn, why: &dyn std::fmt::Display) -> String {
+    format!("line {}: {why}", at.line)
+}
+
+pub fn read(text: &str) -> Result<Lines, String> {
+    let tokens = tokens(text)?;
 
     let mut reader = Reader::default();
     match syn::parse2(tokens.clone()) {
@@ -35,7 +42,7 @@ pub fn read(text: &str) -> Result<Lines, String> {
         Err(why) => {
             let statements = Block::parse_within
                 .parse2(tokens.clone())
-                .map_err(|_| refused(why.span().start(), why.to_string()))?;
+                .map_err(|_| refused(why.span().start(), &why))?;
             let is_table = matches!(&*statements, [Stmt::Expr(one, None)] if is_plain(one));
             reader.within(!is_table, |reader| {
                 statements.iter().for_each(|one| reader.visit_stmt(one));

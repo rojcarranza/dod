@@ -75,6 +75,10 @@ impl Selection {
         }
         Ok(selection)
     }
+
+    pub fn paths(&self) -> &[String] {
+        &self.paths
+    }
 }
 
 pub struct Bats<'a> {

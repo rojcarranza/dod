@@ -19,6 +19,8 @@ pub struct Sealed {
     /// What was taken out and would have changed which tests run, whether one does, or what is
     /// known of the lines they ran.
     pub tests: Vec<String>,
+    /// What would have had cargo-nextest run a failed test again.
+    pub retries: Vec<String>,
 }
 
 pub fn seal(tree: &Tree) -> Result<Sealed, String> {
@@ -90,12 +92,16 @@ fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
                 .push(format!("{file} sets {name}, which dod does not follow"));
         }
         let runners = ["NEXTEST", "PROPTEST_"];
-        env.retain(|name, _| {
+        env.retain(|name, value| {
             let mut runners = runners.iter().chain(&llvm_cov::VARIABLES);
             let is_kept = !runners.any(|start| name.starts_with(start));
             if !is_kept {
                 let saw = format!("{file} sets {name}, which dod does not follow");
                 sealed.tests.push(saw);
+            }
+            let given = value.get("value").unwrap_or(value).as_str();
+            if name == "NEXTEST_RETRIES" && given != Some("0") {
+                sealed.retries.push(format!("{file} sets {name}"));
             }
             is_kept
         });

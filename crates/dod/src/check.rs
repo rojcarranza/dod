@@ -85,6 +85,8 @@ pub struct Outcome {
     /// What there is to fix. A refusal with none here is one by itself.
     pub issues: Vec<Issue>,
     pub listed: Vec<Listed>,
+    /// How many of those are settings that are looser than the tool's own.
+    pub looser: usize,
     pub older: Vec<String>,
 }
 
@@ -99,6 +101,7 @@ impl Outcome {
             fix: None,
             issues: Vec::new(),
             listed: Vec::new(),
+            looser: 0,
             older: Vec::new(),
         }
     }
@@ -136,6 +139,7 @@ impl Outcome {
             fix: self.fix,
             issues: self.issues,
             listed: self.listed,
+            looser: self.looser,
             older_findings: self.older,
             ..Check::new(rule, None, tool)
         }
@@ -160,6 +164,7 @@ impl<T> Rule<T> {
         };
         check.files = code.files.clone();
         check.listed = (self.looser)(code);
+        check.looser = check.listed.len();
 
         let root = &code.sides.change.tree.root;
         progress::on(self.name, self.tool);

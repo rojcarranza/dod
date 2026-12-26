@@ -17,11 +17,14 @@ mod contents;
 mod coverage;
 mod coverage_words;
 mod env_files;
+mod exceptions;
 mod files;
+mod fixes;
 mod format;
 mod function_lines;
 mod github;
 mod hidden;
+mod honest_tests;
 mod included;
 mod issues;
 mod languages;
@@ -30,6 +33,8 @@ mod levels;
 mod limits;
 mod lint;
 mod llvm_cov;
+mod marked;
+mod marks;
 mod nextest;
 mod nextest_config;
 mod notes;
@@ -43,7 +48,9 @@ mod release;
 mod report;
 mod rule_file;
 mod runners;
+mod rust_attributes;
 mod rust_lines;
+mod rust_marks;
 mod rustfmt;
 mod saved;
 mod scan;
@@ -54,13 +61,16 @@ mod secrets;
 mod settings;
 mod shell;
 mod shell_lines;
+mod shell_marks;
 mod shell_settings;
 mod shell_tree;
 mod shellcheck;
 mod shfmt;
 mod sides;
+mod sources;
 mod standard;
 mod terminal;
+mod test_facts;
 mod tests_run;
 mod tlc;
 mod toml_text;
@@ -73,7 +83,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use dod_core::{File, Language};
+use dod_core::{File, Language, commit_day};
 
 use asked_for::AskedFor;
 use check::Code;
@@ -455,8 +465,14 @@ fn judged(
     if let Some(why) = stop {
         let two = [limits::RULE, secrets::RULE];
         checks.extend(two.map(|(rule, tool)| Check::stopped(rule, None, tool, why)));
-        checks.push(Check::stopped(release::RULE, None, "dod", why));
-        checks.push(Check::stopped(tests_run::RULE, None, "dod", why));
+        let others = [
+            release::RULE,
+            honest_tests::RULE,
+            fixes::RULE,
+            exceptions::RULE,
+            tests_run::RULE,
+        ];
+        checks.extend(others.map(|rule| Check::stopped(rule, None, "dod", why)));
         checks.push(Check::stopped(
             coverage::RULE,
             None,
@@ -474,6 +490,14 @@ fn judged(
         hidden = seen;
         progress::on(release::RULE, "dod");
         checks.extend(release::check(project, tracked, main)?);
+        let tests = Tests {
+            project,
+            tracked: files,
+            contents: &contents,
+            sides: sides.as_ref(),
+            shell,
+        };
+        checks.extend(tests.check(&checks)?);
         let coverage = coverage::Coverage::gather(&coverage::Project {
             root: &project.root,
             tracked: files,
@@ -515,6 +539,45 @@ fn judged(
         hidden,
         answers,
     })
+}
+
+/// What the rules on skips, on silenced checks and on tests share.
+struct Tests<'a> {
+    project: &'a files::Project,
+    tracked: &'a [File],
+    contents: &'a contents::Contents,
+    sides: Option<&'a sides::Sides>,
+    shell: Option<&'a Code<'a, Shell>>,
+}
+
+impl Tests<'_> {
+    /// `before` holds the checks whose settings and claims Exceptions counts.
+    fn check(&self, before: &[Check]) -> Result<[Check; 3], String> {
+        let root = &self.project.root;
+        let sources = sources::Sources::gather(self.sides, self.shell);
+        // Not today, so that one commit gets one verdict on any day.
+        let main_day = match &self.contents.main {
+            Ok(main) => Ok(commit_day(self.project.made(&main.commit)?)),
+            Err(why) => Err(why.clone()),
+        };
+        let honest_tests = honest_tests::check(&honest_tests::Project {
+            code: &languages::code(root, self.tracked),
+            sides: self.sides,
+            sources: &sources,
+            main_day: &main_day,
+            unit: &tests_run::unit_paths(root, self.tracked),
+        });
+        let fixes = fixes::check(self.project, self.contents, &sources)?;
+        let exceptions = exceptions::check(&exceptions::Gathered {
+            project: self.project,
+            contents: self.contents,
+            sources: &sources,
+            main_day: &main_day,
+            unfollowed: self.sides.map_or(0, |sides| sides.change.unfollowed.len()),
+            checks: before,
+        })?;
+        Ok([honest_tests, fixes, exceptions])
+    }
 }
 
 /// dod writes none of the project's files, so the JSON has to go elsewhere.
