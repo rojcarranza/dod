@@ -14,6 +14,9 @@ pub const BATS_LAYERS: &str = "\
 | property | `dod prop tests/property` | gate |
 | end-to-end | `bats tests/e2e` | gate |
 | model | `tlc models` | after merge: models.yml |
+| fuzz | `dod prop --bytes tests/fuzz` | gate |
+| smoke | `bats tests/smoke` | gate |
+| contract | `bats tests/contract` | gate |
 ";
 
 /// The version of a tool on this computer's search path.

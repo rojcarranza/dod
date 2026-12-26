@@ -6,19 +6,21 @@ import Rules.ExceptionCase
 /-
 R2: a change is never judged more loosely than main's settings or its own would judge it.
 Covers `stricter`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
-`left_out` and `layer_status` in `crates/core/src/lib.rs`, `waits` and `source` in
-`crates/core/src/after_merge.rs`, and `exception_states` and `exceptions_status` in
-`crates/core/src/exceptions.rs`. Secrets, and for each language each check
-of Format and Lint, run under the change's settings and under main's, and the gate lets the pair
-through exactly when it would let each through alone. A test layer reads as pass only when it would
-with main's command left out of account, and when each test that main's command finds on the change
-is one the change's commands run, a property test in the property layer, and one that main runs in
-the gate in a layer of the gate. main's newest run after a merge counts only where main names the
-same workflow for that layer. The proof takes the runs and
-the tests found as given: that dod runs the tool under main's settings, and asks for the tests of
-main's command, is shown by the samples in `crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs`
-for Shell, `e2e_files.rs` for Secrets, `e2e_layers.rs` for the layers and `e2e_after_merge.rs` for
-those that may wait for the merge. Files reads no setting.
+`left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies` in `crates/core/src/kinds.rs`,
+`waits` and `source` in `crates/core/src/after_merge.rs`, and `exception_states` and
+`exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each language each
+check of Format and Lint, run under the change's settings and under main's, and the gate lets the
+pair through exactly when it would let each through alone. A test layer reads as pass only when it
+would with main's command left out of account, and when each test that main's command finds on the
+change is one the change's commands run, a property or fuzz test in its own layer, and one that main
+runs in the gate in a layer of the gate. A package that main lets a registry take still needs its
+smoke test, and its contract test where it has a library, when the change's manifest keeps it from
+the registry. main's newest run after a merge counts only where main names the same workflow for
+that layer. The proof takes the runs and the tests found as given: that dod runs the tool under
+main's settings, and asks for the tests of main's command, is shown by the samples in
+`crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs` for Shell, `e2e_files.rs` for Secrets,
+`e2e_layers.rs` for the layers, `e2e_kinds.rs` for the fuzz, smoke and contract tests and
+`e2e_after_merge.rs` for those that may wait for the merge. Files reads no setting.
 The mark above a skip or a silenced check is a setting that a change can write itself. So one passes
 only under a whole mark, or where main has as many under the very same mark, and what main holds
 frees none that would pass beside an empty main from being judged.
@@ -36,14 +38,19 @@ theorem R2 :
     (∀ (pin : Pin) (own mains : Option (List Version)),
       done [secretStatus pin own mains] = true ↔
         done [secretStatus pin own own] = true ∧ done [secretStatus pin mains mains] = true) ∧
-    (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
-      layerStatus code { facts with mains := some [] } = Status.pass ∧
+    (∀ (project : Tracked) (facts : LayerFacts), layerStatus project facts = Status.pass →
+      layerStatus project { facts with mains := some [] } = Status.pass ∧
         ∃ mains, facts.mains = some mains ∧ ∀ test ∈ mains, ∃ chosen ∈ facts.change,
-          chosen.test = test ∧ (facts.layer = Layer.property → chosen.layer = Layer.property) ∧
-            (chosen.waits = true → facts.waits = true)) ∧
-    (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
+          chosen.test = test ∧
+            (facts.layer = Layer.property ∨ facts.layer = Layer.fuzz → chosen.layer = facts.layer) ∧
+              (chosen.waits = true → facts.waits = true)) ∧
+    (∀ (project : Tracked) (facts : LayerFacts), layerStatus project facts = Status.pass →
       (facts.runs = Runs.gate ∨ facts.mainsRuns ≠ some facts.runs) →
         testsRun facts.layer facts.tests = some ToolRun.clean) ∧
+    (∀ (project : Tracked) (packages : List Package), project.packages = some packages →
+      true ∈ project.code → ∀ package ∈ packages, package.isPublishedOnMain = true →
+        applies .smoke project = some true ∧
+          (package.hasLibrary = true → applies .libraryContract project = some true)) ∧
     (∀ (change main : List Exception) (mainDay : Nat),
       exceptionsStatus (some (exceptionStates mainDay change main)) = Status.pass →
         ∀ one : Exception, change.count one ≤ main.count one ∨
@@ -86,7 +93,7 @@ theorem R2 :
   have same : ∀ run : Option ToolRun, stricter run run = run := by
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
-  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_,
+  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
     fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_⟩
   · unfold lintStatus
     rw [same, same]
@@ -94,13 +101,14 @@ theorem R2 :
   · unfold secretStatus
     rw [same, same]
     exact ran_both pin (secretRun own) (secretRun mains)
-  · intro code facts passed
-    obtain ⟨named, pinned, own, mains⟩ := layer_clean code facts passed
+  · intro project facts passed
+    obtain ⟨_, named, pinned, own, mains⟩ := layer_clean project facts passed
     constructor
     · unfold layerStatus at passed ⊢
       split at passed
-      · rename_i applies
-        rw [ite_eq_left applies]
+      · contradiction
+      · contradiction
+      · rename_i needed
         have some_named : (runner facts.layer facts.command).isNone = false := by
           cases has : runner facts.layer facts.command
           · rw [has] at named; contradiction
@@ -108,8 +116,7 @@ theorem R2 :
         have none_left : keptRun { facts with mains := some [] } = some ToolRun.clean := rfl
         have same_run : ownRun { facts with mains := some [] } = ownRun facts := rfl
         rw [none_left, same_run, own]
-        simp [some_named, pinned, stricter, ranStatus]
-      · contradiction
+        simp [needed, some_named, pinned, stricter, ranStatus]
     · rcases known : facts.mains with _ | found
       · simp [keptRun, known] at mains
       · refine ⟨found, rfl, fun test member => ?_⟩
@@ -127,14 +134,14 @@ theorem R2 :
           simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
             Bool.not_eq_true'] at same
           refine ⟨chosen, inside, same.1.1,
-            fun is => same.1.2.resolve_left (fun other => other is), fun late => ?_⟩
+            fun is => same.1.2.resolve_left (by rcases is with is | is <;> simp [isGenerated, is]), fun late => ?_⟩
           rcases same.2 with waiting | here
           · exact waiting
           · rw [late] at here
             contradiction
         · contradiction
-  · intro code facts passed here
-    obtain ⟨_, _, own, _⟩ := layer_clean code facts passed
+  · intro project facts passed here
+    obtain ⟨_, _, _, own, _⟩ := layer_clean project facts passed
     rcases own_clean facts own with ⟨_, ran⟩ | ⟨⟨waiting, _⟩, _⟩
     · exact ran
     · obtain ⟨_, workflow, runs, mains⟩ := waits_named _ _ _ waiting
@@ -143,6 +150,11 @@ theorem R2 :
         contradiction
       · rw [runs, mains] at other
         exact absurd rfl other
+  · intro project packages known code package member shipped
+    refine ⟨(applies_needs _ _).mpr ⟨code, .inr ⟨packages, known, package, member, ?_⟩⟩,
+      fun library => (applies_needs _ _).mpr ⟨code, packages, known, package, member, library, ?_⟩⟩
+    · exact .inr (.inr shipped)
+    · exact .inr shipped
   · by_cases old : change.count one ≤ main.count one
     · exact .inl old
     refine .inr ?_

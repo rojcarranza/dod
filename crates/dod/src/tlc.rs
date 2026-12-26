@@ -302,6 +302,7 @@ impl<'a> Tlc<'a> {
             tests,
             said,
             milliseconds: timer.elapsed().as_millis() as u64,
+            ..Ran::none()
         };
         (ran, log)
     }

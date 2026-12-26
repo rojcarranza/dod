@@ -612,7 +612,7 @@ fn a_unit_test_that_fails_with_no_program_on_the_search_path_is_listed() {
     assert_eq!(
         under(&report, "honest tests"),
         [
-            "pass: tests read: 5, skips: 0",
+            "pass: tests read: 6, skips: 0",
             "listed: unit tests that fail with no program on the search path: sample \
              starts::git_under_another_name",
         ]
@@ -670,7 +670,7 @@ fn a_unit_test_of_bats_that_needs_a_program_is_listed() {
     assert_eq!(
         under(&report, "honest tests"),
         [
-            "pass: tests read: 5, skips: 0",
+            "pass: tests read: 7, skips: 0",
             "listed: unit tests that fail with no program on the search path: \
              tests/unit/two.bats asks git",
         ]

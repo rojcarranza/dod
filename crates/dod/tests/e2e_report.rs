@@ -14,7 +14,7 @@ use json::{check_of, with_json};
 use refused::Refused;
 use serde_json::{Value, json};
 use steady::without_times;
-use tested::{pins, tested};
+use tested::{INTEGRATION, pins, tested};
 
 /// A project of documents alone needs one tool, so its whole report can be typed by hand.
 /// `{commit}`, `{main}`, `{system}` and `{betterleaks}` differ between runs and computers.
@@ -230,18 +230,20 @@ fn r1_a_tool_that_is_not_pinned_states_its_fix_in_three_parts() {
     );
 }
 
-// Rust: 25 lines. Swift: 4. Ruby, by a `#!` line with no extension: 2, and 1 in `.rb`.
+// Rust: 41 lines. Swift: 4. Ruby, by a `#!` line with no extension: 2, and 1 in `.rb`.
 #[test]
 fn r6_done_names_each_unjudged_language_and_its_share() {
     let sample = tested(&[
         ("app/Main.swift", "func a() {\n}\n\nfunc b() {\n}\n"),
         ("run", "#!/usr/bin/env -S ruby\nputs 1\n"),
         ("two.rb", "puts 2\n"),
+        ("tests/smoke_double.rs", INTEGRATION),
+        ("tests/contract_double.rs", INTEGRATION),
     ]);
     let (run, report) = with_json(&sample, &["check"]);
     run.expect(
         0,
-        "done for the languages checked, Rust  13 of 13 rules met, not judged: Ruby 9%, Swift 13%",
+        "done for the languages checked, Rust  14 of 14 rules met, not judged: Ruby 6%, Swift 8%",
     );
     run.expect(
         0,
@@ -250,8 +252,8 @@ fn r6_done_names_each_unjudged_language_and_its_share() {
     assert_eq!(
         report["unjudged"],
         json!([
-            {"language": "Ruby", "lines": 3, "share_percent": 9},
-            {"language": "Swift", "lines": 4, "share_percent": 13},
+            {"language": "Ruby", "lines": 3, "share_percent": 6},
+            {"language": "Swift", "lines": 4, "share_percent": 8},
         ])
     );
 }
@@ -271,7 +273,7 @@ fn r9_a_project_of_unjudged_code_alone_still_needs_tests() {
     );
     run.expect(
         1,
-        "not done  4 to fix, 7 of 9 rules met, not judged: Swift 33%, tclsh script 67%",
+        "not done  7 to fix, 7 of 9 rules met, not judged: Swift 33%, tclsh script 67%",
     );
 }
 

@@ -122,7 +122,7 @@ sequenceDiagram
   D->>T: stage 1: format, lint, types, limits, secrets
   D->>T: stage 2: unit and component tests
   D->>T: stage 3: integration and property tests
-  D->>T: stage 4: end-to-end tests and models, where they run in the gate
+  D->>T: stage 4: end-to-end tests and models, where they run in the gate, and fuzz, smoke and contract tests
   D->>D: judge coverage, exceptions and every rule
   D-->>A: report, ordered fixes, exit code
 ```
@@ -174,7 +174,7 @@ The report says so, and lists no change to the standard's block, so that an old 
 ### What a project writes
 
 Everything dod reads about a project is in its tracked files.
-The rule file, `AGENTS.md`, holds the standard's block between two markers, and one table that names the six layers:
+The rule file, `AGENTS.md`, holds the standard's block between two markers, and one table that names the six layers, and the three kinds of test beside them that the project needs:
 
 ```markdown
 <!-- dod:standard start -->
@@ -193,9 +193,13 @@ Systems: linux, macos
 | property | `cargo nextest run --test 'prop_*'` | gate |
 | end-to-end | `cargo nextest run --test 'e2e_*'` | gate |
 | model | `tlc models` | after merge: models.yml |
+| fuzz | `cargo nextest run --test 'fuzz_*'` | gate |
+| smoke | `cargo nextest run --test 'smoke_*'` | gate |
+| contract | `cargo semver-checks` | gate |
+| contract | `cargo nextest run --test 'contract_*'` | gate |
 ```
 
-A test layer's command starts with a runner dod knows: `cargo nextest`, `bats`, `tlc` or `dod prop`.
+A test layer's command starts with a runner dod knows: `cargo nextest`, `cargo semver-checks`, `bats`, `tlc` or `dod prop`.
 Those report how many tests ran, so dod never takes a command's exit code as proof that a test ran.
 
 ### The report
@@ -298,8 +302,8 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | Risk | What limits it |
 |---|---|
 | Lean proves a model of the Rust code, not the code | The shipped functions and the Lean ones answer the same cases, on every pull request |
-| Counting a property test's cases rests on the words proptest prints | dod's samples read real output on every pull request. Where proptest changes the words, no case is counted, so the layer fails and never passes |
-| Fuzz tests with bolero were not tried on stable Rust | The first piece that builds SET-7 tries it |
+| Counting the cases of a property or fuzz test rests on the words that proptest and bolero print | dod's samples read real output on every pull request. Where one of them changes the words, no case is counted, so the layer fails and never passes |
+| cargo-semver-checks reads what rustdoc writes, whose form changes with each Rust | dod's samples run both on every pull request. A release that cannot read it gives no verdict, so the layer reads as not run and never passes |
 | A wrong list of executable lines refuses a good change, or passes a bad one | Samples on both sides for each kind of line, and the record of wrong verdicts |
 | GitHub's API limits requests with no sign-in | dod uses a token where one is given, in `GH_TOKEN` or `GITHUB_TOKEN`, and a refused request reads as not run |
 | The host can be changed or bypassed by its owner | The report shows a missing or weaker merge rule |

@@ -3,19 +3,25 @@ import Rules.R1
 /-
 R13: a test layer with no command, or in which no test ran and passed, always fails.
 Covers `runner`, `prop_test`, `tests_run`, `stage_tests` and `layer_status` in
-`crates/core/src/lib.rs`, `model_test` in `crates/core/src/model.rs`, and `source` and `tests_found`
-in `crates/core/src/after_merge.rs`, in a project with code. A layer whose command is missing, or
-starts a program that reports no tests, reads as fail whatever else is known. So does one that the
-gate runs and whose pinned runner reports no test that passed, a property layer with a test that
-tried no input, and a model layer with a config that gave another verdict than it declares or with
-none that has to break a promise. A test of `dod prop` that ran on no input, or that failed on one,
-makes any such layer fail. A layer that waits for the merge counts by main's run only when a test of
-it passed there and none failed. The gate runs it when that run is missing, did not pass, or kept no
-test or one that failed. It fails even so when the change holds no test of it, or a model in which
-none has to break a promise. A layer whose runner left no report, or whose run on main nobody could
-read, never passes, and the gate refuses that too. The proof takes the runner's report as given: that dod reads it rightly is shown by the samples
-in `crates/dod/tests/e2e_layers.rs` for cargo-nextest, and beside it in `e2e_shell_layers.rs` for
-bats and `dod prop`, and in `e2e_after_merge.rs` for the model checker and for main's run.
+`crates/core/src/lib.rs`, `applies` in `crates/core/src/kinds.rs`, `model_test` in
+`crates/core/src/model.rs`, and `source` and `tests_found` in `crates/core/src/after_merge.rs`, in a
+project that needs the layer. A project with code needs every layer but the smoke and contract
+tests. It needs a smoke test when a script starts with `#!`, or when a package has a program or may
+go to a registry, and a contract test when a package that may go there has a library, or when there
+is a program or such a script. A layer whose command is missing, or starts a program that reports no
+tests, reads as fail whatever else is known. So does one that the gate runs and whose pinned runner
+reports no test that passed, a property or fuzz layer with a test that tried no input, and a model
+layer with a config that gave another verdict than it declares or with none that has to break a
+promise. A test of `dod prop` that ran on no input, or that failed on one, makes any such layer
+fail. A layer that waits for the merge counts by main's run only when a test of it passed there and
+none failed. The gate runs it when that run is missing, did not pass, or kept no test or one that
+failed. It fails even so when the change holds no test of it, or a model in which none has to break
+a promise. A layer whose runner left no report, or whose run on main nobody could read, never
+passes, nor does one that nobody can tell whether the project needs, and the gate refuses that too.
+The proof takes the runner's report as given: that dod reads it rightly is shown by the samples in
+`crates/dod/tests/e2e_layers.rs` for cargo-nextest, and beside it in `e2e_shell_layers.rs` for bats
+and `dod prop`, in `e2e_kinds.rs` for bolero and cargo-semver-checks, and in `e2e_after_merge.rs`
+for the model checker and for main's run.
 -/
 open Judge
 
@@ -23,7 +29,8 @@ open Judge
 theorem tests_clean (layer : Layer) (tests : Option (List Test))
     (ran : testsRun layer tests = some ToolRun.clean) :
     ∃ known, tests = some known ∧ known ≠ [] ∧
-      (∀ test ∈ known, test.passed = true ∧ (layer = Layer.property → 0 < test.cases)) ∧
+      (∀ test ∈ known, test.passed = true ∧
+        (layer = Layer.property ∨ layer = Layer.fuzz → 0 < test.cases)) ∧
         (layer = Layer.model → ∃ test ∈ known, test.mustFail = true) := by
   rcases tests with _ | known
   · simp [testsRun] at ran
@@ -35,28 +42,28 @@ theorem tests_clean (layer : Layer) (tests : Option (List Test))
       refine ⟨sound.1.1, fun test member => ?_, fun is => ?_⟩
       · have ok := List.all_eq_true.mp sound.1.2 test member
         simp only [isSound, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ok
-        exact ⟨ok.1, fun is => ok.2.resolve_left (fun other => other is)⟩
+        exact ⟨ok.1, fun is => ok.2.resolve_left (by rcases is with is | is <;> simp [isGenerated, is])⟩
       · have ok := sound.2
         simp only [canFail, Bool.or_eq_true, decide_eq_true_eq] at ok
         exact List.any_eq_true.mp (ok.resolve_left (fun other => other is))
     · contradiction
 
 /-- Findings of its own make a layer fail, whatever main's command says. -/
-theorem own_fails (code : List Bool) (facts : LayerFacts) (applies : true ∈ code)
+theorem own_fails (project : Tracked) (facts : LayerFacts) (needed : Needs facts.layer project)
     (pinned : facts.pin = Pin.matches) (ran : ownRun facts = some ToolRun.findings) :
-    layerStatus code facts = Status.fail := by
+    layerStatus project facts = Status.fail := by
   unfold layerStatus
-  rw [ite_eq_left (by simpa using applies)]
+  simp only [(applies_needs _ _).mpr needed]
   split
   · rfl
   · simp [ranStatus, pinned, ran, stricter]
 
 /-- Tests that count as findings make a layer that the gate runs fail. -/
-theorem tests_fail (code : List Bool) (facts : LayerFacts) (applies : true ∈ code)
+theorem tests_fail (project : Tracked) (facts : LayerFacts) (needed : Needs facts.layer project)
     (pinned : facts.pin = Pin.matches) (here : facts.source = Source.gate)
     (ran : testsRun facts.layer facts.tests = some ToolRun.findings) :
-    layerStatus code facts = Status.fail :=
-  own_fails code facts applies pinned (by simp [ownRun, here, ran])
+    layerStatus project facts = Status.fail :=
+  own_fails project facts needed pinned (by simp [ownRun, here, ran])
 
 /-- A test of `dod prop` passed only when it ran, and held for every input that it ran on. -/
 theorem prop_held (held : List Bool) (passed : (propTest held).passed = true) :
@@ -104,73 +111,78 @@ theorem gate_runs (newest : Newest)
       simp [source, broken]
 
 theorem R13 :
-    (∀ (code : List Bool) (facts : LayerFacts), true ∈ code → facts.command = [] →
-      layerStatus code facts = Status.fail) ∧
-    (∀ (code : List Bool) (facts : LayerFacts), true ∈ code →
-      runner facts.layer facts.command = none → layerStatus code facts = Status.fail) ∧
-    (∀ (code : List Bool) (facts : LayerFacts) (tests : List Test), true ∈ code →
+    (∀ (project : Tracked) (facts : LayerFacts), Needs facts.layer project → facts.command = [] →
+      layerStatus project facts = Status.fail) ∧
+    (∀ (project : Tracked) (facts : LayerFacts), Needs facts.layer project →
+      runner facts.layer facts.command = none → layerStatus project facts = Status.fail) ∧
+    (∀ (project : Tracked) (facts : LayerFacts) (tests : List Test), Needs facts.layer project →
       facts.pin = Pin.matches → facts.source = Source.gate → facts.tests = some tests →
-        (∀ test ∈ tests, test.passed = false) → layerStatus code facts = Status.fail) ∧
-    (∀ (code : List Bool) (facts : LayerFacts) (tests : List Test), true ∈ code →
-      facts.pin = Pin.matches → facts.layer = Layer.property → facts.tests = some tests →
-        (∃ test ∈ tests, test.cases = 0) → layerStatus code facts = Status.fail) ∧
-    (∀ (code : List Bool) (facts : LayerFacts) (configs : List (Option Verdict × Option Verdict × Nat)),
-      true ∈ code → facts.pin = Pin.matches → facts.source = Source.gate →
+        (∀ test ∈ tests, test.passed = false) → layerStatus project facts = Status.fail) ∧
+    (∀ (project : Tracked) (facts : LayerFacts) (tests : List Test), Needs facts.layer project →
+      facts.pin = Pin.matches → (facts.layer = Layer.property ∨ facts.layer = Layer.fuzz) →
+        facts.tests = some tests →
+        (∃ test ∈ tests, test.cases = 0) → layerStatus project facts = Status.fail) ∧
+    (∀ (project : Tracked) (facts : LayerFacts) (configs : List (Option Verdict × Option Verdict × Nat)),
+      Needs facts.layer project → facts.pin = Pin.matches → facts.source = Source.gate →
         facts.layer = Layer.model →
           facts.tests = some (configs.map fun one => modelTest one.1 one.2.1 one.2.2) →
             ((∃ one ∈ configs, one.1 = none ∨ one.1 ≠ one.2.1) ∨
               ∀ one ∈ configs, ∀ name, one.1 ≠ some (Verdict.breaks name)) →
-                layerStatus code facts = Status.fail) ∧
-    (∀ (code : List Bool) (facts : LayerFacts) (runs : List (List Bool)), true ∈ code →
+                layerStatus project facts = Status.fail) ∧
+    (∀ (project : Tracked) (facts : LayerFacts) (runs : List (List Bool)), Needs facts.layer project →
       facts.pin = Pin.matches → facts.source = Source.gate → facts.tests = some (runs.map propTest) →
-        (∃ held ∈ runs, held = [] ∨ false ∈ held) → layerStatus code facts = Status.fail) ∧
+        (∃ held ∈ runs, held = [] ∨ false ∈ held) → layerStatus project facts = Status.fail) ∧
     (∀ held : List Bool, (propTest held).passed = true → (propTest held).cases = held.length) ∧
-    (∀ (code : List Bool) (facts : LayerFacts) (found : List Bool), true ∈ code →
+    (∀ (project : Tracked) (facts : LayerFacts) (found : List Bool), Needs facts.layer project →
       facts.pin = Pin.matches → facts.source = Source.main → facts.found = some found →
         (found = [] ∨ facts.layer = Layer.model ∧ true ∉ found) →
-          layerStatus code facts = Status.fail) ∧
+          layerStatus project facts = Status.fail) ∧
     (∀ facts : LayerFacts, facts.waits = true →
       (facts.newest = Newest.missing ∨
         ∃ passed tests, facts.newest = Newest.finished passed tests ∧
           (passed = false ∨ tests = [] ∨ ∃ test ∈ tests, test.passed = false)) →
             facts.source = Source.gate) ∧
-    (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
+    (∀ (project : Tracked) (facts : LayerFacts), layerStatus project facts = Status.pass →
       facts.command ≠ [] ∧ ∃ tests, (∃ test ∈ tests, test.passed = true) ∧
         (∀ test ∈ tests, test.passed = true) ∧
           (facts.source = Source.main ∧ facts.newest = Newest.finished true tests ∧
               (∃ found, facts.found = some found ∧ found ≠ [] ∧
                 (facts.layer = Layer.model → true ∈ found)) ∨
             facts.source = Source.gate ∧ facts.tests = some tests ∧
-              (∀ test ∈ tests, facts.layer = Layer.property → 0 < test.cases) ∧
+              (∀ test ∈ tests, facts.layer = Layer.property ∨ facts.layer = Layer.fuzz →
+                0 < test.cases) ∧
                 (facts.layer = Layer.model → ∃ test ∈ tests, test.mustFail = true))) ∧
-    (∀ (code : List Bool) (facts : LayerFacts) (others : List Status), true ∈ code →
+    (∀ (project : Tracked) (facts : LayerFacts) (others : List Status),
+      applies facts.layer project ≠ some false →
       (facts.command = [] ∨
         ∀ tests, (facts.tests = some tests ∨ ∃ passed, facts.newest = Newest.finished passed tests) →
           ∀ test ∈ tests, test.passed = false) →
-          exitCode (layerStatus code facts :: others) = 1) := by
+          exitCode (layerStatus project facts :: others) = 1) := by
   have none_named : ∀ facts : LayerFacts, facts.command = [] →
       runner facts.layer facts.command = none := by
     intro facts empty
     rw [empty]
     unfold runner
     split <;> simp
-  have unknown : ∀ (code : List Bool) (facts : LayerFacts), true ∈ code →
-      runner facts.layer facts.command = none → layerStatus code facts = Status.fail := by
-    intro code facts applies none
+  have unknown : ∀ (project : Tracked) (facts : LayerFacts), Needs facts.layer project →
+      runner facts.layer facts.command = none → layerStatus project facts = Status.fail := by
+    intro project facts needed none
     unfold layerStatus
-    rw [ite_eq_left (by simpa using applies), ite_eq_left (by simp [none])]
-  have some_passed : ∀ (code : List Bool) (facts : LayerFacts),
-      layerStatus code facts = Status.pass →
+    simp only [(applies_needs _ _).mpr needed]
+    rw [ite_eq_left (by simp [none])]
+  have some_passed : ∀ (project : Tracked) (facts : LayerFacts),
+      layerStatus project facts = Status.pass →
         facts.command ≠ [] ∧ ∃ tests, (∃ test ∈ tests, test.passed = true) ∧
           (∀ test ∈ tests, test.passed = true) ∧
             (facts.source = Source.main ∧ facts.newest = Newest.finished true tests ∧
                 (∃ found, facts.found = some found ∧ found ≠ [] ∧
                   (facts.layer = Layer.model → true ∈ found)) ∨
               facts.source = Source.gate ∧ facts.tests = some tests ∧
-                (∀ test ∈ tests, facts.layer = Layer.property → 0 < test.cases) ∧
+                (∀ test ∈ tests, facts.layer = Layer.property ∨ facts.layer = Layer.fuzz →
+                0 < test.cases) ∧
                   (facts.layer = Layer.model → ∃ test ∈ tests, test.mustFail = true)) := by
-    intro code facts passed
-    obtain ⟨named, _, own, _⟩ := layer_clean code facts passed
+    intro project facts passed
+    obtain ⟨_, named, _, own, _⟩ := layer_clean project facts passed
     refine ⟨fun empty => ?_, ?_⟩
     · rw [none_named facts empty] at named
       contradiction
@@ -187,31 +199,33 @@ theorem R13 :
         exact ⟨tests, ⟨test, member, all test member⟩, all,
           .inl ⟨there, newest, found_clean _ _ own⟩⟩
       · contradiction
-  have here_for : ∀ facts : LayerFacts, facts.layer = Layer.property →
-      facts.source = Source.gate := by
-    intro facts property
-    have never : facts.waits = false := by simp [LayerFacts.waits, waits, property]
+  have here_for : ∀ facts : LayerFacts,
+      (facts.layer = Layer.property ∨ facts.layer = Layer.fuzz) → facts.source = Source.gate := by
+    intro facts generated
+    have never : facts.waits = false := by
+      rcases generated with is | is <;> simp [LayerFacts.waits, waits, is]
     simp [LayerFacts.source, source, never]
-  refine ⟨fun code facts applies empty => unknown code facts applies (none_named facts empty),
+  refine ⟨fun project facts needed empty => unknown project facts needed (none_named facts empty),
     unknown, ?_, ?_, ?_, ?_, ?_, ?_, ?_, some_passed, ?_⟩
-  · intro code facts tests applies pinned here known none_passed
-    refine tests_fail code facts applies pinned here ?_
+  · intro project facts tests needed pinned here known none_passed
+    refine tests_fail project facts needed pinned here ?_
     rw [known]
     rcases tests with _ | ⟨test, rest⟩
     · simp [testsRun]
     · simp [testsRun, isSound, none_passed test (by simp)]
-  · intro code facts tests applies pinned property known none_tried
-    refine tests_fail code facts applies pinned (here_for facts property) ?_
+  · intro project facts tests needed pinned generated known none_tried
+    refine tests_fail project facts needed pinned (here_for facts generated) ?_
     obtain ⟨test, member, zero⟩ := none_tried
-    have unsound : isSound facts.layer test = false := by simp [isSound, property, zero]
+    have unsound : isSound facts.layer test = false := by
+      rcases generated with is | is <;> simp [isSound, isGenerated, is, zero]
     simp only [known, testsRun, Option.map_some]
     rw [ite_eq_right]
     intro sound
     simp only [Bool.and_eq_true] at sound
     rw [List.all_eq_true.mp sound.1.2 test member] at unsound
     contradiction
-  · intro code facts configs applies pinned here model known broken
-    refine tests_fail code facts applies pinned here ?_
+  · intro project facts configs needed pinned here model known broken
+    refine tests_fail project facts needed pinned here ?_
     simp only [known, testsRun, Option.map_some]
     rw [ite_eq_right]
     intro sound
@@ -230,8 +244,8 @@ theorem R13 :
       obtain ⟨one, member, must⟩ := ok
       obtain ⟨name, declared⟩ := model_breaks _ _ _ must
       exact none_breaks one member name declared
-  · intro code facts runs applies pinned here known broken
-    refine tests_fail code facts applies pinned here ?_
+  · intro project facts runs needed pinned here known broken
+    refine tests_fail project facts needed pinned here ?_
     obtain ⟨held, member, why⟩ := broken
     have refused : (propTest held).passed = false := by
       cases passed : (propTest held).passed
@@ -249,8 +263,8 @@ theorem R13 :
   · intro held passed
     simp only [propTest]
     exact List.countP_eq_length.mpr (prop_held held passed).2
-  · intro code facts found applies pinned there known short
-    refine own_fails code facts applies pinned ?_
+  · intro project facts found needed pinned there known short
+    refine own_fails project facts needed pinned ?_
     simp only [ownRun, there, known, testsFound, Option.map_some]
     rw [ite_eq_right]
     intro sound
@@ -262,10 +276,10 @@ theorem R13 :
   · intro facts waiting short
     rw [LayerFacts.source, waiting]
     exact gate_runs facts.newest short
-  · intro code facts others applies none_passed
-    have refused : layerStatus code facts ≠ Status.pass := by
+  · intro project facts others kept none_passed
+    have refused : layerStatus project facts ≠ Status.pass := by
       intro passed
-      obtain ⟨named, tests, ⟨test, member, ok⟩, _, known⟩ := some_passed code facts passed
+      obtain ⟨named, tests, ⟨test, member, ok⟩, _, known⟩ := some_passed project facts passed
       rcases none_passed with empty | none_passed
       · exact named empty
       · have given : facts.tests = some tests ∨
@@ -275,14 +289,16 @@ theorem R13 :
           · exact .inl here
         rw [none_passed tests given test member] at ok
         contradiction
-    have applying : layerStatus code facts ≠ Status.doesNotApply := by
+    have applying : layerStatus project facts ≠ Status.doesNotApply := by
       unfold layerStatus
-      rw [ite_eq_left (by simpa using applies)]
       split
       · decide
-      · unfold ranStatus
-        split
-        · split <;> decide
+      · contradiction
+      · split
         · decide
+        · unfold ranStatus
+          split
+          · split <;> decide
+          · decide
     unfold exitCode done
-    cases status : layerStatus code facts <;> simp_all [passing]
+    cases status : layerStatus project facts <;> simp_all [passing]

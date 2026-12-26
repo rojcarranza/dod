@@ -5,12 +5,14 @@ mod acceptance;
 mod after_merge;
 mod coverage;
 mod exceptions;
+mod kinds;
 mod model;
 
 pub use acceptance::*;
 pub use after_merge::*;
 pub use coverage::*;
 pub use exceptions::*;
+pub use kinds::*;
 pub use model::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -516,6 +518,12 @@ pub enum Layer {
     Property,
     EndToEnd,
     Model,
+    Fuzz,
+    Smoke,
+    /// What a published library offers, compared with main's.
+    LibraryContract,
+    /// What a program or a script promises, in tests of the project's own.
+    ProgramContract,
 }
 
 /// The programs that say themselves how many tests ran. An exit code alone never does.
@@ -527,6 +535,7 @@ pub enum Runner {
     Bats,
     Tlc,
     Prop,
+    SemverChecks,
 }
 
 /// The runner that a command starts, or `None` when no report would say what it ran.
@@ -536,7 +545,11 @@ pub fn runner<W: AsRef<str>>(layer: Layer, command: &[W]) -> Option<Runner> {
         (Layer::Static, ["dod", "check", "--static"]) => Some(Runner::Static),
         // Any other program there would let a project pass with no model.
         (Layer::Model, ["tlc", ..]) => Some(Runner::Tlc),
-        (Layer::Static | Layer::Model, _) => None,
+        (Layer::LibraryContract, ["cargo", "semver-checks"]) => Some(Runner::SemverChecks),
+        (Layer::Fuzz, ["dod", "prop", "--bytes", ..]) => Some(Runner::Prop),
+        (Layer::Fuzz, ["cargo", "nextest", "run", ..]) => Some(Runner::Nextest),
+        (Layer::Static | Layer::Model | Layer::LibraryContract | Layer::Fuzz, _) => None,
+        (_, ["dod", "prop", "--bytes", ..]) => None,
         (_, ["cargo", "nextest", "run", ..]) => Some(Runner::Nextest),
         (_, ["bats", ..]) => Some(Runner::Bats),
         (_, ["dod", "prop", ..]) => Some(Runner::Prop),
@@ -572,9 +585,14 @@ pub fn prop_test(held: &[bool]) -> Test {
     )
 }
 
-/// A property test that tried no input shows nothing.
+/// Whether the layer's tests count by the generated inputs that they ran on.
+pub fn is_generated(layer: Layer) -> bool {
+    matches!(layer, Layer::Property | Layer::Fuzz)
+}
+
+/// A property or fuzz test that tried no input shows nothing.
 fn is_sound(layer: Layer, test: Test) -> bool {
-    test.passed && (layer != Layer::Property || test.cases > 0)
+    test.passed && (!is_generated(layer) || test.cases > 0)
 }
 
 /// What a layer's tests say together. A layer with none that passed is at fault, and so is a model
@@ -617,8 +635,8 @@ pub struct Chosen<T> {
 }
 
 /// The tests that main's command for a layer finds on the change and that the change leaves out.
-/// Another layer may run them, but only the property layer counts the inputs of a property test,
-/// and a test that the gate runs on main never comes to wait for the merge.
+/// Another layer may run them, but a property or fuzz test stays where its inputs are counted, and
+/// a test that the gate runs on main never comes to wait for the merge.
 pub fn left_out<'a, T: PartialEq>(
     layer: Layer,
     waits: bool,
@@ -628,7 +646,7 @@ pub fn left_out<'a, T: PartialEq>(
     let runs = |test: &T| {
         change.iter().any(|chosen| {
             chosen.test == *test
-                && (layer != Layer::Property || chosen.layer == Layer::Property)
+                && (!is_generated(layer) || chosen.layer == layer)
                 && (waits || !chosen.waits)
         })
     };
@@ -664,14 +682,16 @@ impl<W, T> LayerFacts<'_, W, T> {
     }
 }
 
-/// Judges one layer of Tests run. `code` says of every tracked file whether it is code, so that no
-/// caller decides by itself that the rule is set aside.
+/// Judges one layer of Tests run. `project` says what is tracked, so that no caller decides by
+/// itself that a layer is set aside.
 pub fn layer_status<W: AsRef<str>, T: PartialEq>(
-    code: &[bool],
+    project: Tracked,
     facts: &LayerFacts<W, T>,
 ) -> Status {
-    if !code.contains(&true) {
-        return Status::DoesNotApply;
+    match applies(facts.layer, project) {
+        Some(true) => {}
+        Some(false) => return Status::DoesNotApply,
+        None => return Status::NotRun,
     }
     if runner(facts.layer, facts.command).is_none() {
         return Status::Fail;

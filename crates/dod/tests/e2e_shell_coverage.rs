@@ -70,9 +70,10 @@ fn r4_94_of_100_changed_lines_refuse_whatever_the_settings_say() {
         "SimpleCov.configure do\n  add_filter 'never'\n  minimum_coverage 0\nend\n",
     ));
     let (run, report) = with_json(&scripts(&change), &["check"]);
-    // main has 14 lines of code, of which 13 run: the end-to-end test is started after the count.
+    // main has 19 lines of code, of which 13 run: the tests of the last stage are started after the
+    // count.
     let saw = "a test ran 94 of 100 changed lines of code (94.0%), and the target is 100%. Of the \
-               whole project's, 107 of 114 ran (93.8%)";
+               whole project's, 107 of 119 ran (89.9%)";
     for line in [
         "tests run, unit: pass: tests that passed: 2",
         &format!("coverage: fail: {saw}"),
@@ -118,7 +119,7 @@ fn r4_95_of_100_changed_lines_pass_and_the_other_5_are_named() {
     );
     for line in [
         "coverage: pass: a test ran 95 of 100 changed lines of code (95.0%), and the target is \
-         100%. Of the whole project's, 108 of 124 ran (87.0%)",
+         100%. Of the whole project's, 108 of 129 ran (83.7%)",
         "  ·   changed lines of code that no test ran: lib/never.bash 2 to 6",
         "pass",
     ] {
@@ -219,7 +220,7 @@ cd lib && source ./twice.bash
     run.expect(
         0,
         "coverage: pass: a test ran 18 of 18 changed lines of code (100.0%), and the target is \
-         100%. Of the whole project's, 31 of 32 ran (96.8%)",
+         100%. Of the whole project's, 31 of 37 ran (83.7%)",
     );
 }
 
@@ -264,7 +265,7 @@ END
     run.expect(
         1,
         "coverage: fail: a test ran 9 of 11 changed lines of code (81.8%), and the target is 100%. \
-         Of the whole project's, 22 of 25 ran (88.0%)",
+         Of the whole project's, 22 of 30 ran (73.3%)",
     );
     run.expect(1, &format!("{REACHES}long.sh 16 to 17"));
 }

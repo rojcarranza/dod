@@ -11,19 +11,22 @@ use dod_core::{File, Language, Layer, Pin, Runner, Test};
 
 use crate::bash_trace::BashTrace;
 use crate::bats::{self, Bats};
+use crate::contract::{self, Contract};
+use crate::generators;
 use crate::github::without_token;
 use crate::llvm_cov::LlvmCov;
+use crate::needs::Library;
 use crate::nextest::{self, Nextest};
 use crate::pins::{self, State};
 use crate::prop;
-use crate::proptest;
+use crate::report::Listed;
 use crate::shell::LOCALE;
 use crate::sides::Tree;
 use crate::tests_run::RULE;
 use crate::tlc::{self, Tlc};
 use crate::toolchain::Toolchain;
 
-/// The inputs of each property test, which is proptest's own default, and where they start.
+/// The inputs of each property and fuzz test, which is proptest's own default, and where they start.
 pub const CASES: usize = 256;
 pub const SEED: u64 = 1;
 
@@ -34,6 +37,8 @@ pub enum Selection {
     Bats(bats::Selection),
     Prop(prop::Selection),
     Tlc(tlc::Selection),
+    /// Every library that a registry may take.
+    Libraries,
 }
 
 impl Selection {
@@ -44,6 +49,7 @@ impl Selection {
             Runner::Bats => Self::Bats(bats::Selection::parse(&words[1..])?),
             Runner::Prop => Self::Prop(prop::Selection::parse(&words[2..])?),
             Runner::Tlc => Self::Tlc(tlc::Selection::parse(&words[1..])?),
+            Runner::SemverChecks => Self::Libraries,
             Runner::Static => return Ok(None),
         }))
     }
@@ -51,7 +57,7 @@ impl Selection {
     /// The language of the tests that its runner finds. A model is written in none that dod judges.
     pub fn language(&self) -> Option<Language> {
         match self {
-            Self::Nextest(_) => Some(Language::Rust),
+            Self::Nextest(_) | Self::Libraries => Some(Language::Rust),
             Self::Bats(_) | Self::Prop(_) => Some(Language::Shell),
             Self::Tlc(_) => None,
         }
@@ -63,6 +69,7 @@ impl Selection {
             Self::Bats(_) => "bats",
             Self::Prop(_) => "dod",
             Self::Tlc(_) => "TLC",
+            Self::Libraries => contract::TOOL,
         }
     }
 }
@@ -73,6 +80,8 @@ pub struct Ran {
     pub tests: Vec<(String, Test)>,
     /// What each failed test said, by the same name.
     pub said: BTreeMap<String, String>,
+    /// What the run shows that refuses nothing.
+    pub noted: Vec<Listed>,
     pub milliseconds: u64,
 }
 
@@ -81,6 +90,7 @@ impl Ran {
         Self {
             tests: Vec::new(),
             said: BTreeMap::new(),
+            noted: Vec::new(),
             milliseconds: 0,
         }
     }
@@ -98,6 +108,9 @@ pub struct Runners<'a> {
     pub project: &'a Path,
     pub tracked: &'a [File],
     pub tree: &'a Tree,
+    /// `None` when main is not known.
+    pub main: Option<&'a Tree>,
+    pub libraries: Vec<Library>,
     /// `None` when no Rust file is tracked.
     pub toolchain: Option<&'a Toolchain>,
     pub notes: Notes<'a>,
@@ -131,6 +144,11 @@ impl<'a> Runners<'a> {
         Ok(Nextest::new(self.project, toolchain, self.tree, self.notes))
     }
 
+    fn contract(&self) -> Result<Contract<'a>, String> {
+        let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
+        Ok(Contract::new(self.project, toolchain, self.tree, self.main))
+    }
+
     fn bats(&self) -> Bats<'a> {
         Bats::new(self.project, self.tree, self.notes)
     }
@@ -144,10 +162,10 @@ impl<'a> Runners<'a> {
             Selection::Nextest(chosen) => {
                 let found = self.nextest().and_then(|nextest| nextest.version());
                 let state = judge(&pins::NEXTEST, found);
-                if state.fix.is_some() || layer != Layer::Property {
+                if state.fix.is_some() {
                     return state;
                 }
-                match proptest::pinned(self.tree, chosen) {
+                match generators::pinned(self.tree, chosen, layer) {
                     Ok(()) => state,
                     Err((pin, fix)) => State {
                         pin,
@@ -158,6 +176,10 @@ impl<'a> Runners<'a> {
             }
             Selection::Bats(_) => judge(&pins::BATS, self.bats().version()),
             Selection::Tlc(_) => self.tlc().state(self.tracked, RULE),
+            Selection::Libraries => {
+                let found = self.contract().and_then(|contract| contract.version());
+                judge(&pins::SEMVER_CHECKS, found)
+            }
             // The runner is the dod that judges.
             Selection::Prop(_) => State {
                 pin: Pin::Matches,
@@ -178,6 +200,7 @@ impl<'a> Runners<'a> {
             Selection::Bats(chosen) => self.bats().list(chosen),
             Selection::Prop(chosen) => Ok(prop::list(&self.tree.root, chosen)),
             Selection::Tlc(chosen) => Ok(tlc::list(&self.tree.root, chosen)),
+            Selection::Libraries => Ok(self.libraries.iter().map(contract::name).collect()),
         }
     }
 
@@ -206,6 +229,10 @@ impl<'a> Runners<'a> {
                 let (ran, log) = self.tlc().run(chosen);
                 (Ok(ran), log)
             }
+            Selection::Libraries => match self.contract() {
+                Ok(contract) => contract.run(&self.libraries),
+                Err(why) => (Err(()), why),
+            },
         }
     }
 
@@ -215,8 +242,8 @@ impl<'a> Runners<'a> {
         let (ran, log) = match selection {
             Selection::Nextest(chosen) => self.nextest()?.alone(chosen, Layer::Unit, limit),
             Selection::Bats(chosen) => self.bats().alone(chosen, limit),
-            // Neither is for the unit layer, and each finds what it runs in the project.
-            Selection::Prop(_) | Selection::Tlc(_) => return Ok(Vec::new()),
+            // None is for the unit layer, and each finds what it runs in the project.
+            Selection::Prop(_) | Selection::Tlc(_) | Selection::Libraries => return Ok(Vec::new()),
         };
         let tests = ran.map_err(|()| log)?.tests.into_iter();
         let failed = tests.filter(|(_, test)| !test.passed);

@@ -9,12 +9,12 @@ use std::io::BufRead;
 
 use dod_core::{
     Age, Block, Changed, Chosen, Command, Covered, Exception, ExceptionState, File, FileState,
-    Finding, Given, Held, Hits, Language, Layer, LayerFacts, Lines, Newest, Part, Pin, RanTest,
-    Reach, Release, Runs, Share, Source, Status, Terms, Test, ToolRun, Verdict, Version, age,
-    all_pins, asked_status, block_state, commit_day, count_once, coverage_status, date, done,
-    exception_states, exceptions_status, exit_code, file_state, files_status, fixes_status,
-    honest_tests_status, is_enough, is_lower, is_named, layer_status, lint_status, model_test,
-    new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
+    Finding, Given, Held, Hits, Language, Layer, LayerFacts, Lines, Newest, Package, Part, Pin,
+    RanTest, Reach, Release, Runs, Share, Source, Status, Terms, Test, ToolRun, Tracked, Verdict,
+    Version, age, all_pins, asked_status, block_state, commit_day, count_once, coverage_status,
+    date, done, exception_states, exceptions_status, exit_code, file_state, files_status,
+    fixes_status, honest_tests_status, is_enough, is_lower, is_named, layer_status, lint_status,
+    model_test, new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
     rule_file_status, rule_status, score, secret_status, share, source, stage_tests, stricter,
     terms, tool_status,
 };
@@ -335,6 +335,10 @@ fn layer(word: &str) -> Layer {
         "property" => Layer::Property,
         "end-to-end" => Layer::EndToEnd,
         "model" => Layer::Model,
+        "fuzz" => Layer::Fuzz,
+        "smoke" => Layer::Smoke,
+        "library-contract" => Layer::LibraryContract,
+        "program-contract" => Layer::ProgramContract,
         _ => panic!("no layer is named {word}"),
     }
 }
@@ -377,6 +381,15 @@ fn chosen(word: &str) -> Chosen<&str> {
     }
 }
 
+fn package(word: &str) -> Package {
+    Package {
+        has_program: word.contains('p'),
+        has_library: word.contains('l'),
+        is_published: word.contains('r'),
+        is_published_on_main: word.contains('m'),
+    }
+}
+
 fn runs(word: &str) -> Runs {
     match word {
         "gate" => Runs::Gate,
@@ -389,7 +402,13 @@ fn runs(word: &str) -> Runs {
 fn layer_case<'a>(mut words: impl Iterator<Item = &'a str>, is_late: bool) -> String {
     let mut next = || words.next().expect("a layer case names each of its facts");
     let in_layer = layer(next());
-    let code: Vec<bool> = next().trim_matches('-').chars().map(|c| c == 'c').collect();
+    let tracked = next();
+    let (files, packages) = tracked.split_once('/').unwrap_or((tracked, "-"));
+    let files: Vec<char> = files.trim_matches('-').chars().collect();
+    let code: Vec<bool> = files.iter().map(|file| *file != 'n').collect();
+    let scripts: Vec<bool> = files.iter().map(|file| *file == 's').collect();
+    let packages: Option<Vec<Package>> =
+        list(packages).map(|all| all.into_iter().map(package).collect());
     let pin = pin(next());
     let (own, mains_runs, last) = if is_late {
         (next(), next(), next())
@@ -427,7 +446,12 @@ fn layer_case<'a>(mut words: impl Iterator<Item = &'a str>, is_late: bool) -> St
         mains: mains.as_deref(),
         change: &change,
     };
-    let result = layer_status(&code, &facts);
+    let project = Tracked {
+        code: &code,
+        scripts: &scripts,
+        packages: packages.as_deref(),
+    };
+    let result = layer_status(project, &facts);
     let place = match source(facts.waits(), newest) {
         _ if !is_late => "",
         Source::Gate => " gate",
@@ -597,7 +621,7 @@ fn states<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<Vec<ExceptionS
 /// `?` is a list that nobody knows, and otherwise a letter stands for each file.
 fn is_code(word: &str) -> Option<Vec<bool>> {
     let letters = word.chars().filter(|letter| *letter != '-');
-    (word != "?").then(|| letters.map(|letter| letter == 'c').collect())
+    (word != "?").then(|| letters.map(|letter| letter != 'n').collect())
 }
 
 /// The cases that `proofs/Rules/ExceptionCase.lean` describes.

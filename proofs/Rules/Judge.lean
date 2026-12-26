@@ -310,6 +310,10 @@ inductive Layer where
   | property
   | endToEnd
   | model
+  | fuzz
+  | smoke
+  | libraryContract
+  | programContract
   deriving DecidableEq
 
 inductive Runner where
@@ -318,6 +322,7 @@ inductive Runner where
   | bats
   | tlc
   | prop
+  | semverChecks
   deriving DecidableEq
 
 def runner (layer : Layer) (command : List String) : Option Runner :=
@@ -325,12 +330,55 @@ def runner (layer : Layer) (command : List String) : Option Runner :=
     if command = ["dod", "check", "--static"] then some .static else none
   else if layer = .model then
     if command.head? = some "tlc" then some .tlc else none
+  else if layer = .libraryContract then
+    if command = ["cargo", "semver-checks"] then some .semverChecks else none
+  else if layer = .fuzz then
+    match command with
+    | "cargo" :: "nextest" :: "run" :: _ => some .nextest
+    | "dod" :: "prop" :: "--bytes" :: _ => some .prop
+    | _ => none
   else
     match command with
     | "cargo" :: "nextest" :: "run" :: _ => some .nextest
     | "bats" :: _ => some .bats
+    | "dod" :: "prop" :: "--bytes" :: _ => none
     | "dod" :: "prop" :: _ => some .prop
     | _ => none
+
+/-- One package of the change, with whether a registry may take it, and whether main's of that name
+may go there. -/
+structure Package where
+  hasProgram : Bool
+  hasLibrary : Bool
+  isPublished : Bool
+  isPublishedOnMain : Bool
+  deriving DecidableEq
+
+def Package.ships (package : Package) : Bool := package.isPublished || package.isPublishedOnMain
+
+/-- What the tracked files show: of each whether it is code and whether it is a script that starts
+with `#!`, and the packages, which are not known when a manifest could not be read. -/
+structure Tracked where
+  code : List Bool
+  scripts : List Bool
+  packages : Option (List Package)
+
+/-- Whether the project needs the layer, or `none` when nobody can tell. -/
+def applies (layer : Layer) (project : Tracked) : Option Bool :=
+  if project.code.contains true then
+    let hasScript := project.scripts.contains true
+    match layer with
+    | .smoke =>
+      if hasScript then some true
+      else project.packages.map fun all => all.any fun package =>
+        package.hasProgram || package.ships
+    | .programContract =>
+      if hasScript then some true
+      else project.packages.map fun all => all.any Package.hasProgram
+    | .libraryContract =>
+      project.packages.map fun all => all.any fun package => package.hasLibrary && package.ships
+    | _ => some true
+  else some false
 
 /-- One test, as its runner reported it, with the generated inputs it held for or the states that a
 model checker looked at, and whether it is a config of a model that has to break a promise. -/
@@ -362,8 +410,11 @@ def modelTest (declared gave : Option Verdict) (states : Nat) : Test where
     | some (.breaks _) => true
     | _ => false
 
+/-- Whether the layer's tests count by the generated inputs that they ran on. -/
+def isGenerated (layer : Layer) : Bool := layer = .property || layer = .fuzz
+
 def isSound (layer : Layer) (test : Test) : Bool :=
-  test.passed && (layer ≠ .property || 0 < test.cases)
+  test.passed && (!isGenerated layer || 0 < test.cases)
 
 /-- A model shows that it can fail only by a config that has to break a promise. -/
 def canFail (layer : Layer) (tests : List Test) : Bool :=
@@ -430,7 +481,7 @@ structure Chosen where
 
 def isRun (layer : Layer) (waits : Bool) (change : List Chosen) (test : String) : Bool :=
   change.any fun chosen =>
-    chosen.test = test && (layer ≠ .property || chosen.layer = .property) &&
+    chosen.test = test && (!isGenerated layer || chosen.layer = layer) &&
       (waits || !chosen.waits)
 
 /-- The tests that main's command for a layer finds on the change and that the change leaves out. -/
@@ -468,11 +519,12 @@ def keptRun (facts : LayerFacts) : Option ToolRun :=
   facts.mains.map fun mains =>
     if (leftOut facts.layer facts.waits mains facts.change).isEmpty then .clean else .findings
 
-/-- `code` says of every tracked file whether it is code. -/
-def layerStatus (code : List Bool) (facts : LayerFacts) : Status :=
-  if code.contains true then
+def layerStatus (project : Tracked) (facts : LayerFacts) : Status :=
+  match applies facts.layer project with
+  | none => .notRun
+  | some false => .doesNotApply
+  | some true =>
     if (runner facts.layer facts.command).isNone then .fail
     else ranStatus facts.pin (stricter (ownRun facts) (keptRun facts))
-  else .doesNotApply
 
 end Judge

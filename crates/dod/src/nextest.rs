@@ -6,9 +6,11 @@ use std::process::{Command, Output};
 use std::time::Duration;
 
 use dod_core::{Layer, Test};
+use roxmltree::Document;
 use serde_json::Value;
 
 use crate::alone;
+use crate::bolero;
 use crate::command_line::leads_out;
 use crate::runners::{CASES, Notes, Ran, SEED};
 use crate::sides::Tree;
@@ -175,7 +177,7 @@ impl<'a> Nextest<'a> {
         let mut command = self.toolchain.cargo(&self.tree.root, &program);
         for (name, _) in std::env::vars_os() {
             let text = name.to_string_lossy();
-            if text.starts_with("NEXTEST") || text.starts_with("PROPTEST_") {
+            if VARIABLES.iter().any(|start| text.starts_with(start)) {
                 command.env_remove(&name);
             }
         }
@@ -255,8 +257,16 @@ impl<'a> Nextest<'a> {
     /// Runs every test that the command chooses, once each, and stops at none. `Err` holds the log
     /// of a run that did not do its work.
     pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, ()>, String) {
+        let _files = match self.bolero_files(selection, layer) {
+            Ok(files) => files,
+            Err(why) => return (Err(()), why),
+        };
         let store = self.tree.target().join(format!("report-{layer:?}"));
-        self.ran(&store, self.start(selection, layer, &store, None))
+        self.ran(
+            &store,
+            layer,
+            self.start(selection, layer, &store, bolero::only_files, None),
+        )
     }
 
     /// Runs the same tests with no program on their search path.
@@ -276,12 +286,17 @@ impl<'a> Nextest<'a> {
                 notes: &folder,
                 limit,
             };
-            self.start(selection, layer, &store, Some(&alone))
+            self.start(selection, layer, &store, bolero::only_files, Some(&alone))
         });
-        self.ran(&store, out)
+        self.ran(&store, layer, out)
     }
 
-    fn ran(&self, store: &Path, out: Result<Output, String>) -> (Result<Ran, ()>, String) {
+    fn ran(
+        &self,
+        store: &Path,
+        layer: Layer,
+        out: Result<Output, String>,
+    ) -> (Result<Ran, ()>, String) {
         match out {
             Err(why) => (Err(()), why),
             Ok(out) => {
@@ -290,7 +305,7 @@ impl<'a> Nextest<'a> {
                     // Both say that the command chose no test at all.
                     Some(NO_TESTS) => Some(Ran::none()),
                     Some(NOT_BUILT) if has_no_target(&log) => Some(Ran::none()),
-                    Some(code) => report(store).filter(|ran| ran.agrees(code, FAILED)),
+                    Some(code) => report(store, layer).filter(|ran| ran.agrees(code, FAILED)),
                     None => None,
                 };
                 (ran.ok_or(()), log)
@@ -298,11 +313,28 @@ impl<'a> Nextest<'a> {
         }
     }
 
+    /// The inputs of the fuzz tests, whose places only the tests themselves know. A run that says
+    /// none, such as one that does not build, says so again when it is not only asked.
+    fn bolero_files(&self, selection: &Selection, layer: Layer) -> Result<bolero::Files, String> {
+        let mut text = None;
+        if layer == Layer::Fuzz {
+            let store = self.tree.target().join("report-asked");
+            self.start(selection, layer, &store, bolero::ask, None)?;
+            text = written(&store);
+        }
+        let report = text.as_ref().and_then(|text| Document::parse(text).ok());
+        let nodes = report.iter().flat_map(Document::descendants);
+        let printed = nodes.filter(|node| node.has_tag_name("system-out"));
+        bolero::Files::write(&self.tree.root, printed.filter_map(|node| node.text()))
+    }
+
+    /// `of_bolero` says what bolero's own tests are to do in the run.
     fn start(
         &self,
         selection: &Selection,
         layer: Layer,
         store: &Path,
+        of_bolero: fn(&mut Command),
         alone: Option<&Alone>,
     ) -> Result<Output, String> {
         let config = store.with_extension("toml");
@@ -318,6 +350,7 @@ impl<'a> Nextest<'a> {
         let mut command = self.noting(selection)?;
         command.env("PROPTEST_CASES", CASES.to_string());
         command.env("PROPTEST_RNG_SEED", SEED.to_string());
+        of_bolero(&mut command);
         if layer == Layer::Property {
             command.env("PROPTEST_VERBOSE", "2");
         }
@@ -343,6 +376,9 @@ impl<'a> Nextest<'a> {
         }
     }
 }
+
+/// The starts of every variable that cargo-nextest and the makers of a test's inputs read.
+pub const VARIABLES: [&str; 4] = ["NEXTEST", "PROPTEST_", "BOLERO_", "CARGO_BOLERO_"];
 
 const REPORT: &str = "dod.xml";
 /// The codes cargo-nextest ends with.
@@ -378,15 +414,19 @@ pub fn is_setup(suite: &str) -> bool {
     suite.starts_with("@setup-script:")
 }
 
-/// Reads the report of the one profile that ran, with each test by the names of its target and its
-/// own.
-fn report(store: &Path) -> Option<Ran> {
+/// The report of the one profile that ran.
+fn written(store: &Path) -> Option<String> {
     let mut profiles = std::fs::read_dir(store).ok()?.flatten();
-    let text = profiles.find_map(|profile| {
+    profiles.find_map(|profile| {
         let file = profile.path().join(REPORT);
         std::fs::read_to_string(file).ok()
-    })?;
-    let report = roxmltree::Document::parse(&text).ok()?;
+    })
+}
+
+/// Reads the report, with each test by the names of its target and its own.
+fn report(store: &Path, layer: Layer) -> Option<Ran> {
+    let text = written(store)?;
+    let report = Document::parse(&text).ok()?;
     let seconds: f64 = report.root_element().attribute("time")?.parse().ok()?;
     let mut tests = Vec::new();
     let mut said = BTreeMap::new();
@@ -400,21 +440,27 @@ fn report(store: &Path) -> Option<Ran> {
             .iter()
             .all(|fault| part(*fault).is_none());
         let printed = part("system-err").and_then(|n| n.text()).unwrap_or("");
-        let cases = printed.lines().filter(|line| line.trim() == CASE_PASSED);
+        let cases = if layer == Layer::Fuzz {
+            bolero::count(printed)
+        } else {
+            let held = printed.lines().filter(|line| line.trim() == CASE_PASSED);
+            held.count()
+        };
         let name = format!("{target} {}", case.attribute("name")?);
         if !passed {
             let texts = ["system-err", "system-out", "failure", "error"].map(|name| {
                 let text = part(name).and_then(|part| part.text());
                 text.unwrap_or_default()
             });
-            said.insert(name.clone(), plain(&texts.join("\n")));
+            let all = || plain(&texts.join("\n"));
+            said.insert(name.clone(), bolero::failure(printed).unwrap_or_else(all));
         }
-        let cases = cases.count();
         tests.push((name, Test::new(passed, cases)));
     }
     Some(Ran {
         tests,
         said,
         milliseconds: (seconds * 1000.0) as u64,
+        ..Ran::none()
     })
 }

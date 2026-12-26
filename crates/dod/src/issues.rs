@@ -182,6 +182,8 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
             others.push((check.rule, before));
         }
     }
+    // A library's contract and a program's are one layer to who reads this.
+    layers.dedup();
     let mut out = Vec::new();
     if let Some(left) = tests {
         if layers.is_empty() || layers.contains(&"unit") {

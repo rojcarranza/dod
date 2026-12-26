@@ -333,6 +333,9 @@ fn r3_a_line_of_rust_that_only_bats_reaches_counts_as_untested() {
         ("tests/integration/six.bats", prints_six),
         ("tests/e2e/six.bats", prints_six),
         ("tests/property/any.sh", "#!/bin/sh\n[ \"$1\" = \"$1\" ]\n"),
+        ("tests/fuzz/any.sh", "#!/bin/sh\ncat >/dev/null\n"),
+        ("tests/smoke/six.bats", prints_six),
+        ("tests/contract/six.bats", prints_six),
     ];
     let change = "fn main() {\n    println!(\"{}\", 2 * 3);\n}\n";
     let sample = tested_beside(&on_main, &[("src/main.rs", change)]);

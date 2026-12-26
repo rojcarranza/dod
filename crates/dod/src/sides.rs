@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::cargo_config;
+use crate::contract;
 use crate::files::{At, Project};
 use crate::issues::Issue;
 use crate::nextest_config;
@@ -151,6 +152,7 @@ impl Side {
         let mut unfollowed = std::mem::take(&mut sealed.tests);
         let mut retries = std::mem::take(&mut sealed.retries);
         unfollowed.extend(nextest_config::seal(&tree, &mut retries)?);
+        unfollowed.extend(contract::seal(&tree)?);
         let settings = Settings::read(&tree, sealed);
         Ok(Self {
             tree,

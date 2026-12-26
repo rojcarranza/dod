@@ -173,6 +173,8 @@ impl Reader {
             next.is_some_and(|next| is_group(next, Delimiter::Parenthesis) || is_sign(next, '!'));
         function.asserts |= word.contains("assert");
         function.checks |= is_called && FAILS.contains(&&*word);
+        // bolero's own macro. A fuzz test shows that no input makes the code crash.
+        function.checks |= word == "check" && next.is_some_and(|next| is_sign(next, '!'));
         if is_called && word == "sleep" && !at.is_in_loop {
             function.sleeps.push(line);
         }

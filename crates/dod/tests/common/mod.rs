@@ -12,8 +12,9 @@ use serde_json::Value;
 
 pub const FORMATTED: &str = "pub fn one() -> u32 {\n    1\n}\n";
 pub const UNFORMATTED: &str = "pub fn one()->u32{1}\n";
-pub const MANIFEST: &str =
-    "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+/// No registry may take it, so it needs neither a smoke nor a contract test until it has a program.
+pub const MANIFEST: &str = "[package]\nname = \"sample\"\nversion = \"0.1.0\"\n\
+                            edition = \"2024\"\npublish = false\n";
 
 /// Answers GitHub gave on Dec 26, 2026. Of a branch, a release, a run and an artifact, only the
 /// parts about people and pages are cut, and of a project and an issue only the parts that name it
@@ -35,7 +36,8 @@ Numbers have to be doubled.
 - [ ] It doubles two. Test: `doubles_two`
 ";
 
-/// One command for each test layer, as a rule file names them.
+/// One command for each test layer, as a rule file names them. A row that the project does not need
+/// is no fault.
 pub const LAYERS: &str = "\
 ## Test layers
 
@@ -47,6 +49,10 @@ pub const LAYERS: &str = "\
 | property | `cargo nextest run --test 'prop_*'` | gate |
 | end-to-end | `cargo nextest run --test 'e2e_*'` | gate |
 | model | `tlc models` | after merge: models.yml |
+| fuzz | `cargo nextest run --test 'fuzz_*'` | gate |
+| smoke | `cargo nextest run --test 'smoke_*'` | gate |
+| contract | `cargo semver-checks` | gate |
+| contract | `cargo nextest run --test 'contract_*'` | gate |
 ";
 
 /// The pin that the samples need a `tla2tools.jar` on the search path for.
