@@ -27,12 +27,13 @@ needs the check plan-first
   dod 0.0.0 read 4 answers from GitHub
 release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change
 tests run: does not apply: no code is tracked
+coverage: does not apply: the change adds no line of code in Rust or Shell
 
 verdict: done
 score: 4 of 4 rules met
-does not apply, left out of the score: format, lint, types, release, tests run
-not checked, left out of the verdict and the score (9 rules): \
-honest tests, fixes bring tests, coverage, \
+does not apply, left out of the score: format, lint, types, release, tests run, coverage
+not checked, left out of the verdict and the score (8 rules): \
+honest tests, fixes bring tests, \
 exceptions, what was asked for, documents, dependencies, workflow files, agent guard
 rules for agents, not checked:
   - a failing test comes before the code
@@ -86,8 +87,8 @@ fn r6_a_refused_rule_keeps_the_verdict_from_done_and_states_its_fix() {
         "  saw: rustfmt would change src/lib.rs",
         "  cause: the code is not laid out as the pinned rustfmt writes it, or rustfmt cannot read it",
         "  write: run `rustfmt --edition 2024 ./src/lib.rs`",
-        "verdict: not done. Left: format, tests run",
-        "score: 7 of 9 rules met",
+        "verdict: not done. Left: format, tests run, coverage",
+        "score: 7 of 10 rules met",
         "refused",
     ] {
         run.expect(1, line);
@@ -171,7 +172,7 @@ fn r1_a_tool_that_is_not_pinned_states_its_fix_in_three_parts() {
             "  write: `channel = \"{found}\"` under `[toolchain]` in rust-toolchain.toml, and commit it"
         ),
     );
-    run.expect(1, "verdict: not done. Left: format, lint, types, tests run");
+    run.expect(1, "verdict: not done. Left: format, lint, types, tests run, coverage");
 
     let run = Sample::new(&[
         (".tool-versions", "rust 1.0.0\n"),
@@ -234,7 +235,7 @@ fn a_refusal_names_the_unjudged_languages_beside_what_is_left() {
     let sample = Sample::package(&[("src/lib.rs", UNFORMATTED), ("Main.swift", "func a() {}\n")]);
     sample.check().expect(
         1,
-        "verdict: not done. Left: format, tests run. Not judged: Swift (50% of the code)",
+        "verdict: not done. Left: format, tests run, coverage. Not judged: Swift (50% of the code)",
     );
 }
 
@@ -263,8 +264,8 @@ fn the_json_holds_the_data_the_text_shows() {
     assert_eq!(report["commit"], commit.trim());
     assert_eq!(report["uncommitted"], false);
     assert_eq!(report["verdict"], "not done");
-    assert_eq!(report["score"], json!({"met": 7, "of": 9}));
-    assert_eq!(report["left"], json!(["format", "tests run"]));
+    assert_eq!(report["score"], json!({"met": 7, "of": 10}));
+    assert_eq!(report["left"], json!(["format", "tests run", "coverage"]));
     assert_eq!(check["rule"], "format");
     assert_eq!(check["result"], "fail");
     assert_eq!(check["tool"], "rustfmt");
@@ -282,6 +283,7 @@ fn the_json_holds_the_data_the_text_shows() {
     for rule in rules {
         let result = match rule["rule"].as_str().unwrap() {
             "format" | "tests run" => "fail",
+            "coverage" => "not run",
             "rule file" | "lint" | "types" | "files" | "secrets" | "proven merge" | "release" => {
                 "pass"
             }

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
+use crate::llvm_cov;
 use crate::sides::{Tree, put};
 
 #[derive(Default)]
@@ -15,7 +16,8 @@ pub struct Sealed {
     pub strict: Vec<String>,
     /// What was taken out and would have turned a finding off.
     pub dropped: Vec<String>,
-    /// What was taken out and would have changed which tests run, or whether one does.
+    /// What was taken out and would have changed which tests run, whether one does, or what is
+    /// known of the lines they ran.
     pub tests: Vec<String>,
 }
 
@@ -89,7 +91,8 @@ fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
         }
         let runners = ["NEXTEST", "PROPTEST_"];
         env.retain(|name, _| {
-            let is_kept = !runners.iter().any(|start| name.starts_with(start));
+            let mut runners = runners.iter().chain(&llvm_cov::VARIABLES);
+            let is_kept = !runners.any(|start| name.starts_with(start));
             if !is_kept {
                 let saw = format!("{file} sets {name}, which dod does not follow");
                 sealed.tests.push(saw);
@@ -152,6 +155,18 @@ fn keep(flags: &[String], file: &str, sealed: &mut Sealed) -> Vec<String> {
     let mut kept = Vec::new();
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
+        // It could file the lines that ran in one source under another's name.
+        if let Some(rest) = flag.strip_prefix("--remap-path-prefix") {
+            let paths = match rest {
+                "" => flags.next().map_or("", String::as_str),
+                rest => rest.trim_start_matches('='),
+            };
+            sealed.tests.push(format!(
+                "{file} passes `--remap-path-prefix {paths}` to the compiler, which dod does not \
+                 follow"
+            ));
+            continue;
+        }
         // `@file` names a file of more flags.
         let named = if flag.starts_with('@') {
             Some((flag.as_str(), "", false))

@@ -372,7 +372,11 @@ fn chg_1_unformatted_code_refuses_whichever_change_brought_it() {
 #[test]
 fn chg_1_a_type_error_refuses_wherever_it_came_from() {
     let wrong = "pub fn one() -> u32 {\n    \"one\"\n}\n";
-    for main in [FORMATTED, wrong] {
+    for (main, left) in [
+        (FORMATTED, "lint, types, tests run, coverage"),
+        // Here the change edits no code.
+        (wrong, "lint, types, tests run"),
+    ] {
         let change = [("src/lib.rs", wrong), ("notes.md", "Words only.\n")];
         let run = package(&[("src/lib.rs", main)], &change).check();
         for line in [
@@ -380,7 +384,7 @@ fn chg_1_a_type_error_refuses_wherever_it_came_from() {
             "  saw: E0308 at src/lib.rs:2",
             "  cause: the whole project has to build, whichever change broke it",
             "lint: not run: clippy could not read all of the code",
-            "verdict: not done. Left: lint, types, tests run",
+            &format!("verdict: not done. Left: {left}"),
         ] {
             run.expect(1, line);
         }

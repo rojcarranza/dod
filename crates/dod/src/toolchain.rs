@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use crate::github::without_token;
+use crate::llvm_cov;
 
 pub struct Toolchain {
     path: OsString,
@@ -52,7 +53,7 @@ impl Toolchain {
         for (name, _) in std::env::vars_os() {
             let name_text = name.to_string_lossy();
             let sets = ["CARGO", "CLIPPY_", "RUSTC", "RUSTFLAGS", "RUSTDOCFLAGS"];
-            if sets.iter().any(|start| name_text.starts_with(start))
+            if (sets.iter().chain(&llvm_cov::VARIABLES)).any(|start| name_text.starts_with(start))
                 && !KEPT.iter().any(|start| name_text.starts_with(start))
             {
                 command.env_remove(&name);

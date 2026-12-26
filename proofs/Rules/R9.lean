@@ -1,18 +1,21 @@
-import Rules.Judge
+import Rules.R3
 
 /-
 R9: a rule is set aside only when the condition it names holds on the tracked files or on the
 change. The rules built so far are Types, whose condition is that no Rust file is tracked, Format and
 Lint, whose condition is that no file in Rust or Shell is, Files and Secrets, which name no condition
-and so are never set aside, Tests run, whose condition is that no tracked file is code, and Release,
-whose condition is that no version file is tracked, on main or in the change.
+and so are never set aside, Tests run, whose condition is that no tracked file is code, Release,
+whose condition is that no version file is tracked, on main or in the change, and Coverage, whose
+condition is that the change adds no line of executable code.
 Covers `tool_status`, `lint_status`, `rule_status`, `secret_status`, `files_status`, `layer_status`,
-which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`: a check of a
-tool is set aside only when no tracked file is in its language, a rule only when one of its checks is
-and each of the others is too or is a stated line, and so Format, with a check for each language, and
-Lint, with one for Rust and two for Shell, only when every tracked file is in neither; a layer only
-when no tracked file is code; and Release only when main's files are known and neither side tracks a
-version file.
+which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`, and
+`coverage_status` in `crates/core/src/coverage.rs`: a check of a tool is set aside only when no
+tracked file is in its language, a rule only when one of its checks is and each of the others is too
+or is a stated line, and so Format, with a check for each language, and Lint, with one for Rust and
+two for Shell, only when every tracked file is in neither; a layer only when no tracked file is code;
+Release only when main's files are known and neither side tracks a
+version file; and Coverage only when the change is known, dod reads no statement in any line of it,
+and either the pinned tool left its file and that holds none of them, or each line is a comment.
 -/
 open Judge
 
@@ -44,7 +47,12 @@ theorem R9 :
       releaseStatus tracked mains change main = Status.doesNotApply →
         ∃ names, mains = some names ∧ ∀ path ∈ tracked ++ names, isVersionFile path = false) ∧
     (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.doesNotApply →
-      ∀ is_code ∈ code, is_code = false) := by
+      ∀ is_code ∈ code, is_code = false) ∧
+    (∀ (pin : Pin) (files : Option (List Covered)) (isMeasured : Bool),
+      coverageStatus pin files isMeasured = Status.doesNotApply →
+        ∃ known, files = some known ∧
+          (∀ file ∈ known, ∀ line ∈ file.changed, ¬ IsCode line file.hits) ∧
+          (pin = Pin.matches ∧ isMeasured = true ∨ ∀ file ∈ known, file.changed = [])) := by
   have applies : ∀ (pin : Pin) (run : Option ToolRun), ranStatus pin run ≠ Status.doesNotApply := by
     intro pin run
     unfold ranStatus
@@ -102,7 +110,7 @@ theorem R9 :
     · exact tool _ _ _ _ is
     · exact absurd is (ran _ _ _ _)
   refine ⟨tool, fun language tracked pin own mains main => tool language tracked pin _, rule, ?_, ?_,
-    fun pin own mains => applies pin _, fun files => ?_, ?_, ?_⟩
+    fun pin own mains => applies pin _, fun files => ?_, ?_, ?_, ?_⟩
   · intro tracked rustPin shellPin rustRun shellRun aside file member language
     cases language
     · exact alone .rust tracked rustPin rustRun _ aside (by simp) file member
@@ -142,3 +150,21 @@ theorem R9 :
       cases is_code
       · rfl
       · exact absurd (by simpa using member) none
+  · intro pin files isMeasured aside
+    unfold coverageStatus at aside
+    split at aside
+    · contradiction
+    · rename_i known
+      split at aside
+      · exact absurd aside (applies pin _)
+      · rename_i none
+        split at aside
+        · rename_i sure
+          refine ⟨known, rfl, fun file in_files line in_file code => none ?_, by simpa using sure⟩
+          refine List.any_eq_true.mpr ⟨file, in_files, List.any_eq_true.mpr ⟨line, in_file, ?_⟩⟩
+          rcases code with code | ⟨times, member⟩
+          · simp [Covered.holdsCode, code]
+          · cases found : file.hits.of line.line
+            · exact absurd member (hit_lacks _ _ found _)
+            · simp [Covered.holdsCode, found]
+        · contradiction

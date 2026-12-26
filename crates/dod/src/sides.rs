@@ -29,6 +29,11 @@ impl Tree {
     pub fn target(&self) -> PathBuf {
         self.root.with_extension("target")
     }
+
+    /// Where the test layers build, apart from `cargo check`. They share one build.
+    pub fn tests(&self) -> PathBuf {
+        self.target().join("tests")
+    }
 }
 
 /// A side and what its settings files say.

@@ -1,6 +1,10 @@
 //! Judges gathered facts. Nothing here reads a file, the clock, the environment or the network,
 //! and `proofs/Rules/Judge.lean` holds a copy of every function: change both together.
 
+mod coverage;
+
+pub use coverage::*;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Pass,

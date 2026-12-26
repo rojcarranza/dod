@@ -49,7 +49,7 @@ pub fn tested(change: &[(&str, &str)]) -> Sample {
 
 /// The same, where `on_main` adds to main's files or stands in for some.
 pub fn tested_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
-    let pins = format!("rust {}\ncargo-nextest {}\n", installed(), nextest());
+    let pins = pins();
     let manifest = format!("{MANIFEST}{PROPTEST}");
     let mut main = vec![
         (".tool-versions", pins.as_str()),
@@ -69,12 +69,31 @@ pub fn gate(sample: &Sample) -> Run {
     run(&sample.root, &["check"], &[])
 }
 
+/// Pins of the programs on this computer that run a sample's tests and note what they reached.
+pub fn pins() -> String {
+    format!(
+        "rust {}\ncargo-nextest {}\ncargo-llvm-cov {}\n",
+        installed(),
+        nextest(),
+        llvm_cov()
+    )
+}
+
 /// The release of the cargo-nextest that runs these samples.
 pub fn nextest() -> String {
-    let out = Command::new("cargo-nextest")
-        .args(["nextest", "--version"])
-        .output()
-        .unwrap();
+    subcommand("nextest")
+}
+
+/// The release of the cargo-llvm-cov here.
+pub fn llvm_cov() -> String {
+    subcommand("llvm-cov")
+}
+
+/// The release of the program that adds a command to cargo.
+fn subcommand(name: &str) -> String {
+    let program = format!("cargo-{name}");
+    let out = Command::new(&program).args([name, "--version"]).output();
+    let out = out.unwrap_or_else(|why| panic!("the samples need {program}: {why}"));
     assert!(out.status.success(), "{out:?}");
     let printed = String::from_utf8(out.stdout).unwrap();
     printed.split_whitespace().nth(1).unwrap().to_string()

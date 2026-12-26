@@ -1,15 +1,16 @@
 //! Answers the proof cases with the shipped functions. It is no command of dod.
 //! The case formats are described in the `.lean` file beside each rule's cases in `proofs/cases/`,
-//! and those about test layers in `proofs/Rules/LayerCase.lean`.
+//! those about test layers in `proofs/Rules/LayerCase.lean`, and those about coverage in
+//! `proofs/Rules/CoverageCase.lean`.
 
 use std::io::BufRead;
 
 use dod_core::{
-    Age, Block, File, FileState, Finding, Given, Held, Language, Layer, LayerFacts, Part, Pin,
-    Release, Status, Test, ToolRun, Version, age, block_state, done, exit_code, file_state,
-    files_status, is_lower, layer_status, lint_status, new_findings, pin_state,
-    proven_merge_status, release_status, rule_file_status, rule_status, score, secret_status,
-    stage_tests, stricter, tool_status,
+    Age, Block, Changed, Covered, File, FileState, Finding, Given, Held, Hits, Language, Layer,
+    LayerFacts, Part, Pin, Reach, Release, Share, Status, Test, ToolRun, Version, age, block_state,
+    coverage_status, done, exit_code, file_state, files_status, is_enough, is_lower, layer_status,
+    lint_status, new_findings, pin_state, proven_merge_status, reach, release_status,
+    rule_file_status, rule_status, score, secret_status, share, stage_tests, stricter, tool_status,
 };
 
 fn status(word: &str) -> Status {
@@ -383,6 +384,51 @@ fn stage<'a>(words: impl Iterator<Item = &'a str>) -> String {
     }
 }
 
+/// One changed line, as <number>:<statement>:<macro>.
+fn changed(word: &str) -> Changed {
+    let mut parts = word.split(':');
+    let mut next = || parts.next().expect("a changed line has three parts");
+    let (line, around, in_macro) = (next(), next(), next());
+    let number = |word: &str| word.parse().expect("the number of a line");
+    let around = around.split_once('-').filter(|_| around != "-");
+    Changed {
+        line: number(line),
+        statement: around.map(|(first, last)| (number(first), number(last))),
+        in_macro_test: in_macro == "m",
+    }
+}
+
+fn hits(word: &str) -> Hits {
+    let hit = |hit: &str| {
+        let (line, times) = hit.split_once(':').expect("a hit is <line>:<times>");
+        let line = line.parse().expect("the number of a line");
+        (line, times.parse().expect("how often it ran"))
+    };
+    let hits = list(word).unwrap_or_default().into_iter();
+    hits.map(hit).collect()
+}
+
+fn covered(word: &str) -> Covered {
+    let (lines, held) = word.split_once('/').expect("a file is <lines>/<hits>");
+    let lines = list(lines).unwrap_or_default().into_iter();
+    Covered {
+        changed: lines.map(changed).collect(),
+        hits: hits(held),
+    }
+}
+
+/// The result of Coverage, the exit code of a gate that holds it alone, and the share.
+fn coverage<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
+    let mut next = || words.next().expect("a coverage case has a pin and a word");
+    let (pin, is_measured) = (pin(next()), next() == "file");
+    let files: Vec<&str> = words.collect();
+    let files: Option<Vec<Covered>> =
+        (files != ["?"]).then(|| files.into_iter().map(covered).collect());
+    let result = coverage_status(pin, files.as_deref(), is_measured);
+    let Share { ran, of } = share(files.as_deref().unwrap_or_default());
+    format!("{} {} {ran}/{of}", name(result), exit_code(&[result]))
+}
+
 fn answer(rule: &str, case: &str) -> String {
     let mut words = case.split_whitespace();
     let first = words.next().expect("a case has at least one word");
@@ -420,6 +466,26 @@ fn answer(rule: &str, case: &str) -> String {
             if lower { "lower" } else { "not-lower" }.to_string()
         }
         ("R6" | "R9", "release") => release(words).to_string(),
+        ("R3", "reach") => {
+            let mut next = || words.next().expect("a reach case has a line and hits");
+            let word = match reach(&changed(next()), &hits(next())) {
+                Reach::Ran => "ran",
+                Reach::Untested => "untested",
+                Reach::Uncounted => "uncounted",
+            };
+            word.to_string()
+        }
+        ("R3" | "R4" | "R9", "coverage") => coverage(words),
+        ("R4", "enough") => {
+            let mut next = || words.next().and_then(|word| word.parse().ok());
+            let (ran, of) = (next(), next());
+            let share = Share {
+                ran: ran.expect("the lines that ran"),
+                of: of.expect("the lines that count"),
+            };
+            let enough = is_enough(share);
+            if enough { "enough" } else { "too-few" }.to_string()
+        }
         ("R8", _) => rule_file(case),
         ("R9", "rule") => {
             let checks = checks(words.next().expect("a rule case names its checks"));
