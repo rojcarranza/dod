@@ -78,7 +78,7 @@ OSPS IDs name requirements of the OpenSSF security baseline. A removed ID is not
 | ID | Control | Held by | Backed by | Done by |
 |---|---|---|---|---|
 | M1 | No code file over 1,000 lines, with a warning from 500. | gate | The idea; pylint's default of 1,000; SwiftLint errors at 1,000; agentready: no file over 1,000 | dod counts lines |
-| M2 | Function length is held by the linter's own rule. Where no linter has one, as for Shell, dod counts a function's lines itself, as the owner answered on Dec 22, 2026. | gate | The idea; clippy, ruff, SwiftLint and golangci-lint each ship one | the linter, or dod's own count |
+| M2 | Function length is held by the linter's own rule. Where no linter has one, as for Shell, dod counts a function's lines itself, as the owner answered on Dec 22, 2026. **Dec 26, 2026:** dod counts Swift's too, because SwiftLint's rule passes over computed properties. | gate | The idea; clippy, ruff, SwiftLint and golangci-lint each ship one | the linter, or dod's own count |
 
 ### Secrets
 
@@ -321,5 +321,5 @@ They are no part of the first version.
 
 | Control | What it means now |
 |---|---|
-| T9, T13 and L1 to L3 | Swift is judged with Apple's tools and SwiftLint, and its property tests need no library ([decision 0009](decisions/0009-swift-tools.md)). |
-| W1 and W2 | A private project's proof is stored in the clone, and `dod guard` refuses a push of a commit without one. The report lists the ways round it ([decision 0010](decisions/0010-private-proof.md)). |
+| T9, T13, L1 to L3 and M2 | Swift is judged with Apple's tools and SwiftLint, dod counts its function lines, and its property tests need no library ([decision 0009](decisions/0009-swift-tools.md)). |
+| W1 and W2 | A private project's proof is stored in the clone, and `dod guard` refuses a push of a branch whose newest commit has none. The report lists the ways round it ([decision 0010](decisions/0010-private-proof.md)). |

@@ -60,7 +60,7 @@ No program checks these, and they are no part of the verdict:
 
 ## A private project
 
-dod does not judge a private project yet. Pieces 35 and 36 of the [build plan](BUILD-PLAN.md) build what follows.
+dod judges a private project like a public one, with a token. The stored proof, the push guard and the list of unproven commits below are not built yet: pieces 35 and 36 of the [build plan](BUILD-PLAN.md) build them.
 
 GitHub refuses no merge there on a free plan, so a stored proof and a push guard hold it ([decision 0010](decisions/0010-private-proof.md)).
 Five ways lead round them:

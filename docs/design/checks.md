@@ -10,7 +10,7 @@ Shell is a file that ends in `.sh`, `.bash`, `.bats` or `.ksh`, and one whose `#
 Fish and Zsh are languages of their own, which dod does not judge.
 Swift is a file that ends in `.swift`.
 
-What this page says of Swift and of private projects is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
+What this page says of Swift, the stored proof, the push guard and a private project's unproven commits is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
 
 ## The 14 rules
 
@@ -120,7 +120,7 @@ A project sets no number: every limit is the standard's. What it can set is judg
 - **A package.** Swift Testing tests are counted from the file of `--event-stream-output-path`, and XCTest tests from the console output, because that file leaves them out. The JUnit file names no cases and shows a skipped test as passed, so dod does not read it.
 - **An app.** Every test and case is counted from Xcode's result bundle, at a path dod names. No bundle, or no passed test, is a fail.
 - A test with arguments counts each case. A loop inside one test counts as one test.
-- A project may name one command that runs before `xcodebuild`, to pick its simulator.
+- A project may name one command that goes before `xcodebuild`, to pick its simulator.
 - **Property layer.** A property test is a Swift Testing test that takes a list of seeds with `@Test(arguments:)`. It runs the saved seeds of earlier failures first, then `DOD_CASES` seeds made from `DOD_SEED`. For `xcodebuild` dod sets both with the `TEST_RUNNER_` prefix. dod expects the asked cases and the saved ones, and fewer is a fail. A table written by hand counts for none. No library is required, and a failure names its seed.
 
 ### The three added kinds of test
@@ -156,7 +156,7 @@ A project with a published library and a program has two rows for `contract`: th
 - **Focus.** bats has the tag `bats:focus`. Rust's test runners have none.
 - **Retries.** They refuse on main's own too: `retries` in a profile or an override of cargo-nextest, `NEXTEST_RETRIES` in cargo's `[env]`, a `retry`, `flaky` or `flaky_test` attribute, and `BATS_TEST_RETRIES` in any script that bats may read. A count of 0 is none.
 - For Swift a skip is `XCTSkip`, `.disabled`, `.enabled(if:)` and `Test.cancel`, and an expected failure is `withKnownIssue` or `XCTExpectFailure`. A retry setting of `xcodebuild`, of `swift test` or of a test plan refuses.
-- `#[should_panic]` checks that the code panics, so it is an assertion and no expected failure. Neither runner has a mark for a test that is expected to fail.
+- `#[should_panic]` checks that the code panics, so it is an assertion and no expected failure. Rust's and Shell's runners have no mark for a test that is expected to fail.
 - **A test that checks nothing** is listed: one of Rust with no assertion, no `unwrap`, `?` or other word that fails it, and no call of a function in the project's tests that has one. A bolero test is none, since a crash is what it looks for. In bats every command ends the test when it fails, so only a test of nothing but `run`, `echo` and the like is listed.
 - **A fixed sleep** in a test or its helpers is listed, but for one in a loop, which waits for something.
 - **A unit test that starts a program** is listed twice over. dod reads `Command::new` in the tests of Rust that stand beside the code and in the helpers they call, and in bats a shell or a path that the test starts. Then the unit layer runs a second time with no program on the search path, once it passed, and a test that fails only then is listed. bats and its tests keep the most common programs there, such as `sed` and `grep`, or none of them would run.
@@ -402,16 +402,17 @@ What `dod release <tag>` adds:
 
 Only a private project has one, because GitHub refuses no merge there on a free plan.
 
-- `dod check` stores it after a passed check of a commit with no uncommitted change, in `dod/` in Git's common folder of the clone, one file for each commit. Linked working copies share it, and no tracked file changes.
+- `dod check` stores it when the gate passed on a commit with no uncommitted change, in `dod/` in Git's common folder of the clone, one file for each commit. Linked working copies share it, and no tracked file changes.
 - It holds the commit, its tree, the main commit judged against, dod's version, each result and the checksum of each log.
 - It is written whole or not at all.
+- A system the project names that did not run reads as not run, because no host runs it. So no passing proof is stored, and such a project names one system for now.
 - A layer that runs after the merge stores a proof of its own. GitHub runs no job for a private project.
 
 ## The push guard
 
 `dod guard` is the command a project puts in Git's pre-push hook. It reads what Git gives the hook on its standard input.
 
-- A branch push passes only when the commit it sends has a stored proof of a passed check for that very commit. A missing, failed or partial proof, one of another commit and one that cannot be read each refuse (R16).
+- A branch push passes only when the newest commit of each branch it sends has a stored proof of a passed check for that very commit. A missing, failed or partial proof, one of another commit and one that cannot be read each refuse (R16).
 - It passes the delete of a branch and a release tag on to the project's own hook rules.
 - It does not ask whether main moved since the check.
 - A push with `--no-verify` or another hooks path skips it. A cc-safety-net rule refuses the plain form for agents, and [what a pass leaves out](../pass-leaves-out.md#a-private-project) lists what stays.

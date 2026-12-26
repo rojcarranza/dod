@@ -61,7 +61,7 @@ A Check is run from the root of the repository.
 | [ ] | 32 | Swift skips, honest tests and exceptions | 10, 31 | R2, R7, R9, R15 | `e2e swift_exceptions`, `proofs` | independent | Each Swift skip, a cancelled test included, expected failure, retry setting and silenced check refuses or is listed as its match in Rust |
 | [ ] | 33 | Coverage of changed lines: Swift | 11, 31 | R3, R4, R9 | `e2e swift_coverage`, `proofs` | independent | 94% refuses and 95% passes, a line in an `#if` block that the build left out counts as untested, a file the parser cannot read leaves the rule not run, and package code that only an app test runs counts as run |
 | [ ] | 34 | Swift end-to-end, fuzz, smoke and contract tests | 17, 18, 31 | R1, R2, R9, R13 | `e2e swift_kinds`, `proofs` | independent | UI tests are the end-to-end layer, fuzz inputs come from dod's seeds, a named test starts the built app, and a published package is compared with main's |
-| [ ] | 35 | The stored proof and the push guard | 26 | R16, R17 | `e2e guard`, `proofs` | independent | A passed check of a clean commit stores a proof in the clone. A push hook that runs `dod guard` refuses a missing, failed or partial proof and another commit's, and the project's own hook rules keep working |
+| [ ] | 35 | The stored proof and the push guard | 26 | R16, R17 | `e2e guard`, `proofs` | independent | A passed check of a clean commit stores a proof in the clone. A push hook that runs `dod guard` refuses a branch whose newest commit has a missing, failed or partial proof or another commit's, and the project's own hook rules keep working |
 | [ ] | 36 | Private projects: what GitHub does not hold | 13, 17, 35 | R1, R9, R13 | `e2e private`, `proofs` | independent | dod reads GitHub with a token and reads as not run without one. Proven merge passes only with the guard set up, the report lists each way round and each commit on main with no proof, and a layer after the merge is read from its own stored proof |
 | [ ] | 37 | Attack Swift and private support, then release it | 32, 33, 34, 36 | none | `cargo nextest run --workspace`, and the release workflow's dry run | independent | Each new rule has its cheat sample, agents on another model have tried to pass a faulty change, the skill and the hand-over cover Swift and private projects, the page on what a pass leaves out is current, and the release is out after the owner's yes |
 | [x] | 38 | The issue list: readable output, the arrow keys and `dod show` | 9 | none | `e2e show`, `e2e terminal`, `e2e report` | normal | On a terminal, `dod check` opens every issue in a full-screen list that the arrow keys move through, leaves a numbered list grouped by rule behind, and names the check that runs while it works. `dod show` opens an issue, a rule, a file or the whole of the last report. Anywhere else the whole report prints, with nothing cut or colored. No sample's result, score or exit code changes, and no secret is in the list, in `dod show` or in the kept report |
@@ -165,7 +165,7 @@ flowchart TB
 | SET-2 | 2, 30 |
 | SET-3, SET-4 | 4, 5, 6, 10, 30 |
 | SET-5 | 7 |
-| SET-6 | 8, 9, 17, 31 |
+| SET-6 | 8, 9, 17, 31, 34, 36 |
 | SET-7 | 18, 34 |
 | CHG-1 | 4, 5, 6, 10, 30, 32 |
 | CHG-2 | 11, 12, 16, 33, 39, 40 |
@@ -181,10 +181,10 @@ flowchart TB
 | RPT-4 | 3, 15 |
 | RPT-6 | 3 |
 | RPT-7 | 3, 4 |
-| RPT-2, RPT-3 | 19 |
+| RPT-2, RPT-3 | 19, 37 |
 | RPT-5 | 3, 16 |
 | RPT-9 | 3, 23, 36, 37 |
-| SKL-1 to SKL-4 | 20 |
+| SKL-1 to SKL-4 | 20, 37 |
 | OPN-1 | 29 |
 | OPN-2 | 22, 24, 25 |
 | OPN-3 | 7 |

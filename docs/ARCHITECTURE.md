@@ -154,6 +154,7 @@ A missing, skipped or cancelled job is a refusal (R11).
 The joining job always runs, because GitHub counts a skipped job as a success.
 With several systems, each job leaves coverage unjudged and writes the executable and hit lines into its result file. `dod join` judges coverage once, over all of them.
 On a computer, such a project's coverage is listed and not refused, the one difference MRG-1 allows.
+A private project has no host run, so there a named system that did not run reads as not run, and no passing proof is stored. Such a project names one system for now.
 A project with one system runs the same job, with one result file.
 
 ### Fixing
@@ -181,10 +182,10 @@ sequenceDiagram
   participant G as Git
   participant H as GitHub
   A->>D: dod check, on a commit with no uncommitted changes
-  D->>P: store the proof of that commit, if every check passed
+  D->>P: store the proof of that commit, if the gate passed
   A->>G: git push
   G->>D: the pre-push hook runs dod guard
-  D->>P: is there a proof of each commit the push sends?
+  D->>P: is there a proof of each pushed branch's newest commit?
   D-->>G: let it through, or refuse
   G->>H: the push, when the guard let it through
   Note over D,H: a later run lists each commit on main that no proof holds
@@ -194,7 +195,8 @@ sequenceDiagram
 
 ### What a project writes
 
-Everything dod reads about a project is in its tracked files.
+Everything a project writes for dod is in its tracked files.
+In a private project dod also reads the clone's push hook and stored proofs, which Git does not track.
 The rule file, `AGENTS.md`, holds the standard's block between two markers, and one table that names the six layers, and the three kinds of test beside them that the project needs:
 
 ```markdown
@@ -238,7 +240,8 @@ A proof holds:
 | Results | Each check and its result |
 | Logs | The checksum of each log |
 
-`dod check` stores one only when every check passed and the commit has no uncommitted change.
+`dod check` stores one only when the gate passed and the commit has no uncommitted change.
+A rule that does not apply, and a stated line, do not hold the gate, so they hold no proof back.
 It writes the file whole or not at all, so a run that stops half way leaves no proof.
 A layer that runs after the merge stores a proof of its own, for the commit it ran.
 [Checks](design/checks.md#the-push-guard) says how `dod guard` reads them.
@@ -310,8 +313,8 @@ The samples of TST-1 to TST-3 are the end-to-end layer: each is a throwaway Git 
 | R13 | A test layer with no command, or in which no test ran and passed, always fails. | Lean |
 | R14 | What was asked for passes only when every acceptance line of the change's issue names a test that ran and passed. | Lean |
 | R15 | A skip or silenced check that main lacks refuses when it names no issue or no end date. | Lean |
-| R16 | The guard lets a push through only when each branch commit it sends has a stored proof of a passed check for that very commit, and a proof it cannot read or that is partial refuses. | Lean |
-| R17 | With several working copies and checks at once, no order of commits, checks and pushes through the guard lets out a commit that no check passed. | TLA+ |
+| R16 | The guard lets a push through only when the newest commit of each branch it sends has a stored proof of a passed check for that very commit, and a proof it cannot read or that is partial refuses. | Lean |
+| R17 | With several working copies and checks at once, no order of commits, checks and pushes through the guard lets out a branch whose newest commit no check passed. | TLA+ |
 
 R1 to R9 and R13 to R16 are to be proved in Lean on copies of the functions in `crates/core/`, and tied to the shipped program by the same cases run through both, which cannot show that they agree on every input.
 R10 to R12 and R17 are checked on the specs in [../proofs/tla/](../proofs/tla/), at the sizes their configs set.
@@ -320,7 +323,7 @@ Each is tied to the program by a replay of the order its broken setup finds:
 - R10: refuse a branch that lacks part of main, and a change that main's settings refuse.
 - R11: refuse in `dod join` a system with no passing result for the commit.
 - R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it.
-- R17: refuse in `dod guard` a commit that no check passed.
+- R17: refuse in `dod guard` a branch whose newest commit no check passed.
 
 R10 also rests on two settings of GitHub's merge rule, the required check and the up-to-date branch, which dod can read and cannot set.
 Its replay shows what dod answers, not what GitHub then does.
@@ -361,6 +364,16 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | The host can be changed or bypassed by its owner | The report shows a missing or weaker merge rule |
 | A change edits the gate's workflow so that dod never runs | Nothing on the host. The owner reads a changed workflow before merging. Running main's workflow on a change's code was rejected, because it gives that code a way into main's caches |
 
+Points left open for the piece that builds them:
+
+| Open point | Piece |
+|---|---|
+| How dod knows how many seeds are saved, which the case count of a Swift property test rests on | 31 |
+| Where a project names the command that picks its simulator, whether that command wraps `xcodebuild` or runs before it, and how main's is held against the change's | 31 |
+| Which files are Swift UI tests, whose own lines Coverage counts from the end-to-end layer | 34 |
+| What the Runs column holds in a private project for a layer after the merge, and which command stores that layer's proof | 35, 36 |
+| From which commit on main dod lists unproven commits, a merge that keeps a branch's earlier commits included | 36 |
+
 ## 14. Glossary
 
 | Word | Meaning |
@@ -371,4 +384,4 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | Stated | A result that rests only on a line someone wrote |
 | Exception | A skip, an expected failure or a silenced check |
 | Proof | The stored record of a passed check of one commit, in a private project |
-| Guard | `dod guard`, which refuses a push of a commit with no proof |
+| Guard | `dod guard`, which refuses a push of a branch whose newest commit has no proof |

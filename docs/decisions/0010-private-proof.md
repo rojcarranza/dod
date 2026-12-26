@@ -22,7 +22,7 @@ The first Swift project is private, so both start with Swift.
 The first. GitHub Pro can be added later without undoing it.
 
 - A passed check of a commit with no uncommitted changes stores the proof in `dod/` in Git's common folder of the clone. Linked working copies share it. It is written whole or not at all, and section 7 of the [design](../ARCHITECTURE.md) lists what it holds.
-- `dod guard`, run by Git's pre-push hook, refuses a branch whose commit has no proof of a passed check of that very commit. It passes deletes and tags on to the project's own hook rules.
+- `dod guard`, run by Git's pre-push hook, refuses a branch whose newest commit has no proof of a passed check of that very commit. It passes deletes and release tags on to the project's own hook rules.
 - The guard does not ask whether main moved since the check. Merges come hours later, and a push cannot see them.
 - A commit on main counts as proven when a stored proof has the same tree. A squashed merge of a branch that held all of main keeps the tree.
 - A rule file for cc-safety-net refuses an agent's `git push --no-verify`. Version 2.12.0 lets it through by default, and such a rule still misses `git -C <folder> push --no-verify` and a push that points Git at another hooks folder. So main is read afterwards too.
