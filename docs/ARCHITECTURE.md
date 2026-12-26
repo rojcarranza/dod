@@ -370,7 +370,7 @@ Points left open for the piece that builds them:
 |---|---|
 | How dod knows how many seeds are saved, which the case count of a Swift property test rests on | 31 |
 | Where a project names the command that picks its simulator, whether that command wraps `xcodebuild` or runs before it, and how main's is held against the change's | 31 |
-| Which files are Swift UI tests, whose own lines Coverage counts from the end-to-end layer | 34 |
+| Which files hold Swift's end-to-end, fuzz, smoke and contract tests, whose own changed lines Coverage counts once the gate ran them | 33, 34 |
 | What the Runs column holds in a private project for a layer after the merge, and which command stores that layer's proof | 35, 36 |
 | From which commit on main dod lists unproven commits, a merge that keeps a branch's earlier commits included | 36 |
 
