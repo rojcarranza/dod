@@ -11,6 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest]
+        # A slow Mac needs over 14 minutes for the whole suite, so two runners share it.
+        part: [1, 2]
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -113,4 +116,4 @@ jobs:
         run: sh proofs/setup.sh "$RUNNER_TEMP/bin"
 
       - name: Tests
-        run: cargo nextest run --workspace --locked
+        run: cargo nextest run --workspace --locked --partition slice:${{ matrix.part }}/2
