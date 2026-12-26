@@ -39,9 +39,32 @@ struct Metadata {
 
 #[derive(Deserialize)]
 pub struct Package {
+    pub name: String,
     pub manifest_path: PathBuf,
     pub version: String,
-    pub targets: Vec<Target>,
+    targets: Vec<Target>,
+    /// The registries that may take it, or `None` for any.
+    publish: Option<Vec<String>>,
+}
+
+impl Package {
+    pub fn has_program(&self) -> bool {
+        self.targets.iter().any(Target::is_program)
+    }
+
+    pub fn has_library(&self) -> bool {
+        const LIBRARY: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
+        let kinds = self.targets.iter().flat_map(|target| &target.kind);
+        kinds
+            .into_iter()
+            .any(|kind| LIBRARY.contains(&kind.as_str()))
+    }
+
+    pub fn is_published(&self) -> bool {
+        self.publish
+            .as_ref()
+            .is_none_or(|registries| !registries.is_empty())
+    }
 }
 
 /// One line of cargo's output, which is of one of several kinds.
@@ -63,8 +86,14 @@ struct Line {
 #[derive(Deserialize)]
 pub struct Target {
     src_path: PathBuf,
-    pub name: String,
-    pub kind: Vec<String>,
+    name: String,
+    kind: Vec<String>,
+}
+
+impl Target {
+    fn is_program(&self) -> bool {
+        self.kind.iter().any(|kind| kind == "bin")
+    }
 }
 
 #[derive(Deserialize)]
@@ -196,6 +225,12 @@ fn workspaces(toolchain: &Toolchain, tree: &Tree) -> (BTreeMap<PathBuf, Vec<Pack
     (roots, failed)
 }
 
+/// Every package of a copy, and what cargo said of the manifests that it could not read.
+pub fn packages(toolchain: &Toolchain, tree: &Tree) -> (Vec<Package>, String) {
+    let (workspaces, failed) = workspaces(toolchain, tree);
+    (workspaces.into_values().flatten().collect(), failed)
+}
+
 fn start(
     toolchain: &Toolchain,
     workspace: &Path,
@@ -258,9 +293,7 @@ pub fn programs(toolchain: &Toolchain, tree: &Tree) -> Result<Vec<Program>, Stri
     }
     let mut programs = Vec::new();
     for (number, (workspace, packages)) in workspaces.into_iter().enumerate() {
-        let is_program = |target: &Target| target.kind.iter().any(|kind| kind == "bin");
-        let mut targets = packages.iter().flat_map(|package| &package.targets);
-        if !targets.any(is_program) {
+        if !packages.iter().any(Package::has_program) {
             continue;
         }
         let target = tree.target().join(number.to_string());
@@ -279,7 +312,7 @@ pub fn programs(toolchain: &Toolchain, tree: &Tree) -> Result<Vec<Program>, Stri
             .collect();
         for package in &packages {
             let manifest = named(&package.manifest_path.to_string_lossy(), &workspace, tree);
-            let of_package = package.targets.iter().filter(|target| is_program(target));
+            let of_package = package.targets.iter().filter(|target| target.is_program());
             programs.extend(of_package.map(|target| {
                 Program {
                     name: target.name.clone(),

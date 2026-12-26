@@ -16,7 +16,8 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | A project's own programs and tests | That they do no harm when dod runs the tests, or when `dod release` runs each program with `--version` |
 | cargo-nextest on the search path | Which tests ran, how each ended and how long they took, when its release is the pinned one |
 | cargo-llvm-cov on the search path, and the llvm-tools of the Rust toolchain | Which lines the tests ran, when the release of cargo-llvm-cov is the pinned one |
-| proptest, at the version in the project's `Cargo.lock` | The number of inputs each property test tried, which dod counts in what it prints |
+| proptest and bolero, at the versions in the project's `Cargo.lock` | The number of inputs each property and fuzz test tried, which dod counts in what they print |
+| cargo-semver-checks on the search path | Whether a library keeps main's contract, when its release is the pinned one |
 | bashcov on the search path with its Ruby, and Bash | Which lines of Shell the tests ran, when the release of bashcov is the pinned one. Neither Ruby nor Bash is pinned |
 | bats on the search path, and the libraries that `BATS_LIB_PATH` names | Which tests ran and how each ended, when the release of bats is the pinned one |
 | TLC in the `tla2tools.jar` on the search path, and the Java that runs it | Which verdict each config of a model gives, when the file has the pinned checksum and Java is the pinned release |
@@ -41,7 +42,6 @@ A report that says "with uncommitted changes" judged something other than the co
 
 | Rule | Built in piece |
 |---|---|
-| Tests run: fuzz, smoke and contract tests | 18 |
 | Proven merge, for a job that was skipped or never ran | 16 |
 | Documents, dependencies, workflow files, agent guard | After the first version |
 
@@ -114,9 +114,15 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Secrets | A secret in an archive that betterleaks cannot read. It is listed |
 | Tests run | A test that no layer's command chooses |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
-| Tests run | A property test that prints proptest's own line for a passed input, and tries none |
-| Tests run | A property test that needs more than the 256 inputs dod has it try, whatever the project sets |
-| Tests run | A script that `dod prop` runs and that never reads its input. dod counts the runs, and not what the script does with the text |
+| Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
+| Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try, whatever the project sets. No input of a fuzz test is chosen by which code the ones before it reached |
+| Tests run | A test, or a script that `dod prop` runs, that never reads its input. dod counts the runs, and not what is done with the input |
+| Tests run | A bolero test in another layer than fuzz. It runs there on the inputs that the project keeps for it, and on no other |
+| Tests run | A smoke test that starts something else than what ships, or a contract test that checks too little. dod reads that it ran and passed |
+| Tests run | A library that has another name than on main, or that the change takes out. It is listed |
+| Tests run | A library whose copy on main cargo-semver-checks cannot read. It is listed |
+| Tests run | A break that cargo-semver-checks has no check for, such as a function that does another thing under the same name and types |
+| Tests run | A break that shows only with the versions in the project's `Cargo.lock`. cargo-semver-checks builds both copies with the newest versions their manifests allow |
 | Tests run | A build script, a macro or a test that changes the tools or the report while it runs |
 | Tests run | Tests that main's command found, where main named a command that dod does not start. The command is listed |
 | Tests run | A fault that only a layer after the merge would find in this change. The next change is judged on main's run |

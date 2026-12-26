@@ -56,7 +56,7 @@ not done  1 to fix, 10 of 14 rules met
 | `dod report` | Prints the same report and never refuses |
 | `dod release <tag>` | Judges the checked-out commit as the release of that tag |
 | `dod show [<part>]` | Opens an issue, a rule or a file of the last report |
-| `dod prop <file or folder>...` | Runs Shell property tests, each on 256 generated texts |
+| `dod prop [--bytes] <file or folder>...` | Runs Shell property or fuzz tests, each on 256 generated inputs |
 | `dod block` | Prints the standard's text for your `AGENTS.md` |
 
 ## What a pass means

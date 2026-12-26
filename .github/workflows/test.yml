@@ -112,7 +112,7 @@ jobs:
           echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
 
       # The samples of models run TLC with the Java that a runner has.
-      - name: Install cargo-llvm-cov, llvm-tools, betterleaks and TLC, which the samples run
+      - name: Install cargo-llvm-cov, cargo-semver-checks, llvm-tools, betterleaks and TLC, which the samples run
         run: sh proofs/setup.sh "$RUNNER_TEMP/bin"
 
       - name: Tests

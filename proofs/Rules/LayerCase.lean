@@ -3,7 +3,10 @@ import Rules.Judge
 /-
 Reads the cases about test layers, which R1, R2, R9 and R13 share. No proof rests on it.
   layer <layer> <code> <pin> <tests> <main's> <change's> <command>...   a layer of the gate
-    <code> has one letter for each tracked file: `c` for code and `n` for none, or `-` for no file
+    <code> has one letter for each tracked file: `s` for a script that starts with `#!`, `c` for
+      other code and `n` for none, or `-` for no file. `/` and the packages may follow, `?` where
+      nobody could read one, or split by `,`: `p` where one has a program, `l` where it has a
+      library, `r` where a registry may take it, `m` where main's may go there, or `-` for none
     <tests> is `?` for no report, `-` for a report of none, or tests split by `,`: `p` or `f`, then
       the inputs tried, and then `!` for a config of a model that has to break a promise
     <main's> is `?` for not known, `-` for none, or names split by `,`
@@ -54,6 +57,10 @@ def layer : String → IO Layer
   | "property" => pure .property
   | "end-to-end" => pure .endToEnd
   | "model" => pure .model
+  | "fuzz" => pure .fuzz
+  | "smoke" => pure .smoke
+  | "library-contract" => pure .libraryContract
+  | "program-contract" => pure .programContract
   | word => throw <| IO.userError s!"no layer is named {word}"
 
 /-- `-` is an empty list, and the others are split by `,`. -/
@@ -102,7 +109,21 @@ def pinName : Pin → String
   | .differs => "differs"
   | .absent => "absent"
 
-def code (word : String) : List Bool := if word = "-" then [] else word.toList.map (· == 'c')
+def package (word : String) : Package where
+  hasProgram := word.contains 'p'
+  hasLibrary := word.contains 'l'
+  isPublished := word.contains 'r'
+  isPublishedOnMain := word.contains 'm'
+
+def letters (word : String) : List Char := if word = "-" then [] else word.toList
+
+def code (word : String) : List Bool := (letters word).map (· != 'n')
+
+def project (word : String) : IO Tracked := do
+  let [files, packages] := (word.splitOn "/") ++ (if word.contains '/' then [] else ["-"])
+    | throw <| IO.userError s!"no project reads {word}"
+  return { code := code files, scripts := (letters files).map (· == 's'),
+           packages := ← known packages (pure ∘ package) }
 
 def tests : Option (List Test) → String
   | none => "?"
@@ -118,7 +139,7 @@ def answer : List String → IO (Option String)
       layer := ← layer inLayer, command, pin := ← pin state, runs := .gate,
       mainsRuns := some .gate, newest := .unknown, tests := ← known ran test, found := none,
       mains := ← known mains pure, change := ← list change entry }
-    let result := layerStatus (code files) facts
+    let result := layerStatus (← project files) facts
     return some s!"{name result} {exitCode [result]}"
   | "late" :: inLayer :: files :: state :: own :: other :: last :: ran :: found :: mains ::
       change :: command => do
@@ -127,7 +148,7 @@ def answer : List String → IO (Option String)
       mainsRuns := if other = "?" then none else some (runs other), newest := ← newest last,
       tests := ← known ran test, found := ← known found mustFail, mains := ← known mains pure,
       change := ← list change entry }
-    let result := layerStatus (code files) facts
+    let result := layerStatus (← project files) facts
     let place := match facts.source with
       | .gate => "gate"
       | .main => "main"

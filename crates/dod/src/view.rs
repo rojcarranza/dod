@@ -497,8 +497,13 @@ impl View<'_> {
     }
 
     /// One line for a rule whose every check is set aside, at the first of them. In a rule that
-    /// applies, a check for a language the project does not hold says nothing.
+    /// applies, a kind of test that the project does not need has a line, and a check for a
+    /// language that it does not hold says nothing.
     fn set_aside(&self, check: &CheckEntry) -> Option<String> {
+        if check.layer.is_some() {
+            let name = rule_and_layer(check);
+            return Some(format!("{name}: {}: {}", check.result, check.detail));
+        }
         let checks = || {
             let checks = self.report.checks.iter();
             checks.filter(|other| other.rule == check.rule)

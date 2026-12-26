@@ -95,6 +95,20 @@ pub const LLVM_COV: Pinned = Pinned {
 };
 
 /// mise has no short name for it.
+pub const SEMVER_CHECKS: Pinned = Pinned {
+    name: "cargo-semver-checks",
+    names: &[
+        "aqua:obi1kenobi/cargo-semver-checks",
+        "github:obi1kenobi/cargo-semver-checks",
+        "ubi:obi1kenobi/cargo-semver-checks",
+        "cargo:cargo-semver-checks",
+        "cargo-semver-checks",
+    ],
+    is_rust: false,
+    release: three_numbers,
+};
+
+/// mise has no short name for it.
 pub const BASHCOV: Pinned = Pinned {
     name: "bashcov",
     names: &["gem:bashcov", "bashcov"],

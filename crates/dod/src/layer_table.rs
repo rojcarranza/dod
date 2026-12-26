@@ -12,7 +12,7 @@ const HEADING: &str = "Test layers";
 const COLUMNS: [&str; 3] = ["layer", "command", "runs"];
 
 /// Every layer by its name in the table, with a command to show what one looks like.
-const LAYERS: [(Layer, &str, Example); 6] = [
+const LAYERS: [(Layer, &str, Example); 10] = [
     (Layer::Static, "static", Example::same("dod check --static")),
     (
         Layer::Unit,
@@ -47,6 +47,37 @@ const LAYERS: [(Layer, &str, Example); 6] = [
         },
     ),
     (Layer::Model, "model", Example::same("tlc models")),
+    (
+        Layer::Fuzz,
+        "fuzz",
+        Example {
+            rust: "cargo nextest run --test 'fuzz_*'",
+            shell: "dod prop --bytes tests/fuzz",
+        },
+    ),
+    (
+        Layer::Smoke,
+        "smoke",
+        Example {
+            rust: "cargo nextest run --test 'smoke_*'",
+            shell: "bats tests/smoke",
+        },
+    ),
+    // One layer to who reads the table. A library's row and a program's are told apart by what they
+    // start.
+    (
+        Layer::LibraryContract,
+        "contract",
+        Example::same("cargo semver-checks"),
+    ),
+    (
+        Layer::ProgramContract,
+        "contract",
+        Example {
+            rust: "cargo nextest run --test 'contract_*'",
+            shell: "bats tests/contract",
+        },
+    ),
 ];
 
 /// A command as a project in one language names it.
@@ -76,13 +107,14 @@ pub fn name(layer: Layer) -> &'static str {
     named.map_or("", |(_, name, _)| name)
 }
 
-/// The rows that a rule file with no table may start from.
-pub fn example(language: Language) -> String {
-    let rows = LAYERS
+/// The rows that a rule file with no table may start from, for the layers that the project needs.
+pub fn example(language: Language, needs: impl Fn(Layer) -> bool) -> String {
+    let needed = LAYERS.iter().filter(|(layer, ..)| needs(*layer));
+    let rows = needed
         .map(|(_, name, example)| format!("| {name} | `{}` | gate |\n", example.of(language)));
     format!(
         "## {HEADING}\n\n| Layer | Command | Runs |\n|---|---|---|\n{}",
-        rows.concat()
+        rows.collect::<String>()
     )
 }
 
@@ -103,23 +135,28 @@ pub struct Row {
     pub command: Result<Command, Fix>,
 }
 
-/// The six layers, or why there is no table to read them from. `language` is that of the examples.
+/// Every layer, or why there is no table to read them from. `language` is that of the examples.
 pub fn read(text: Option<&str>, language: Language) -> Result<Vec<Row>, String> {
     let text = text.ok_or_else(|| format!("no {FILE} is tracked"))?;
     let table = table(text)?;
     Ok(LAYERS
         .map(|(layer, name, example)| {
             let example = example.of(language);
+            let is_own = |cells: &&[Cell; 3]| match layer {
+                Layer::LibraryContract => cells[1].is_of_libraries(),
+                Layer::ProgramContract => !cells[1].is_of_libraries(),
+                _ => true,
+            };
             let rows = table.iter().filter(|cells| cells[0].says(name));
-            let command = match rows.collect::<Vec<_>>()[..] {
+            let command = match rows.filter(is_own).collect::<Vec<_>>()[..] {
                 [] => Err(Fix {
-                    saw: format!("the table has no row for the {name} layer"),
-                    cause: "a project names a command for each of the six layers".into(),
+                    saw: format!("the table has no row for the {}", called(layer)),
+                    cause: "a project names a command for each layer that it needs".into(),
                     write: format!("add the row | {name} | `{example}` | gate |"),
                 }),
-                [cells] => command(layer, name, example, cells),
+                [cells] => command(layer, example, cells),
                 _ => Err(Fix {
-                    saw: format!("the table has more than one row for the {name} layer"),
+                    saw: format!("the table has more than one row for the {}", called(layer)),
                     cause: "dod cannot tell which command counts".into(),
                     write: "keep one row, with one command that runs all of the layer".into(),
                 }),
@@ -141,6 +178,22 @@ impl Cell {
     fn says(&self, word: &str) -> bool {
         self.text.trim().eq_ignore_ascii_case(word)
     }
+
+    /// Whether the command compares libraries, as no other contract test does.
+    fn is_of_libraries(&self) -> bool {
+        let mut words = self.code.iter().flat_map(|code| code.split_whitespace());
+        words.next() == Some("cargo") && words.next() == Some("semver-checks")
+    }
+}
+
+/// The layer in a sentence, where the two contract layers have to be told apart.
+fn called(layer: Layer) -> String {
+    let of = match layer {
+        Layer::LibraryContract => " of libraries",
+        Layer::ProgramContract => " of programs and scripts",
+        _ => "",
+    };
+    format!("{} layer{of}", name(layer))
 }
 
 /// The rows of the first table under the heading, each with its three cells in the order above.
@@ -200,16 +253,12 @@ fn table(text: &str) -> Result<Vec<[Cell; 3]>, String> {
     })
 }
 
-fn command(
-    layer: Layer,
-    name: &str,
-    example: &str,
-    [_, command, runs]: &[Cell; 3],
-) -> Result<Command, Fix> {
+fn command(layer: Layer, example: &str, [_, command, runs]: &[Cell; 3]) -> Result<Command, Fix> {
+    let called = called(layer);
     let [text] = &command.code[..] else {
         let saw = match command.code.len() {
-            0 => format!("the {name} layer names no command in backquotes"),
-            _ => format!("the {name} layer names more than one command"),
+            0 => format!("the {called} names no command in backquotes"),
+            _ => format!("the {called} names more than one command"),
         };
         return Err(Fix {
             saw,
@@ -218,7 +267,7 @@ fn command(
         });
     };
     let refused = |why: String| Fix {
-        saw: format!("dod cannot start `{text}` of the {name} layer: {why}"),
+        saw: format!("dod cannot start `{text}` of the {called}: {why}"),
         cause: "dod starts the runner itself, with no shell, and reads the runner's own report"
             .into(),
         write: format!("name a command such as `{example}`"),
@@ -226,14 +275,22 @@ fn command(
     let words = command_line::words(text).map_err(refused)?;
     let runner = runner(layer, &words).ok_or_else(|| Fix {
         saw: match layer {
-            Layer::Static => format!("the {name} layer's command is `{text}`"),
-            _ => format!("`{text}` of the {name} layer starts no runner dod knows"),
+            Layer::Static => format!("the {called}'s command is `{text}`"),
+            _ => format!("`{text}` of the {called} {}", fault(layer, &words)),
         },
         cause: "a layer counts by the tests its runner reports, and never by an exit code alone"
             .into(),
         write: match layer {
             Layer::Static => format!("name `{example}`, dod's own first stage"),
             Layer::Model => format!("name a command that starts with `tlc`, such as `{example}`"),
+            Layer::LibraryContract => format!(
+                "write `{example}` with no word behind it. dod compares every library that a \
+                 registry may take with main's"
+            ),
+            Layer::Fuzz => format!(
+                "name a command that starts with `cargo nextest run` or `dod prop --bytes`, such \
+                 as `{example}`"
+            ),
             _ => format!(
                 "name a command that starts with `cargo nextest run`, `bats` or `dod prop`, such \
                  as `{example}`"
@@ -245,12 +302,24 @@ fn command(
         text: text.clone(),
         words,
         selection,
-        runs: place(layer, name, runs)?,
+        runs: place(layer, runs)?,
     })
 }
 
-/// Only the last two layers may run after the merge, in a workflow that dod can ask GitHub for.
-fn place(layer: Layer, name: &str, runs: &Cell) -> Result<Runs, Fix> {
+/// Why a layer's command starts no runner that counts there.
+fn fault(layer: Layer, words: &[String]) -> &'static str {
+    let gives_bytes = words.starts_with(&["dod".into(), "prop".into(), "--bytes".into()]);
+    match layer {
+        Layer::LibraryContract => "has an option, and dod passes none on",
+        Layer::Fuzz => "starts no runner that gives its tests raw bytes",
+        _ if gives_bytes => "gives its tests raw bytes, which is for the fuzz layer",
+        _ => "starts no runner dod knows",
+    }
+}
+
+/// Only end-to-end tests and models may run after the merge, in a workflow that dod can ask GitHub
+/// for.
+fn place(layer: Layer, runs: &Cell) -> Result<Runs, Fix> {
     const AFTER: &str = "after merge:";
     // The workflow may stand in backquotes, by itself or with the words before it.
     let text = [&runs.text, &runs.code.concat()].map(|part| part.trim().to_string());
@@ -271,7 +340,7 @@ fn place(layer: Layer, name: &str, runs: &Cell) -> Result<Runs, Fix> {
         text => format!("`{text}`"),
     };
     Err(Fix {
-        saw: format!("the Runs column says {says} for the {name} layer"),
+        saw: format!("the Runs column says {says} for the {}", called(layer)),
         cause: if may_wait {
             "the layer runs in the gate, or after the merge in a workflow that dod asks GitHub \
              for by its file"

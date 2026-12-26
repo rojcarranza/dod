@@ -194,11 +194,14 @@ fn rpt_1_the_list_and_every_part_that_show_opens() {
         "\
 nothing to fix in tests run yet: tests run, coverage and what was asked for start once format, lint and files are met
 tests run, static: fail: rules of the first stage that did not pass: format, lint, files
+tests run, smoke: does not apply: no package has a program or may go to a registry, and no tracked script starts with `#!`
+tests run, contract: does not apply: no package has a program, no library may go to a registry, and no tracked script starts with `#!`
 tests run, unit: not run: a stage before this one did not pass: format, lint, files
 tests run, integration: not run: a stage before this one did not pass: format, lint, files
 tests run, property: not run: a stage before this one did not pass: format, lint, files
 tests run, end-to-end: not run: a stage before this one did not pass: format, lint, files
 tests run, model: not run: a stage before this one did not pass: format, lint, files
+tests run, fuzz: not run: a stage before this one did not pass: format, lint, files
 "
     );
     assert_eq!(
@@ -232,11 +235,13 @@ fn rpt_1_a_failed_test_is_opened_where_it_failed() {
             "\
 tests run  1 to fix
 1 of 1  src/lib.rs:9:9  tests::doubles_two
-  asks: The rule file names one command for each of the six test layers: static, unit, \
-integration, property, end-to-end and model.
+  asks: The rule file names one command for each test layer that the project needs: static, unit, \
+integration, property, end-to-end, model and fuzz, and smoke and contract once it has a program, a \
+script or a package for a registry.
   met when: in each layer the gate runs, at least one test ran and passed and none failed, and \
-each property test ran its cases. An end-to-end or model layer that runs after the merge \
-passed in its newest run on main.
+each property and fuzz test ran on generated inputs. A library that a registry may take keeps \
+main's contract, or raises its version as far as the break asks. An end-to-end or model layer that \
+runs after the merge passed in its newest run on main.
   saw: tests::doubles_two failed
   cause: a layer passes when a test of it ran, every one passed, and none that main's command runs \
 is left out
@@ -248,7 +253,7 @@ is left out
 {title_of}\
 ✓ met      rule file, honest tests, fixes bring tests, format, lint, types, files, secrets, proven merge, exceptions, release
 · noted    4 that refuse nothing: dod show noted
-· waiting  integration, property, end-to-end and model tests start once the unit tests pass
+· waiting  integration, property, end-to-end, model and fuzz tests start once the unit tests pass
 · waiting  coverage and what was asked for start once the unit tests pass
 
 ✗ tests run  1 to fix

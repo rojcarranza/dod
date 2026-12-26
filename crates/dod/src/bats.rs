@@ -257,6 +257,7 @@ impl<'a> Bats<'a> {
             tests,
             said,
             milliseconds,
+            ..Ran::none()
         })
     }
 }

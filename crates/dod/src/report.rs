@@ -23,7 +23,7 @@ pub struct Fix {
 }
 
 /// Named in the report, and no reason to refuse.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Listed {
     pub saw: String,
     pub write: String,

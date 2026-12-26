@@ -95,20 +95,50 @@ theorem both_clean (own mains : Option ToolRun) (ran : stricter own mains = some
   rcases own with _ | own <;> rcases mains with _ | mains <;>
     (try cases own) <;> (try cases mains) <;> simp_all [stricter]
 
+/-- What makes a project need a layer. Each asks for code. A smoke test is needed where a script
+starts with `#!`, or a package has a program or may go to a registry, by its own manifest or by
+main's. A contract test is needed for a library that may go there, and for a program or a script. -/
+def Needs (layer : Layer) (project : Tracked) : Prop :=
+  true ∈ project.code ∧
+    match layer with
+    | .smoke => true ∈ project.scripts ∨ ∃ packages, project.packages = some packages ∧
+        ∃ package ∈ packages, package.hasProgram = true ∨ package.isPublished = true ∨
+          package.isPublishedOnMain = true
+    | .programContract => true ∈ project.scripts ∨ ∃ packages, project.packages = some packages ∧
+        ∃ package ∈ packages, package.hasProgram = true
+    | .libraryContract => ∃ packages, project.packages = some packages ∧
+        ∃ package ∈ packages, package.hasLibrary = true ∧
+          (package.isPublished = true ∨ package.isPublishedOnMain = true)
+    | _ => True
+
+/-- A layer applies exactly where the project needs it. -/
+theorem applies_needs (layer : Layer) (project : Tracked) :
+    applies layer project = some true ↔ Needs layer project := by
+  unfold applies Needs
+  by_cases code : true ∈ project.code
+  · cases layer <;> simp only [List.contains_iff_mem, code, ite_true, true_and] <;>
+      (try simp) <;> by_cases script : true ∈ project.scripts <;>
+        simp [script, Package.ships]
+  · simp [code]
+
 /-- What a test layer has when it reads as pass. -/
-theorem layer_clean (code : List Bool) (facts : LayerFacts)
-    (passed : layerStatus code facts = Status.pass) :
-    (runner facts.layer facts.command).isSome = true ∧ facts.pin = Pin.matches ∧
-      ownRun facts = some ToolRun.clean ∧ keptRun facts = some ToolRun.clean := by
+theorem layer_clean (project : Tracked) (facts : LayerFacts)
+    (passed : layerStatus project facts = Status.pass) :
+    Needs facts.layer project ∧
+      (runner facts.layer facts.command).isSome = true ∧ facts.pin = Pin.matches ∧
+        ownRun facts = some ToolRun.clean ∧ keptRun facts = some ToolRun.clean := by
   unfold layerStatus at passed
   split at passed
-  · split at passed
+  · contradiction
+  · contradiction
+  · rename_i needed
+    split at passed
     · contradiction
     · rename_i known
       obtain ⟨pinned, ran⟩ := ran_clean _ _ passed
       obtain ⟨own, mains⟩ := both_clean _ _ ran
-      exact ⟨by simpa [Option.isSome_iff_ne_none] using known, pinned, own, mains⟩
-  · contradiction
+      exact ⟨(applies_needs _ _).mp needed, by simpa [Option.isSome_iff_ne_none] using known,
+        pinned, own, mains⟩
 
 /-- Main's run stands for a layer only when the layer waits for the merge and that run passed, with
 a test that passed and none that failed. -/
@@ -332,7 +362,7 @@ theorem R1 :
           (∀ lines, file.1.codeLines = some lines → 1000 < lines →
             ∃ old before, file.2 = some old ∧ old.codeLines = some before ∧ 1000 < before) ∧
           (file.1.isBuilt = true → ∃ old, file.2 = some old ∧ old.isBuilt = true)) ∧
-    (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
+    (∀ (project : Tracked) (facts : LayerFacts), layerStatus project facts = Status.pass →
       facts.pin = Pin.matches ∧ facts.mains.isSome = true ∧
         (testsRun facts.layer facts.tests = some ToolRun.clean ∨
           (facts.layer = Layer.endToEnd ∨ facts.layer = Layer.model) ∧
@@ -357,7 +387,7 @@ theorem R1 :
           ∀ tag ∈ tags, ∃ theirs, tagVersion tag = some theirs ∧ newer theirs mine = false) := by
   refine ⟨exit_clean, rules_clean, tool_clean,
     fun language tracked pin own mains main passed => ?_,
-    fun pin own mains passed => ?_, files_kept, fun code facts passed => ?_,
+    fun pin own mains passed => ?_, files_kept, fun project facts passed => ?_,
     fun results tests known all =>
       exit_clean results (by simp [exitCode, stage_clean _ _ known all]),
     pin_matches, pins_match, merge_held⟩
@@ -370,7 +400,7 @@ theorem R1 :
   · obtain ⟨pinned, ran⟩ := ran_clean pin _ passed
     obtain ⟨own_clean, mains_clean⟩ := both_clean _ _ ran
     exact ⟨pinned, secrets_clean own own_clean, secrets_clean mains mains_clean⟩
-  · obtain ⟨_, pinned, own, mains⟩ := layer_clean code facts passed
+  · obtain ⟨_, _, pinned, own, mains⟩ := layer_clean project facts passed
     refine ⟨pinned, ?_, ?_⟩
     · rcases has : facts.mains with _ | mains
       · simp [keptRun, has] at mains

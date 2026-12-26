@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::llvm_cov;
+use crate::nextest;
 use crate::sides::{Tree, put};
 
 #[derive(Default)]
@@ -91,9 +92,8 @@ fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
                 .dropped
                 .push(format!("{file} sets {name}, which dod does not follow"));
         }
-        let runners = ["NEXTEST", "PROPTEST_"];
         env.retain(|name, value| {
-            let mut runners = runners.iter().chain(&llvm_cov::VARIABLES);
+            let mut runners = nextest::VARIABLES.iter().chain(&llvm_cov::VARIABLES);
             let is_kept = !runners.any(|start| name.starts_with(start));
             if !is_kept {
                 let saw = format!("{file} sets {name}, which dod does not follow");

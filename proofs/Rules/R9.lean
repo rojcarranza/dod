@@ -6,26 +6,30 @@ import Rules.ExceptionCase
 
 /-
 R9: a rule is set aside only when the condition it names holds on the tracked files or on the
-change. The rules built so far are Types, whose condition is that no Rust file is tracked, Format and
-Lint, whose condition is that no file in Rust or Shell is, Files, Secrets and What was asked for,
-which name no condition and so are never set aside, Tests run, whose condition is that no tracked
-file is code, Release, whose condition is that no version file is tracked, on main or in the change,
-Coverage, whose condition is that the change adds no line of executable code, Honest tests, whose
-condition is that no tracked file is code, Fixes bring tests, whose condition is that the change
-touches no code, and Exceptions, which names no condition.
+change. The rules built so far are Types, whose condition is that no Rust file is tracked, Format
+and Lint, whose condition is that no file in Rust or Shell is, Files, Secrets and What was asked
+for, which name no condition and so are never set aside, Tests run, whose condition is that no
+tracked file is code, with a condition of its own for the smoke and the contract tests in it,
+Release, whose condition is that no version file is tracked, on main or in the change, Coverage,
+whose condition is that the change adds no line of executable code, Honest tests, whose condition is
+that no tracked file is code, Fixes bring tests, whose condition is that the change touches no code,
+and Exceptions, which names no condition.
 Covers `tool_status`, `lint_status`, `rule_status`, `secret_status`, `files_status`, `layer_status`,
-which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`,
-`coverage_status` in `crates/core/src/coverage.rs`, `asked_status` in
+which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`, `applies` in
+`crates/core/src/kinds.rs`, `coverage_status` in `crates/core/src/coverage.rs`, `asked_status` in
 `crates/core/src/acceptance.rs`, and `honest_tests_status`, `fixes_status` and `exceptions_status` in
-`crates/core/src/exceptions.rs`: a check of a tool is set aside only when no
-tracked file is in its language, a rule only when one of its checks is and each of the others is too
-or is a stated line, and so Format, with a check for each language, and Lint, with one for Rust and
-two for Shell, only when every tracked file is in neither; a layer only when no tracked file is code;
-Release only when main's files are known and neither side tracks a version file; Coverage only when
-the change is known, dod reads no statement in any line of it, and either the pinned tool left its
-file and that holds none of them, or each line is a comment; Honest tests only when no tracked file is
-code; Fixes bring tests only when the change is known and no file it touches is code; and Exceptions
-never.
+`crates/core/src/exceptions.rs`: a check of a tool is set aside only when no tracked file is in
+its language, a rule only when one of its checks is and each of the others is too or is a stated
+line, and so Format, with a check for each language, and Lint, with one for Rust and two for Shell,
+only when every tracked file is in neither; a layer only when no tracked file is code, but for
+these: a smoke test also when every package is known, none has a program or may go to a registry, by
+the change or by main, and no script starts with `#!`, the contract test of a library also when
+every package is known and none with a library may go there, and that of a program also when none
+has a program and no script starts with `#!`; Release only when main's files are known and neither
+side tracks a version file; Coverage only when the change is known, dod reads no statement in any
+line of it, and either the pinned tool left its file and that holds none of them, or each line is a
+comment; Honest tests only when no tracked file is code; Fixes bring tests only when the change is
+known and no file it touches is code; and Exceptions never.
 -/
 open Judge
 
@@ -56,8 +60,18 @@ theorem R9 :
         (main : List Given),
       releaseStatus tracked mains change main = Status.doesNotApply →
         ∃ names, mains = some names ∧ ∀ path ∈ tracked ++ names, isVersionFile path = false) ∧
-    (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.doesNotApply →
-      ∀ is_code ∈ code, is_code = false) ∧
+    (∀ (project : Tracked) (facts : LayerFacts),
+      layerStatus project facts = Status.doesNotApply →
+        (∀ is_code ∈ project.code, is_code = false) ∨
+          ∃ packages, project.packages = some packages ∧
+            (facts.layer = Layer.libraryContract ∧ (∀ package ∈ packages,
+                package.hasLibrary = true →
+                  package.isPublished = false ∧ package.isPublishedOnMain = false) ∨
+              (∀ is_script ∈ project.scripts, is_script = false) ∧
+                (∀ package ∈ packages, package.hasProgram = false) ∧
+                  (facts.layer = Layer.programContract ∨
+                    facts.layer = Layer.smoke ∧ ∀ package ∈ packages,
+                      package.isPublished = false ∧ package.isPublishedOnMain = false))) ∧
     (∀ (pin : Pin) (files : Option (List Covered)) (isMeasured : Bool),
       coverageStatus pin files isMeasured = Status.doesNotApply →
         ∃ known, files = some known ∧
@@ -171,16 +185,32 @@ theorem R9 :
         cases version : isVersionFile path
         · rfl
         · exact absurd (List.any_eq_true.mpr ⟨path, member, version⟩) none
-  · intro code facts aside is_code member
+  · intro project facts aside
+    have never : ∀ flags : List Bool, true ∉ flags → ∀ flag ∈ flags, flag = false := by
+      intro flags none flag member
+      cases flag
+      · rfl
+      · exact absurd member none
     unfold layerStatus at aside
     split at aside
+    · contradiction
+    · rename_i unneeded
+      unfold Judge.applies at unneeded
+      by_cases code : true ∈ project.code
+      · refine .inr ?_
+        rcases known : project.packages with _ | packages <;>
+          cases layer : facts.layer <;>
+            by_cases script : true ∈ project.scripts <;>
+              simp [code, layer, script, known, Package.ships] at unneeded ⊢
+        · exact ⟨fun package member => (unneeded package member).1,
+            fun package member => (unneeded package member).2⟩
+        · exact unneeded
+        · exact unneeded
+        · exact unneeded
+      · exact .inl (never _ code)
     · split at aside
       · contradiction
       · exact absurd aside (applies facts.pin _)
-    · rename_i none
-      cases is_code
-      · rfl
-      · exact absurd (by simpa using member) none
   · intro pin files isMeasured aside
     unfold coverageStatus at aside
     split at aside

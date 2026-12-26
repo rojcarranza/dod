@@ -7,6 +7,7 @@ mod bashcov;
 mod bats;
 mod betterleaks;
 mod binaries;
+mod bolero;
 mod cargo;
 mod cargo_config;
 mod changed_lines;
@@ -15,6 +16,7 @@ mod clippy;
 mod code_lines;
 mod command_line;
 mod contents;
+mod contract;
 mod coverage;
 mod coverage_words;
 mod env_files;
@@ -23,12 +25,15 @@ mod files;
 mod fixes;
 mod format;
 mod function_lines;
+mod generators;
 mod github;
 mod hidden;
 mod honest_tests;
 mod included;
+mod inputs;
 mod issues;
 mod languages;
+mod layer_faults;
 mod layer_table;
 mod levels;
 mod limits;
@@ -36,6 +41,7 @@ mod lint;
 mod llvm_cov;
 mod marked;
 mod marks;
+mod needs;
 mod nextest;
 mod nextest_config;
 mod notes;
@@ -43,7 +49,6 @@ mod pins;
 mod programs;
 mod progress;
 mod prop;
-mod proptest;
 mod proven_merge;
 mod release;
 mod report;
@@ -100,7 +105,7 @@ use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
                      dod release <tag>, \
-                     dod show [<number, rule, file, noted, rules or all>], dod prop <file or folder>..., or dod block";
+                     dod show [<number, rule, file, noted, rules or all>], dod prop [--bytes] <file or folder>..., or dod block";
 /// The run could not judge, which is neither a pass nor a refusal.
 const COULD_NOT_JUDGE: u8 = 2;
 
@@ -370,10 +375,10 @@ fn at_most(files: &[File], asked: &Asked) -> usize {
     // Proven merge, the rule file, what was asked for, files, secrets, release and the three rules
     // on tests and exceptions are about no language.
     let first = 9 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
-    // The layers of the tests, and the coverage of each language.
+    // Eight layers of tests and that of a library's contract, and the coverage of each language.
     let layers = match asked.only_static {
         true => 0,
-        false => 5 + holds(Language::Rust) + holds(Language::Shell),
+        false => 8 + 2 * holds(Language::Rust) + holds(Language::Shell),
     };
     first + layers
 }

@@ -38,6 +38,7 @@ const PRINTS: &str = "\
 }
 ";
 const HOLDS: &str = "#!/usr/bin/env bash\n[ \"$1\" = \"$1\" ]\n";
+const TAKES_ANY_BYTES: &str = "#!/usr/bin/env bash\nbash one.sh >/dev/null\n";
 
 /// main holds a script with a test in each layer that the gate runs, all of which pass, and a model
 /// that waits for the merge. The branch adds `change`. Its whole gate takes seconds.
@@ -50,6 +51,8 @@ fn script_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
     let pins = format!("{}bats {}\n", shell_pins(), version("bats"));
     let integration = PRINTS.replace("prints one", "says one::and no more");
     let end_to_end = PRINTS.replace("prints one", "can be read");
+    let smoke = PRINTS.replace("prints one", "starts");
+    let contract = PRINTS.replace("prints one", "ends its line");
     let mut main = vec![
         (".tool-versions", pins.as_str()),
         ("AGENTS.md", BATS_LAYERS),
@@ -58,6 +61,9 @@ fn script_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
         ("tests/integration/one.bats", &integration),
         ("tests/property/holds.sh", HOLDS),
         ("tests/e2e/one.bats", &end_to_end),
+        ("tests/fuzz/takes_any_bytes.sh", TAKES_ANY_BYTES),
+        ("tests/smoke/one.bats", &smoke),
+        ("tests/contract/one.bats", &contract),
     ];
     main.extend_from_slice(&MODELS);
     main.extend_from_slice(on_main);

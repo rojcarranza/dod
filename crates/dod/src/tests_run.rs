@@ -1,5 +1,5 @@
-//! The tests run rule: the layers of the rule file's table, in stages, the cheapest first. A stage
-//! that fails is finished, and the ones after it are not started.
+//! The tests run rule: the layers of the rule file's table that the project needs, in stages, the
+//! cheapest first. A stage that fails is finished, and the ones after it are not started.
 
 use std::cell::{OnceCell, RefCell};
 use std::path::Path;
@@ -14,19 +14,29 @@ use crate::check::Outcome;
 use crate::files::{self, text};
 use crate::github::{Answer, Host};
 use crate::issues::{Issue, Wait};
+use crate::layer_faults::{Faults, failed, passed, slow, untried, without_programs};
 use crate::layer_table::{self, Command, Row};
+use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
 use crate::runners::{Notes, Ran, Runners, Selection};
-use crate::sides::{Sides, Tree};
+use crate::sides::Sides;
 use crate::toolchain::Toolchain;
-use crate::{alone, languages, nextest, progress, rule_file, tlc};
+use crate::{alone, contract, languages, nextest, progress, rule_file, tlc};
 
 pub const RULE: &str = "tests run";
 
 /// The stages after the static layer whose tests show which lines ran.
 const STAGES: [&[Layer]; 2] = [&[Layer::Unit], &[Layer::Integration, Layer::Property]];
-/// The last stage: the slowest layers, and the only ones that may wait for the merge.
-const LAST: &[Layer] = &[Layer::EndToEnd, Layer::Model];
+/// The last stage: the slowest layers, whose tests count for no line, and the only ones that may
+/// wait for the merge.
+const LAST: &[Layer] = &[
+    Layer::EndToEnd,
+    Layer::Model,
+    Layer::Fuzz,
+    Layer::Smoke,
+    Layer::LibraryContract,
+    Layer::ProgramContract,
+];
 
 /// The rule's checks up to the last stage, apart by what the first stage alone can judge.
 #[derive(Default)]
@@ -79,17 +89,20 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
     };
     let table = text(project.root, project.names, rule_file::FILE)
         .and_then(|text| layer_table::read(text.as_deref(), language));
+    let needs = Needs::read(project);
     let mut layers = Layers {
         project,
-        code: languages::code(project.root, project.tracked),
         runners: project.sides.map(|sides| Runners {
             project: project.root,
             tracked: project.tracked,
             tree: &sides.change.tree,
+            main: sides.main.as_ref().ok().map(|main| &main.side.tree),
+            libraries: needs.libraries.clone(),
             toolchain: project.toolchain,
             notes: project.notes,
             tlc: OnceCell::new(),
         }),
+        needs,
         rows: Vec::new(),
         mains: mains(project, language),
         change: OnceCell::new(),
@@ -100,19 +113,24 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
         alone: RefCell::default(),
     };
     let mut judged = Judged::default();
-    if !layers.code.contains(&true) {
+    if !layers.needs.has_code() {
         let status = layers.status(Layer::Static, None, Pin::Matches, Gathered::default());
         let outcome = Outcome::new(status, "no code is tracked".into());
         judged.first.push(entry(None, outcome));
         return (judged, layers);
     }
     match table {
-        Ok(rows) => layers.rows = rows,
+        // No test of a kind that the project does not need runs, and none is asked for.
+        Ok(rows) => {
+            let needs = |row: &Row| layers.needs.applies(row.layer) != Some(false);
+            layers.rows = rows.into_iter().filter(needs).collect();
+        }
         Err(why) => {
             let status = layers.status(Layer::Static, None, Pin::Matches, Gathered::default());
+            let needs = |layer| layers.needs.applies(layer) == Some(true);
             judged
                 .first
-                .push(entry(None, no_table(status, &why, language)));
+                .push(entry(None, no_table(status, &why, language, needs)));
             judged.waits = Some((
                 Wait::Stage(vec![RULE.into()]),
                 waits_for("the table of the test layers"),
@@ -124,13 +142,16 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
     let (is_static_named, results) = (layers.rows[0].command.is_ok(), report::results(first));
     judged.first.push(layers.first(&layers.rows[0], &results));
     for row in &layers.rows[1..] {
-        if let Err(fix) = layers.runs(row) {
+        let is_needed = layers.needs.applies(row.layer).is_some();
+        if let (true, Err(fix)) = (is_needed, layers.runs(row)) {
             let status = layers.status(row.layer, None, Pin::Matches, Gathered::default());
             judged
                 .first
                 .push(entry(Some(row.layer), bad_row(status, fix)));
         }
     }
+
+    judged.first.extend(layers.set_aside());
 
     layers.before = named(&results);
     // The static layer says again what the rules did, unless its own row is at fault.
@@ -190,7 +211,12 @@ fn mains(project: &Project, language: Language) -> Option<Vec<Row>> {
     Some(layer_table::read(text.as_deref(), language).unwrap_or_default())
 }
 
-fn no_table(status: Status, why: &str, language: Language) -> Outcome {
+fn no_table(
+    status: Status,
+    why: &str,
+    language: Language,
+    needs: impl Fn(Layer) -> bool,
+) -> Outcome {
     let fix = Fix {
         saw: why.into(),
         cause: "dod runs the tests of the commands that the rule file names, and of no others"
@@ -198,7 +224,7 @@ fn no_table(status: Status, why: &str, language: Language) -> Outcome {
         write: format!(
             "add a table such as this one to {}, with a command that runs tests in each layer:\n{}",
             rule_file::FILE,
-            layer_table::example(language).trim_end()
+            layer_table::example(language, needs).trim_end()
         ),
     };
     let words = why.strip_prefix("AGENTS.md has ").unwrap_or(why);
@@ -275,7 +301,7 @@ struct Known<'c> {
 
 pub struct Layers<'a> {
     project: &'a Project<'a>,
-    code: Vec<bool>,
+    needs: Needs,
     /// `None` when no file is tracked in a language that dod judges.
     runners: Option<Runners<'a>>,
     /// The change's own table, or no row where there is none to judge by.
@@ -316,8 +342,13 @@ impl Layers<'_> {
     fn stage(&mut self, stage: &[Layer]) -> Vec<Check> {
         let mut ran = Vec::new();
         for row in self.rows.iter().filter(|row| stage.contains(&row.layer)) {
-            if let Ok(command) = self.runs(row) {
-                ran.push(self.judge(row.layer, command));
+            if self.needs.applies(row.layer).is_none() {
+                ran.push(self.unknown(row.layer));
+            } else if let Ok(command) = self.runs(row)
+                // Only the static layer's command starts no runner.
+                && let Some(selection) = &command.selection
+            {
+                ran.push(self.judge(row.layer, command, selection));
             }
         }
         // The layers that wait all name the one stage they wait for.
@@ -345,7 +376,7 @@ impl Layers<'_> {
             mains: known.mains.as_deref(),
             change: self.known_change(),
         };
-        layer_status(&self.code, &facts)
+        layer_status(self.needs.tracked(), &facts)
     }
 
     /// Main's command for a layer, where main is known and names one that dod can start.
@@ -412,6 +443,7 @@ impl Layers<'_> {
             waits = Some(Wait::Stage(names(&named(results))));
             Outcome::refused(status, fix, String::new())
         };
+        outcome.listed.extend(self.needs.gone());
         if let (Some(sides), Some(_)) = (self.project.sides, self.project.toolchain) {
             let listed = sides.change.unfollowed.iter().map(|saw| Listed {
                 saw: saw.clone(),
@@ -425,23 +457,60 @@ impl Layers<'_> {
         }
     }
 
-    /// A layer of a later stage.
-    fn judge(&self, layer: Layer, command: &Command) -> Check {
-        let waits = |wait: Wait, fix: Fix| {
-            let status = self.status(layer, Some(command), Pin::Matches, Gathered::default());
-            Check {
-                waits: Some(wait),
-                ..entry(Some(layer), Outcome::refused(status, fix, String::new()))
-            }
-        };
-        let selection = match &command.selection {
-            Some(selection) if !self.project.only_static => selection,
-            _ => return waits(Wait::Gate, only_static()),
-        };
+    /// The kinds of test that the project does not need. The report names contract tests once,
+    /// though a library and a program each have their own.
+    fn set_aside(&self) -> Vec<Check> {
+        let is_out = |layer| self.needs.applies(layer) == Some(false);
+        let contracts = [Layer::LibraryContract, Layer::ProgramContract];
+        let kinds = [
+            (Layer::Smoke, is_out(Layer::Smoke)),
+            (Layer::ProgramContract, contracts.into_iter().all(is_out)),
+        ];
+        let out = kinds.into_iter().filter(|(_, is_out)| *is_out);
+        out.map(|(layer, _)| {
+            let status = self.status(layer, None, Pin::Matches, Gathered::default());
+            entry(Some(layer), Outcome::new(status, self.needs.why_not(layer)))
+        })
+        .collect()
+    }
+
+    /// Why a layer of a later stage cannot start yet, where something keeps it.
+    fn waiting(&self, layer: Layer, command: Option<&Command>) -> Option<Check> {
         let results: Vec<Status> = self.before.iter().map(|(_, status)| *status).collect();
-        if !done(&results) {
+        let (wait, fix) = if self.project.only_static {
+            (Wait::Gate, only_static())
+        } else if !done(&results) {
             let stage = Wait::Stage(names(&self.before));
-            return waits(stage, waits_for(&left(&self.before)));
+            (stage, waits_for(&left(&self.before)))
+        } else {
+            return None;
+        };
+        let status = self.status(layer, command, Pin::Matches, Gathered::default());
+        Some(Check {
+            waits: Some(wait),
+            ..entry(Some(layer), Outcome::refused(status, fix, String::new()))
+        })
+    }
+
+    /// A layer of which nobody can tell whether the project needs it.
+    fn unknown(&self, layer: Layer) -> Check {
+        self.waiting(layer, None).unwrap_or_else(|| {
+            let status = self.status(layer, None, Pin::Matches, Gathered::default());
+            let fix = Fix {
+                saw: self.needs.why_not(layer),
+                cause: "the packages of the change and of main say whether the project needs \
+                        these tests"
+                    .into(),
+                write: "mend that, then run dod check again".into(),
+            };
+            entry(Some(layer), Outcome::refused(status, fix, String::new()))
+        })
+    }
+
+    /// A layer of a later stage.
+    fn judge(&self, layer: Layer, command: &Command, selection: &Selection) -> Check {
+        if let Some(waiting) = self.waiting(layer, Some(command)) {
+            return waiting;
         }
 
         let (Some(sides), Some(runners)) = (self.project.sides, &self.runners) else {
@@ -544,7 +613,10 @@ impl Layers<'_> {
                 name: name.clone(),
                 test: *test,
             });
-            self.tests.borrow_mut().extend(tests);
+            // An issue names tests that the project wrote, and dod itself compares a library.
+            if layer != Layer::LibraryContract {
+                self.tests.borrow_mut().extend(tests);
+            }
             if let Selection::Nextest(chosen) = selection {
                 let names = ran.tests.iter().map(|(name, _)| name.clone());
                 let ran_too = (chosen.clone(), names.collect());
@@ -557,8 +629,15 @@ impl Layers<'_> {
                 let starting = self.starting(selection, runners, ran.milliseconds);
                 self.alone.replace(starting);
             }
+            outcome.listed.extend(ran.noted.iter().cloned());
         }
-        outcome.listed.extend(self.not_held(layer));
+        if layer == Layer::LibraryContract {
+            outcome
+                .listed
+                .extend(contract::new_ones(&runners.libraries));
+        } else {
+            outcome.listed.extend(self.not_held(layer));
+        }
         outcome.listed.extend(self.here(layer, command, &after));
         outcome.listed.extend(self.redeclared(selection, runners));
         (outcome, took)
@@ -594,13 +673,16 @@ impl Layers<'_> {
         let mut faults = Faults::default();
         match (&known.ran, &known.after) {
             (Some(Ok(ran)), _) => faults.of_run(layer, command, ran, runners.tree),
-            (Some(Err(())), _) => faults.unread(
-                &format!(
-                    "{} left no report of the tests that agrees with how it ended",
-                    known.selection.tool()
-                ),
-                "mend what the log names",
-            ),
+            (Some(Err(())), _) => {
+                let tool = known.selection.tool();
+                let saw = match layer {
+                    Layer::LibraryContract => format!("{tool} could not compare every library"),
+                    _ => {
+                        format!("{tool} left no report of the tests that agrees with how it ended")
+                    }
+                };
+                faults.unread(&saw, "mend what the log names");
+            }
             (None, Some((workflow, newest))) => {
                 if let Newest::Unknown(gap) = newest {
                     faults.alone(&newest.says(workflow), &gap.mend);
@@ -740,281 +822,6 @@ impl Layers<'_> {
     }
 }
 
-fn passed(layer: Layer, ran: &Ran) -> String {
-    let passed = format!("tests that passed: {}", ran.tests.len());
-    let must_fail = ran.tests.iter().filter(|(_, test)| test.must_fail).count();
-    match ran.tests.iter().map(|(_, test)| test.cases).min() {
-        Some(fewest) if layer == Layer::Model => format!(
-            "configs that gave the verdict they declare: {}. Those that break a promise: \
-             {must_fail}. States that the smallest found: {fewest}",
-            ran.tests.len()
-        ),
-        Some(fewest) if layer == Layer::Property => {
-            format!("{passed}, each on {fewest} generated inputs or more")
-        }
-        _ => passed,
-    }
-}
-
-fn failed(ran: &Ran) -> Vec<&str> {
-    let failed = ran.tests.iter().filter(|(_, test)| !test.passed);
-    failed.map(|(name, _)| name.as_str()).collect()
-}
-
-/// The property tests that passed with no input.
-fn untried(layer: Layer, ran: &Ran) -> Vec<&str> {
-    let is_empty = |test: &Test| layer == Layer::Property && test.passed && test.cases == 0;
-    let untried = ran.tests.iter().filter(|(_, test)| is_empty(test));
-    untried.map(|(name, _)| name.as_str()).collect()
-}
-
-/// What a run of the unit tests with no program on their search path shows.
-fn without_programs(starting: Result<Vec<String>, String>) -> Option<Listed> {
-    match starting {
-        Ok(tests) => (!tests.is_empty()).then(|| Listed {
-            saw: format!(
-                "unit tests that fail with no program on the search path: {}",
-                tests.join(", ")
-            ),
-            write: "test the code without that program, or move them to the integration layer"
-                .into(),
-        }),
-        Err(log) => {
-            let log = log.trim();
-            // What a tool quotes stands below the first line, where a secret is looked for.
-            let gap = if log.contains('\n') { "\n" } else { " " };
-            Some(Listed {
-                saw: format!(
-                    "the unit tests did not run a second time with no program on the search \
-                     path:{gap}{log}"
-                ),
-                write: "look for yourself which of them start a program".into(),
-            })
-        }
-    }
-}
-
-fn slow(layer: Layer, ran: &Ran) -> Option<Listed> {
-    (layer == Layer::Unit && ran.milliseconds > UNIT_MILLISECONDS).then(|| Listed {
-        saw: format!(
-            "the unit tests took {} seconds, over the {} they may take",
-            ran.milliseconds / 1000,
-            UNIT_MILLISECONDS / 1000
-        ),
-        write: "make the slow ones faster, or move them to the integration layer".into(),
-    })
-}
-
-/// Why a layer that was started does not pass, and what mends each point.
-#[derive(Default)]
-struct Faults {
-    saw: Vec<String>,
-    write: Vec<String>,
-    issues: Vec<Issue>,
-    /// Which of those the log tells more of.
-    from_log: Vec<usize>,
-}
-
-impl Faults {
-    fn add(&mut self, saw: &str, write: &str) {
-        self.saw.push(saw.into());
-        self.write.push(write.into());
-    }
-
-    /// One that is an issue as it stands.
-    fn alone(&mut self, saw: &str, write: &str) {
-        self.add(saw, write);
-        self.issue(saw, write, Issue::default());
-    }
-
-    /// One that only the log tells more of.
-    fn unread(&mut self, saw: &str, write: &str) {
-        self.from_log.push(self.issues.len());
-        self.alone(saw, write);
-    }
-
-    fn issue(&mut self, saw: &str, write: &str, known: Issue) {
-        self.issues.push(Issue {
-            words: saw.into(),
-            saw: saw.into(),
-            fix: format!("{write}, then run `dod check` again"),
-            ..known
-        });
-    }
-
-    fn of_run(&mut self, layer: Layer, command: &Command, ran: &Ran, tree: &Tree) {
-        if ran.tests.is_empty() {
-            self.unread(
-                &format!("no test ran for `{}`", command.text),
-                "add a test that the command finds",
-            );
-        }
-        let (failed, untried) = (failed(ran), untried(layer, ran));
-        if !failed.is_empty() {
-            let (saw, each, write) = if layer == Layer::Model {
-                (
-                    "configs that did not give the verdict they declare",
-                    "did not give the verdict it declares",
-                    "mend the design, its spec or the config",
-                )
-            } else {
-                ("tests that failed", "failed", "mend the code or the test")
-            };
-            self.add(
-                &format!("{saw}: {}", failed.join(", ")),
-                &format!("{write} that the log names"),
-            );
-            for name in failed {
-                let said = ran.said.get(name).map_or("", String::as_str);
-                let known = failure(name, said, tree);
-                let own = known.name.clone().unwrap_or_default();
-                self.issue(&format!("{own} {each}"), write, known);
-            }
-        }
-        let must_fail = ran.tests.iter().any(|(_, test)| test.must_fail);
-        if layer == Layer::Model && !ran.tests.is_empty() && !must_fail {
-            self.none_breaks();
-        }
-        if !untried.is_empty() {
-            let write = match command.selection.as_ref().and_then(Selection::language) {
-                Some(Language::Shell) => {
-                    "write them as scripts that `dod prop` runs, or move them to another layer"
-                }
-                _ => "use proptest's `proptest!` for them, or move them to another layer",
-            };
-            self.add(
-                &format!("tests that ran no generated input: {}", untried.join(", ")),
-                write,
-            );
-            for name in untried {
-                self.issue(
-                    &format!("{name} ran no generated input"),
-                    write,
-                    Issue::default(),
-                );
-            }
-        }
-    }
-
-    /// A model that shows nowhere that it can fail.
-    fn none_breaks(&mut self) {
-        self.alone(
-            "no config there has to break a promise",
-            "add a config that leaves out the step that keeps a promise, with the line \
-             `\\* Verdict: breaks <name>` for that promise",
-        );
-    }
-
-    /// The tests that the change's command finds, where main's run stands for the layer.
-    fn of_found(&mut self, layer: Layer, command: &Command, found: &[bool]) {
-        if found.is_empty() {
-            self.alone(
-                &format!("`{}` finds no test in this change", command.text),
-                "add a test that the command finds",
-            );
-        } else if layer == Layer::Model && !found.contains(&true) {
-            self.none_breaks();
-        }
-    }
-
-    fn of_main(&mut self, left: &[&String]) {
-        let left: Vec<&str> = left.iter().map(|name| name.as_str()).collect();
-        if !left.is_empty() {
-            let write = "have the change's commands run them too, a property test in the property \
-                         layer and one that main runs in the gate in a layer of the gate";
-            self.add(
-                &format!(
-                    "tests that main's command runs and the change's do not: {}",
-                    left.join(", ")
-                ),
-                write,
-            );
-            for name in left {
-                let saw = format!("main's command runs {name}, and the change's do not");
-                self.issue(&saw, write, Issue::default());
-            }
-        }
-    }
-
-    fn end(mut self, layer: Layer, log: &str) -> (Fix, Vec<Issue>) {
-        for at in self.from_log {
-            self.issues[at].code = log.trim_end().into();
-        }
-        let fix = Fix {
-            saw: self.saw.join("; "),
-            cause: match layer {
-                Layer::Model => "a model passes when each config gives the verdict it declares, \
-                                 one of them breaks a promise, and none that main's command runs \
-                                 is left out"
-                    .into(),
-                _ => format!(
-                    "a layer passes when a test of it ran, every one passed{}, and none that \
-                     main's command runs is left out",
-                    if layer == Layer::Property {
-                        " on generated inputs"
-                    } else {
-                        ""
-                    }
-                ),
-            },
-            write: format!("{}, then run dod check again", self.write.join("; ")),
-        };
-        for issue in &mut self.issues {
-            issue.cause.clone_from(&fix.cause);
-        }
-        (fix, self.issues)
-    }
-}
-
-/// A failed test, with the place that it names and what it said of it.
-fn failure(name: &str, said: &str, tree: &Tree) -> Issue {
-    let (target, own) = name.split_once(' ').unwrap_or((name, name));
-    let mut lines = said.lines();
-    // `thread 'two' (7) panicked at src/lib.rs:10:9:`, or bats' `(in test file two.bats, line 3)`.
-    let panicked = lines.find_map(|line| {
-        let mut place = line
-            .split_once(" panicked at ")?
-            .1
-            .trim_end_matches(':')
-            .rsplitn(3, ':');
-        let column = place.next()?.parse().ok()?;
-        let line = place.next()?.parse().ok()?;
-        Some((place.next()?, line, Some(column)))
-    });
-    let is_note = |line: &&str| {
-        line.starts_with("note: run with `RUST_BACKTRACE") || line.starts_with("stack backtrace:")
-    };
-    let after: Vec<&str> = lines.take_while(|line| !is_note(line)).collect();
-    let in_bats = said.lines().find_map(|line| {
-        let place = line.trim_start_matches('(').strip_suffix(')')?;
-        let (file, line) = place.split_once("test file ")?.1.rsplit_once(", line ")?;
-        Some((file, line.parse().ok()?, None))
-    });
-    let place = panicked.or(in_bats);
-    let place = place.filter(|(file, ..)| tree.tracked.iter().any(|name| name == file));
-    let file = place.map(|(file, ..)| file);
-    // bats and `dod prop` call a test by its file.
-    let file = file.or_else(|| {
-        tree.tracked
-            .iter()
-            .map(String::as_str)
-            .find(|f| *f == target)
-    });
-    let code = if panicked.is_some() {
-        after.join("\n")
-    } else {
-        said.into()
-    };
-    Issue {
-        file: file.map(String::from),
-        line: place.map(|(_, line, _)| line),
-        column: place.and_then(|(_, _, column)| column),
-        name: Some(own.into()),
-        code: code.trim_matches('\n').into(),
-        ..Issue::default()
-    }
-}
-
 fn named(results: &[(&str, Status)]) -> Vec<(String, Status)> {
     let results = results.iter();
     results
@@ -1034,5 +841,8 @@ fn left(results: &[(String, Status)]) -> String {
 
 fn names(results: &[(String, Status)]) -> Vec<String> {
     let left = results.iter().filter(|(_, status)| !done(&[*status]));
-    left.map(|(name, _)| name.clone()).collect()
+    let mut names: Vec<String> = left.map(|(name, _)| name.clone()).collect();
+    // A library's contract and a program's are one layer to who reads this.
+    names.dedup();
+    names
 }

@@ -16,6 +16,8 @@ dod installs nothing.
 | Rust tests | cargo-nextest | `"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.136"` under `[tools]` in `mise.toml` |
 | Rust tests | cargo-llvm-cov, which says which lines they ran | `"aqua:taiki-e/cargo-llvm-cov" = "0.8.7"` under `[tools]` in `mise.toml`, and `components = ["llvm-tools"]` in `rust-toolchain.toml` |
 | Rust property tests | proptest 1.7 or later | A tracked `Cargo.lock` |
+| Rust fuzz tests | [bolero](https://github.com/camshaft/bolero) 0.13.2 or later | A tracked `Cargo.lock` |
+| A Rust library for a registry | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks), which compares it with main's | `"aqua:obi1kenobi/cargo-semver-checks" = "0.52.0"` under `[tools]` in `mise.toml` |
 | Shell scripts | shfmt and shellcheck | `shfmt = "3.15.0"` and `shellcheck = "0.12.0"` under `[tools]` in `mise.toml` |
 | Shell tests | bats 1.9 or later | `bats = "1.14.0"` under `[tools]` in `mise.toml` |
 | Shell tests | [bashcov](https://github.com/infertux/bashcov), which counts the lines they ran | `"gem:bashcov" = "4.0.3"` under `[tools]` in `mise.toml` |
@@ -37,7 +39,8 @@ More: [which files count as a pin](design/checks.md#pins).
 
 ## 2. Name your test commands
 
-A project with code names one command for each of six test layers, in a table in `AGENTS.md`.
+A project with code names one command for each test layer, in a table in `AGENTS.md`.
+Every such project needs the first seven layers of the tables below. [Smoke and contract](#smoke-and-contract-tests) depend on what it ships.
 For Rust:
 
 ```markdown
@@ -51,6 +54,10 @@ For Rust:
 | property | `cargo nextest run --test 'prop_*'` | gate |
 | end-to-end | `cargo nextest run --test 'e2e_*'` | gate |
 | model | `tlc models` | gate |
+| fuzz | `cargo nextest run --test 'fuzz_*'` | gate |
+| smoke | `cargo nextest run --test 'smoke_*'` | gate |
+| contract | `cargo semver-checks` | gate |
+| contract | `cargo nextest run --test 'contract_*'` | gate |
 ```
 
 For Shell:
@@ -66,15 +73,18 @@ For Shell:
 | property | `dod prop tests/property` | gate |
 | end-to-end | `bats tests/e2e` | gate |
 | model | `tlc models` | gate |
+| fuzz | `dod prop --bytes tests/fuzz` | gate |
+| smoke | `bats tests/smoke` | gate |
+| contract | `bats tests/contract` | gate |
 ```
 
-- Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then the end-to-end and model layers. It stops after a stage that fails.
+- Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then all the others. It stops after a stage that fails.
 - A layer passes when at least one of its tests ran and every one passed.
 - Property tests are written with proptest, or as scripts that `dod prop` runs. dod counts the inputs each one tried.
 - The tests run with no network too.
 - dod runs the unit layer once more with no program on the search path, and lists the tests that fail only then.
 - The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
-- A line that only an end-to-end test reaches counts as untested, and so do the lines of the end-to-end test itself.
+- A line that only a test of another layer reaches, such as an end-to-end or a fuzz test, counts as untested, and so do the lines of that test itself.
 
 ### Property tests in Shell
 
@@ -92,6 +102,47 @@ once=$(trim "$1")
 
 Run `dod prop tests/property` by itself from the project's root to see what each script gave.
 For one that failed, it prints a command that runs it on the same text again.
+
+### Fuzz tests
+
+A fuzz test hands the code whatever bytes may come in, and checks that nothing breaks.
+For Rust it is written with bolero, and cargo-nextest runs it on stable Rust:
+
+```rust
+#[test]
+fn reads_what_comes_in() {
+    bolero::check!().for_each(|bytes: &[u8]| {
+        let _ = sample::parse(bytes);
+    });
+}
+```
+
+Under `[dev-dependencies]`, `bolero = { version = "0.13.2", default-features = false, features = ["std"] }` is enough.
+
+For Shell it is a script like a property test, which reads the bytes from its standard input:
+
+```sh
+#!/usr/bin/env bash
+# Whatever comes in, the program ends with no error.
+bash trim.sh "$(tr -d '\0')" >/dev/null
+```
+
+- dod runs each on the same 256 inputs every time, up to about 1,000 bytes long, and on the inputs that the project keeps for a bolero test. bolero draws none of its own, whatever the test or the project sets.
+- `dod prop --bytes tests/fuzz` runs the scripts by themselves. For one that failed, it prints a command that runs it on the same bytes again.
+
+### Smoke and contract tests
+
+| Layer | The project needs it when it has | The test |
+|---|---|---|
+| smoke | A program, a package that a registry may take, or a script that starts with `#!` | Starts what ships, and sees that it answers |
+| contract, `cargo semver-checks` | A library that a registry may take | dod compares each such library with main's |
+| contract, a command of your own | A program, or a script that starts with `#!` | Checks what others rely on, such as options, exit codes and the form of the output |
+
+- A package with `publish = false` in its `Cargo.toml` is for no registry. The report says which layers do not apply, and why. A project that needs none of the three rows leaves them out.
+- A library that lacks something main's has needs a version that says so: from 1.2.3 to 2.0.0, or from 0.1.2 to 0.2.0. That makes the change [a release](#6-make-a-release). An addition needs no new version.
+- `cargo semver-checks` takes no option there, and dod does not follow what a manifest sets for it.
+- The first change that stops publishing a library is still compared with main's.
+- What dod cannot compare it lists: a library that is new, gone or under another name, and one whose copy on main the tool cannot read.
 
 ### Models
 
@@ -305,7 +356,7 @@ Only you can read it, and secrets are left out of it.
 | `--json <file>` | `dod check`, `dod report` | Also writes the report as JSON, to a file outside the project |
 
 `dod check` and `dod release` exit 0 on a pass, 1 on a refusal and 2 when dod could not judge.
-`dod prop` exits 0 when every script held for every text, 1 when one did not or none was there, and 2 when it could not start.
+`dod prop` exits 0 when every script held for every input, 1 when one did not or none was there, and 2 when it could not start.
 `dod report` prints the same report as `dod check` and never exits 1.
 `dod show` exits 0, and 2 when there is no report yet or no such part.
 `dod check --static` is quicker, and it is not the gate.
