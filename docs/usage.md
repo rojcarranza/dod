@@ -99,14 +99,40 @@ More: [the rule file](design/checks.md#rule-file).
 dod uses `curl` to ask GitHub about the project that the remote `origin` names.
 
 - Your branch has to hold main's newest commit on GitHub.
-- With no network, that check reads as not run and dod refuses.
+- With no network, that check and the one of the next step read as not run, and dod refuses.
 - A public project needs no sign-in. For a private one, or past GitHub's limit of 60 requests an hour, set `GH_TOKEN` or `GITHUB_TOKEN` to a token that can only read.
 - A merge rule on GitHub that is missing or weak is listed.
 - A dod older than its newest release judges nothing.
 
 More: [what dod reads from GitHub](design/checks.md#proven-merge-and-exceptions-on-the-host).
 
-## 5. Make a release
+## 5. Name the issue
+
+Each change answers an issue of the project on GitHub, and that issue says which tests show it.
+
+Name it in the message of a commit on the branch, as in `Closes #123`, `Fixes #123` or `Refs #123`.
+dod reads the commits and not the text of the pull request.
+
+The issue holds a task list with one line for each thing it asks.
+Each line ends with `Test:` and the name of a test:
+
+```markdown
+- [ ] Twice two is four. Test: `doubles_two`
+- [ ] A text comes out with no space at its ends. Test: `trims both ends`
+- [ ] What is trimmed once has nothing left to trim. Test: `trims_once.sh`
+```
+
+- A name is a Rust function's, a bats test's sentence or a property script's file.
+- Put it in backquotes, so that no letter of it is read as a mark.
+- The test has to run in the unit, integration or property layer, and pass. A test in the end-to-end or model layer does not count yet.
+- It does not matter whether a box is ticked.
+- When the commits name several issues, the lines of all of them count.
+
+A project of documents alone has no test to name, so dod refuses its changes for this rule.
+
+More: [which issues, lines and names count](design/checks.md#what-was-asked-for).
+
+## 6. Make a release
 
 A change that raises the version in `Cargo.toml` or `VERSION` is a release.
 It needs an entry in `CHANGELOG.md`, notes in `docs/releases/<version>.md`, and a way back under `## Roll back` in those notes.
@@ -134,7 +160,7 @@ What stays behind is the numbered list, grouped by rule:
    2  src/parse.rs:4:20  writing `&String` instead of `&str` involves a new object where a slice will do
    3  src/parse.rs:8:12  length comparison to zero
 
-not done  3 to fix, 6 of 10 rules met
+not done  3 to fix, 6 of 11 rules met
 ```
 
 `dod show` opens any part of that report later. It judges nothing, and says first when your files changed since.

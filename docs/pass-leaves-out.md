@@ -21,7 +21,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | bats on the search path, and the libraries that `BATS_LIB_PATH` names | Which tests ran and how each ended, when the release of bats is the pinned one |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
-| GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, and which release of dod is the newest |
+| GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
 | The registries a project's packages come from | That a package is what the project means it to be |
 | The computer dod runs on | That the tools are what they say they are, and that nothing outside the project changes them, such as cargo's configuration in the home folder |
 
@@ -45,7 +45,6 @@ A report that says "with uncommitted changes" judged something other than the co
 | Fixes bring tests | 10 |
 | Proven merge, for a job that was skipped or never ran | 16 |
 | Exceptions | 10 |
-| What was asked for | 14 |
 | Documents, dependencies, workflow files, agent guard | After the first version |
 
 The pieces are those of the [build plan](BUILD-PLAN.md).
@@ -127,6 +126,10 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A script that `dod prop` runs and that never reads its input. dod counts the runs, and not what the script does with the text |
 | Tests run | A build script, a macro or a test that changes the tools or the report while it runs |
 | Tests run | Tests that main's command found, where main named a command that dod does not run, such as `tlc`. The command is listed |
+| What was asked for | A change that names an easier issue than the one it was made for, or an issue that asks for less than the change does |
+| What was asked for | An acceptance line whose test shows something else. dod reads the name, and not what the test checks |
+| What was asked for | What an issue asks outside its task list |
+| What was asked for | An issue that is edited after the commit, to ask for less. The report holds the checksum of the text it read |
 | Release | A changelog entry, notes or a way to roll back of empty words, since dod only sees that text stands there |
 | Release | A project's first version, where main has none. `dod release` judges its tag |
 | Release | A version kept in another place than `Cargo.toml` or `VERSION` |

@@ -42,7 +42,7 @@ The arrow keys move through the list:
 ✗ format  1 to fix
    1  src/lib.rs:1  rustfmt would lay this out differently
 
-not done  1 to fix, 7 of 10 rules met
+not done  1 to fix, 7 of 11 rules met
 ```
 
 [Set up a project](docs/usage.md) takes you from there to a pass.

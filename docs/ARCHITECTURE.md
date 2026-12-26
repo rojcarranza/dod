@@ -201,9 +201,9 @@ Those report how many tests ran, so dod never takes a command's exit code as pro
 
 One run gives one JSON file and one text report from the same data.
 The JSON holds the commit, the main commit, dod's version, the system, whether the run judged every stage or the first alone, and for each check its rule, its test layer where it has one, tool, tool version, result, passed and failed counts, start, duration, log, the log's checksum, what it lists and each older finding.
-It also holds the checksum of each answer the host gave, and each issue once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
+It also holds the checksum of each answer the host gave and of the text of each GitHub issue that the change names, and each issue to fix once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
 
-An issue is one thing to fix, such as one finding, one file to format or one failed test.
+An issue to fix is a single thing, such as one finding, one file to format or one failed test.
 The verdict reads not done exactly when there is an issue or a rule that waits for another.
 A bounded check in [issues.rs](../crates/dod/src/issues.rs) holds dod to that, and to numbers that each open the issue that carries them.
 
