@@ -172,7 +172,10 @@ fn r1_a_tool_that_is_not_pinned_states_its_fix_in_three_parts() {
             "  write: `channel = \"{found}\"` under `[toolchain]` in rust-toolchain.toml, and commit it"
         ),
     );
-    run.expect(1, "verdict: not done. Left: format, lint, types, tests run, coverage");
+    run.expect(
+        1,
+        "verdict: not done. Left: format, lint, types, tests run, coverage",
+    );
 
     let run = Sample::new(&[
         (".tool-versions", "rust 1.0.0\n"),

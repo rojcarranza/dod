@@ -89,12 +89,21 @@ LLVM_PROFILE_FILE = { value = \"/dev/null\", force = true }
     );
 }
 
+// The change also moves a file of main's that no test runs, which brings no line of its own. It is
+// in the whole project's figure, which refuses nothing.
 #[test]
 fn r4_95_of_100_changed_lines_pass_and_the_other_5_are_named() {
-    let run = gate(&tested(&borrowed(&hundred(5))));
+    let library = format!("pub mod older;\n\n{DOUBLE}");
+    let older = function("older", 10);
+    let main = [("src/lib.rs", &*library), ("src/older.rs", &older)];
+    let sample = tested_beside(&main, &borrowed(&hundred(5)));
+    sample.git(&["mv", "src/older.rs", "src/moved.rs"]);
+    let library = hundred(5)[0].1.replacen("pub", "pub mod moved;\npub", 1);
+    sample.commit(&[("src/lib.rs", &library)]);
+    let run = gate(&sample);
     for line in [
         "coverage: pass: a test ran 95 of 100 changed lines of code (95.0%), and the target is \
-         100%. Of the whole project's, 104 of 109 ran (95.4%)",
+         100%. Of the whole project's, 104 of 119 ran (87.3%)",
         "  listed: changed lines of code that no test ran: src/never.rs 1 to 5",
         "score: 10 of 10 rules met",
         "pass",
