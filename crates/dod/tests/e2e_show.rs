@@ -58,7 +58,7 @@ fn from<'a>(out: &'a str, start: &str) -> &'a str {
 
 const MANY: &str = "\
 ✓ met      rule file, types, secrets, proven merge, release
-· noted    5 that refuse nothing: dod show noted
+· noted    4 that refuse nothing: dod show noted
 · waiting  tests run, coverage and what was asked for start once format, lint and files are met
 
 ✗ format  1 to fix
@@ -210,7 +210,7 @@ dod does not check exceptions yet
     );
     let noted = shown("noted");
     assert!(whole.contains(&format!("\n{noted}\n")), "{noted}");
-    assert_eq!(noted.matches("  ·   ").count(), 5, "{noted}");
+    assert_eq!(noted.matches("  ·   ").count(), 4, "{noted}");
 
     for unknown in ["0", "4", "nothing.rs", "1 2"] {
         assert_eq!(show(&sample, unknown).code, 2, "{unknown}");
@@ -247,7 +247,7 @@ is left out
 
 {title_of}\
 ✓ met      rule file, format, lint, types, files, secrets, proven merge, release
-· noted    5 that refuse nothing: dod show noted
+· noted    4 that refuse nothing: dod show noted
 · waiting  integration, property, end-to-end and model tests start once the unit tests pass
 · waiting  coverage and what was asked for start once the unit tests pass
 
@@ -303,7 +303,7 @@ code. A line that no run reached counts as untested, whatever mark it carries.
 
 {title}\
 ✓ met      rule file, files, proven merge, release
-· noted    5 that refuse nothing: dod show noted
+· noted    4 that refuse nothing: dod show noted
 · waiting  tests run and what was asked for start once format, lint, types and secrets are met
 
 ✗ format  1 to fix
@@ -341,7 +341,7 @@ fn rpt_1_a_project_that_meets_every_rule_has_no_list() {
         "{}\
 ✓ met      rule file, tests run, format, lint, types, files, secrets, proven merge, \
 what was asked for, release
-· noted    7 that refuse nothing: dod show noted
+· noted    4 that refuse nothing: dod show noted
 
 done  10 of 10 rules met
 ",
