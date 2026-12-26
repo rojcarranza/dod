@@ -15,6 +15,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | rustfmt, clippy, cargo and rustc on the search path | The format, lint and types of Rust files, when their release is the pinned one |
 | A project's own programs and tests | That they do no harm when dod runs the tests, or when `dod release` runs each program with `--version` |
 | cargo-nextest on the search path | Which tests ran, how each ended and how long they took, when its release is the pinned one |
+| cargo-llvm-cov on the search path, and the llvm-tools of the Rust toolchain | Which lines the tests ran, when the release of cargo-llvm-cov is the pinned one |
 | proptest, at the version in the project's `Cargo.lock` | The number of inputs each property test tried, which dod counts in what it prints |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
@@ -41,7 +42,7 @@ A report that says "with uncommitted changes" judged something other than the co
 | Tests run: fuzz, smoke and contract tests | 18 |
 | Honest tests | 10 |
 | Fixes bring tests | 10 |
-| Coverage | 11, 12 |
+| Coverage of Shell, which reads as not run when a change edits a script | 12 |
 | Proven merge, for a job that was skipped or never ran | 16 |
 | Exceptions | 10 |
 | What was asked for | 14 |
@@ -69,8 +70,8 @@ No program checks these, and they are no part of the verdict:
 
 ## What a covered line does not prove
 
-dod does not check coverage yet.
-When it does, a covered line will mean that a test ran it, and not that a test would fail if the line were wrong.
+A covered line means that a test ran it, and not that a test would fail if the line were wrong.
+A test's own lines count as covered once it runs, so many lines of test make up for a few that no test runs, up to the 5% that may stay untested.
 
 ## Wrong passes dod does not refuse yet
 
@@ -96,6 +97,10 @@ When it does, a covered line will mean that a test ran it, and not that a test w
 | Proven merge | A merge rule that some people may bypass, since GitHub shows that only to who may change it |
 | Proven merge | A main that moves on after dod asked. Only GitHub's own merge rule can hold that back |
 | Types | An error that shows only when the program is linked |
+| Coverage | Code in the body of a `macro_rules!`, or that a procedural macro writes, where the coverage file holds no line of it. The changed lines of a `macro_rules!` are listed |
+| Coverage | A line of a statement that a macro or a `cfg` drops, where another line of the statement ran |
+| Coverage | Code outside every function, such as the value of a constant that the compiler works out |
+| Coverage | A build script, a macro or a test that changes the report while it runs |
 | Files | A new build of a built file that main has. It is listed |
 | Files | A built file that one commit of the change adds and a later one takes out |
 | Files | A long or built file that is staged, where the working copy has another content |

@@ -38,7 +38,7 @@ A tool runs only when its version is the one the project pins. Otherwise its che
 - A version is exact when it is three numbers, such as `1.97.0`. `stable`, `1.97` or a dated nightly pins nothing, and a tool with no exact pin reads as not run.
 - A pin file that cannot be read leaves the tool not run.
 - Rust is pinned in `rust-toolchain.toml`, `rust-toolchain`, `mise.toml`, `.mise.toml`, `mise.lock` or `.tool-versions`, at the root.
-- shfmt, shellcheck, betterleaks and cargo-nextest are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`.
+- shfmt, shellcheck, betterleaks, cargo-nextest and cargo-llvm-cov are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`.
 - proptest is pinned by the `Cargo.lock` that the property layer's command reads.
 - dod never runs the tool manager. Where the search path holds mise's stand-in for one of these tools, the check reads as not run and names `mise exec -- dod check`, which puts the tools themselves there.
 - rustfmt and clippy number themselves apart from Rust. Their release is that of the `rustc` on the same search path, and only when both name one commit. Cargo has to carry the release's own number.
@@ -104,6 +104,14 @@ Their commands stand in the same table, under `fuzz`, `smoke` and `contract`.
 - dod reads each changed file's syntax itself and marks the lines that hold executable code: inside a function body for Rust, a statement for Shell from `shfmt --to-json`. Blank lines, comments and lines of braces alone are not code.
 - Such a line counts as run only when a coverage file holds a hit for it. A line that the file does not hold counts as untested (R3). So an exclusion mark, `cfg(not(coverage))` and code for a system dod does not run on take no line out of the count.
 - A line a coverage file reports counts too, even where dod's own reading did not mark it.
+- **A line the compiler gives no place.** The coverage file lacks some lines of a statement that ran, such as the last call of a chain. Such a line counts neither way when another line of the smallest statement around it ran, and as untested when none did.
+- **What a macro writes.** The compiler files the lines of a `macro_rules!` body where the macro is defined or called, or nowhere, and those of a test that a macro writes anew, such as `proptest!`, under the macro's own source. So the lines of a definition count only where the file holds them, and the lines of such a test count neither way once cargo-nextest says that it ran. Both are listed.
+- **One run.** The tests that Tests run judges are the ones that note what they reached, each with the build of its own command. cargo-llvm-cov makes the build do so and reads the notes, so the tests run once. They run without `cfg(coverage)`, since the project ships the code without it. A test's own lines count like any other.
+- With a cargo-llvm-cov that is not the pinned one, the tests run without notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
+- **The changed lines** are those Git shows between main's copy and the change's, found after renames. No attribute or setting of Git hides a file. A file that Rust code takes in by `include!` or a `path` is read as Rust whatever its name.
+- dod takes out of its copy, and lists, each setting of cargo that would send the notes elsewhere or file one source's lines under another's name, such as `--remap-path-prefix`.
+- The whole project's figure covers the lines that the coverage file holds. It is printed and compared with nothing.
+- The rule does not apply when no changed line is code: neither dod's reading nor the file says so. Where the change touches more than comments, only a coverage file can show that.
 - With several systems, a line is run when any system's run hit it.
 - Tests of the unit, integration and property layers count.
 
