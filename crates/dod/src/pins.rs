@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use dod_core::{File, Pin, pin_state};
+use dod_core::{File, Pin, all_pins, pin_state};
 use toml::Value;
 
 use crate::issues::Issue;
@@ -18,12 +18,16 @@ pub struct Pinned {
     names: &'static [&'static str],
     /// Whether rustup's files pin it. Its programs then come with the Rust release.
     is_rust: bool,
+    /// The one release that a pin names, or `None` for a pin such as `stable` or `1.97`, which
+    /// would let two computers run two versions.
+    release: fn(&str) -> Option<String>,
 }
 
 pub const RUST: Pinned = Pinned {
     name: "Rust",
     names: &["rust", "core:rust"],
     is_rust: true,
+    release: three_numbers,
 };
 
 pub const SHFMT: Pinned = Pinned {
@@ -36,6 +40,7 @@ pub const SHFMT: Pinned = Pinned {
         "go:mvdan.cc/sh/v3/cmd/shfmt",
     ],
     is_rust: false,
+    release: three_numbers,
 };
 
 pub const SHELLCHECK: Pinned = Pinned {
@@ -47,6 +52,7 @@ pub const SHELLCHECK: Pinned = Pinned {
         "ubi:koalaman/shellcheck",
     ],
     is_rust: false,
+    release: three_numbers,
 };
 
 pub const NEXTEST: Pinned = Pinned {
@@ -59,6 +65,7 @@ pub const NEXTEST: Pinned = Pinned {
         "cargo:cargo-nextest",
     ],
     is_rust: false,
+    release: three_numbers,
 };
 
 pub const BATS: Pinned = Pinned {
@@ -71,6 +78,7 @@ pub const BATS: Pinned = Pinned {
         "npm:bats",
     ],
     is_rust: false,
+    release: three_numbers,
 };
 
 pub const LLVM_COV: Pinned = Pinned {
@@ -83,6 +91,7 @@ pub const LLVM_COV: Pinned = Pinned {
         "cargo:cargo-llvm-cov",
     ],
     is_rust: false,
+    release: three_numbers,
 };
 
 /// mise has no short name for it.
@@ -90,6 +99,7 @@ pub const BASHCOV: Pinned = Pinned {
     name: "bashcov",
     names: &["gem:bashcov", "bashcov"],
     is_rust: false,
+    release: three_numbers,
 };
 
 pub const BETTERLEAKS: Pinned = Pinned {
@@ -101,7 +111,59 @@ pub const BETTERLEAKS: Pinned = Pinned {
         "ubi:betterleaks/betterleaks",
     ],
     is_rust: false,
+    release: three_numbers,
 };
+
+/// The Java that runs the model checker. mise names a build by who made it and by its number, as in
+/// `temurin-21.0.12.1+1.0.LTS`, and the Java itself says only the version in between.
+pub const JAVA: Pinned = Pinned {
+    name: "java",
+    names: &["java", "core:java"],
+    is_rust: false,
+    release: java,
+};
+
+/// The file that holds the model checker, as mise's files name it. mise fetches it by its address,
+/// with a checksum beside the version.
+const TLA2TOOLS: [&str; 2] = ["http:tla2tools", "tla2tools"];
+/// A pin of it to start from. Its later release, 1.8.0, is built anew in place, so no checksum of
+/// that one holds for long.
+const TLA2TOOLS_PIN: &str = "\
+[tools.\"http:tla2tools\"]
+version = \"1.7.4\"
+url = \"https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar\"
+checksum = \"sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88\"";
+
+fn three_numbers(pin: &str) -> Option<String> {
+    let numbers = numbers(pin)?;
+    (numbers.len() == 3).then(|| pin.into())
+}
+
+/// A Java leaves out the zeros at the end of its version, so the first release of 25 says `25`.
+/// A pin has to write them out, or `25` would be every release of it.
+fn java(pin: &str) -> Option<String> {
+    let version = pin.trim_start_matches(|letter: char| !letter.is_ascii_digit());
+    let version = version.split('+').next().unwrap_or(version);
+    (3..=4)
+        .contains(&numbers(version)?.len())
+        .then(|| java_version(version))
+}
+
+/// The version that a Java says of itself, written as `java` writes a pin.
+pub fn java_version(said: &str) -> String {
+    let mut parts: Vec<&str> = said.split('.').collect();
+    while parts.len() > 3 && parts.last() == Some(&"0") {
+        parts.pop();
+    }
+    parts.resize(parts.len().max(3), "0");
+    parts.join(".")
+}
+
+fn numbers(version: &str) -> Option<Vec<&str>> {
+    let number = |part: &&str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let parts: Vec<&str> = version.split('.').collect();
+    parts.iter().all(number).then_some(parts)
+}
 
 /// What one pin file says.
 struct Source {
@@ -111,16 +173,10 @@ struct Source {
 }
 
 impl Source {
-    /// The names that are one release, such as `1.97.0`. `stable` or `1.97` would let two
-    /// computers run two versions, so they pin nothing.
-    fn exact(&self) -> Vec<&str> {
-        let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-        let release = |v: &&str| v.split('.').count() == 3 && v.split('.').all(number);
-        self.named
-            .iter()
-            .map(String::as_str)
-            .filter(release)
-            .collect()
+    /// The names that are one release.
+    fn exact(&self, release: fn(&str) -> Option<String>) -> Vec<String> {
+        let named = self.named.iter();
+        named.filter_map(|pin| release(pin)).collect()
     }
 
     fn named(&self) -> String {
@@ -142,35 +198,53 @@ const MISE: [(&str, Reader); 4] = [
     (".tool-versions", tool_versions),
 ];
 
+/// The files where a checksum may stand beside the version.
+const CHECKSUMS: [(&str, Reader); 3] = [
+    ("mise.toml", checksums),
+    (".mise.toml", checksums),
+    ("mise.lock", checksums),
+];
+
 /// How a check's tool stands against the pins.
 pub struct State {
     pub pin: Pin,
     pub version: Option<String>,
     /// Why the tool is not the pinned one, naming both versions, and what mends that.
     pub fix: Option<Fix>,
-    /// The same as one line of the list, at the file that has to name the version.
-    pub issue: Option<Issue>,
+    /// The same for the list, one for each pin, at the file that has to name the version.
+    pub issues: Vec<Issue>,
     /// What the tool said in place of its version.
     pub log: String,
+}
+
+/// What each of the pin files that is tracked says of the names.
+fn read_all<'f>(
+    root: &Path,
+    tracked: &[File],
+    files: impl Iterator<Item = &'f (&'static str, Reader)>,
+    names: &[&str],
+) -> Result<Vec<Source>, String> {
+    let mut sources = Vec::new();
+    for &(file, read) in files {
+        if !tracked.iter().any(|tracked| tracked.path == file) {
+            continue;
+        }
+        let named = std::fs::read_to_string(root.join(file))
+            .map_err(|why| why.to_string())
+            .and_then(|text| read(&text, names))
+            .map_err(|why| format!("{file} cannot be read: {why}"))?;
+        if !named.is_empty() {
+            sources.push(Source { file, named });
+        }
+    }
+    Ok(sources)
 }
 
 impl Pinned {
     fn sources(&self, root: &Path, tracked: &[File]) -> Result<Vec<Source>, String> {
         let rustup = if self.is_rust { &RUSTUP[..] } else { &[] };
-        let mut sources = Vec::new();
-        for &(file, read) in rustup.iter().chain(&MISE) {
-            if !tracked.iter().any(|tracked| tracked.path == file) {
-                continue;
-            }
-            let named = std::fs::read_to_string(root.join(file))
-                .map_err(|why| why.to_string())
-                .and_then(|text| read(&text, self.names))
-                .map_err(|why| format!("{file} cannot be read: {why}"))?;
-            if !named.is_empty() {
-                sources.push(Source { file, named });
-            }
-        }
-        Ok(sources)
+        let files = rustup.iter().chain(&MISE);
+        read_all(root, tracked, files, self.names)
     }
 
     /// `found` is the version of the tool that would run for the rule.
@@ -184,13 +258,13 @@ impl Pinned {
     ) -> State {
         let sources = self.sources(root, tracked);
         let version = found.as_deref().ok();
-        let exact: Vec<(&str, Vec<&str>)> = sources
+        let exact: Vec<(&str, Vec<String>)> = sources
             .iter()
             .flatten()
-            .map(|source| (source.file, source.exact()))
+            .map(|source| (source.file, source.exact(self.release)))
             .filter(|(_, versions)| !versions.is_empty())
             .collect();
-        let versions: Vec<Vec<&str>> = exact.iter().map(|(_, v)| v.clone()).collect();
+        let versions: Vec<Vec<String>> = exact.iter().map(|(_, v)| v.clone()).collect();
         let pin = match sources {
             Ok(_) => pin_state(&versions, version),
             // A file that cannot be read may pin another version, so the others do not count.
@@ -284,11 +358,156 @@ impl Pinned {
         State {
             pin,
             fix,
-            issue,
+            issues: Vec::from_iter(issue),
             log,
             version: found.ok(),
         }
     }
+}
+
+/// How the file of the model checker stands against its pins, by the SHA-256 of what is in it: the
+/// file does not say which release it is. `Err` is why there is none.
+pub fn tla2tools(
+    root: &Path,
+    tracked: &[File],
+    found: Result<String, String>,
+    rule: &str,
+) -> State {
+    let versions = read_all(root, tracked, MISE.iter(), &TLA2TOOLS);
+    let pairs = read_all(root, tracked, CHECKSUMS.iter(), &TLA2TOOLS);
+    let (versions, pairs) = match (versions, pairs) {
+        (Ok(versions), Ok(pairs)) => (versions, pairs),
+        (Err(why), _) | (_, Err(why)) => {
+            let write = "mend that pin file and commit it";
+            let file = why.split(' ').next().unwrap_or_default();
+            let issue = Issue::default().at(file).says(&why);
+            return unpinned(Pin::Absent, why, write.into(), rule, issue);
+        }
+    };
+    // Each pair is a version and its checksum, so that a file that holds an older pair than another
+    // one does not match by the checksum alone.
+    let pair = found.as_ref().ok().and_then(|sha256| {
+        let mut pairs = pairs.iter().flat_map(|source| &source.named);
+        pairs.find(|pair| pair.ends_with(sha256.as_str())).cloned()
+    });
+    let version = pair.as_ref().and_then(|pair| pair.split(' ').next());
+    let exact: Vec<Vec<String>> = versions
+        .iter()
+        .map(|source| source.exact(three_numbers))
+        .filter(|versions| !versions.is_empty())
+        .collect();
+    let of_pairs: Vec<Vec<String>> = pairs.iter().map(|source| source.named.clone()).collect();
+    let pin = all_pins(&[
+        pin_state(&exact, version),
+        pin_state(&of_pairs, pair.as_deref()),
+    ]);
+    let said: Vec<String> = versions
+        .iter()
+        .map(|source| {
+            let pair = pairs.iter().find(|pair| pair.file == source.file);
+            let said = pair.unwrap_or(source);
+            format!("{} says {}", said.file, said.named())
+        })
+        .collect();
+    let said = said.join("; ");
+    let (saw, write) = match (pin, &found) {
+        (Pin::Matches, _) => {
+            return State {
+                pin,
+                version: version.map(String::from),
+                fix: None,
+                issues: Vec::new(),
+                log: String::new(),
+            };
+        }
+        (Pin::Absent, _) => (
+            if said.is_empty() {
+                "no tracked pin file names tla2tools".into()
+            } else {
+                format!(
+                    "no tracked pin file names an exact tla2tools version beside its SHA-256: \
+                     {said}"
+                )
+            },
+            format!("pin it in mise.toml as here, and commit it:\n{TLA2TOOLS_PIN}"),
+        ),
+        (Pin::Differs, found) => (
+            format!(
+                "pinned tla2tools: {said}, and {}",
+                match found {
+                    Ok(sha256) => format!("the tla2tools.jar found has {sha256}"),
+                    Err(why) => why.clone(),
+                }
+            ),
+            "have every pin file name one release with its checksum, and the folder of that \
+             tla2tools.jar first on the search path, as `mise exec -- dod check` does"
+                .into(),
+        ),
+    };
+    let file = versions.first().map_or("mise.toml", |source| source.file);
+    let words = match (pin, &found) {
+        (Pin::Absent, _) => "tla2tools has no pinned version and checksum",
+        (_, Err(why)) => why,
+        _ => "another tla2tools.jar is here than the pinned one",
+    };
+    unpinned(pin, saw, write, rule, Issue::default().at(file).says(words))
+}
+
+/// `issue` holds its place and its words in the list.
+fn unpinned(pin: Pin, saw: String, write: String, rule: &str, issue: Issue) -> State {
+    let cause =
+        format!("the {rule} check counts only from the tla2tools file that the project pins");
+    State {
+        pin,
+        version: None,
+        issues: vec![Issue {
+            saw: saw.clone(),
+            cause: cause.clone(),
+            fix: write.clone(),
+            ..issue
+        }],
+        fix: Some(Fix { saw, cause, write }),
+        log: String::new(),
+    }
+}
+
+/// Each version of an entry with each SHA-256 that stands beside it, or below it for a system.
+fn checksums(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
+    let table = table(text)?;
+    let tools = table.get("tools");
+    let entries = names.iter().filter_map(|name| tools?.get(*name));
+    let entries = entries.flat_map(|entry| match entry {
+        Value::Array(entries) => entries.iter().collect(),
+        entry => vec![entry],
+    });
+    let mut pairs: Vec<String> = entries
+        .flat_map(|entry| {
+            let sums = sha256(entry).into_iter();
+            let versions = versions(entry);
+            sums.flat_map(move |sum| {
+                let pair = |version: &String| format!("{version} {sum}");
+                versions.iter().map(pair).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    // A lock names the one file for each system.
+    pairs.sort();
+    pairs.dedup();
+    Ok(pairs)
+}
+
+fn sha256(entry: &Value) -> Vec<String> {
+    let Value::Table(entry) = entry else {
+        return Vec::new();
+    };
+    let sums = entry.iter().flat_map(|(name, value)| match value {
+        Value::String(sum) if name == "checksum" => {
+            let sum = sum.strip_prefix("sha256:").map(str::to_lowercase);
+            sum.into_iter().collect()
+        }
+        value => sha256(value),
+    });
+    sums.collect()
 }
 
 fn toolchain(text: &str) -> Result<Vec<String>, String> {

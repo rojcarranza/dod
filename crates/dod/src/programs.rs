@@ -64,7 +64,7 @@ pub fn check(project: &Project, tracked: &[String], versions: &[String]) -> Resu
     let found = toolchain.release(&tree.root, &[TOOL]);
     let pinned = pins::RUST.judge(&tree.root, &read, found, release::RULE, TOOL);
     check.tool_version = pinned.version;
-    check.issues.extend(pinned.issue);
+    check.issues.extend(pinned.issues);
     if let Some(fix) = pinned.fix {
         check.status = parts_status(&[Part::Unread]);
         check.detail = fix.saw.clone();

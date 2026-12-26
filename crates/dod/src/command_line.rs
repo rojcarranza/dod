@@ -53,6 +53,40 @@ pub fn tests_at(word: &str) -> Result<String, String> {
     Ok(plain(Path::new(word)))
 }
 
+/// What a command names after a runner that takes no option.
+pub fn all_tests_at(runner: &str, words: &[String]) -> Result<Vec<String>, String> {
+    if let Some(option) = words.iter().find(|word| word.starts_with('-')) {
+        return Err(format!("{runner} takes no option, and {option} is one"));
+    }
+    if words.is_empty() {
+        return Err("it names no file or folder of tests".into());
+    }
+    words.iter().map(|word| tests_at(word)).collect()
+}
+
+/// The tests at these paths, by their names from the root: a file that is named, and in a folder
+/// each file that `is_test`.
+pub fn found(root: &Path, paths: &[String], is_test: fn(&Path) -> bool) -> Vec<String> {
+    let mut tests: Vec<String> = Vec::new();
+    for path in paths {
+        let at = root.join(path);
+        let mut found = match std::fs::read_dir(&at) {
+            Ok(entries) => {
+                let there = entries.flatten().filter(|entry| is_test(&entry.path()));
+                there
+                    .map(|entry| plain(&Path::new(path).join(entry.file_name())))
+                    .collect()
+            }
+            Err(_) if at.exists() => vec![path.clone()],
+            Err(_) => Vec::new(),
+        };
+        found.sort();
+        found.retain(|test| !tests.contains(test));
+        tests.extend(found);
+    }
+    tests
+}
+
 /// A path written the one way, whatever `./` or `/` stands at its ends, so that one test has one
 /// name.
 pub fn plain(path: &Path) -> String {

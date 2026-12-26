@@ -30,13 +30,16 @@ pub struct Answer {
 pub struct Gap {
     pub why: String,
     pub mend: String,
+    /// Whether GitHub said that nothing is there.
+    pub is_missing: bool,
 }
 
 impl Gap {
-    fn new(why: impl Into<String>, mend: &str) -> Self {
+    pub fn new(why: impl Into<String>, mend: &str) -> Self {
         Self {
             why: why.into(),
             mend: mend.into(),
+            is_missing: false,
         }
     }
 
@@ -249,7 +252,7 @@ fn repository(url: &str) -> Option<String> {
 }
 
 /// A branch's name as one part of an address.
-fn encoded(name: &str) -> String {
+pub fn encoded(name: &str) -> String {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-~".contains(&b);
     name.bytes()
         .map(|b| match plain(b) {
@@ -259,7 +262,13 @@ fn encoded(name: &str) -> String {
         .collect()
 }
 
-fn get<T: DeserializeOwned>(answers: &mut Vec<Answer>, path: &str) -> Result<T, Gap> {
+pub fn get<T: DeserializeOwned>(answers: &mut Vec<Answer>, path: &str) -> Result<T, Gap> {
+    let body = body(answers, path)?;
+    serde_json::from_slice(&body).map_err(|_| unreadable())
+}
+
+/// What GitHub answered, as it came.
+pub fn body(answers: &mut Vec<Answer>, path: &str) -> Result<Vec<u8>, Gap> {
     let asked = format!("{API}/{path}");
     let answer = curl(&asked);
     answers.push(Answer {
@@ -271,12 +280,12 @@ fn get<T: DeserializeOwned>(answers: &mut Vec<Answer>, path: &str) -> Result<T, 
     if status != 200 {
         return Err(refusal(status, &body));
     }
-    serde_json::from_slice(&body).map_err(|_| unreadable())
+    Ok(body)
 }
 
 const LOOK: &str = "see on https://www.githubstatus.com whether GitHub works";
 
-fn unreadable() -> Gap {
+pub fn unreadable() -> Gap {
     Gap::new("GitHub's answer cannot be read", LOOK)
 }
 
@@ -290,6 +299,7 @@ fn refusal(status: u16, body: &[u8]) -> Gap {
         serde_json::from_slice::<Said>(body).is_ok_and(|said| said.message.contains("rate limit"));
     let why = match status {
         403 | 429 if limited => "GitHub's limit of requests is used up for now".into(),
+        401 if token().is_none() => "GitHub gives this only to a signed-in request (401)".into(),
         401 => "GitHub refused the token (401)".into(),
         404 => "GitHub shows nothing there, or only to a token that may read it (404)".into(),
         410 => "what was there is deleted (410)".into(),
@@ -299,7 +309,10 @@ fn refusal(status: u16, body: &[u8]) -> Gap {
         500.. => LOOK,
         _ => "set GH_TOKEN to a token that can read the project",
     };
-    Gap::new(why, write)
+    Gap {
+        is_missing: status == 404,
+        ..Gap::new(why, write)
+    }
 }
 
 /// The status and body of one answer, or why none came.
@@ -365,6 +378,14 @@ pub fn without_token(command: &mut Command) -> &mut Command {
     command
 }
 
+/// The token, and the name it stands under.
+fn token() -> Option<(&'static str, String)> {
+    TOKENS.into_iter().find_map(|name| {
+        let token = std::env::var(name).ok().filter(|token| !token.is_empty());
+        Some((name, token?))
+    })
+}
+
 /// Curl's settings, which it reads from its input, since any program on this computer can read
 /// another one's arguments and a token must not stand there.
 fn headers() -> Result<String, Gap> {
@@ -372,9 +393,7 @@ fn headers() -> Result<String, Gap> {
         "header = \"Accept: application/vnd.github+json\"\n\
          header = \"X-GitHub-Api-Version: 2022-11-28\"\n",
     );
-    let set = |name: &&str| std::env::var(name).is_ok_and(|token| !token.is_empty());
-    if let Some(name) = TOKENS.into_iter().find(set) {
-        let token = std::env::var(name).unwrap_or_default();
+    if let Some((name, token)) = token() {
         // A quote or a new line would end the header and set something else of curl.
         if !token
             .bytes()

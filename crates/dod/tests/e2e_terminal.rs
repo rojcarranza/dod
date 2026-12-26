@@ -36,7 +36,7 @@ fn open(
 }
 
 const FIRST: &str = "\
-dod  2 to fix, 6 of 11 rules met, 8 noted
+dod  2 to fix, 6 of 11 rules met, 5 noted
 
 >  1  lint   src/lib.rs:2:5  unneeded `return` statement
    2  files  src/long.rs     1,001 lines, and the limit is 1,000
@@ -62,7 +62,7 @@ dod  2 to fix, 6 of 11 rules met, 8 noted
 up and down move   Enter opens it whole   q quits   o opens your editor there";
 
 const SECOND: &str = "\
-dod  2 to fix, 6 of 11 rules met, 8 noted
+dod  2 to fix, 6 of 11 rules met, 5 noted
 
    1  lint   src/lib.rs:2:5  unneeded `return` statement
 >  2  files  src/long.rs     1,001 lines, and the limit is 1,000
@@ -115,7 +115,7 @@ fn run_4_arrow_keys_move_through_the_issues_and_the_list_stays_behind() {
             1,
             "
 ✓ met      rule file, format, types, secrets, proven merge, release
-· noted    8 that refuse nothing: dod show noted
+· noted    5 that refuse nothing: dod show noted
 · waiting  the stages after the first run with dod check
 
 ✗ lint  1 to fix
@@ -171,7 +171,7 @@ fn run_4_an_issue_opens_whole_and_in_the_editor() {
 
 /// A window of 12 rows, too low for all of an issue.
 const SHORT: &str = "\
-dod  1 to fix, 7 of 11 rules met, 7 noted
+dod  1 to fix, 7 of 11 rules met, 4 noted
 files changed since this report: run dod check again
 >  1  format  src/lib.rs:1  rustfmt would lay this out differently
 ────────────────────────────────────────────────────────────────────────────────
@@ -184,7 +184,7 @@ files changed since this report: run dod check again
   4 more lines: Enter opens it whole
 up and down move   Enter opens it whole   q quits   o opens your editor there";
 const WHOLE: &str = "\
-dod  1 to fix, 7 of 11 rules met, 7 noted
+dod  1 to fix, 7 of 11 rules met, 4 noted
 files changed since this report: run dod check again
 1 of 1  format
 src/lib.rs:1
@@ -197,7 +197,7 @@ src/lib.rs:1
   saw: rustfmt would change src/lib.rs
 up and down move   Esc goes back   q quits   o opens your editor there";
 const WHOLE_LOWER: &str = "\
-dod  1 to fix, 7 of 11 rules met, 7 noted
+dod  1 to fix, 7 of 11 rules met, 4 noted
 files changed since this report: run dod check again
 src/lib.rs:1
 
@@ -213,7 +213,7 @@ up and down move   Esc goes back   q quits   o opens your editor there";
 /// Twelve files over 1,000 lines, in a window too narrow for their lines.
 const TWELVE: &str = "
 ✓ met      rule file, secrets, proven merge
-· noted    7 that refuse nothing: dod show noted
+· noted    4 that refuse nothing: dod show noted
 · waiting  the stages after the first run with dod check
 
 ✗ files  12 to fix

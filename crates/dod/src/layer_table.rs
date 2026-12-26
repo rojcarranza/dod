@@ -1,6 +1,6 @@
 //! The table under `## Test layers` in the rule file, which names one command for each layer.
 
-use dod_core::{Language, Layer, runner};
+use dod_core::{Language, Layer, Runs, runner};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::command_line;
@@ -46,7 +46,7 @@ const LAYERS: [(Layer, &str, Example); 6] = [
             shell: "bats tests/e2e",
         },
     ),
-    (Layer::Model, "model", Example::same("tlc models/Sync.cfg")),
+    (Layer::Model, "model", Example::same("tlc models")),
 ];
 
 /// A command as a project in one language names it.
@@ -86,14 +86,15 @@ pub fn example(language: Language) -> String {
     )
 }
 
-/// A command that dod can start, or whose runner it knows and does not start yet.
+/// A command that dod can start.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Command {
     /// As the table writes it.
     pub text: String,
     pub words: Vec<String>,
-    /// The tests it chooses, for a runner that dod starts.
+    /// The tests it chooses. The static layer's command starts no runner.
     pub selection: Option<Selection>,
+    pub runs: Runs,
 }
 
 pub struct Row {
@@ -109,7 +110,7 @@ pub fn read(text: Option<&str>, language: Language) -> Result<Vec<Row>, String> 
     Ok(LAYERS
         .map(|(layer, name, example)| {
             let example = example.of(language);
-            let rows = table.iter().filter(|cells| cells[0].text == name);
+            let rows = table.iter().filter(|cells| cells[0].says(name));
             let command = match rows.collect::<Vec<_>>()[..] {
                 [] => Err(Fix {
                     saw: format!("the table has no row for the {name} layer"),
@@ -128,11 +129,18 @@ pub fn read(text: Option<&str>, language: Language) -> Result<Vec<Row>, String> 
         .into())
 }
 
-/// A cell's plain text, in small letters, and its code spans.
+/// A cell's plain text and its code spans.
 #[derive(Clone, Default)]
 struct Cell {
     text: String,
     code: Vec<String>,
+}
+
+impl Cell {
+    /// Whether the plain text is this word, in small letters or not.
+    fn says(&self, word: &str) -> bool {
+        self.text.trim().eq_ignore_ascii_case(word)
+    }
 }
 
 /// The rows of the first table under the heading, each with its three cells in the order above.
@@ -155,7 +163,7 @@ fn table(text: &str) -> Result<Vec<[Cell; 3]>, String> {
                 if let Some(heading) = &mut heading {
                     heading.push_str(&words);
                 } else if let Some(cell) = cells.last_mut() {
-                    cell.text.push_str(&words.to_lowercase());
+                    cell.text.push_str(&words);
                 }
             }
             Event::Code(code) => {
@@ -164,7 +172,7 @@ fn table(text: &str) -> Result<Vec<[Cell; 3]>, String> {
                 }
             }
             Event::End(TagEnd::TableHead) if inside => {
-                let at = |column| cells.iter().position(|cell| cell.text.trim() == column);
+                let at = |column| cells.iter().position(|cell| cell.says(column));
                 let [Some(layer), Some(command), Some(runs)] = COLUMNS.map(at) else {
                     return Err(format!(
                         "the table under `## {HEADING}` in {FILE} lacks one of the columns Layer, \
@@ -225,31 +233,38 @@ fn command(
             .into(),
         write: match layer {
             Layer::Static => format!("name `{example}`, dod's own first stage"),
+            Layer::Model => format!("name a command that starts with `tlc`, such as `{example}`"),
             _ => format!(
-                "name a command that starts with `cargo nextest run`, `bats`, `tlc` or `dod \
-                 prop`, such as `{example}`"
+                "name a command that starts with `cargo nextest run`, `bats` or `dod prop`, such \
+                 as `{example}`"
             ),
         },
     })?;
     let selection = Selection::parse(runner, &words).map_err(refused)?;
-    place(layer, name, runs)?;
     Ok(Command {
         text: text.clone(),
         words,
         selection,
+        runs: place(layer, name, runs)?,
     })
 }
 
-/// Only the last two layers may run after the merge.
-fn place(layer: Layer, name: &str, runs: &Cell) -> Result<(), Fix> {
-    let text = match &runs.code[..] {
-        [code] if runs.text.is_empty() => code.to_lowercase(),
-        _ => runs.text.clone(),
-    };
-    let after = text.strip_prefix("after merge:");
+/// Only the last two layers may run after the merge, in a workflow that dod can ask GitHub for.
+fn place(layer: Layer, name: &str, runs: &Cell) -> Result<Runs, Fix> {
+    const AFTER: &str = "after merge:";
+    // The workflow may stand in backquotes, by itself or with the words before it.
+    let text = [&runs.text, &runs.code.concat()].map(|part| part.trim().to_string());
+    let text = text.join(" ").trim().to_string();
     let may_wait = matches!(layer, Layer::EndToEnd | Layer::Model);
-    if text == "gate" || may_wait && after.is_some_and(|workflow| !workflow.trim().is_empty()) {
-        return Ok(());
+    if text.eq_ignore_ascii_case("gate") {
+        return Ok(Runs::Gate);
+    }
+    let after = text.split_at_checked(AFTER.len());
+    let after = after.filter(|(words, _)| words.eq_ignore_ascii_case(AFTER));
+    if let Some((_, workflow)) = after.filter(|_| may_wait)
+        && is_workflow(workflow.trim())
+    {
+        return Ok(Runs::AfterMerge(workflow.trim().into()));
     }
     let says = match text.as_str() {
         "" => "nothing".into(),
@@ -258,14 +273,28 @@ fn place(layer: Layer, name: &str, runs: &Cell) -> Result<(), Fix> {
     Err(Fix {
         saw: format!("the Runs column says {says} for the {name} layer"),
         cause: if may_wait {
-            "the layer runs in the gate, or after the merge in a workflow with a name".into()
+            "the layer runs in the gate, or after the merge in a workflow that dod asks GitHub \
+             for by its file"
+                .into()
         } else {
             "the gate runs this layer on every change".into()
         },
         write: if may_wait {
-            "write `gate`, or `after merge: <workflow>`".into()
+            "write `gate`, or `after merge: <workflow>` with the name of its file in \
+             .github/workflows, such as `after merge: e2e.yml`"
+                .into()
         } else {
             "write `gate`".into()
         },
     })
+}
+
+/// Whether the name is that of a workflow's file. It becomes one part of an address, so it holds no
+/// letter that would lead to another one.
+fn is_workflow(name: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    let stem = name
+        .strip_suffix(".yml")
+        .or_else(|| name.strip_suffix(".yaml"));
+    stem.is_some_and(|stem| !stem.is_empty()) && name.bytes().all(plain)
 }

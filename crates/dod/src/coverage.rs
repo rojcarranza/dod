@@ -205,10 +205,7 @@ impl<'a> Coverage<'a> {
         let mut waits = None;
         let outcome = match (state.and_then(|state| state.fix.as_ref()), &layers.waits) {
             (Some(fix), _) => Outcome {
-                issues: state
-                    .and_then(|state| state.issue.clone())
-                    .into_iter()
-                    .collect(),
+                issues: state.map_or(Vec::new(), |state| state.issues.clone()),
                 ..not_run(fix, state.map_or("", |state| &state.log))
             },
             (None, Some((wait, fix))) => {

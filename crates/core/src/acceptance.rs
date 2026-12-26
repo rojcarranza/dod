@@ -8,7 +8,7 @@ use crate::{Layer, Status, Test, is_sound, rule_status};
 pub struct RanTest {
     pub layer: Layer,
     /// As its runner reports it: where it stands, a space, and its own name. A script of `dod prop`
-    /// has its path alone.
+    /// and a config of TLC have their path alone.
     pub name: String,
     pub test: Test,
 }

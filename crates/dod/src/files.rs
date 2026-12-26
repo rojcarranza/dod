@@ -170,6 +170,16 @@ impl Project {
             .collect())
     }
 
+    /// The commits that a branch stood at up to this one, and none that a merge brought in from
+    /// another branch. Empty when the commit is not here.
+    pub fn line(&self, commit: &str) -> Vec<String> {
+        let mut line = command(Some(&self.root));
+        line.env("GIT_NO_LAZY_FETCH", "1")
+            .args(["rev-list", "--first-parent", commit]);
+        let line = output(line, b"").unwrap_or_default();
+        line.lines().map(String::from).collect()
+    }
+
     /// Writes a commit's files under `to`, and gives their names. `git archive` would leave out
     /// what the project marks `export-ignore`.
     pub fn export(&self, commit: &str, to: &Path) -> Result<Vec<String>, String> {

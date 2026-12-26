@@ -228,10 +228,7 @@ impl<'a> Bats<'a> {
                 Some(name) if file.is_file() => self.plain(name),
                 _ => suite,
             };
-            let test = Test {
-                passed: !has("failure") && !has("error"),
-                cases: 0,
-            };
+            let test = Test::new(!has("failure") && !has("error"), 0);
             let name = format!("{suite} {}", case.attribute("name")?);
             let faults = case.children().filter(|n| !test.passed && n.is_element());
             let faults: Vec<&str> = faults.filter_map(|fault| fault.text()).collect();

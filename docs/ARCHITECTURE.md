@@ -122,6 +122,7 @@ sequenceDiagram
   D->>T: stage 1: format, lint, types, limits, secrets
   D->>T: stage 2: unit and component tests
   D->>T: stage 3: integration and property tests
+  D->>T: stage 4: end-to-end tests and models, where they run in the gate
   D->>D: judge coverage, exceptions and every rule
   D-->>A: report, ordered fixes, exit code
 ```
@@ -191,7 +192,7 @@ Systems: linux, macos
 | integration | `cargo nextest run --test 'int_*'` | gate |
 | property | `cargo nextest run --test 'prop_*'` | gate |
 | end-to-end | `cargo nextest run --test 'e2e_*'` | gate |
-| model | `tlc models/Sync.cfg` | after merge: models.yml |
+| model | `tlc models` | after merge: models.yml |
 ```
 
 A test layer's command starts with a runner dod knows: `cargo nextest`, `bats`, `tlc` or `dod prop`.

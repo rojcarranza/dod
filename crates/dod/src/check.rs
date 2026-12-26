@@ -170,7 +170,7 @@ impl<T> Rule<T> {
             check.status = code.status(state.pin, None);
             check.detail = fix.saw.clone();
             check.fix = Some(fix);
-            check.issues.extend(state.issue);
+            check.issues.extend(state.issues);
             state.log
         } else {
             let (outcome, ran) = timed(|| (self.judge)(code, state.pin));

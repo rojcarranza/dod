@@ -41,7 +41,7 @@ pub fn check(
     let mut ran = None;
     let mut outcome = match (pinned.fix, &contents.main) {
         (Some(fix), _) => Outcome {
-            issues: pinned.issue.into_iter().collect(),
+            issues: pinned.issues,
             ..Outcome::refused(not_run(pinned.pin), fix, pinned.log)
         },
         (None, Err(why)) => Outcome::no_main(not_run(pinned.pin), why),

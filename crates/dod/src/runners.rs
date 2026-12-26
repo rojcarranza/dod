@@ -1,6 +1,7 @@
 //! The programs that run a project's tests: which tests a command chooses, whether the program is
 //! the pinned one, and what each of its tests gave.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -18,6 +19,7 @@ use crate::proptest;
 use crate::shell::LOCALE;
 use crate::sides::Tree;
 use crate::tests_run::RULE;
+use crate::tlc::{self, Tlc};
 use crate::toolchain::Toolchain;
 
 /// The inputs of each property test, which is proptest's own default, and where they start.
@@ -30,24 +32,27 @@ pub enum Selection {
     Nextest(nextest::Selection),
     Bats(bats::Selection),
     Prop(prop::Selection),
+    Tlc(tlc::Selection),
 }
 
 impl Selection {
-    /// `None` for a runner that this version of dod does not start.
+    /// `None` for dod's own first stage, which starts no runner.
     pub fn parse(runner: Runner, words: &[String]) -> Result<Option<Self>, String> {
         Ok(Some(match runner {
             Runner::Nextest => Self::Nextest(nextest::Selection::parse(&words[3..])?),
             Runner::Bats => Self::Bats(bats::Selection::parse(&words[1..])?),
             Runner::Prop => Self::Prop(prop::Selection::parse(&words[2..])?),
-            Runner::Static | Runner::Tlc => return Ok(None),
+            Runner::Tlc => Self::Tlc(tlc::Selection::parse(&words[1..])?),
+            Runner::Static => return Ok(None),
         }))
     }
 
-    /// The language of the tests that its runner finds.
-    pub fn language(&self) -> Language {
+    /// The language of the tests that its runner finds. A model is written in none that dod judges.
+    pub fn language(&self) -> Option<Language> {
         match self {
-            Self::Nextest(_) => Language::Rust,
-            Self::Bats(_) | Self::Prop(_) => Language::Shell,
+            Self::Nextest(_) => Some(Language::Rust),
+            Self::Bats(_) | Self::Prop(_) => Some(Language::Shell),
+            Self::Tlc(_) => None,
         }
     }
 
@@ -56,6 +61,7 @@ impl Selection {
             Self::Nextest(_) => "cargo-nextest",
             Self::Bats(_) => "bats",
             Self::Prop(_) => "dod",
+            Self::Tlc(_) => "TLC",
         }
     }
 }
@@ -94,6 +100,8 @@ pub struct Runners<'a> {
     /// `None` when no Rust file is tracked.
     pub toolchain: Option<&'a Toolchain>,
     pub notes: Notes<'a>,
+    /// The model checker, found once: what runs has to be the file whose checksum was compared.
+    pub tlc: OnceCell<Tlc<'a>>,
 }
 
 /// What notes the lines that the tests run, in each language whose coverage is judged.
@@ -113,6 +121,10 @@ impl Notes<'_> {
 }
 
 impl<'a> Runners<'a> {
+    fn tlc(&self) -> &Tlc<'a> {
+        self.tlc.get_or_init(|| Tlc::new(self.project, self.tree))
+    }
+
     fn nextest(&self) -> Result<Nextest<'a>, String> {
         let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
         Ok(Nextest::new(self.project, toolchain, self.tree, self.notes))
@@ -144,12 +156,13 @@ impl<'a> Runners<'a> {
                 }
             }
             Selection::Bats(_) => judge(&pins::BATS, self.bats().version()),
+            Selection::Tlc(_) => self.tlc().state(self.tracked, RULE),
             // The runner is the dod that judges.
             Selection::Prop(_) => State {
                 pin: Pin::Matches,
                 version: Some(env!("CARGO_PKG_VERSION").into()),
                 fix: None,
-                issue: None,
+                issues: Vec::new(),
                 log: String::new(),
             },
         }
@@ -163,6 +176,15 @@ impl<'a> Runners<'a> {
             Selection::Nextest(chosen) => self.nextest()?.list(chosen),
             Selection::Bats(chosen) => self.bats().list(chosen),
             Selection::Prop(chosen) => Ok(prop::list(&self.tree.root, chosen)),
+            Selection::Tlc(chosen) => Ok(tlc::list(&self.tree.root, chosen)),
+        }
+    }
+
+    /// Each test that a command would run on the change, by whether it has to break a promise.
+    pub fn found(&self, selection: &Selection) -> Result<Vec<bool>, String> {
+        match selection {
+            Selection::Tlc(chosen) => tlc::must_break(&self.tree.root, chosen),
+            _ => Ok(vec![false; self.list(selection)?.len()]),
         }
     }
 
@@ -177,6 +199,10 @@ impl<'a> Runners<'a> {
             Selection::Bats(chosen) => self.bats().run(chosen, layer),
             Selection::Prop(chosen) => {
                 let (ran, log) = prop::run(&self.tree.root, chosen, self.notes);
+                (Ok(ran), log)
+            }
+            Selection::Tlc(chosen) => {
+                let (ran, log) = self.tlc().run(chosen);
                 (Ok(ran), log)
             }
         }

@@ -8,18 +8,25 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use serde_json::Value;
+
 pub const FORMATTED: &str = "pub fn one() -> u32 {\n    1\n}\n";
 pub const UNFORMATTED: &str = "pub fn one()->u32{1}\n";
 pub const MANIFEST: &str =
     "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
 
-/// Answers GitHub gave on Dec 26, 2026. Of a branch and a release, only the parts about people
-/// and pages are cut, and of a project and an issue only the parts that name it are kept.
+/// Answers GitHub gave on Dec 26, 2026. Of a branch, a release, a run and an artifact, only the
+/// parts about people and pages are cut, and of a project and an issue only the parts that name it
+/// are kept.
 pub const PROJECT: &str = include_str!("../github/project.json");
 pub const RULES: &str = include_str!("../github/rules.json");
 pub const BRANCH: &str = include_str!("../github/branch.json");
 pub const ISSUE: &str = include_str!("../github/issue.json");
 pub const NOT_FOUND: &str = include_str!("../github/not-found.json");
+pub const RUNS: &str = include_str!("../github/runs.json");
+pub const ARTIFACTS: &str = include_str!("../github/artifacts.json");
+/// The JUnit report of a model that passed, packed by the code of `actions/upload-artifact`.
+pub const ARTIFACT: &[u8] = include_bytes!("../github/artifact.zip");
 
 /// What the issue asks that a sample's change names. `tested` has a test of this name.
 pub const ASKED: &str = "\
@@ -39,7 +46,15 @@ pub const LAYERS: &str = "\
 | integration | `cargo nextest run --test 'int_*'` | gate |
 | property | `cargo nextest run --test 'prop_*'` | gate |
 | end-to-end | `cargo nextest run --test 'e2e_*'` | gate |
-| model | `tlc models/Sync.cfg` | after merge: models.yml |
+| model | `tlc models` | after merge: models.yml |
+";
+
+/// The pin that the samples need a `tla2tools.jar` on the search path for.
+pub const TLA2TOOLS: &str = "\
+[tools.\"http:tla2tools\"]
+version = \"1.7.4\"
+url = \"https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar\"
+checksum = \"sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88\"
 ";
 
 pub struct Sample {
@@ -62,16 +77,21 @@ impl Sample {
     }
 
     /// The project is on GitHub as `sample/sample`, where the sample's own main is the newest, its
-    /// merge rule lacks nothing and dod has no release yet, unless a sample names another answer.
+    /// merge rule lacks nothing, its models passed on it and dod has no release yet, unless a sample
+    /// names another answer.
     ///
     /// main holds `main`, and the branch adds `change` in a commit of its own that names the issue
-    /// with `ASKED`. main pins the betterleaks on this computer too, in a file that neither of them
-    /// writes. A sample that brings no rule file gets one on main that names its layers and nothing
-    /// else.
+    /// with `ASKED`. main pins the betterleaks and the java on this computer and TLC too, in a file
+    /// that neither of them writes. A sample that brings no rule file gets one on main that names
+    /// its layers and nothing else.
     pub fn beside(main: &[(&str, &str)], change: &[(&str, &str)]) -> Self {
         let is_free = |file: &&str| !main.iter().chain(change).any(|(name, _)| name == file);
         let file = ["mise.toml", ".mise.toml"].into_iter().find(is_free);
-        let pin = format!("[tools]\nbetterleaks = \"{}\"\n", scanner());
+        let pin = format!(
+            "[tools]\nbetterleaks = \"{}\"\njava = \"{}\"\n{TLA2TOOLS}",
+            scanner(),
+            java()
+        );
         let mut pinned = vec![(file.expect("a free pin file"), pin.as_str())];
         pinned.extend_from_slice(main);
         Self::unpinned(&pinned, change)
@@ -178,11 +198,37 @@ pub fn github(root: &Path) -> PathBuf {
         ] {
             std::fs::write(folder.join(path), format!("{status}\n{body}")).unwrap();
         }
+        answer_artifacts(&folder, &[("model", ARTIFACT)]);
     }
     folder
 }
 
-/// GitHub's main is the sample's own as it is now, unless the sample names another answer.
+/// The newest run in `RUNS` kept these artifacts, each by its name and packed so.
+pub fn answer_artifacts(github: &Path, kept: &[(&str, &[u8])]) {
+    let mut answer: Value = serde_json::from_str(ARTIFACTS).unwrap();
+    let recorded = answer["artifacts"][0].take();
+    let mut artifacts = Vec::new();
+    for (more, (name, zip)) in kept.iter().enumerate() {
+        let mut artifact = recorded.clone();
+        let id = recorded["id"].as_u64().unwrap() + more as u64;
+        artifact["id"] = id.into();
+        artifact["name"] = (*name).into();
+        artifacts.push(artifact);
+        let path = github.join(format!("{ACTIONS}artifacts_{id}_zip"));
+        std::fs::write(path, [b"200\n", *zip].concat()).unwrap();
+    }
+    answer["total_count"] = artifacts.len().into();
+    answer["artifacts"] = artifacts.into();
+    std::fs::write(github.join(KEPT), format!("200\n{answer}")).unwrap();
+}
+
+/// What the answers about the sample's workflows start with.
+pub const ACTIONS: &str = "sample_sample_actions_";
+/// The answer about the artifacts of the newest run in `RUNS`.
+pub const KEPT: &str = "sample_sample_actions_runs_51923753295_artifacts";
+
+/// GitHub's main is the sample's own as it is now, and so is the commit of the newest run of its
+/// models, unless the sample names another answer.
 fn answer_main(root: &Path, github: &Path) {
     let out = Command::new("git")
         .current_dir(root)
@@ -191,14 +237,31 @@ fn answer_main(root: &Path, github: &Path) {
         .unwrap();
     if out.status.success() {
         let newest = String::from_utf8(out.stdout).unwrap();
-        let answer = format!("200\n{}", branch(BRANCH, newest.trim()));
-        std::fs::write(github.join("sample_sample_branches_main.own"), answer).unwrap();
+        for (path, answer) in [
+            (
+                "sample_sample_branches_main.own".into(),
+                branch(BRANCH, newest.trim()),
+            ),
+            (
+                format!("{ACTIONS}workflows_models.yml_runs.own"),
+                runs(newest.trim()).to_string(),
+            ),
+        ] {
+            std::fs::write(github.join(path), format!("200\n{answer}")).unwrap();
+        }
     }
+}
+
+/// The recorded runs of a workflow on main, with another commit for the newest.
+pub fn runs(commit: &str) -> Value {
+    let mut answer: Value = serde_json::from_str(RUNS).unwrap();
+    answer["workflow_runs"][0]["head_sha"] = commit.into();
+    answer
 }
 
 /// A recorded answer about a branch, with another commit as its newest.
 pub fn branch(recorded: &str, newest: &str) -> String {
-    let mut answer: serde_json::Value = serde_json::from_str(recorded).unwrap();
+    let mut answer: Value = serde_json::from_str(recorded).unwrap();
     answer["commit"]["sha"] = newest.into();
     answer.to_string()
 }
@@ -283,4 +346,15 @@ pub fn installed() -> String {
     assert!(out.status.success(), "{out:?}");
     let printed = String::from_utf8(out.stdout).unwrap();
     printed.split_whitespace().nth(1).unwrap().to_string()
+}
+
+/// The version of the java here, such as `21.0.12`, with the zeros that it leaves out.
+pub fn java() -> String {
+    let out = Command::new("java").arg("-version").output();
+    let out = out.expect("the samples need java on the search path");
+    assert!(out.status.success(), "{out:?}");
+    let printed = String::from_utf8(out.stderr).unwrap();
+    let version = printed.split('"').nth(1).unwrap();
+    let numbers = version.split('.').count();
+    format!("{version}{}", ".0".repeat(3_usize.saturating_sub(numbers)))
 }

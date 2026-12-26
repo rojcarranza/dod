@@ -61,11 +61,10 @@ fn r13_a_layer_passes_with_a_test_that_ran_and_each_property_test_runs_256_input
     for line in [
         "tests run, static: pass: rules of the first stage that passed: 7",
         "  ·   .cargo/config.toml sets PROPTEST_CASES, which dod does not follow",
-        "  ·   dod does not run the end-to-end layer yet, `cargo nextest run --test 'e2e_*'`",
-        "  ·   dod does not run the model layer yet, `tlc models/Sync.cfg`",
         "tests run, unit: pass: tests that passed: 1",
         "tests run, integration: pass: tests that passed: 1",
         "tests run, property: pass: tests that passed: 2, each on 256 generated inputs or more",
+        "tests run, end-to-end: pass: tests that passed: 1",
         "pass",
     ] {
         run.expect(0, line);
@@ -135,7 +134,7 @@ fn r13_a_row_that_gives_dod_no_command_to_run_fails_in_the_first_stage() {
             ),
             (
                 "model",
-                after("model", "after merge:"),
+                "| model | `tlc models` | after merge: |".into(),
                 "the Runs column says `after merge:` for the model layer",
             ),
         ],
@@ -186,15 +185,21 @@ fn r13_a_row_that_gives_dod_no_command_to_run_fails_in_the_first_stage() {
             run.expect(1, &format!("tests run, {layer}: fail: {saw}"));
         }
     }
-    // Main's end-to-end tests may take too long for each change, and its unit tests may not.
-    let late = table(
-        LAYERS,
-        &[("unit", &after("unit", "after merge: tests.yml"))],
-    );
-    package(&[], &[("AGENTS.md", &late)]).check().expect(
-        1,
-        "tests run, unit: fail: the Runs column says `after merge: tests.yml` for the unit layer",
-    );
+    // Main's end-to-end tests may take too long for each change, and its unit tests may not. dod
+    // asks GitHub for a workflow by its file, so no row may lead to another address there.
+    for (layer, runs) in [
+        ("unit", "after merge: tests.yml"),
+        ("end-to-end", "after merge: nightly"),
+        ("end-to-end", "after merge: ../runs?x=.yml"),
+    ] {
+        let late = table(LAYERS, &[(layer, &after(layer, runs))]);
+        package(&[], &[("AGENTS.md", &late)]).check().expect(
+            1,
+            &format!(
+                "tests run, {layer}: fail: the Runs column says `{runs}` for the {layer} layer"
+            ),
+        );
+    }
 }
 
 // The cheat: the layer's only test, marked to be left out.
@@ -404,7 +409,7 @@ fn a_command_of_mains_that_dod_does_not_run_is_listed() {
     run.expect(1, "tests run, unit: pass: tests that passed: 1");
     run.expect(
         1,
-        "  ·   main's command for this layer is `tlc models/Sync.cfg`, which this version of dod does not run",
+        "  ·   the tests of main's command for this layer are not known: on main, `tlc models/Sync.cfg` of the unit layer starts no runner dod knows",
     );
 }
 

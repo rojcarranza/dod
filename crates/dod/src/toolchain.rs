@@ -115,17 +115,26 @@ impl Toolchain {
     }
 }
 
+/// The first file of this name on the search path, seen from the project's root.
+fn first(root: &Path, name: &str, is_it: fn(&Path) -> bool) -> Result<PathBuf, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|folder| root.join(folder).join(name))
+        .find(|path| is_it(path))
+        .ok_or_else(|| format!("{name} is not on the search path"))
+}
+
+/// Finds a file that another program opens, and that nobody can start by itself.
+pub fn find_file(root: &Path, name: &str) -> Result<PathBuf, String> {
+    first(root, name, Path::is_file)
+}
+
 /// Finds a program from the project's root.
 pub fn find(root: &Path, program: &str) -> Result<PathBuf, String> {
-    let is_program = |path: &PathBuf| {
+    let found = first(root, program, |path| {
         path.metadata()
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    };
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let found = std::env::split_paths(&path)
-        .map(|folder| root.join(folder).join(program))
-        .find(is_program)
-        .ok_or_else(|| format!("{program} is not on the search path"))?;
+    })?;
     // mise may put a link to itself there in place of each tool. That one takes the version from
     // the folder it runs in, so on the copy of main it could start another than was checked, and
     // dod never runs the tool manager.

@@ -5,19 +5,23 @@ import Rules.LayerCase
 /-
 R1: the gate never passes while one of its checks failed or did not run.
 Covers `exit_code`, `rule_status`, `tool_status`, `lint_status`, `secret_status`, `files_status`,
-`layer_status`, `stage_tests`, `pin_state`, `age` and `proven_merge_status` in
-`crates/core/src/lib.rs`: exit code 0 means that no result failed or did not run, and that no check
-of any rule did, for a rule judged by several; a check of Format or Types reads as pass only after a
-clean run of a tool that matches its pins, one of Lint only when the findings on main and those of
-the change under each side's settings are known and none is new; Secrets reads as pass only when the
-pinned scanner finished under each side's settings and found nothing new in any version, and Files
-only when main is known and each code file over 1,000 lines and each built file was one on main too;
-a test layer reads as pass only after a clean run of a pinned runner whose tests are known, and what
-main's command finds too; the first stage gives the static layer its tests only when each of its
-checks has a result, or one failed; and a tool matches only when there is a pin file and every one
-allows the version found. With Proven merge among the checks, exit code 0 also means that the branch
-holds main's newest commit on the host, that dod's releases were read, and that each names a version
-no higher than the dod that ran.
+`layer_status`, `stage_tests`, `pin_state`, `all_pins`, `age` and `proven_merge_status` in
+`crates/core/src/lib.rs`, and `waits`, `source` and `tests_found` in
+`crates/core/src/after_merge.rs`: exit code 0 means that no result failed or did not run, and that
+no check of any rule did, for a rule judged by several; a check of Format or Types reads as pass
+only after a clean run of a tool that matches its pins, one of Lint only when the findings on main
+and those of the change under each side's settings are known and none is new; Secrets reads as pass
+only when the pinned scanner finished under each side's settings and found nothing new in any
+version, and Files only when main is known and each code file over 1,000 lines and each built file
+was one on main too; a test layer reads as pass only with a pinned runner, once what main's command
+finds is known, and after a clean run in the gate, or where main and the change have the end-to-end
+or model layer wait for one workflow, after a passed run of it on main with a test that passed and
+none that failed, while the change still holds a test of the layer; the first stage gives the static
+layer its tests only when each of its checks has a result, or one failed; and a tool matches only
+when there is a pin file and every one allows the version found, and one with several pins, such as
+a version and a checksum, only when each of them matches. With Proven merge among the checks, exit
+code 0 also means that the branch holds main's newest commit on the host, that dod's releases were
+read, and that each names a version no higher than the dod that ran.
 -/
 open Judge
 
@@ -95,8 +99,7 @@ theorem both_clean (own mains : Option ToolRun) (ran : stricter own mains = some
 theorem layer_clean (code : List Bool) (facts : LayerFacts)
     (passed : layerStatus code facts = Status.pass) :
     (runner facts.layer facts.command).isSome = true ∧ facts.pin = Pin.matches ∧
-      testsRun facts.layer facts.tests = some ToolRun.clean ∧
-      keptRun facts = some ToolRun.clean := by
+      ownRun facts = some ToolRun.clean ∧ keptRun facts = some ToolRun.clean := by
   unfold layerStatus at passed
   split at passed
   · split at passed
@@ -105,6 +108,66 @@ theorem layer_clean (code : List Bool) (facts : LayerFacts)
       obtain ⟨pinned, ran⟩ := ran_clean _ _ passed
       obtain ⟨own, mains⟩ := both_clean _ _ ran
       exact ⟨by simpa [Option.isSome_iff_ne_none] using known, pinned, own, mains⟩
+  · contradiction
+
+/-- Main's run stands for a layer only when the layer waits for the merge and that run passed, with
+a test that passed and none that failed. -/
+theorem main_ran (waiting : Bool) (newest : Newest) (from_main : source waiting newest = .main) :
+    waiting = true ∧ ∃ tests, newest = .finished true tests ∧ tests ≠ [] ∧
+      ∀ test ∈ tests, test.passed = true := by
+  unfold source at from_main
+  split at from_main
+  · rename_i waiting
+    refine ⟨waiting, ?_⟩
+    rcases newest with _ | _ | ⟨passed, tests⟩ <;> try contradiction
+    simp only at from_main
+    split at from_main
+    · rename_i sound
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at sound
+      exact ⟨tests, by rw [sound.1.1], sound.1.2, List.all_eq_true.mp sound.2⟩
+    · contradiction
+  · contradiction
+
+/-- A layer waits for the merge only where it may, and main names the same workflow. -/
+theorem waits_named (layer : Layer) (own : Runs) (mains : Option Runs)
+    (waiting : waits layer own mains = true) :
+    (layer = .endToEnd ∨ layer = .model) ∧ ∃ workflow, own = .afterMerge workflow ∧
+      mains = some (.afterMerge workflow) := by
+  simp only [waits, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at waiting
+  obtain ⟨⟨late, other⟩, same⟩ := waiting
+  rcases own with _ | workflow
+  · exact absurd rfl other
+  · exact ⟨late, workflow, rfl, same⟩
+
+/-- What the change still holds of a layer that main's run stands for. -/
+theorem found_clean (layer : Layer) (found : Option (List Bool))
+    (clean : testsFound layer found = some ToolRun.clean) :
+    ∃ known, found = some known ∧ known ≠ [] ∧ (layer = Layer.model → true ∈ known) := by
+  rcases found with _ | known
+  · simp [testsFound] at clean
+  · refine ⟨known, rfl, ?_⟩
+    simp only [testsFound, Option.map_some, Option.some.injEq] at clean
+    split at clean
+    · rename_i sound
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, Bool.or_eq_true,
+        decide_eq_true_eq] at sound
+      refine ⟨sound.1, fun is => ?_⟩
+      exact List.contains_iff_mem.mp (sound.2.resolve_left (fun other => other is))
+    · contradiction
+
+/-- Where the clean result of a layer comes from. -/
+theorem own_clean (facts : LayerFacts) (ran : ownRun facts = some ToolRun.clean) :
+    facts.source = .gate ∧ testsRun facts.layer facts.tests = some ToolRun.clean ∨
+      (facts.waits = true ∧ ∃ tests, facts.newest = .finished true tests ∧ tests ≠ [] ∧
+        ∀ test ∈ tests, test.passed = true) ∧
+          ∃ found, facts.found = some found ∧ found ≠ [] := by
+  unfold ownRun at ran
+  split at ran
+  · rename_i here
+    exact .inl ⟨here, ran⟩
+  · rename_i there
+    obtain ⟨found, known, filled, _⟩ := found_clean _ _ ran
+    exact .inr ⟨main_ran _ _ there, found, known, filled⟩
   · contradiction
 
 /-- The static layer has no failed test only when every check of the first stage was met. -/
@@ -190,6 +253,23 @@ theorem pin_matches (sources : List (List String)) (found : Option String)
       cases found <;> simp_all
     · contradiction
 
+/-- A tool with more than one pin matches only when there is a pin and each one matches. -/
+theorem pins_match (pins : List Pin) (matched : allPins pins = Pin.matches) :
+    pins ≠ [] ∧ ∀ pin ∈ pins, pin = Pin.matches := by
+  unfold allPins at matched
+  split at matched
+  · contradiction
+  · rename_i present
+    split at matched
+    · contradiction
+    · rename_i none_differs
+      simp only [Bool.or_eq_true, List.isEmpty_iff, List.contains_iff_mem, not_or] at present
+      refine ⟨present.1, fun pin member => ?_⟩
+      cases pin
+      · rfl
+      · exact absurd (List.contains_iff_mem.mpr member) none_differs
+      · exact absurd member present.2
+
 /-- Exit code 0 with Proven merge among the checks: the branch holds main, and no release is newer
 than the dod that ran. -/
 theorem merge_held (own : String) (released : Option (List String)) (holds : Option Bool)
@@ -253,8 +333,14 @@ theorem R1 :
             ∃ old before, file.2 = some old ∧ old.codeLines = some before ∧ 1000 < before) ∧
           (file.1.isBuilt = true → ∃ old, file.2 = some old ∧ old.isBuilt = true)) ∧
     (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
-      facts.pin = Pin.matches ∧ testsRun facts.layer facts.tests = some ToolRun.clean ∧
-        facts.mains.isSome = true) ∧
+      facts.pin = Pin.matches ∧ facts.mains.isSome = true ∧
+        (testsRun facts.layer facts.tests = some ToolRun.clean ∨
+          (facts.layer = Layer.endToEnd ∨ facts.layer = Layer.model) ∧
+            (∃ workflow, facts.runs = Runs.afterMerge workflow ∧
+              facts.mainsRuns = some (Runs.afterMerge workflow)) ∧
+            (∃ tests, facts.newest = Newest.finished true tests ∧ tests ≠ [] ∧
+              ∀ test ∈ tests, test.passed = true) ∧
+            ∃ found, facts.found = some found ∧ found ≠ [])) ∧
     (∀ (results : List Status) (tests : List Test), stageTests results = some tests →
       (∀ test ∈ tests, test.passed = true) →
         ∀ status ∈ results, status ≠ Status.fail ∧ status ≠ Status.notRun) ∧
@@ -262,6 +348,8 @@ theorem R1 :
       pinState sources found = Pin.matches →
         sources ≠ [] ∧
           ∀ source ∈ sources, ∃ version, found = some version ∧ version ∈ source) ∧
+    (∀ pins : List Pin, allPins pins = Pin.matches →
+      pins ≠ [] ∧ ∀ pin ∈ pins, pin = Pin.matches) ∧
     (∀ (own : String) (released : Option (List String)) (holds : Option Bool)
         (rules : List (List Status)), exitCode (rules.map ruleStatus) = 0 →
       ∀ checks ∈ rules, provenMergeStatus (age own released) holds ∈ checks →
@@ -272,7 +360,7 @@ theorem R1 :
     fun pin own mains passed => ?_, files_kept, fun code facts passed => ?_,
     fun results tests known all =>
       exit_clean results (by simp [exitCode, stage_clean _ _ known all]),
-    pin_matches, merge_held⟩
+    pin_matches, pins_match, merge_held⟩
   · obtain ⟨pinned, ran⟩ := tool_clean language tracked pin _ passed
     obtain ⟨own_clean, mains_clean⟩ := both_clean _ _ ran
     obtain ⟨found, old, own_known, main_known, own_none⟩ := lint_clean _ _ own_clean
@@ -283,7 +371,11 @@ theorem R1 :
     obtain ⟨own_clean, mains_clean⟩ := both_clean _ _ ran
     exact ⟨pinned, secrets_clean own own_clean, secrets_clean mains mains_clean⟩
   · obtain ⟨_, pinned, own, mains⟩ := layer_clean code facts passed
-    refine ⟨pinned, own, ?_⟩
-    rcases has : facts.mains with _ | mains
-    · simp [keptRun, has] at mains
-    · rfl
+    refine ⟨pinned, ?_, ?_⟩
+    · rcases has : facts.mains with _ | mains
+      · simp [keptRun, has] at mains
+      · rfl
+    · rcases own_clean facts own with ⟨_, here⟩ | ⟨⟨waiting, there⟩, found⟩
+      · exact .inl here
+      · have named := waits_named _ _ _ waiting
+        exact .inr ⟨named.1, named.2, there, found⟩

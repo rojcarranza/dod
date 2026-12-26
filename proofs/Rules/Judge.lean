@@ -30,6 +30,12 @@ def pinState (sources : List (List String)) (found : Option String) : Pin :=
   else if sources.all (fun source => found.any (fun f => source.contains f)) then .matches
   else .differs
 
+/-- The state of a tool that comes with more than one pin. -/
+def allPins (pins : List Pin) : Pin :=
+  if pins.isEmpty || pins.contains .absent then .absent
+  else if pins.contains .differs then .differs
+  else .matches
+
 inductive Language where
   | rust
   | shell
@@ -317,18 +323,21 @@ inductive Runner where
 def runner (layer : Layer) (command : List String) : Option Runner :=
   if layer = .static then
     if command = ["dod", "check", "--static"] then some .static else none
+  else if layer = .model then
+    if command.head? = some "tlc" then some .tlc else none
   else
     match command with
     | "cargo" :: "nextest" :: "run" :: _ => some .nextest
     | "bats" :: _ => some .bats
-    | "tlc" :: _ => some .tlc
     | "dod" :: "prop" :: _ => some .prop
     | _ => none
 
-/-- One test, as its runner reported it, and the generated inputs it held for. -/
+/-- One test, as its runner reported it, with the generated inputs it held for or the states that a
+model checker looked at, and whether it is a config of a model that has to break a promise. -/
 structure Test where
   passed : Bool
   cases : Nat
+  mustFail : Bool := false
   deriving DecidableEq
 
 /-- One test of `dod prop`, by whether it held for each generated input that it ran on. -/
@@ -336,12 +345,40 @@ def propTest (held : List Bool) : Test where
   passed := !held.isEmpty && held.all id
   cases := held.countP id
 
+/-- What a model checker says of one config. -/
+inductive Verdict where
+  | holds
+  | breaks (name : String)
+  deriving DecidableEq
+
+/-- One config as a test, by the verdict it declares and the one it gave after some states. -/
+def modelTest (declared gave : Option Verdict) (states : Nat) : Test where
+  passed := match declared with
+    | some .holds => gave = declared && 0 < states
+    | some (.breaks _) => gave = declared
+    | none => false
+  cases := states
+  mustFail := match declared with
+    | some (.breaks _) => true
+    | _ => false
+
 def isSound (layer : Layer) (test : Test) : Bool :=
   test.passed && (layer ≠ .property || 0 < test.cases)
 
+/-- A model shows that it can fail only by a config that has to break a promise. -/
+def canFail (layer : Layer) (tests : List Test) : Bool :=
+  layer ≠ .model || tests.any Test.mustFail
+
+/-- What a change still holds of a layer that main's run stands for: the tests that its own command
+finds, each by whether it has to break a promise. None of them ran here. -/
+def testsFound (layer : Layer) (found : Option (List Bool)) : Option ToolRun :=
+  found.map fun found =>
+    if !found.isEmpty && (layer ≠ .model || found.contains true) then .clean else .findings
+
 def testsRun (layer : Layer) (tests : Option (List Test)) : Option ToolRun :=
   tests.map fun tests =>
-    if !tests.isEmpty && tests.all (isSound layer) then .clean else .findings
+    if !tests.isEmpty && tests.all (isSound layer) && canFail layer tests then .clean
+    else .findings
 
 def stageTest : Status → Option Test
   | .pass => some { passed := true, cases := 0 }
@@ -354,30 +391,88 @@ def stageTest : Status → Option Test
 def stageTests (results : List Status) : Option (List Test) :=
   if done results || results.contains .fail then some (results.filterMap stageTest) else none
 
-def runs (layer : Layer) (change : List (Layer × String)) (test : String) : Bool :=
-  change.any fun entry => entry.2 = test && (layer ≠ .property || entry.1 = .property)
+/-- The Runs column of a layer. -/
+inductive Runs where
+  | gate
+  | afterMerge (workflow : String)
+  deriving DecidableEq
+
+/-- Main's run of the workflow that runs a layer. -/
+inductive Newest where
+  | unknown
+  | missing
+  | finished (passed : Bool) (tests : List Test)
+
+inductive Source where
+  | gate
+  | main
+  | unknown
+  deriving DecidableEq
+
+/-- Main and the change have to name one workflow, for a layer that may wait. -/
+def waits (layer : Layer) (own : Runs) (mains : Option Runs) : Bool :=
+  (layer = .endToEnd || layer = .model) && own ≠ .gate && mains = some own
+
+def source (waits : Bool) (newest : Newest) : Source :=
+  if waits then
+    match newest with
+    | .unknown => .unknown
+    | .missing => .gate
+    | .finished passed tests =>
+      if passed && !tests.isEmpty && tests.all Test.passed then .main else .gate
+  else .gate
+
+/-- A test that one of the change's commands runs. -/
+structure Chosen where
+  layer : Layer
+  waits : Bool
+  test : String
+
+def isRun (layer : Layer) (waits : Bool) (change : List Chosen) (test : String) : Bool :=
+  change.any fun chosen =>
+    chosen.test = test && (layer ≠ .property || chosen.layer = .property) &&
+      (waits || !chosen.waits)
 
 /-- The tests that main's command for a layer finds on the change and that the change leaves out. -/
-def leftOut (layer : Layer) (mains : List String) (change : List (Layer × String)) : List String :=
-  mains.filter fun test => !runs layer change test
+def leftOut (layer : Layer) (waits : Bool) (mains : List String) (change : List Chosen) :
+    List String :=
+  mains.filter fun test => !isRun layer waits change test
 
 structure LayerFacts where
   layer : Layer
   command : List String
   pin : Pin
+  /-- The change's Runs column, and main's. -/
+  runs : Runs
+  mainsRuns : Option Runs
+  newest : Newest
+  /-- What the gate's own run gave. -/
   tests : Option (List Test)
+  /-- What the change's command finds, where main's run stands for the layer. -/
+  found : Option (List Bool)
   mains : Option (List String)
-  change : List (Layer × String)
+  change : List Chosen
+
+def LayerFacts.waits (facts : LayerFacts) : Bool :=
+  Judge.waits facts.layer facts.runs facts.mainsRuns
+
+def LayerFacts.source (facts : LayerFacts) : Source := Judge.source facts.waits facts.newest
+
+def ownRun (facts : LayerFacts) : Option ToolRun :=
+  match facts.source with
+  | .gate => testsRun facts.layer facts.tests
+  | .main => testsFound facts.layer facts.found
+  | .unknown => none
 
 def keptRun (facts : LayerFacts) : Option ToolRun :=
   facts.mains.map fun mains =>
-    if (leftOut facts.layer mains facts.change).isEmpty then .clean else .findings
+    if (leftOut facts.layer facts.waits mains facts.change).isEmpty then .clean else .findings
 
 /-- `code` says of every tracked file whether it is code. -/
 def layerStatus (code : List Bool) (facts : LayerFacts) : Status :=
   if code.contains true then
     if (runner facts.layer facts.command).isNone then .fail
-    else ranStatus facts.pin (stricter (testsRun facts.layer facts.tests) (keptRun facts))
+    else ranStatus facts.pin (stricter (ownRun facts) (keptRun facts))
   else .doesNotApply
 
 end Judge

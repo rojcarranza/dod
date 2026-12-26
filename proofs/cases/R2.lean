@@ -6,7 +6,7 @@ One case a line, answered with the result for these tracked files:
   lint <language> <pin> <own findings> <main's findings> <main> <file>...  Lint, with <main> found
                                                                           on main
   secrets <pin> <own versions> <main's versions>  the result of Secrets
-  layer cases, as `Rules/LayerCase.lean` describes them
+  layer and late cases, as `Rules/LayerCase.lean` describes them
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.

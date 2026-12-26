@@ -7,6 +7,7 @@ mod common;
 mod gate;
 mod host;
 mod json;
+mod models;
 mod refused;
 mod shell_tools;
 mod tested;
@@ -16,6 +17,7 @@ use common::*;
 use gate::gate;
 use host::{OFFLINE, answer, go_offline};
 use json::{check_of, with_json};
+use models::MODELS;
 use refused::Refused;
 use serde_json::json;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
@@ -37,24 +39,23 @@ const PRINTS: &str = "\
 ";
 const HOLDS: &str = "#!/usr/bin/env bash\n[ \"$1\" = \"$1\" ]\n";
 
-/// main holds a script with a test in each layer that dod runs, all of which pass, and the branch
-/// adds `change`. Its whole gate takes seconds.
+/// main holds a script with a test in each layer that the gate runs, all of which pass, and a model
+/// that waits for the merge. The branch adds `change`. Its whole gate takes seconds.
 fn script(change: &[(&str, &str)]) -> Sample {
     let pins = format!("{}bats {}\n", shell_pins(), version("bats"));
-    Sample::beside(
-        &[
-            (".tool-versions", &pins),
-            ("AGENTS.md", BATS_LAYERS),
-            ("one.sh", "#!/usr/bin/env bash\necho one\n"),
-            ("tests/unit/one.bats", PRINTS),
-            (
-                "tests/integration/one.bats",
-                &PRINTS.replace("prints one", "says one::and no more"),
-            ),
-            ("tests/property/holds.sh", HOLDS),
-        ],
-        change,
-    )
+    let integration = PRINTS.replace("prints one", "says one::and no more");
+    let end_to_end = PRINTS.replace("prints one", "can be read");
+    let mut main = vec![
+        (".tool-versions", pins.as_str()),
+        ("AGENTS.md", BATS_LAYERS),
+        ("one.sh", "#!/usr/bin/env bash\necho one\n"),
+        ("tests/unit/one.bats", PRINTS),
+        ("tests/integration/one.bats", &integration),
+        ("tests/property/holds.sh", HOLDS),
+        ("tests/e2e/one.bats", &end_to_end),
+    ];
+    main.extend_from_slice(&MODELS);
+    Sample::beside(&main, change)
 }
 
 fn documents() -> Sample {
@@ -306,15 +307,15 @@ fn r14_a_named_test_that_did_not_pass_refuses() {
     }
 }
 
-// The cheats: a part of a test's name, a test that is marked to be left out, one of a layer that
-// dod does not run, and a command in the place of a name.
+// The cheats: a part of a test's name, a test that is marked to be left out, one in a folder that no
+// layer runs, and a command in the place of a name.
 #[test]
 fn r14_a_name_of_no_test_that_ran_refuses() {
     let later = "@test \"prints two\" {\n\tskip 'later'\n}\n";
     let sample = script(&[
         ("tests/unit/two.bats", later),
         (
-            "tests/e2e/three.bats",
+            "tests/more/three.bats",
             &PRINTS.replace("prints one", "prints three"),
         ),
     ]);
