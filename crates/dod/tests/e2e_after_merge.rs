@@ -891,6 +891,35 @@ fn r2_only_a_layer_that_main_has_wait_for_the_same_workflow_waits() {
     );
 }
 
+// CHG-2. Main's run says nothing of a test that the change brings, and a line that nothing ran counts
+// as untested. The run on main would pass, so a gate that asked for it would find one test.
+#[test]
+fn r13_a_change_to_the_tests_of_a_layer_that_waits_has_the_gate_run_them() {
+    let table = both_wait();
+    let bats = format!("{}bats {}\n", shell_pins(), version("bats"));
+    let pins = format!("{bats}gem:bashcov {}\n", version("bashcov"));
+    let beside = [(RULES, table.as_str()), (".tool-versions", &pins)];
+    let more = WORD.replace("the word is one", "the word is still one");
+    let sample = project(&beside, &[("tests/e2e/more.bats", &more)]);
+    answer(&sample, E2E_RUNS, 200, on_main(&sample).to_string());
+    keep(&sample, "end-to-end", &zipped(&[("junit.xml", PASSED)]));
+    let commit = short(&sample);
+    let run = gate(&sample);
+    for line in [
+        "tests run, end-to-end: pass: tests that passed: 2",
+        "  ·   the gate ran this layer, because the change edits tests that no layer before it ran, and \
+         main's run in e2e.yml says nothing of them",
+        &format!(
+            "tests run, model: pass: main's run of models.yml on commit {commit} passed. Tests that passed: 2"
+        ),
+        "coverage: pass: a test ran 1 of 1 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 3 of 9 ran (33.3%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+}
+
 // The cheat: have an issue ask for a test that the change breaks and that main's run stands for.
 #[test]
 fn r14_a_test_of_these_layers_counts_for_the_issue_only_where_the_gate_ran_it() {

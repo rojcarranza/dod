@@ -84,7 +84,7 @@ For Shell:
 - The tests run with no network too.
 - dod runs the unit layer once more with no program on the search path, and lists the tests that fail only then.
 - The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
-- A line that only a test of another layer reaches, such as an end-to-end or a fuzz test, counts as untested, and so do the lines of that test itself.
+- A line that only a test of another layer reaches, such as an end-to-end or a fuzz test, counts as untested, and so do the lines of that test itself. The one exception is an end-to-end test that the gate ran: its own lines count.
 
 ### Property tests in Shell
 
@@ -185,6 +185,7 @@ Name a workflow in the Runs column, by its file in `.github/workflows`, and dod 
 - GitHub starts no workflow for a push made with a workflow's own `GITHUB_TOKEN`, such as one that raises the version. main's newest commit then has no run, and the gate runs the layer.
 - The change still has to hold a test of the layer, and for the models a config that must fail.
 - The change that adds the line runs the layer in the gate one last time.
+- A change that adds or edits end-to-end tests runs that layer in the gate too, so that the lines of those tests count as run.
 - GitHub gives an artifact only to a signed-in request, so set `GH_TOKEN` to a token that can read the project's actions. Without one the layer reads as not run.
 
 ```yaml

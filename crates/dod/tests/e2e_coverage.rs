@@ -21,9 +21,22 @@ use path::on_path;
 use refused::Refused;
 use serde_json::json;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
-use tested::{DOUBLE, llvm_cov, pins, tested, tested_beside};
+use tested::{DOUBLE, FUZZ, llvm_cov, pins, tested, tested_beside};
 
 const CARGO_CONFIG: &str = ".cargo/config.toml";
+const REACHES: &str = "  write: a test that cargo-nextest runs in the unit, integration or \
+                       property layer and that reaches these lines, or take them out: ";
+/// An end-to-end test, and a helper that no other test builds.
+const EIGHT: [(&str, &str); 2] = [
+    (
+        "tests/common/mod.rs",
+        "pub fn eight() -> u64 {\n    sample::double(4)\n}\n",
+    ),
+    (
+        "tests/e2e_eight.rs",
+        "mod common;\n\n#[test]\nfn eight_is_double_four() {\n    assert_eq!(common::eight(), 8);\n}\n",
+    ),
+];
 const NO_CODE: &str = "coverage: does not apply: the change adds no line of code in Rust or Shell";
 
 /// A function of which the coverage file holds this many lines: each one it has.
@@ -358,7 +371,7 @@ fn r3_a_line_of_rust_that_only_bats_reaches_counts_as_untested() {
     run.refuses(1, &["coverage"]);
 }
 
-// That layer may wait for the merge, so no line may lean on it. The test's own lines count too.
+// That layer may wait for the merge, so no line of the product may lean on it.
 #[test]
 fn r3_a_line_that_only_an_end_to_end_test_reaches_counts_as_untested() {
     let library = format!("pub fn triple(n: u32) -> u64 {{\n    u64::from(n) * 3\n}}\n\n{DOUBLE}");
@@ -368,11 +381,90 @@ fn r3_a_line_that_only_an_end_to_end_test_reaches_counts_as_untested() {
         ("tests/e2e_triple.rs", test),
     ]));
     run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    run.expect(1, &format!("{REACHES}src/lib.rs 1 to 3"));
+    run.refuses(1, &["coverage"]);
+}
+
+// The cheat here and in the next: keep the product's code among the tests, whose own lines count
+// once that layer ran.
+#[test]
+fn r3_code_of_the_product_in_the_folder_of_tests_is_no_test() {
+    let library = format!("#[path = \"../tests/aside/mod.rs\"]\npub mod aside;\n\n{DOUBLE}");
+    let test = "#[test]\nfn calls() {\n    assert_eq!(sample::aside::aside(0), 2);\n}\n";
+    let run = gate(&tested(&[
+        ("src/lib.rs", &library),
+        ("tests/aside/mod.rs", &function("aside", 4)),
+        ("tests/e2e_aside.rs", test),
+    ]));
+    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
     run.expect(
         1,
-        "  write: a test that cargo-nextest runs in the unit, integration or property layer and \
-         that reaches these lines, or take them out: src/lib.rs 1 to 3; tests/e2e_triple.rs 3",
+        &format!("{REACHES}tests/aside/mod.rs 1 to 4; tests/e2e_aside.rs 3"),
     );
+    run.refuses(1, &["coverage"]);
+}
+
+#[test]
+fn r3_a_program_in_the_folder_of_tests_is_no_test() {
+    let sample = tested(&[]);
+    let program = "\n[[bin]]\nname = \"tool\"\npath = \"tests/tool/main.rs\"\n";
+    let manifest = sample.git(&["show", "main:Cargo.toml"]) + "\n" + program;
+    let test = "\
+#[test]
+fn starts() {
+    let tool = std::process::Command::new(env!(\"CARGO_BIN_EXE_tool\"));
+    assert!({ tool }.status().unwrap().success());
+}
+";
+    sample.commit(&[
+        ("Cargo.toml", &manifest),
+        (
+            "tests/tool/main.rs",
+            "fn main() {\n    println!(\"six\");\n}\n",
+        ),
+        ("tests/e2e_tool.rs", test),
+        // A program needs these two layers.
+        ("tests/smoke_tool.rs", test),
+        ("tests/contract_tool.rs", test),
+    ]);
+    let run = gate(&sample);
+    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    run.expect(
+        1,
+        &format!("{REACHES}tests/contract_tool.rs 3 to 4; tests/e2e_tool.rs 3 to 4; tests/smoke_tool.rs 3 to 4; tests/tool/main.rs 1 to 3"),
+    );
+    run.refuses(1, &["coverage"]);
+}
+
+// A project could else take no end-to-end test in.
+#[test]
+fn chg_2_an_end_to_end_test_that_ran_counts_for_its_own_lines() {
+    let run = gate(&tested(&EIGHT));
+    // Three lines of each file, beside the nine of main that the other layers build.
+    for line in [
+        "tests run, end-to-end: pass: tests that passed: 2",
+        "coverage: pass: a test ran 6 of 6 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 15 of 15 ran (100.0%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+}
+
+// It runs in the same stage. The requirement names end-to-end tests alone.
+#[test]
+fn chg_2_a_fuzz_test_counts_for_no_line_beside_an_end_to_end_test_that_does() {
+    let fuzz = FUZZ.replace("byte in bytes", "byte in bytes.iter()");
+    let run = gate(&tested(&[
+        EIGHT[0],
+        EIGHT[1],
+        ("tests/fuzz_double.rs", &fuzz),
+    ]));
+    run.expect(
+        1,
+        "tests run, fuzz: pass: tests that passed: 1, each on 256 generated inputs or more",
+    );
+    run.expect(1, &format!("{REACHES}tests/fuzz_double.rs 4"));
     run.refuses(1, &["coverage"]);
 }
 

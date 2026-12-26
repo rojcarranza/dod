@@ -28,6 +28,25 @@ use shell_tools::version;
 const REACHES: &str = "  write: a test that a layer's command runs in the unit, integration or \
                        property layer and that reaches these lines, or take them out: ";
 
+/// An end-to-end test and its helper.
+const STAYS: [(&str, &str); 2] = [
+    (
+        "tests/e2e/helper.bash",
+        "trimmed() {\n\tbash trim.sh \"$1\"\n}\n",
+    ),
+    (
+        "tests/e2e/stays.bats",
+        "\
+load helper
+
+@test \"a text with no space stays as it is\" {
+	run trimmed a
+	[ \"$output\" = a ]
+}
+",
+    ),
+];
+
 fn scripts(change: &[(&str, &str)]) -> Sample {
     scripts_beside(&[], change)
 }
@@ -70,8 +89,8 @@ fn r4_94_of_100_changed_lines_refuse_whatever_the_settings_say() {
         "SimpleCov.configure do\n  add_filter 'never'\n  minimum_coverage 0\nend\n",
     ));
     let (run, report) = with_json(&scripts(&change), &["check"]);
-    // main has 19 lines of code, of which 13 run: the tests of the last stage are started after the
-    // count.
+    // main has 19 lines of code, of which 13 run: the tests of the last stage count for none of them,
+    // and an end-to-end test counts only for a change to it.
     let saw = "a test ran 94 of 100 changed lines of code (94.0%), and the target is 100%. Of the \
                whole project's, 107 of 119 ran (89.9%)";
     for line in [
@@ -224,6 +243,50 @@ cd lib && source ./twice.bash
     );
 }
 
+// A project could else take no end-to-end test in.
+#[test]
+fn chg_2_an_end_to_end_test_that_ran_counts_for_its_own_lines() {
+    let run = gate(&scripts(&STAYS));
+    // One line of the helper and three of the test. main has 19, of which 13 run before that layer.
+    for line in [
+        "tests run, end-to-end: pass: tests that passed: 2",
+        "coverage: pass: a test ran 4 of 4 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 17 of 23 ran (73.9%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+}
+
+// That layer may wait for the merge, so no line of the product may lean on it.
+#[test]
+fn chg_2_a_script_that_only_an_end_to_end_test_reaches_counts_as_untested() {
+    let script = "#!/usr/bin/env bash\nbash trim.sh \"$1\"\n";
+    let leans = STAYS[0].1.replace("bash trim.sh", "./leans.sh");
+    let run = gate(&scripts(&[
+        ("leans.sh", script),
+        ("tests/e2e/helper.bash", &leans),
+        STAYS[1],
+    ]));
+    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    run.expect(1, &format!("{REACHES}leans.sh 2"));
+    run.refuses(1, &["coverage"]);
+}
+
+// It runs in the same stage. The requirement names end-to-end tests alone.
+#[test]
+fn chg_2_a_smoke_test_counts_for_no_line_beside_an_end_to_end_test_that_does() {
+    let smoke = STAYS[1].1.replace("load helper", "load ../e2e/helper");
+    let run = gate(&scripts(&[
+        STAYS[0],
+        STAYS[1],
+        ("tests/smoke/stays.bats", &smoke),
+    ]));
+    run.expect(1, "tests run, smoke: pass: tests that passed: 2");
+    run.expect(1, &format!("{REACHES}tests/smoke/stays.bats 1, 4 to 5"));
+    run.refuses(1, &["coverage"]);
+}
+
 // Bash 5.3, which Homebrew installs, names another line of such a command than the Bash of the
 // runners' Linux.
 #[test]
@@ -360,6 +423,7 @@ fn r9_coverage_is_not_run_when_the_tests_did_not_run_or_a_layer_did_not_pass() {
     let beside =
         |library| Sample::package(&[(".tool-versions", &pins), ("src/lib.rs", library), UNTESTED]);
     let wrong = UNIT.replace("= 'a b'", "= a");
+    let fails = "@test \"trims a letter\" {\n\t[ \"$(bash trim.sh a)\" = b ]\n}\n";
     for (run, saw) in [
         (
             beside(FORMATTED).check(),
@@ -372,6 +436,11 @@ fn r9_coverage_is_not_run_when_the_tests_did_not_run_or_a_layer_did_not_pass() {
         (
             gate(&scripts(&[(IN_UNIT, &wrong)])),
             "a stage before this one did not pass: the unit layer",
+        ),
+        // Its own lines are the ones that wait for that layer.
+        (
+            gate(&scripts(&[("tests/e2e/fails.bats", fails)])),
+            "a stage before this one did not pass: the end-to-end layer",
         ),
     ] {
         run.expect(run.code, &format!("coverage: not run: {saw}"));

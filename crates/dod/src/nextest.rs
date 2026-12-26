@@ -199,6 +199,11 @@ impl<'a> Nextest<'a> {
             .rust
             .map(|notes| notes.variables(selection.manifest()));
         command.envs(variables.and_then(Result::ok).unwrap_or_default());
+        if self.notes.is_aside {
+            // cargo-llvm-cov reads the notes that lie in the target folder, and none below it.
+            let aside = self.tree.tests().join("dod.aside");
+            command.env("LLVM_PROFILE_FILE", aside.join("%p-%m.profraw"));
+        }
         self.notes.of_bash(&mut command);
         Ok(command)
     }

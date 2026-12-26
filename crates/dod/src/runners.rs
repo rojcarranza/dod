@@ -123,9 +123,27 @@ pub struct Runners<'a> {
 pub struct Notes<'a> {
     pub rust: Option<&'a LlvmCov<'a>>,
     pub shell: Option<&'a BashTrace>,
+    /// Whether the tests of Rust write their notes where Coverage reads none.
+    pub is_aside: bool,
+}
+
+/// Whether the lines that a layer's tests run may count for Coverage.
+pub fn counts(layer: Layer) -> bool {
+    use Layer::{EndToEnd, Integration, Property, Unit};
+    matches!(layer, Unit | Integration | Property | EndToEnd)
 }
 
 impl Notes<'_> {
+    /// The notes of one layer's tests. The build stays the same, so that a layer that counts for no
+    /// line builds nothing again.
+    fn of_layer(self, layer: Layer) -> Self {
+        Self {
+            shell: self.shell.filter(|_| counts(layer)),
+            is_aside: !counts(layer),
+            ..self
+        }
+    }
+
     /// Has every Bash that a program starts note what it runs.
     pub fn of_bash(self, command: &mut Command) {
         if let Some(trace) = self.shell {
@@ -140,8 +158,12 @@ impl<'a> Runners<'a> {
     }
 
     fn nextest(&self) -> Result<Nextest<'a>, String> {
+        self.nextest_noting(self.notes)
+    }
+
+    fn nextest_noting(&self, notes: Notes<'a>) -> Result<Nextest<'a>, String> {
         let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
-        Ok(Nextest::new(self.project, toolchain, self.tree, self.notes))
+        Ok(Nextest::new(self.project, toolchain, self.tree, notes))
     }
 
     fn contract(&self) -> Result<Contract<'a>, String> {
@@ -215,14 +237,15 @@ impl<'a> Runners<'a> {
     /// Runs every test that the command chooses, once each, and stops at none. `Err` comes with the
     /// log of a run that did not do its work.
     pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, ()>, String) {
+        let notes = self.notes.of_layer(layer);
         match selection {
-            Selection::Nextest(chosen) => match self.nextest() {
+            Selection::Nextest(chosen) => match self.nextest_noting(notes) {
                 Ok(nextest) => nextest.run(chosen, layer),
                 Err(why) => (Err(()), why),
             },
-            Selection::Bats(chosen) => self.bats().run(chosen, layer),
+            Selection::Bats(chosen) => Bats::new(self.project, self.tree, notes).run(chosen, layer),
             Selection::Prop(chosen) => {
-                let (ran, log) = prop::run(&self.tree.root, chosen, self.notes);
+                let (ran, log) = prop::run(&self.tree.root, chosen, notes);
                 (Ok(ran), log)
             }
             Selection::Tlc(chosen) => {
