@@ -337,8 +337,8 @@ fn rpt_1_a_project_that_meets_every_rule_has_no_list() {
     let run = gate(&sample);
     let list = format!(
         "{}\
-✓ met      rule file, format, lint, types, files, secrets, proven merge, release, tests run, \
-what was asked for
+✓ met      rule file, tests run, format, lint, types, files, secrets, proven merge, \
+what was asked for, release
 · noted    7 that refuse nothing: dod show noted
 
 done  10 of 10 rules met

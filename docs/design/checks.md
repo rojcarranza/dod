@@ -235,6 +235,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 Which issues count:
 
 - The commits are those that main's newest commit on GitHub lacks. A commit of main that the branch merged names nothing for the change. On main itself no commit is left, so the rule refuses.
+- Proven merge refuses a branch that lacks that commit of main. The commits are then those that the main known on this computer lacks, which may be older and leave some of main's own among them.
 - The word may be in any capitals and may end in a colon. The number stands right after it, as in `Closes #123`. An issue's address, or a number of another project such as `owner/name#123`, names none.
 - Every issue that a commit names counts, so an easy one named beside a hard one takes nothing away.
 - A pull request is no issue, though GitHub numbers both alike. Its number is passed over, and a change that names nothing else refuses.

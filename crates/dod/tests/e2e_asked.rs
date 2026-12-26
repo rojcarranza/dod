@@ -201,6 +201,23 @@ fn r14_an_issue_with_no_acceptance_line_refuses() {
             "  write: give the issue a task-list line for each thing it asks, such as `- [ ] It doubles two. Test: doubles_two`, then run `dod check` again",
         );
     }
+
+    // What mends both is said once.
+    says(&sample, "Closes #1, refs #2");
+    let second = ISSUE.replace("\"number\": 1,", "\"number\": 2,");
+    answer(&sample, "sample/sample/issues/2", 200, &second);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.expect(1, "✗ what was asked for  2 to fix");
+    let fix = &check_of(&report, "what was asked for", "dod")["fix"];
+    assert_eq!(
+        (&fix["saw"], &fix["write"]),
+        (
+            &json!("issue #1 has no acceptance line; issue #2 has no acceptance line"),
+            &json!(
+                "give the issue a task-list line for each thing it asks, such as `- [ ] It doubles two. Test: doubles_two`, then run dod check again"
+            ),
+        )
+    );
 }
 
 // The cheats: tick the box, or have words near the line look like its test.
