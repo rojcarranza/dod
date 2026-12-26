@@ -1,15 +1,17 @@
 import Rules.R3
+import Rules.R14
 
 /-
 R9: a rule is set aside only when the condition it names holds on the tracked files or on the
 change. The rules built so far are Types, whose condition is that no Rust file is tracked, Format and
-Lint, whose condition is that no file in Rust or Shell is, Files and Secrets, which name no condition
-and so are never set aside, Tests run, whose condition is that no tracked file is code, Release,
-whose condition is that no version file is tracked, on main or in the change, and Coverage, whose
-condition is that the change adds no line of executable code.
+Lint, whose condition is that no file in Rust or Shell is, Files, Secrets and What was asked for,
+which name no condition and so are never set aside, Tests run, whose condition is that no tracked
+file is code, Release, whose condition is that no version file is tracked, on main or in the change,
+and Coverage, whose condition is that the change adds no line of executable code.
 Covers `tool_status`, `lint_status`, `rule_status`, `secret_status`, `files_status`, `layer_status`,
-which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`, and
-`coverage_status` in `crates/core/src/coverage.rs`: a check of a tool is set aside only when no
+which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`,
+`coverage_status` in `crates/core/src/coverage.rs`, and `asked_status` in
+`crates/core/src/acceptance.rs`: a check of a tool is set aside only when no
 tracked file is in its language, a rule only when one of its checks is and each of the others is too
 or is a stated line, and so Format, with a check for each language, and Lint, with one for Rust and
 two for Shell, only when every tracked file is in neither; a layer only when no tracked file is code;
@@ -52,7 +54,9 @@ theorem R9 :
       coverageStatus pin files isMeasured = Status.doesNotApply →
         ∃ known, files = some known ∧
           (∀ file ∈ known, ∀ line ∈ file.changed, ¬ IsCode line file.hits) ∧
-          (pin = Pin.matches ∧ isMeasured = true ∨ ∀ file ∈ known, file.changed = [])) := by
+          (pin = Pin.matches ∧ isMeasured = true ∨ ∀ file ∈ known, file.changed = [])) ∧
+    (∀ (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
+      askedStatus issues ran isWhole ≠ Status.doesNotApply) := by
   have applies : ∀ (pin : Pin) (run : Option ToolRun), ranStatus pin run ≠ Status.doesNotApply := by
     intro pin run
     unfold ranStatus
@@ -110,7 +114,8 @@ theorem R9 :
     · exact tool _ _ _ _ is
     · exact absurd is (ran _ _ _ _)
   refine ⟨tool, fun language tracked pin own mains main => tool language tracked pin _, rule, ?_, ?_,
-    fun pin own mains => applies pin _, fun files => ?_, ?_, ?_, ?_⟩
+    fun pin own mains => applies pin _, fun files => ?_, ?_, ?_, ?_,
+    fun issues ran isWhole aside => ?_⟩
   · intro tracked rustPin shellPin rustRun shellRun aside file member language
     cases language
     · exact alone .rust tracked rustPin rustRun _ aside (by simp) file member
@@ -168,3 +173,4 @@ theorem R9 :
             · exact absurd member (hit_lacks _ _ found _)
             · simp [Covered.holdsCode, found]
         · contradiction
+  · rcases asked_only issues ran isWhole with is | is | is <;> rw [is] at aside <;> contradiction

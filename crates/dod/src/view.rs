@@ -2,7 +2,6 @@
 
 use crate::issues::{Issue, and};
 use crate::limits::thousands;
-use crate::proven_merge;
 use crate::report::{CheckEntry, Report};
 use crate::terminal::{Line, Look, clip, length, wrap};
 
@@ -471,14 +470,14 @@ impl View<'_> {
         if let Some(took) = check.duration_ms {
             let version = check.tool_version.as_deref();
             let version = version.unwrap_or("of no known version");
-            let from = match check.rule == proven_merge::RULE {
-                true => " from GitHub",
-                false => "",
+            let from = match check.answers {
+                Some(_) => " from GitHub",
+                None => "",
             };
             let read = format!(
                 "  {} {version} read {}{from} in {took} ms",
                 check.tool,
-                self.read(check)
+                read(check)
             );
             out.push(Line::new(read, Look::Dim));
         }
@@ -495,15 +494,6 @@ impl View<'_> {
             out.extend(log.map(|line| Line::plain(format!("    {line}"))));
         }
         out
-    }
-
-    /// What a check read. Proven merge reads GitHub's answers and no files.
-    fn read(&self, check: &CheckEntry) -> String {
-        if check.rule == proven_merge::RULE {
-            let answers = self.report.answers.iter();
-            return count(answers.filter(|a| a.status.is_some()).count(), "answer");
-        }
-        count(check.files.len(), "file")
     }
 
     /// One line for a rule whose every check is set aside, at the first of them. In a rule that
@@ -587,6 +577,14 @@ impl View<'_> {
             out.extend(agents.map(|rule| Line::new(format!("  - {rule}"), Look::Dim)));
             let link = format!("what a pass leaves out: {}", report.leaves_out);
             out.push(Line::plain(link));
+            for issue in &report.github_issues {
+                if let Some(sha256) = &issue.text_sha256 {
+                    let number = issue.number;
+                    out.push(Line::plain(format!(
+                        "text of issue #{number}, by its SHA-256: {sha256}"
+                    )));
+                }
+            }
             let newest = match (
                 report.newest_release.this_dod.as_str(),
                 &report.newest_release.tag,
@@ -656,7 +654,7 @@ impl View<'_> {
                     rule_and_layer(check),
                     check.result.clone(),
                     ran.map_or(String::new(), |_| format!("{} {version}", check.tool)),
-                    ran.map_or(String::new(), |_| self.read(check)),
+                    ran.map_or(String::new(), |_| read(check)),
                     ran.map_or(String::new(), |ran| format!("{} ms", thousands(ran))),
                 ]
             })
@@ -766,6 +764,14 @@ fn short(commit: &str) -> &str {
 /// A list has one line for each issue, whatever the tool said.
 pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A check that reads GitHub's answers reads no files.
+fn read(check: &CheckEntry) -> String {
+    match check.answers {
+        Some(answers) => count(answers, "answer"),
+        None => count(check.files.len(), "file"),
+    }
 }
 
 fn count(count: usize, what: &str) -> String {

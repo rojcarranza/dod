@@ -5,8 +5,8 @@ use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 
 use dod_core::{
-    File, Language, Layer, LayerFacts, Pin, Status, Test, UNIT_MILLISECONDS, done, layer_status,
-    left_out, stage_tests,
+    File, Language, Layer, LayerFacts, Pin, RanTest, Status, Test, UNIT_MILLISECONDS, done,
+    layer_status, left_out, stage_tests,
 };
 
 use crate::check::Outcome;
@@ -30,6 +30,8 @@ pub struct Judged {
     pub later: Vec<Check>,
     /// What cargo-nextest ran in the later stages, with the names of the tests in each.
     pub ran: Vec<(nextest::Selection, Vec<String>)>,
+    /// Every test that ran, whichever runner has it.
+    pub tests: Vec<RanTest>,
     /// Why nothing that rests on every layer can start, where one did not pass.
     pub waits: Option<(Wait, Fix)>,
 }
@@ -73,11 +75,13 @@ pub fn check(project: &Project, first: &[Check]) -> Judged {
         mains: mains(project, language),
         change: OnceCell::new(),
         ran: RefCell::default(),
+        tests: RefCell::default(),
     };
     let mut judged = Judged {
         first: Vec::new(),
         later: Vec::new(),
         ran: Vec::new(),
+        tests: Vec::new(),
         waits: None,
     };
     if !code.contains(&true) {
@@ -137,6 +141,7 @@ pub fn check(project: &Project, first: &[Check]) -> Judged {
         (!left.is_empty()).then(|| (Wait::Stage(names(&before)), waits_for(&left)))
     };
     judged.ran = layers.ran.take();
+    judged.tests = layers.tests.take();
     judged
 }
 
@@ -260,6 +265,7 @@ struct Layers<'a> {
     /// Every test the change's commands choose, once a layer has to know it.
     change: OnceCell<Result<Vec<(Layer, String)>, String>>,
     ran: RefCell<Vec<(nextest::Selection, Vec<String>)>>,
+    tests: RefCell<Vec<RanTest>>,
 }
 
 impl Layers<'_> {
@@ -448,6 +454,12 @@ impl Layers<'_> {
             }
         };
         if let Ok(ran) = &ran {
+            let tests = ran.tests.iter().map(|(name, test)| RanTest {
+                layer,
+                name: name.clone(),
+                test: *test,
+            });
+            self.tests.borrow_mut().extend(tests);
             if let Selection::Nextest(chosen) = selection {
                 let names = ran.tests.iter().map(|(name, _)| name.clone());
                 let ran_too = (chosen.clone(), names.collect());

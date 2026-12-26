@@ -62,6 +62,17 @@ pub struct Rule<T> {
     pub judge: fn(&Code<T>, Pin) -> Outcome,
 }
 
+/// Why a rule that compares with main cannot be judged, when main could not be found.
+pub fn no_main(why: &str) -> Fix {
+    Fix {
+        saw: format!("main was not found: {why}"),
+        cause: "the settings and the findings of the change are judged beside main's".into(),
+        write: "fetch the branch main with its history, such as by `git fetch --unshallow` \
+                in a shallow clone, then run dod check again"
+            .into(),
+    }
+}
+
 /// What a tool that ran gave.
 pub struct Outcome {
     pub status: Status,
@@ -103,14 +114,7 @@ impl Outcome {
 
     /// For a rule that compares with main, when main could not be found.
     pub fn no_main(status: Status, why: &str) -> Self {
-        let fix = Fix {
-            saw: format!("main was not found: {why}"),
-            cause: "the settings and the findings of the change are judged beside main's".into(),
-            write: "fetch the branch main with its history, such as by `git fetch --unshallow` \
-                    in a shallow clone, then run dod check again"
-                .into(),
-        };
-        Self::refused(status, fix, String::new())
+        Self::refused(status, no_main(why), String::new())
     }
 
     /// The entry of a rule that is about no language. `files` are those it was given.

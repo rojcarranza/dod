@@ -176,14 +176,8 @@ impl History {
                 bases.insert(base.into(), committed(project, base)?);
             }
         }
-        let shallow = git(Some(&project.root), &["rev-parse", "--git-path", "shallow"])?;
-        // Git keeps no such file for a whole clone.
-        let shallow = std::fs::read_to_string(project.root.join(shallow.trim_end_matches('\n')));
-        let shallow = shallow.unwrap_or_default();
-        let ends: HashSet<&str> = shallow.lines().collect();
-        let cut = commits.iter().find(|commit| ends.contains(*commit));
         Ok(Self {
-            cut: cut.map(|commit| commit.to_string()),
+            cut: project.cut(&commits)?,
             commits: written(project, &commits)?,
             bases,
         })

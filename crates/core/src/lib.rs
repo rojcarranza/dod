@@ -1,8 +1,10 @@
 //! Judges gathered facts. Nothing here reads a file, the clock, the environment or the network,
 //! and `proofs/Rules/Judge.lean` holds a copy of every function: change both together.
 
+mod acceptance;
 mod coverage;
 
+pub use acceptance::*;
 pub use coverage::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -539,12 +541,16 @@ pub fn prop_test(held: &[bool]) -> Test {
     }
 }
 
-/// What a layer's tests say together. A layer with none that passed is at fault, and so is a
-/// property test that tried no input.
+/// A property test that tried no input shows nothing.
+fn is_sound(layer: Layer, test: Test) -> bool {
+    test.passed && (layer != Layer::Property || test.cases > 0)
+}
+
+/// What a layer's tests say together. A layer with none that passed is at fault.
 pub fn tests_run(layer: Layer, tests: Option<&[Test]>) -> Option<ToolRun> {
     let tests = tests?;
-    let is_sound = |test: &Test| test.passed && (layer != Layer::Property || test.cases > 0);
-    Some(if !tests.is_empty() && tests.iter().all(is_sound) {
+    let are_sound = tests.iter().all(|test| is_sound(layer, *test));
+    Some(if !tests.is_empty() && are_sound {
         ToolRun::Clean
     } else {
         ToolRun::Findings

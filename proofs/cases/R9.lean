@@ -1,4 +1,5 @@
 import Rules.R9
+import Rules.AcceptanceCase
 import Rules.CoverageCase
 import Rules.LayerCase
 /-
@@ -9,8 +10,9 @@ One case a line:
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   files <beside>...  the result of Files, and how each file stands
   release <tracked> <main's tracked> <releases> <main's versions>   the result of Release
-  layer cases, as `Rules/LayerCase.lean` describes them, and coverage cases, as
-    `Rules/CoverageCase.lean` does
+  layer cases, as `Rules/LayerCase.lean` describes them, coverage cases, as
+    `Rules/CoverageCase.lean` does, and cases about what was asked for, as
+    `Rules/AcceptanceCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version of the files is <found>/<main>, and a list of them is split by `;`.
@@ -145,6 +147,7 @@ def answer (line : String) : IO String := do
   | ["rule", word] => return name (ruleStatus (← checks word))
   | words =>
     if let some answer ← CoverageCase.answer words then return answer
+    if let some answer ← AcceptanceCase.answer words then return answer
     let some answer ← LayerCase.answer words | throw <| IO.userError s!"no case reads {line}"
     return answer
 
