@@ -279,10 +279,8 @@ fn holds_test(attributes: &[Attribute], tokens: &[TokenTree], is_inner: bool) ->
     if is_inner {
         return within(tokens);
     }
-    let end = tokens.iter().position(|token| {
-        let is_end = is_sign(token, ';') || is_group(token, Delimiter::Brace);
-        is_end
-    });
+    let is_end = |token: &TokenTree| is_sign(token, ';') || is_group(token, Delimiter::Brace);
+    let end = tokens.iter().position(is_end);
     let item = &tokens[..end.map_or(tokens.len(), |end| end + 1)];
     // The tests of `mod tests;` stand in a file of their own.
     let is_elsewhere = matches!(item, [.., word, TokenTree::Ident(name), end]

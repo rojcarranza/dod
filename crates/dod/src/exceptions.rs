@@ -43,8 +43,8 @@ fn judge(gathered: &Gathered) -> Result<Outcome, String> {
             return Ok(Outcome::no_main(exceptions_status(None), why));
         }
     };
-    let mut outcome = if let Some((fix, log)) = sources.unknown(RULE) {
-        Outcome::refused(exceptions_status(None), fix, log)
+    let mut outcome = if let Some(unknown) = sources.unknown(RULE, exceptions_status(None)) {
+        unknown
     } else {
         let files = &sources.change;
         let marked = Marked::judge(files, &sources.main, day, |source| &source.silenced);
@@ -74,11 +74,12 @@ fn judge(gathered: &Gathered) -> Result<Outcome, String> {
             saw: format!("deleted test: {test}"),
             write: "see that the change says why nothing needs it".into(),
         }));
-    if !sources.main_unread.is_empty() {
+    let main_unread = sources.main_unread();
+    if !main_unread.is_empty() {
         outcome.listed.push(Listed {
             saw: format!(
                 "files of main that dod cannot read, so what they silence reads as new: {}",
-                sources.main_unread.join(", ")
+                main_unread.join(", ")
             ),
             write: "mend them on main in a change of their own, if that refuses this one".into(),
         });
@@ -149,7 +150,7 @@ fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
                 Some(moved) => {
                     new.remove(moved);
                 }
-                None => deleted.push(named(file, test)),
+                None => deleted.push(named(&read.name, test)),
             }
         }
     }

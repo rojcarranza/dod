@@ -1,6 +1,6 @@
 //! The attributes of a Rust source, and what a `cfg` says of every build of the tests.
 
-use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, TokenTree};
 
 use crate::marks::Place;
 
@@ -17,7 +17,7 @@ pub struct Attribute {
     /// Its first line.
     pub at: usize,
     pub is_inner: bool,
-    /// Its path without spaces, such as `clippy::msrv`.
+    /// Its path, such as `clippy::msrv`.
     pub path: String,
     /// What follows the path, as in `= "reason"` or `(dead_code)`.
     rest: Vec<TokenTree>,
@@ -56,7 +56,7 @@ impl Attribute {
     pub fn lints(&self) -> Vec<String> {
         let inner = self.inner();
         let is_lint = |part: &&[TokenTree]| !part.iter().any(|token| is_sign(token, '='));
-        parts(&inner).filter(is_lint).map(plain).collect()
+        parts(&inner).filter(is_lint).map(words).collect()
     }
 
     /// Whether one of the names stands in it, however deep.
@@ -127,7 +127,7 @@ pub fn at(tokens: &[TokenTree], at: usize) -> Option<(Vec<Attribute>, usize)> {
             let one = Attribute {
                 at: tokens[at].span().start().line,
                 is_inner,
-                ..split(listed(group))
+                ..split(&listed(group))
             };
             Some((spread(one), bracket + 1))
         }
@@ -136,18 +136,19 @@ pub fn at(tokens: &[TokenTree], at: usize) -> Option<(Vec<Attribute>, usize)> {
 }
 
 /// An attribute's path and what follows it.
-fn split(tokens: Vec<TokenTree>) -> Attribute {
-    let tokens = match &tokens[..] {
-        // `#[unsafe(no_mangle)]` holds another one.
-        [TokenTree::Ident(word), TokenTree::Group(group)] if word == "unsafe" => listed(group),
-        _ => tokens,
-    };
+fn split(tokens: &[TokenTree]) -> Attribute {
+    // `#[unsafe(no_mangle)]` holds another one.
+    if let [TokenTree::Ident(word), TokenTree::Group(group)] = tokens
+        && word == "unsafe"
+    {
+        return split(&listed(group));
+    }
     let is_path = |token: &TokenTree| matches!(token, TokenTree::Ident(_)) || is_sign(token, ':');
     let end = tokens.iter().take_while(|token| is_path(token)).count();
     Attribute {
         at: 0,
         is_inner: false,
-        path: plain(&tokens[..end]),
+        path: words(&tokens[..end]),
         rest: tokens[end..].to_vec(),
         under: None,
     }
@@ -160,8 +161,8 @@ fn spread(one: Attribute) -> Vec<Attribute> {
     let inner = one.inner();
     let mut parts = parts(&inner);
     let when = parts.next().unwrap_or_default();
-    let (said, holds) = (plain(when), truth(when));
-    let held = parts.flat_map(|part| spread(split(part.to_vec())));
+    let (said, holds) = (words(when), truth(when));
+    let held = parts.flat_map(|part| spread(split(part)));
     held.map(|held| {
         let under = match held.under {
             Some((deeper, truth)) => (format!("{said} and {deeper}"), both(&[holds, truth])),
@@ -219,19 +220,37 @@ fn parts(tokens: &[TokenTree]) -> impl Iterator<Item = &[TokenTree]> {
     parts.filter(|part| !part.is_empty())
 }
 
+/// Tokens as rustfmt spaces them, whatever their own spaces and lines: main's side and the change's
+/// are compared by it.
 pub fn words(tokens: &[TokenTree]) -> String {
-    let words: TokenStream = tokens.iter().cloned().collect();
-    words.to_string()
+    let mut text = String::new();
+    let mut last = None;
+    for token in tokens {
+        if last.is_some_and(|last| has_gap(last, token)) {
+            text.push(' ');
+        }
+        match token {
+            TokenTree::Group(group) => {
+                let (open, close) = match group.delimiter() {
+                    Delimiter::Parenthesis => ("(", ")"),
+                    Delimiter::Bracket => ("[", "]"),
+                    Delimiter::Brace => ("{", "}"),
+                    Delimiter::None => ("", ""),
+                };
+                text.extend([open, &words(&listed(group)), close]);
+            }
+            _ => text.push_str(&token.to_string()),
+        }
+        last = Some(token);
+    }
+    text
 }
 
-/// Tokens with no space between them, but for a string's own.
-fn plain(tokens: &[TokenTree]) -> String {
-    let words = words(tokens);
-    if words.contains('"') {
-        words
-    } else {
-        words.replace(' ', "")
-    }
+fn has_gap(last: &TokenTree, next: &TokenTree) -> bool {
+    let is_word = |token| matches!(token, &TokenTree::Ident(_) | &TokenTree::Literal(_));
+    let is_equals = |token| is_sign(token, '=');
+    let ends_word = is_word(last) || is_sign(last, '>');
+    is_sign(last, ',') || is_equals(last) || is_equals(next) || (ends_word && is_word(next))
 }
 
 pub fn is_sign(token: &TokenTree, sign: char) -> bool {

@@ -3,10 +3,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::Duration;
 
 use dod_core::{Layer, Test};
 use serde_json::Value;
 
+use crate::alone;
 use crate::command_line::leads_out;
 use crate::runners::{CASES, Notes, Ran, SEED};
 use crate::sides::Tree;
@@ -140,6 +142,16 @@ impl Selection {
     }
 }
 
+/// How a run with no program on the search path differs.
+struct Alone<'a> {
+    /// What starts each test.
+    runner: &'a Path,
+    /// Where the tests note which lines they reach.
+    notes: &'a Path,
+    /// How long one test may take.
+    limit: Duration,
+}
+
 pub struct Nextest<'a> {
     program: Result<PathBuf, String>,
     toolchain: &'a Toolchain,
@@ -245,7 +257,33 @@ impl<'a> Nextest<'a> {
     /// of a run that did not do its work.
     pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, ()>, String) {
         let store = self.tree.target().join(format!("report-{layer:?}"));
-        match self.start(selection, layer, &store) {
+        self.ran(&store, self.start(selection, layer, &store, None))
+    }
+
+    /// Runs the same tests with no program on their search path.
+    pub fn alone(
+        &self,
+        selection: &Selection,
+        layer: Layer,
+        limit: Duration,
+    ) -> (Result<Ran, ()>, String) {
+        // The lines that this run reaches count for no coverage. cargo-llvm-cov reads what the
+        // tests note in the folder they are built in, so this one lies beside it.
+        let folder = self.tree.root.with_extension("alone");
+        let store = folder.join("report");
+        let out = alone::runner(&folder).and_then(|runner| {
+            let alone = Alone {
+                runner: &runner,
+                notes: &folder,
+                limit,
+            };
+            self.start(selection, layer, &store, Some(alone))
+        });
+        self.ran(&store, out)
+    }
+
+    fn ran(&self, store: &Path, out: Result<Output, String>) -> (Result<Ran, ()>, String) {
+        match out {
             Err(why) => (Err(()), why),
             Ok(out) => {
                 let log = plain(&String::from_utf8_lossy(&out.stderr));
@@ -253,7 +291,7 @@ impl<'a> Nextest<'a> {
                     // Both say that the command chose no test at all.
                     Some(NO_TESTS) => Some(Ran::none()),
                     Some(NOT_BUILT) if has_no_target(&log) => Some(Ran::none()),
-                    Some(code) => report(&store).filter(|ran| ran.agrees(code, FAILED)),
+                    Some(code) => report(store).filter(|ran| ran.agrees(code, FAILED)),
                     None => None,
                 };
                 (ran.ok_or(()), log)
@@ -261,13 +299,26 @@ impl<'a> Nextest<'a> {
         }
     }
 
-    fn start(&self, selection: &Selection, layer: Layer, store: &Path) -> Result<Output, String> {
+    fn start(
+        &self,
+        selection: &Selection,
+        layer: Layer,
+        store: &Path,
+        alone: Option<Alone>,
+    ) -> Result<Output, String> {
         let config = store.with_extension("toml");
         let folder = toml::Value::from(store.to_string_lossy().into_owned());
-        let settings = format!(
+        let mut settings = format!(
             "[store]\ndir = {folder}\n[profile.default.junit]\npath = \"{REPORT}\"\n\
              store-success-output = true\nstore-failure-output = true\n"
         );
+        if let Some(alone) = &alone {
+            settings.push_str(&format!(
+                "[profile.default]\n\
+                 slow-timeout = {{ period = \"{}s\", terminate-after = 1 }}\n",
+                alone.limit.as_secs()
+            ));
+        }
         std::fs::create_dir_all(store)
             .and_then(|()| std::fs::write(&config, settings))
             .map_err(|why| format!("no temporary folder: {why}"))?;
@@ -284,6 +335,14 @@ impl<'a> Nextest<'a> {
             .args(["--status-level", "fail", "--final-status-level", "fail"])
             .args(["--show-progress", "none", "--tool-config-file"])
             .arg(format!("dod:{}", config.display()));
+        if let Some(Alone { runner, notes, .. }) = alone {
+            let runner = toml::Value::from(runner.to_string_lossy().into_owned());
+            command
+                .env("LLVM_PROFILE_FILE", notes.join("%p-%m.profraw"))
+                .env_remove("BASH_ENV")
+                .arg("--config")
+                .arg(format!("target.'cfg(all())'.runner=[{runner}]"));
+        }
         self.choose(&mut command, selection);
         started(command.args(&selection.threads).args(&selection.filters))
     }

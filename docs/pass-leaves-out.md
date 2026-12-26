@@ -4,7 +4,7 @@ A pass from dod says that the rules it checked were met.
 It does not say the project is safe to ship.
 Every report links here (RPT-9).
 
-dod is still being built, so most rules are not checked yet.
+dod is still being built, so some rules are not checked yet.
 Each report lists them under "not checked", and leaves them out of the verdict and the score.
 
 ## What dod trusts
@@ -42,10 +42,7 @@ A report that says "with uncommitted changes" judged something other than the co
 | Rule | Built in piece |
 |---|---|
 | Tests run: fuzz, smoke and contract tests | 18 |
-| Honest tests | 10 |
-| Fixes bring tests | 10 |
 | Proven merge, for a job that was skipped or never ran | 16 |
-| Exceptions | 10 |
 | Documents, dependencies, workflow files, agent guard | After the first version |
 
 The pieces are those of the [build plan](BUILD-PLAN.md).
@@ -80,13 +77,11 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Rule file | A project with no rule file, or with a missing or changed block. Both are only listed |
 | Rule file | A setup or single-file command that does not work, since dod only looks for its line |
 | Rule file | A path that is gone, where it stands in plain text or in fenced code. It is not listed |
-| Format | Code under `#[rustfmt::skip]` |
 | Format | Code in a file that `include!` reads and whose name does not end in `.rs` |
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
 | Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
-| Lint | A finding under an `#[allow]` in the source, until piece 10 |
+| Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
-| Lint | A finding under a `# shellcheck disable` in a script, until piece 10 |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
 | Lint | A Shell function kept short by joining its commands with `&&` or `|` on one line, which shfmt leaves as it is |
 | Lint | A longer version of a function that was over 100 lines on main. It is listed |
@@ -117,9 +112,6 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Secrets | A secret that only older commits of main hold |
 | Secrets | A secret of a rule that main's own `.betterleaks.toml` turned off before. It is listed |
 | Secrets | A secret in an archive that betterleaks cannot read. It is listed |
-| Tests run | A test that checks nothing, or one that is skipped, until piece 10 |
-| Tests run | A bats test that fails at first and passes when it runs again, where its file sets `BATS_TEST_RETRIES`, until piece 10 |
-| Tests run | A test that the change deletes, until piece 10 |
 | Tests run | A test that no layer's command chooses |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
 | Tests run | A property test that prints proptest's own line for a passed input, and tries none |
@@ -136,6 +128,20 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A config that the change weakens in another way, such as a constraint, a smaller constant, or a promise of the same name that says less. It is not listed |
 | Tests run | A change of the pinned address and checksum of TLC, since dod runs the file that the change's own pin names. It is not listed |
 | Tests run | A test that the change breaks, or a config that TLC cannot read or that gives another verdict, while the layer waits for the merge. Only the run on main finds it |
+| Tests run | A test that is skipped while others of its layer run. Honest tests judges the skip |
+| Honest tests | A skip whose condition always holds in a way dod does not see, such as a variable that is always set or a system that nobody builds for |
+| Honest tests | A test that a `cfg` for another system or a feature leaves out. Its lines count as untested when the change edits them |
+| Honest tests | A test that returns early when it runs, or a bats test skipped by a value for `BATS_TEST_SKIPPED` |
+| Honest tests | A skip or a retry that a macro of another crate knows by a name of its own, such as `ignore` inside `#[test_case]` |
+| Honest tests | A test that checks nothing, or that waits a fixed time inside a loop. Only the first is listed |
+| Honest tests | A test that checks something else than its name says |
+| Honest tests | A unit test of bats that starts one of the common programs, or any unit test that finds its program by a full path and hides the call from the reader of its source |
+| Fixes bring tests | A changed test that has nothing to do with the changed code |
+| Exceptions | A mark whose issue is closed, or that never was. dod reads only its number |
+| Exceptions | An end date that each change moves on. Each move is listed |
+| Exceptions | A lint that a tool's own settings turn off. It is listed by that tool's rule |
+| Exceptions | A deleted test, where the change adds another of the same name in another file. It reads as moved |
+| Exceptions | The names of the deleted tests, where the change deletes every Rust and Shell file. Only whole files of tests are listed then |
 | What was asked for | A change that names an easier issue than the one it was made for, or an issue that asks for less than the change does |
 | What was asked for | An acceptance line whose test shows something else. dod reads the name, and not what the test checks |
 | What was asked for | What an issue asks outside its task list |

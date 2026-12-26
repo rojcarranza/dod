@@ -20,7 +20,7 @@ pub struct Sealed {
     /// known of the lines they ran.
     pub tests: Vec<String>,
     /// What would have had cargo-nextest run a failed test again.
-    pub retries: Vec<String>,
+    pub retries: Vec<(String, String)>,
 }
 
 pub fn seal(tree: &Tree) -> Result<Sealed, String> {
@@ -101,7 +101,7 @@ fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
             }
             let given = value.get("value").unwrap_or(value).as_str();
             if name == "NEXTEST_RETRIES" && given != Some("0") {
-                sealed.retries.push(format!("{file} sets {name}"));
+                sealed.retries.push((file.into(), name.to_string()));
             }
             is_kept
         });

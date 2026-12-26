@@ -4,9 +4,10 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use dod_core::{File, Language};
+use dod_core::{File, Language, Status};
 
-use crate::check::Code;
+use crate::check::{Code, Outcome};
+use crate::issues::Issue;
 use crate::marks::Source;
 use crate::report::Fix;
 use crate::shell::Shell;
@@ -15,6 +16,8 @@ use crate::{languages, pins, rust_marks, shell_marks, shell_tree, shfmt};
 
 /// One file.
 pub struct Read {
+    /// On its own side: main's may have moved since.
+    pub name: String,
     pub language: Language,
     pub text: String,
     pub source: Source,
@@ -27,8 +30,8 @@ pub struct Sources<'a> {
     /// By the name each file has in the change. Empty when main is not known.
     pub main: Files,
     /// The files that could not be read, each with why.
-    unread: Vec<String>,
-    pub main_unread: Vec<String>,
+    unread: Vec<(String, String)>,
+    main_unread: Vec<(String, String)>,
     shfmt: Option<Shfmt<'a>>,
 }
 
@@ -71,22 +74,52 @@ impl<'a> Sources<'a> {
         sources
     }
 
-    /// Why a rule cannot tell what the change holds, with a log. shfmt reads Shell for dod, so it
-    /// has to be the pinned one.
-    pub fn unknown(&self, rule: &str) -> Option<(Fix, String)> {
+    /// What a rule says when it cannot tell what the change holds. shfmt reads Shell for dod, so
+    /// it has to be the pinned one.
+    pub fn unknown(&self, rule: &str, status: Status) -> Option<Outcome> {
         if let Some(shfmt) = &self.shfmt {
             let found = shfmt.version.clone();
             let state = pins::SHFMT.judge(shfmt.root, shfmt.tracked, found, rule, "shfmt");
             if let Some(fix) = state.fix {
-                return Some((fix, state.log));
+                return Some(Outcome {
+                    issues: state.issues,
+                    ..Outcome::refused(status, fix, state.log)
+                });
             }
         }
-        let fix = || Fix {
-            saw: format!("sources that cannot be read: {}", self.unread.len()),
+        if self.unread.is_empty() {
+            return None;
+        }
+        let fix = |saw: String, write: &str| Fix {
+            saw,
             cause: "a skip or a silenced check may stand there".into(),
-            write: "mend each file that the log names, then run dod check again".into(),
+            write: write.into(),
         };
-        (!self.unread.is_empty()).then(|| (fix(), self.unread.join("\n")))
+        let issues = self.unread.iter().map(|(file, why)| {
+            let fix = fix(
+                format!("it cannot be read: {why}"),
+                "mend it, then run dod check again",
+            );
+            Issue::of(&fix).at(file)
+        });
+        let whole = fix(
+            format!("sources that cannot be read: {}", self.unread.len()),
+            "mend each file that the log names, then run dod check again",
+        );
+        let log = self
+            .unread
+            .iter()
+            .map(|(file, why)| format!("{file}: {why}\n"));
+        Some(Outcome {
+            issues: issues.collect(),
+            ..Outcome::refused(status, whole, log.collect())
+        })
+    }
+
+    /// The files of main that could not be read, each with why.
+    pub fn main_unread(&self) -> Vec<String> {
+        let files = self.main_unread.iter();
+        files.map(|(file, why)| format!("{file}: {why}")).collect()
     }
 }
 
@@ -97,7 +130,7 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn side(&mut self, tree: &Tree, unread: &mut Vec<String>) -> Files {
+    fn side(&mut self, tree: &Tree, unread: &mut Vec<(String, String)>) -> Files {
         let mut files = Files::new();
         let tracked = languages::read(&tree.root, &tree.tracked);
         for language in languages::JUDGED {
@@ -115,7 +148,7 @@ impl Reader<'_> {
                     Ok(read) => {
                         files.insert(name, read);
                     }
-                    Err(why) => unread.push(format!("{name}: {}", why.trim())),
+                    Err(why) => unread.push((name, why.trim().into())),
                 }
             }
         }
@@ -149,6 +182,7 @@ impl Reader<'_> {
             }
         };
         Ok(Read {
+            name: name.into(),
             language,
             text: key.2,
             source: source?,

@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dod_core::{Layer, Test};
 
+use crate::alone;
 use crate::command_line::tests_at;
 use crate::runners::{self, Notes, Ran};
 use crate::sides::Tree;
@@ -82,14 +83,16 @@ impl Selection {
 }
 
 pub struct Bats<'a> {
+    project: &'a Path,
     program: Result<PathBuf, String>,
     tree: &'a Tree,
     notes: Notes<'a>,
 }
 
 impl<'a> Bats<'a> {
-    pub fn new(project: &Path, tree: &'a Tree, notes: Notes<'a>) -> Self {
+    pub fn new(project: &'a Path, tree: &'a Tree, notes: Notes<'a>) -> Self {
         Self {
+            project,
             program: find(project, "bats"),
             tree,
             notes,
@@ -174,8 +177,37 @@ impl<'a> Bats<'a> {
             return (Ok(Ran::none()), String::new());
         }
         let store = self.tree.target().join(format!("report-{layer:?}"));
+        let command = self.command().map(|mut command| {
+            self.notes.of_bash(&mut command);
+            command
+        });
+        self.ran(selection, &store, command, started)
+    }
+
+    /// Runs the same tests with no program on their search path but the most common ones, which
+    /// bats itself needs. The lines that this run reaches count for no coverage.
+    pub fn alone(&self, selection: &Selection, limit: Duration) -> (Result<Ran, ()>, String) {
+        let folder = self.tree.root.with_extension("alone-bats");
+        let path = alone::common(self.project, &folder.join("path"));
+        let command = path.and_then(|path| {
+            let mut command = self.command()?;
+            command.env("PATH", path);
+            Ok(command)
+        });
+        let start = |command: &mut Command| alone::within(limit, command);
+        self.ran(selection, &folder.join("report"), command, start)
+    }
+
+    fn ran(
+        &self,
+        selection: &Selection,
+        store: &Path,
+        command: Result<Command, String>,
+        start: impl FnOnce(&mut Command) -> Result<Output, String>,
+    ) -> (Result<Ran, ()>, String) {
         let timer = Instant::now();
-        match self.start(selection, &store) {
+        let command = command.and_then(|command| asked(selection, store, command));
+        match command.and_then(|mut command| start(&mut command)) {
             Err(why) => (Err(()), why),
             Ok(out) => {
                 let milliseconds = timer.elapsed().as_millis() as u64;
@@ -190,26 +222,6 @@ impl<'a> Bats<'a> {
                 (ran.ok_or(()), without_passed(&text(&out)))
             }
         }
-    }
-
-    fn start(&self, selection: &Selection, store: &Path) -> Result<Output, String> {
-        let formatter = store.join("junit");
-        std::fs::create_dir_all(store)
-            .and_then(|()| std::fs::write(&formatter, FORMATTER))
-            .and_then(|()| std::fs::set_permissions(&formatter, PermissionsExt::from_mode(0o700)))
-            .map_err(|why| format!("no temporary folder: {why}"))?;
-        let mut command = self.command()?;
-        self.notes.of_bash(&mut command);
-        command
-            .args(["--formatter", "tap", "--print-output-on-failure"])
-            .arg("--report-formatter")
-            .arg(&formatter)
-            .arg("--output")
-            .arg(store)
-            .args(&selection.options)
-            .args(&selection.jobs)
-            .args(&selection.paths);
-        started(&mut command)
     }
 
     /// The tests that ran, each by its file and its own name. One that was skipped did not run.
@@ -247,6 +259,25 @@ impl<'a> Bats<'a> {
             milliseconds,
         })
     }
+}
+
+/// The command that runs the tests and leaves a report of them in `store`.
+fn asked(selection: &Selection, store: &Path, mut command: Command) -> Result<Command, String> {
+    let formatter = store.join("junit");
+    std::fs::create_dir_all(store)
+        .and_then(|()| std::fs::write(&formatter, FORMATTER))
+        .and_then(|()| std::fs::set_permissions(&formatter, PermissionsExt::from_mode(0o700)))
+        .map_err(|why| format!("no temporary folder: {why}"))?;
+    command
+        .args(["--formatter", "tap", "--print-output-on-failure"])
+        .arg("--report-formatter")
+        .arg(&formatter)
+        .arg("--output")
+        .arg(store)
+        .args(&selection.options)
+        .args(&selection.jobs)
+        .args(&selection.paths);
+    Ok(command)
 }
 
 fn started(command: &mut Command) -> Result<Output, String> {

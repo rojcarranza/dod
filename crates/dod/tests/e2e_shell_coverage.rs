@@ -132,14 +132,13 @@ fn r4_95_of_100_changed_lines_pass_and_the_other_5_are_named() {
 #[test]
 fn r3_a_line_that_no_test_ran_counts_as_untested_whatever_seems_to_run_it() {
     let marked = "\
-# shellcheck disable=SC2317,SC2329
 # :nocov:
 marked() {
 	echo marked # :nocov:
 }
 # :nocov:
 echo read
-exit 0
+[ $# -gt 0 ] || exit 0
 echo after
 ";
     let elsewhere = "echo from\necho here\n";
@@ -175,7 +174,7 @@ echo after
     for line in [
         "tests run, unit: pass: tests that passed: 2",
         &format!(
-            "{REACHES}lib/elsewhere.bash 1 to 2; lib/marked.bash 4, 9; lib/spills.bash 3 to 12, 15 to 24, 27 to 36; plain.sh 2"
+            "{REACHES}lib/elsewhere.bash 1 to 2; lib/marked.bash 3, 8; lib/spills.bash 3 to 12, 15 to 24, 27 to 36; plain.sh 2"
         ),
         "    Bash names no line that it runs in a `$(...)` of more than one command, so move this \
          code into a function that the `$(...)` calls: lib/spills.bash 15 to 24",
@@ -201,7 +200,7 @@ fn chg_2_a_test_of_each_layer_counts_and_what_a_script_prints_stays_as_it_was() 
     let twice = "twice() {\n\tprintf '%s.' \"$1$1\"\n}\n";
     let doubles = "\
 #!/usr/bin/env bash
-# shellcheck disable=SC1091
+# shellcheck source=/dev/null
 cd lib && source ./twice.bash
 [ \"$(twice \"$1\")\" = \"$1$1.\" ]
 ";

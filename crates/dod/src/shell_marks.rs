@@ -344,8 +344,9 @@ fn expects_code(words: &[Option<String>]) -> bool {
         let number = word.strip_prefix('-').map(str::parse::<u8>);
         word == "!" || number.is_some_and(|number| number.is_ok())
     };
-    let mut words = words.iter().map_while(Option::as_deref);
-    words.any(is_code)
+    let options = words.iter().map_while(Option::as_deref);
+    let mut options = options.take_while(|word| *word == "!" || word.starts_with('-'));
+    options.any(is_code)
 }
 
 /// The text of a word that holds no variable and no command.

@@ -1,5 +1,6 @@
 mod acceptance_lines;
 mod after_merge;
+mod alone;
 mod asked_for;
 mod bash_trace;
 mod bashcov;
@@ -90,7 +91,7 @@ use check::Code;
 use hidden::Hidden;
 use progress::Progress;
 use proven_merge::Standing;
-use report::{Check, Fix, Report};
+use report::{Check, Fix, Report, timed};
 use saved::State;
 use shell::Shell;
 use terminal::{Line, Look, Paper};
@@ -366,9 +367,9 @@ fn judge_tag(tag: &str) -> Result<u8, String> {
 /// How many checks this run may start.
 fn at_most(files: &[File], asked: &Asked) -> usize {
     let holds = |language: Language| usize::from(files.iter().any(|file| language.holds(file)));
-    // Proven merge, the rule file, what was asked for, files, secrets and release are about no
-    // language.
-    let first = 6 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
+    // Proven merge, the rule file, what was asked for, files, secrets, release and the three rules
+    // on tests and exceptions are about no language.
+    let first = 9 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
     // The layers of the tests, and the coverage of each language.
     let layers = match asked.only_static {
         true => 0,
@@ -519,6 +520,10 @@ fn judged(
         };
         let (judged, layers) = tests_run::check(&of_layers, &checks);
         let covered = coverage.check(&judged);
+        let honest_tests = checks.iter_mut().find(|c| c.rule == honest_tests::RULE);
+        if let Some(check) = honest_tests {
+            check.listed.extend(judged.alone);
+        }
         checks.extend(judged.first);
         later = judged.later;
         let last = layers.last(judged.waits);
@@ -554,7 +559,8 @@ impl Tests<'_> {
     /// `before` holds the checks whose settings and claims Exceptions counts.
     fn check(&self, before: &[Check]) -> Result<[Check; 3], String> {
         let root = &self.project.root;
-        let sources = sources::Sources::gather(self.sides, self.shell);
+        progress::on(honest_tests::RULE, "dod");
+        let (sources, took) = timed(|| sources::Sources::gather(self.sides, self.shell));
         // Not today, so that one commit gets one verdict on any day.
         let main_day = match &self.contents.main {
             Ok(main) => Ok(commit_day(self.project.made(&main.commit)?)),
@@ -564,10 +570,13 @@ impl Tests<'_> {
             code: &languages::code(root, self.tracked),
             sides: self.sides,
             sources: &sources,
+            took,
             main_day: &main_day,
             unit: &tests_run::unit_paths(root, self.tracked),
         });
+        progress::on(fixes::RULE, "dod");
         let fixes = fixes::check(self.project, self.contents, &sources)?;
+        progress::on(exceptions::RULE, "dod");
         let exceptions = exceptions::check(&exceptions::Gathered {
             project: self.project,
             contents: self.contents,

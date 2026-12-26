@@ -8,8 +8,9 @@ use crate::sides::{Tree, put};
 
 const FILE: &str = ".config/nextest.toml";
 
-/// Returns what was taken out, for the report, and adds each setting that retries to `retries`.
-pub fn seal(tree: &Tree, retries: &mut Vec<String>) -> Result<Vec<String>, String> {
+/// Returns what was taken out, for the report, and adds each setting that retries to `retries`,
+/// with its file.
+pub fn seal(tree: &Tree, retries: &mut Vec<(String, String)>) -> Result<Vec<String>, String> {
     let mut dropped = Vec::new();
     for name in &tree.tracked {
         if !format!("/{name}").ends_with(&format!("/{FILE}")) {
@@ -23,7 +24,7 @@ pub fn seal(tree: &Tree, retries: &mut Vec<String>) -> Result<Vec<String>, Strin
         let mut tries = Vec::new();
         find_retries(&table, "", &mut tries);
         let tries = tries.into_iter();
-        retries.extend(tries.map(|setting| format!("{name} sets {setting}")));
+        retries.extend(tries.map(|setting| (name.clone(), setting)));
         let mut out = Vec::new();
         take_out(&mut table, &mut out);
         put(&tree.root, name, table.to_string())?;

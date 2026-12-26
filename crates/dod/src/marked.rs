@@ -1,20 +1,24 @@
 //! The skips or the silenced checks of a change beside main's, each with the issue and the end date
 //! that the line above it names.
 
+use std::ops::RangeInclusive;
+
 use dod_core::{
     Exception, ExceptionState, Finding, Language, MOST_DAYS, Status, Terms, day_number,
     exception_states, terms,
 };
 
 use crate::check::{Outcome, counts};
+use crate::issues::Issue;
 use crate::marks::{Place, Source};
 use crate::report::{Fix, Listed};
 use crate::sources::Files;
 
 /// One exception, and where it stands.
 pub struct Noted<'a> {
-    pub file: &'a str,
-    pub place: &'a Place,
+    file: &'a str,
+    place: &'a Place,
+    text: &'a str,
     language: Language,
     exception: Exception,
 }
@@ -29,8 +33,35 @@ pub struct Marked<'a> {
 /// What is wrong at a place in a file, and what mends it.
 pub struct Fault {
     pub file: String,
+    /// `None` for a setting, whose file is read as a whole.
+    pub at: Option<usize>,
     pub saw: String,
+    /// The lines of the source that show it, each with its number.
+    pub code: String,
     pub write: String,
+}
+
+impl Fault {
+    /// With the place in front, for a sentence that names more than one.
+    fn placed(&self) -> String {
+        match self.at {
+            Some(at) => format!("{}:{at} {}", self.file, self.saw),
+            None => format!("{} {}", self.file, self.saw),
+        }
+    }
+
+    fn issue(&self, cause: &str) -> Issue {
+        let fix = Fix {
+            saw: self.saw.clone(),
+            cause: cause.into(),
+            write: self.write.clone(),
+        };
+        Issue {
+            line: self.at,
+            code: self.code.clone(),
+            ..Issue::of(&fix).at(&self.file)
+        }
+    }
 }
 
 impl<'a> Marked<'a> {
@@ -77,7 +108,7 @@ impl<'a> Marked<'a> {
                     .to_string(),
             ),
             ExceptionState::Bare => (
-                format!("has not {}", one.place.lacks.unwrap_or("all it needs")),
+                format!("lacks {}", one.place.lacks.unwrap_or("something it needs")),
                 format!(
                     "have a skip say when it holds and why, as in {}",
                     match one.language {
@@ -101,7 +132,10 @@ impl<'a> Marked<'a> {
         };
         Fault {
             file: one.file.into(),
-            saw: format!("{} {why}", one.shown()),
+            at: Some(one.place.at),
+            saw: format!("{} {why}", one.what()),
+            // The mark belongs on the line above, so that one is shown too.
+            code: quoted(one.text, one.place.at - 1..=one.place.at),
             write,
         }
     }
@@ -143,8 +177,8 @@ impl<'a> Marked<'a> {
                     ),
                     _ if one.exception.is_bare => (
                         format!(
-                            "has not {}, as on main",
-                            one.place.lacks.unwrap_or("all it needs")
+                            "lacks {}, as on main",
+                            one.place.lacks.unwrap_or("something it needs")
                         ),
                         "take it out, or have it say when it holds and why".into(),
                     ),
@@ -199,7 +233,7 @@ pub fn refused(
         .map(|(kind, faults)| format!("{kind}: {}", faults.len()))
         .collect();
     let faults = || kinds.iter().flat_map(|(_, faults)| faults);
-    let saw: Vec<&str> = faults().map(|fault| fault.saw.as_str()).collect();
+    let saw: Vec<String> = faults().map(Fault::placed).collect();
     let mut write: Vec<&str> = Vec::new();
     for fault in faults() {
         if !write.contains(&&*fault.write) {
@@ -214,19 +248,39 @@ pub fn refused(
             cause: cause.into(),
             write: write.join("; "),
         }),
+        issues: faults().map(|fault| fault.issue(cause)).collect(),
         ..Outcome::new(status, found.join(", "))
     }
 }
 
+/// These lines of a text, counted from 1, without the blank ones and what all of them begin with.
+pub fn quoted(text: &str, lines: RangeInclusive<usize>) -> String {
+    let wide = lines.end().to_string().len();
+    let numbered = (1..).zip(text.lines());
+    let numbered = numbered.filter(|(at, line)| lines.contains(at) && !line.trim().is_empty());
+    let numbered: Vec<(usize, &str)> = numbered.collect();
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let cut = numbered.iter().map(|(_, line)| indent(line)).min();
+    let quoted = numbered.iter().map(|(at, line)| {
+        // A blank may have more than one byte, so two lines may not share the place to cut.
+        let line = line.get(cut.unwrap_or_default()..).unwrap_or(line);
+        format!("{at:>wide$} | {}", line.trim_end())
+    });
+    quoted.collect::<Vec<_>>().join("\n")
+}
+
 impl Noted<'_> {
-    /// Such as `` tests/a.rs:3 `#[ignore]` on fn one ``.
+    /// Such as `` `#[ignore]` on fn one ``.
+    fn what(&self) -> String {
+        let Place { what, on, .. } = self.place;
+        match on.as_str() {
+            "" => format!("`{what}`"),
+            on => format!("`{what}` on {on}"),
+        }
+    }
+
     fn shown(&self) -> String {
-        let Place { what, at, on, .. } = self.place;
-        let on = match on.as_str() {
-            "" => String::new(),
-            on => format!(" on {on}"),
-        };
-        format!("{}:{at} `{what}`{on}", self.file)
+        format!("{}:{} {}", self.file, self.place.at, self.what())
     }
 }
 
@@ -248,6 +302,7 @@ fn noted(files: &Files, pick: fn(&Source) -> &[Place]) -> Vec<Noted<'_>> {
             noted.push(Noted {
                 file,
                 place,
+                text: &read.text,
                 language: read.language,
                 exception: Exception {
                     finding: Finding {

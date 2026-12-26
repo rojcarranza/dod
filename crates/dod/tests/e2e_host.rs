@@ -110,7 +110,7 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
         &format!("  saw: {saw}"),
         "  cause: every project answers to the newest version of the standard, so an older dod judges nothing",
         "  write: install the release v0.12.0 of dod, then run dod again",
-        "not done  1 to fix, 0 of 11 rules met",
+        "not done  1 to fix, 0 of 14 rules met",
         "newest release of dod: v0.12.0",
         "refused",
     ] {
@@ -276,14 +276,14 @@ fn r10_a_branch_behind_main_refuses_until_it_holds_main() {
         "  cause: main moved on after the branch began, and two changes that pass alone can fail together",
         "  write: run `git fetch origin main`, bring the branch up to date with origin/main, then run dod check again",
         "✗ proven merge  1 to fix",
-        "not done  2 to fix, 3 of 5 rules met",
+        "not done  2 to fix, 4 of 6 rules met",
     ] {
         run.expect(1, line);
     }
     sample.git(&["merge", "--quiet", "--no-edit", "main"]);
     let run = gate(&sample);
     run.refuses(1, ALL_BUT_ASKED);
-    run.expect(1, "not done  1 to fix, 4 of 5 rules met");
+    run.expect(1, "not done  1 to fix, 5 of 6 rules met");
 }
 
 // The cheat: never fetch, so that main looks the same here as when the branch began.
@@ -660,7 +660,7 @@ fn a_token_does_not_reach_the_code_of_the_change() {
     let test = script.replace("fn main", "#[test]\nfn no_token");
     let sample = tested(&[("build.rs", script), ("tests/int_token.rs", &test)]);
     let tokens = [("GH_TOKEN", "one-token"), ("GITHUB_TOKEN", "another-token")];
-    run(&sample.root, &["check"], &tokens).expect(0, "done  11 of 11 rules met");
+    run(&sample.root, &["check"], &tokens).expect(0, "done  14 of 14 rules met");
 
     // Nor the program that `dod release` runs.
     let program = script.replace(
@@ -780,7 +780,7 @@ fn replay_r10_a_pass_from_before_main_moved_on_does_not_count() {
     sample.git(&["merge", "--quiet", "--no-edit", "main"]);
     let run = gate(&sample);
     run.expect(1, ONE_NEW);
-    run.expect(1, "not done  1 to fix, 7 of 11 rules met");
+    run.expect(1, "not done  1 to fix, 10 of 14 rules met");
 }
 
 // The order that `proofs/tla/R12.broken.cfg` finds: a release comes out, one computer updates and

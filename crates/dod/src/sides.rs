@@ -43,8 +43,8 @@ pub struct Side {
     pub settings: Settings,
     /// What its settings say of the test runs that dod does not follow.
     pub unfollowed: Vec<String>,
-    /// What its settings files say to run a failed test again.
-    pub retries: Vec<String>,
+    /// Each settings file that has a failed test run again, with the setting.
+    pub retries: Vec<(String, String)>,
 }
 
 pub struct Main {

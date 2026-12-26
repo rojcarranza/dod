@@ -59,7 +59,7 @@ fn r13_a_layer_passes_with_a_test_that_ran_and_each_property_test_runs_256_input
     ]);
     let (run, report) = with_json(&sample, &["check"]);
     for line in [
-        "tests run, static: pass: rules of the first stage that passed: 7",
+        "tests run, static: pass: rules of the first stage that passed: 10",
         "  ·   .cargo/config.toml sets PROPTEST_CASES, which dod does not follow",
         "tests run, unit: pass: tests that passed: 1",
         "tests run, integration: pass: tests that passed: 1",
@@ -206,7 +206,8 @@ fn r13_a_row_that_gives_dod_no_command_to_run_fails_in_the_first_stage() {
 #[test]
 fn r13_a_layer_whose_command_runs_no_test_fails() {
     let ignored = DOUBLE.replace("#[test]", "#[test]\n    #[ignore = \"slow\"]");
-    let run = gate(&package(&[], &[("src/lib.rs", &ignored)]));
+    // Honest tests lets a skip that main has pass, and the layer has no other test.
+    let run = gate(&package(&[("src/lib.rs", &ignored)], &[]));
     run.expect(
         1,
         "tests run, unit: fail: no test ran for `cargo nextest run --lib --bins`",
@@ -288,10 +289,10 @@ fn run_7_static_judges_the_first_stage_alone_and_is_no_gate() {
     let sample = package(&[], &[("src/lib.rs", &wrong)]);
     let (run, report) = with_json(&sample, &["check", "--static"]);
     for line in [
-        "tests run, static: pass: rules of the first stage that passed: 7",
+        "tests run, static: pass: rules of the first stage that passed: 10",
         "tests run, unit: not run: `--static` asks for the first stage alone",
         "· waiting  the stages after the first run with dod check",
-        "not done  0 to fix, 8 of 11 rules met",
+        "not done  0 to fix, 11 of 14 rules met",
         "the first stage passes. The gate is `dod check`",
     ] {
         run.expect(0, line);
@@ -312,24 +313,33 @@ fn run_7_static_judges_the_first_stage_alone_and_is_no_gate() {
 #[test]
 fn unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not() {
     let listed = |seconds: u32| {
-        let body = format!("std::thread::sleep(std::time::Duration::from_secs({seconds}));");
+        // A second run of the unit tests has no such program, and takes no time.
+        let body =
+            format!("let _ = std::process::Command::new(\"sleep\").arg(\"{seconds}\").status();");
         let sample = package(&[], &[("src/lib.rs", &with_test(&body))]);
         let (run, report) = with_json(&sample, &["check"]);
         let unit = layer(&report, "unit").clone();
         // It is a finding to mend, and refuses nothing.
         assert_eq!(unit["result"], "pass", "{}", run.out);
-        unit["listed"].clone()
+        (unit["listed"].clone(), run)
     };
     std::thread::scope(|both| {
         let faster = both.spawn(|| listed(55));
+        let (slow, run) = listed(61);
         assert_eq!(
-            listed(61),
+            slow,
             json!([{
                 "saw": "the unit tests took 61 seconds, over the 60 they may take",
                 "write": "make the slow ones faster, or move them to the integration layer",
             }])
         );
-        assert_eq!(faster.join().unwrap(), json!([]));
+        // One that only takes long is not named as one that starts a program.
+        run.expect(
+            1,
+            "  ·   the unit tests did not run a second time with no program on the search \
+             path: the first run took too long to do it twice",
+        );
+        assert_eq!(faster.join().unwrap().0, json!([]));
     });
 }
 
@@ -414,16 +424,14 @@ fn a_command_of_mains_that_dod_does_not_run_is_listed() {
 }
 
 const FAILS: &str = "assert_eq!(super::double(2), 5);";
+const FAILED: &str = "tests run, unit: fail: tests that failed: sample more::holds";
 
-/// The gate on a failing test, or on one that only a second try or a cut run would pass, beside a
+/// The gate on a failing test, or on one that only a cut run would pass, beside a
 /// setting that has cargo-nextest pass it. One more test passes, so that some test always runs.
 fn fails_with(file: &str, setting: &str, body: &str) -> Run {
     let sample = package(&[], &[(file, setting), ("src/lib.rs", &with_test(body))]);
     let run = gate(&sample);
-    run.expect(
-        1,
-        "tests run, unit: fail: tests that failed: sample more::holds",
-    );
+    run.expect(1, FAILED);
     run
 }
 
@@ -459,9 +467,10 @@ fn r1_no_setting_counts_a_failing_test_as_passed() {
         1,
         "  ·   .config/nextest.toml sets slow-timeout.on-timeout, which dod does not follow",
     );
-    let again = "[[profile.default.overrides]]\nfilter = \"all()\"\nretries = 2\n";
-    let passes_the_second_time = "assert!(std::fs::create_dir(\"tried\").is_err());";
-    fails_with(NEXTEST_CONFIG, again, passes_the_second_time);
+    // Honest tests refuses this one in a file. The shell can hold it too.
+    let passes_the_second_time = with_test("assert!(std::fs::create_dir(\"tried\").is_err());");
+    let sample = package(&[], &[("src/lib.rs", &passes_the_second_time)]);
+    run(&sample.root, &["check"], &[("NEXTEST_RETRIES", "2")]).expect(1, FAILED);
 }
 
 // The code fails its test, so a `fail` would show that the unpinned cargo-nextest judged it.

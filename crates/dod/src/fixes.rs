@@ -54,7 +54,7 @@ fn judge(
     let mut outcome = Outcome::new(
         status,
         format!(
-            "code files that the change edits: {}, tests or files of them: {changed}",
+            "code files that the change edits: {}, changed tests: {changed}",
             code.len() + tests.len()
         ),
     );

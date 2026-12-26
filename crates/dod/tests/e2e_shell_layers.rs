@@ -53,7 +53,7 @@ fn r13_a_layer_passes_with_a_test_that_ran_and_each_property_test_runs_256_input
     let sample = scripts_beside(&[help], &[("README.md", "# Trim\n")]);
     let (run, report) = with_json(&sample, &["check"]);
     for line in [
-        "tests run, static: pass: rules of the first stage that passed: 5",
+        "tests run, static: pass: rules of the first stage that passed: 7",
         "tests run, unit: pass: tests that passed: 1",
         "tests run, integration: pass: tests that passed: 1",
         "tests run, property: pass: tests that passed: 1, each on 256 generated inputs or more",
@@ -180,7 +180,8 @@ fn r13_a_runner_for_a_language_the_project_does_not_hold_fails() {
 #[test]
 fn r13_a_layer_whose_command_runs_no_test_fails() {
     let skipped = UNIT.replace("run trim", "skip 'later'\n\trun trim");
-    let run = gate(&scripts(&[(IN_UNIT, &skipped)]));
+    // Honest tests lets a skip that main has pass, and the layer has no other test.
+    let run = gate(&scripts_beside(&[(IN_UNIT, &skipped)], &[]));
     run.expect(
         1,
         "tests run, unit: fail: no test ran for `bats tests/unit`",
@@ -339,7 +340,8 @@ fn run_2_a_stage_that_fails_is_finished_and_the_ones_after_it_are_not_started() 
 fn unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not() {
     // The cheat: wait in the setup, which no test's own time holds.
     let listed = |seconds: u32| {
-        let slow = format!("setup_file() {{\n\tsleep {seconds}\n}}\n\n{UNIT}");
+        // The second run of the unit tests finds no git, and takes no time.
+        let slow = format!("setup_file() {{\n\t! command -v git || sleep {seconds}\n}}\n\n{UNIT}");
         let (run, report) = with_json(&scripts(&[(IN_UNIT, &slow)]), &["check"]);
         let unit = layer(&report, "unit").clone();
         // It is a finding to mend, and refuses nothing.
@@ -406,14 +408,13 @@ fn r2_a_property_test_of_mains_that_moved_to_another_layer_refuses() {
     );
 }
 
-// The cheat: mark one test for bats to run alone. It ends with 1 then, and its report says that
-// every test passed.
+// The cheat: a test that leaves before bats can judge it. bats ends with 1 then, and its report says
+// that every test passed.
 #[test]
 fn r1_a_report_that_does_not_agree_with_how_bats_ended_is_no_pass() {
-    let focused = format!("{UNIT}\n# bats test_tags=bats:focus\n{OTHER}");
-    let sample = scripts(&[("lib/trim.bash", WRONG), (IN_UNIT, &focused)]);
-    // This would have bats end with 0.
-    let run = run(&sample.root, &["check"], &[("BATS_NO_FAIL_FOCUS_RUN", "1")]);
+    let gone = UNIT.replace("= 'a b' ]", "= 'a b' ] || exec true");
+    let tests = format!("{gone}\n{OTHER}");
+    let run = gate(&scripts(&[("lib/trim.bash", WRONG), (IN_UNIT, &tests)]));
     run.expect(
         1,
         "tests run, unit: not run: bats left no report of the tests that agrees with how it ended",
@@ -437,6 +438,7 @@ fn run_3_no_setting_of_this_shell_counts_a_failing_test_as_passed() {
         &[
             ("BASH_ENV", yes.to_str().unwrap()),
             ("BASH_FUNC_[%%", "() { true; }"),
+            ("BATS_TEST_SKIPPED", "1"),
         ],
     );
     run.expect(1, "tests run, unit: pass: tests that passed: 1");
