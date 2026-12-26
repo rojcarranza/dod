@@ -12,7 +12,7 @@ use crate::marked::{Marked, refused};
 use crate::report::{Check, Listed, timed};
 use crate::sources::Sources;
 use crate::test_facts::{is_of_tests, named};
-use crate::{honest_tests, languages, release};
+use crate::{honest_tests, languages, release, tlc};
 
 pub const RULE: &str = "exceptions";
 
@@ -165,11 +165,12 @@ fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
         let is_read = sources.main.get(&file.name).is_some_and(|read| {
             read.language == Language::Rust || read.source.tests().next().is_some()
         });
-        if !is_there
-            && !is_read
-            && is_of_tests(&file.name)
-            && languages::is_code(&file.name, &reader.read(file)?)
-        {
+        if is_there || is_read {
+            continue;
+        }
+        let content = reader.read(file)?;
+        let is_code = languages::is_code(&file.name, &content);
+        if is_code && is_of_tests(&file.name) || tlc::is_config(&file.name, &content) {
             deleted.push(format!("the file {}", file.name));
         }
     }

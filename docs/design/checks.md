@@ -135,7 +135,7 @@ Their commands stand in the same table, under `fuzz`, `smoke` and `contract`.
 
 ## Fixes bring tests
 
-- A test changed when a file of tests did in more than its comments, or when a function under a test attribute beside the code is new or edited. A test that the change deletes is none.
+- A test changed when a file of tests did in more than its comments, when a config of a model did, or when a function under a test attribute beside the code is new or edited. A test that the change deletes is none.
 - A file of tests is known by its path: a folder such as `tests` or `spec`, or a name such as `test_x`, `x_test`, `x.spec` or `x.bats`. That holds for every language, so a change to code that dod cannot judge counts too.
 
 ## Coverage
@@ -259,7 +259,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - A change that moves an end date later is listed with both dates.
 - **Which one is old.** An exception is old when it pairs one to one with one of main's that has the same words, mark, file and item around it. Its line may move. One whose mark the change edits or takes out is new, so an ended mark cannot be cut off to have it read as older than the rule.
 - **What silences a check.** For Rust: `#[allow]` and `#[expect]`, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check.
-- A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. A whole file of tests in a language that dod does not read is named by its path.
+- A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. A whole file of tests in a language that dod does not read is named by its path, and so is a config of a model.
 - Looser settings and stated claims are named one by one under the rules that find them. This rule counts them and says where.
 - When a source cannot be read, or the pinned shfmt is missing, this rule and Honest tests read as not run.
 

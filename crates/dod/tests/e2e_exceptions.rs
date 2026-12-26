@@ -7,6 +7,7 @@ mod asks;
 mod common;
 mod gate;
 mod json;
+mod models;
 mod scripts;
 mod shell_tools;
 mod tested;
@@ -16,6 +17,7 @@ use std::process::Command;
 use common::*;
 use gate::gate;
 use json::{check_of, with_json};
+use models::MODELS;
 use scripts::scripts_beside;
 use serde_json::Value;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
@@ -610,7 +612,7 @@ fn a_unit_test_that_fails_with_no_program_on_the_search_path_is_listed() {
     assert_eq!(
         under(&report, "honest tests"),
         [
-            "pass: tests read: 4, skips: 0",
+            "pass: tests read: 5, skips: 0",
             "listed: unit tests that fail with no program on the search path: sample \
              starts::git_under_another_name",
         ]
@@ -668,7 +670,7 @@ fn a_unit_test_of_bats_that_needs_a_program_is_listed() {
     assert_eq!(
         under(&report, "honest tests"),
         [
-            "pass: tests read: 4, skips: 0",
+            "pass: tests read: 5, skips: 0",
             "listed: unit tests that fail with no program on the search path: \
              tests/unit/two.bats asks git",
         ]
@@ -835,14 +837,14 @@ fn exceptions_list_each_deleted_test() {
         ("tests/one.bats", bats("stays") + "\n" + &bats("goes too")),
         ("tests/test_one.py", PYTHON.to_string()),
         ("tests/data.txt", "1\n".to_string()),
+        ("setup.cfg", "[metadata]\n".to_string()),
     ];
-    let main: Vec<_> = main
-        .iter()
-        .map(|(name, text)| (*name, text.as_str()))
-        .collect();
+    let main = main.iter().map(|(name, text)| (*name, text.as_str()));
+    let main: Vec<_> = main.chain(MODELS).collect();
     let sample = dated(AHEAD, &main, &[]);
     sample.git(&["mv", "tests/int_c.rs", "tests/int_d.rs"]);
-    for gone in ["tests/int_b.rs", "tests/test_one.py", "tests/data.txt"] {
+    let gone = "tests/int_b.rs tests/test_one.py tests/data.txt setup.cfg models/Sync.cfg";
+    for gone in gone.split(' ') {
         sample.git(&["rm", "--quiet", gone]);
     }
     sample.commit(&[
@@ -858,6 +860,7 @@ fn exceptions_list_each_deleted_test() {
             "listed: deleted test: tests/int_a.rs:7 goes",
             "listed: deleted test: tests/int_b.rs:4 goes_with_its_file",
             "listed: deleted test: tests/one.bats:5 goes too",
+            "listed: deleted test: the file models/Sync.cfg",
             "listed: deleted test: the file tests/test_one.py",
         ]
     );
@@ -899,6 +902,7 @@ fn a_change_to_code_that_changes_no_test_is_listed() {
                 "#[test]\nfn one() {\n    assert_eq!(1, 1);\n}\n",
             ),
             ("tests/expected.txt", "2\n"),
+            ("models/Sync.cfg", models::HOLDS),
         ];
         let (_, report) = first(&dated(AHEAD, &main, change));
         under(&report, "fixes bring tests")
@@ -936,6 +940,10 @@ fn a_change_to_code_that_changes_no_test_is_listed() {
     );
     assert_eq!(
         of(&[("src/lib.rs", &edited), ("tests/expected.txt", "3\n")]),
+        [passes(1, 1)]
+    );
+    assert_eq!(
+        of(&[("src/lib.rs", &edited), ("models/Sync.cfg", models::BREAKS)]),
         [passes(1, 1)]
     );
 

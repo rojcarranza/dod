@@ -7,10 +7,10 @@ use dod_core::{Status, fixes_status};
 use crate::check::Outcome;
 use crate::contents::{Content, Contents, File, Main, Reader};
 use crate::files::Project;
-use crate::languages;
 use crate::report::{Check, Listed, timed};
 use crate::sources::Sources;
 use crate::test_facts::is_of_tests;
+use crate::{languages, tlc};
 
 pub const RULE: &str = "fixes bring tests";
 
@@ -91,7 +91,7 @@ fn touched(project: &Project, contents: &Contents, main: &Main) -> Result<Vec<To
         touched.push(Touched {
             name: file.name.clone(),
             is_code: languages::is_code(&file.name, &content),
-            is_test: is_changed && is_of_tests(&file.name) && !is_prose(&file.name),
+            is_test: is_changed && is_test(&file.name, &content),
         });
     }
     for file in main.files.iter().filter(|file| !kept.contains(&*file.name)) {
@@ -113,6 +113,10 @@ fn code(name: &str, content: &[u8]) -> Vec<String> {
         !line.is_empty() && !is_comment
     });
     lines.map(String::from).collect()
+}
+
+fn is_test(name: &str, content: &[u8]) -> bool {
+    is_of_tests(name) && !is_prose(name) || tlc::is_config(name, content)
 }
 
 fn is_prose(name: &str) -> bool {
