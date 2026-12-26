@@ -44,15 +44,14 @@ pub fn read(text: &str) -> Result<Lines, String> {
     let mut reader = Reader::default();
     match syn::parse2(tokens.clone()) {
         Ok(file) => reader.visit_file(&file),
-        // What `include!` takes in may be no item: a value such as a table, which the compiler may
-        // work out, or a block that runs.
+        // What `include!` takes in may be no item. A table of values may stand in a static, which
+        // runs nothing. Anything else may stand in a function.
         Err(why) => {
             let statements = Block::parse_within
                 .parse2(tokens.clone())
                 .map_err(|_| refused(why.span().start(), why.to_string()))?;
-            let is_value =
-                matches!(&*statements, [Stmt::Expr(one, None)] if !matches!(one, Expr::Block(_)));
-            reader.within(!is_value, |reader| {
+            let is_table = matches!(&*statements, [Stmt::Expr(one, None)] if is_plain(one));
+            reader.within(!is_table, |reader| {
                 statements.iter().for_each(|one| reader.visit_stmt(one));
             });
         }
@@ -99,6 +98,20 @@ fn written(tokens: TokenStream, lines: &mut BTreeSet<usize>, words: &mut Vec<Spa
                 }
             }
         }
+    }
+}
+
+/// Whether a value takes no step of its own to work out. A function it calls is code elsewhere.
+fn is_plain(value: &Expr) -> bool {
+    match value {
+        Expr::Lit(_) | Expr::Path(_) => true,
+        Expr::Array(array) => array.elems.iter().all(is_plain),
+        Expr::Tuple(tuple) => tuple.elems.iter().all(is_plain),
+        Expr::Call(call) => is_plain(&call.func) && call.args.iter().all(is_plain),
+        Expr::Struct(one) => one.fields.iter().all(|field| is_plain(&field.expr)),
+        Expr::Reference(to) => is_plain(&to.expr),
+        Expr::Unary(of) => is_plain(&of.expr),
+        _ => false,
     }
 }
 

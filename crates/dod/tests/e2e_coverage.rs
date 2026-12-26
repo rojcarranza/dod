@@ -194,7 +194,8 @@ fn r3_code_that_does_not_look_like_a_change_to_rust_still_counts() {
          pub fn steps(n: u32) -> u32 {{\n    include!(\"steps.inc\")\n}}\n\
          include!(concat!(\"table\", \".inc\"));\n\n{DOUBLE}"
     );
-    let steps = "{\n    let n = n + 1;\n    #[cfg(windows)]\n    let n = n + 2;\n    n * 2\n}\n";
+    let steps =
+        "if n > 1 {\n    #[cfg(windows)]\n    let n = n + 2;\n    n * 2\n} else {\n    n\n}\n";
     // The coverage file holds the first function alone, all of `table.inc` and none of `steps.inc`.
     let other = format!(
         "{}\n#[cfg(windows)]\n{}",
@@ -212,13 +213,13 @@ fn r3_code_that_does_not_look_like_a_change_to_rust_still_counts() {
         ("tests/int_padded.rs", test),
     ]));
     // Five lines of `padded` and three of its test ran.
-    let saw = "a test ran 8 of 24 changed lines of code (33.3%)";
+    let saw = "a test ran 8 of 26 changed lines of code (30.7%)";
     let is_told = |line: &str| line.starts_with(&format!("coverage: fail: {saw}"));
     assert!(run.out.lines().any(is_told), "{}", run.out);
     run.expect(
         1,
         "  write: a test of the unit, integration or property layer that runs these lines, or take \
-         them out: src/lib.rs 5 to 7; src/other.txt 1 to 4, 8 to 9; src/steps.inc 2, 4 to 5; src/table.inc 1 to 4",
+         them out: src/lib.rs 5 to 7; src/other.txt 1 to 4, 8 to 9; src/steps.inc 1, 3 to 6; src/table.inc 1 to 4",
     );
 }
 
@@ -330,7 +331,7 @@ macro_rules! size {
     let run = gate(&tested(&[
         ("src/lib.rs", &library),
         ("src/shapes.rs", shapes),
-        ("src/all.in", "[\n    1,\n    2,\n]\n"),
+        ("src/all.in", "[\n    1,\n    u32::MAX,\n]\n"),
     ]));
     run.expect(
         0,
