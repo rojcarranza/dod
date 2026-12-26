@@ -48,7 +48,7 @@ A Check is run from the root of the repository.
 | [ ] | 19 | The hand-over | 6, 10, 12, 14, 15, 16, 17, 18 | none | `e2e handover` | normal | Each gap has a fix in order with a done-when command, the never list ends it, and a recorded run shows an agent with only the hand-over closing every gap of a sample |
 | [ ] | 20 | The `/dod` skill | 19 | none | `cargo nextest run -p dod --test int_skill` | normal | The skill's rules, commands and never list are held to dod's by a test, it covers random failures and mutation testing on demand, and one recorded session each in Claude Code, Copilot and Codex closes a planted gap |
 | [x] | 21 | The scan for the owner's names, removed by piece 28 | 1 | none | none | independent | Nothing: the owner dropped the scan ([decision 0007](decisions/0007-drop-the-scan-for-the-owners-names.md)) |
-| [ ] | 22 | dod passes its own gate | 19, 20 | R10, R11 | `cargo run -p dod -- check`, `proofs` | independent | dod's repository holds the block and all six layers, its gate passes the 14 rules on both systems, GitHub requires it and has refused a planted fault, cc-safety-net guards agents, and a dated reading of the other four rules finds each met |
+| [ ] | 22 | dod passes its own gate | 19, 20, 39 | R10, R11 | `cargo run -p dod -- check`, `proofs` | independent | dod's repository holds the block and all six layers, its gate passes the 14 rules on both systems, GitHub requires it and has refused a planted fault, cc-safety-net guards agents, and a dated reading of the other four rules finds each met |
 | [ ] | 23 | Attack dod before its first release | 22 | none | `cargo nextest run --workspace` | independent | Each rule has its cheat sample, every command and option still refuses a failing sample, agents on another model have tried to pass a faulty change, the record of wrong passes and the page on what a pass leaves out are current, and the count of planted faults caught is written |
 | [ ] | 24 | The release workflow, and the last release's second verdict | 23 | R10, R12 | `proofs`, and the release workflow's dry run on the pull request | independent | The dry run gives the binaries, checksums and skill, the workflow a project copies installs the newest release, and a job judges each change to dod with the last release and the new build, saying so where there is no release yet |
 | [ ] | 25 | The first release | 24 | none | `mise install` of the tag in an empty project | normal | The tag is published, mise installs it, the reports of two macOS and two Linux computers differ only in times, system and logs, a change to dod shows both verdicts, and the record of all this is in dod's documents |
@@ -57,6 +57,7 @@ A Check is run from the root of the repository.
 | [x] | 28 | Drop the scan for the owner's names | 27 | none | `cargo nextest run --workspace --locked`, and `git grep DOD_NAMES -- . ':!docs'` finds nothing | normal | No workflow, script or sample of the scan is left, and the requirements, design and README no longer ask for it |
 | [ ] | 29 | Someone else's project | 25 | none | `dod check` of the released dod in a clone of a public project by another person | independent | A dated reading of the standard, the program and the skill finds no tool, person or address that only the owner has. The released dod judges a Rust or Shell project by another person with no change to dod, whether it passes or refuses. dod's documents hold the record of both |
 | [x] | 38 | The issue list: readable output, the arrow keys and `dod show` | 9 | none | `e2e show`, `e2e terminal`, `e2e report` | normal | On a terminal, `dod check` opens every issue in a full-screen list that the arrow keys move through, leaves a numbered list grouped by rule behind, and names the check that runs while it works. `dod show` opens an issue, a rule, a file or the whole of the last report. Anywhere else the whole report prints, with nothing cut or colored. No sample's result, score or exit code changes, and no secret is in the list, in `dod show` or in the kept report |
+| [ ] | 39 | An end-to-end test counts for its own changed lines | 11, 12, 17 | R3, R4, R9, R13 | `e2e coverage`, `e2e shell_coverage`, `e2e after_merge`, `proofs` | normal | A change that adds an end-to-end test in Rust or in bats passes Coverage once the gate ran that test. A line of the product that only an end-to-end test reaches still counts as untested, also where the product keeps its code in a folder of tests. A layer set to run after the merge runs in the gate for a change to its tests that no other layer runs |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -113,6 +114,9 @@ flowchart TB
   p22 --> p23[23 Attack] --> p24[24 Release workflow] --> p25[25 First release] --> p26[26 roj pilot]
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
+  p11 --> p39[39 End-to-end tests' own lines]
+  p12 --> p39
+  p17 --> p39 --> p22
 ```
 
 ## Where each requirement is built
@@ -134,7 +138,8 @@ flowchart TB
 | SET-6 | 8, 9, 17 |
 | SET-7 | 18 |
 | CHG-1 | 4, 5, 6, 10 |
-| CHG-2, CHG-3 | 11, 12, 16 |
+| CHG-2 | 11, 12, 16, 39 |
+| CHG-3 | 11, 12, 16 |
 | CHG-4, CHG-5, CHG-7 | 10 |
 | CHG-6 | 14 |
 | MRG-1, MRG-2 | 16, 22 |
