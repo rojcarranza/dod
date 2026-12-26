@@ -1,0 +1,429 @@
+//! Reads what in a Shell source skips a test, runs it again or silences shellcheck, and what each
+//! test of bats does. It goes through shfmt's syntax tree, so a string or a here-document never
+//! counts.
+
+use serde_json::Value;
+
+use crate::marks::{Function, Place, Source};
+use crate::shell_tree::{line, offset};
+
+/// The setting that has bats run a failed test again.
+const RETRIES: &str = "BATS_TEST_RETRIES";
+
+/// Whether a script may hold something that `read` looks for, so that shfmt need not read the ones
+/// that do not.
+pub fn may_hold(text: &str) -> bool {
+    ["shellcheck", "skip", "sleep", RETRIES]
+        .iter()
+        .any(|word| text.contains(word))
+}
+
+/// `is_bats` tells a file of tests from another script.
+pub fn read(tree: &Value, text: &str, is_bats: bool) -> Source {
+    let mut reader = Reader {
+        text,
+        lines: text.lines().collect(),
+        source: Source::default(),
+    };
+    if is_bats {
+        reader.focus();
+    }
+    reader.node(tree, &At::default());
+    reader.source
+}
+
+/// What surrounds a command.
+#[derive(Clone, Default)]
+struct At {
+    /// The name of the function or test around it.
+    name: String,
+    /// Whether something that may differ between two runs decides that it runs.
+    is_conditional: bool,
+    is_in_loop: bool,
+    /// Whether nothing happens when it fails.
+    may_fail: bool,
+    /// The function it stands in, by its place in the source's list.
+    function: Option<usize>,
+}
+
+struct Reader<'t> {
+    text: &'t str,
+    lines: Vec<&'t str>,
+    source: Source,
+}
+
+impl Reader<'_> {
+    /// bats reads this mark line by line, before it knows of here-documents.
+    fn focus(&mut self) {
+        for (at, line) in self.lines.iter().enumerate() {
+            let words = line.replace(['#', '='], " ");
+            let mut words = words.split_whitespace();
+            let is_mark = line.trim_start().starts_with('#')
+                && words.next() == Some("bats")
+                && matches!(words.next(), Some("test_tags" | "file_tags"));
+            if is_mark && line.contains("bats:focus") {
+                self.source.focus.push(Place {
+                    what: line.trim().into(),
+                    at: at + 1,
+                    on: String::new(),
+                    lacks: None,
+                });
+            }
+        }
+    }
+
+    fn node(&mut self, node: &Value, at: &At) {
+        let fields = match node {
+            Value::Object(fields) => fields,
+            Value::Array(nodes) => {
+                nodes.iter().for_each(|node| self.node(node, at));
+                return;
+            }
+            _ => return,
+        };
+        if let (Some(hash), Some(Value::String(text))) = (fields.get("Hash"), fields.get("Text")) {
+            self.comment(text, line(hash).unwrap_or(1));
+            return;
+        }
+        // `NAME=value`, by itself, before a command, or after `export`.
+        if fields.get("Name").is_some_and(|name| names(name, RETRIES))
+            && fields.get("Value").is_some_and(|value| !is_zero(value))
+        {
+            self.retries(node);
+        }
+        match fields.get("Type").and_then(Value::as_str) {
+            Some("FuncDecl") => {
+                let name = fields["Name"]["Value"].as_str().unwrap_or_default();
+                self.function(node, name.into(), false, at);
+            }
+            Some("TestDecl") => {
+                let name = literal(&fields["Description"]);
+                let name = name.unwrap_or_else(|| self.raw(&fields["Description"]).into());
+                self.function(node, name, true, at);
+            }
+            Some("IfClause") => self.branches(node, at),
+            Some("CaseClause") => {
+                self.node(&node["Word"], at);
+                let mut within = at.clone();
+                within.is_conditional |= !is_constant(&node["Word"]);
+                self.node(&node["Items"], &within);
+            }
+            Some("WhileClause") => {
+                let mut within = at.clone();
+                within.is_in_loop = true;
+                self.node(
+                    &node["Cond"],
+                    &At {
+                        may_fail: true,
+                        ..within.clone()
+                    },
+                );
+                within.is_conditional |= !is_constant(&node["Cond"]);
+                self.node(&node["Do"], &within);
+                self.node(&node["DoLast"], &within);
+            }
+            Some("ForClause") => {
+                self.node(&node["Loop"], at);
+                let within = At {
+                    is_in_loop: true,
+                    ..at.clone()
+                };
+                self.node(&node["Do"], &within);
+                self.node(&node["DoLast"], &within);
+            }
+            Some("BinaryCmd") => self.two(node, at),
+            Some("CallExpr") => self.command(node, at),
+            // Each of these ends a test when it says no.
+            Some("TestClause" | "ArithmCmd") => {
+                self.checks(at);
+                fields.values().for_each(|field| self.node(field, at));
+            }
+            Some("ParamExp") => {
+                let is_set = node["Exp"]["Op"]
+                    .as_str()
+                    .is_some_and(|op| op.ends_with('='));
+                if is_set && names(&node["Param"], RETRIES) && !is_zero(&node["Exp"]["Word"]) {
+                    self.retries(node);
+                }
+                fields.values().for_each(|field| self.node(field, at));
+            }
+            _ => fields.values().for_each(|field| self.node(field, at)),
+        }
+    }
+
+    /// `# shellcheck disable=SC2086,SC2034 # why`, one exception for each check.
+    fn comment(&mut self, text: &str, at: usize) {
+        let Some(directive) = text.trim_start().strip_prefix("shellcheck") else {
+            return;
+        };
+        if !directive.starts_with(char::is_whitespace) {
+            return;
+        }
+        let code = |line: &&&str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
+        let below = self.lines.iter().skip(at).find(code);
+        let on = below.map_or("the end of the file", |line| line.trim());
+        let words = directive.split_whitespace();
+        let words = words.take_while(|word| !word.starts_with('#'));
+        let checks = words.filter_map(|word| word.strip_prefix("disable="));
+        for check in checks.flat_map(|checks| checks.split(',')) {
+            self.source.silenced.push(Place {
+                what: format!("# shellcheck disable={check}"),
+                at,
+                on: on.into(),
+                lacks: None,
+            });
+        }
+    }
+
+    fn function(&mut self, node: &Value, name: String, is_test: bool, at: &At) {
+        self.source.functions.push(Function {
+            path: vec![name.clone()],
+            at: line(&node["Pos"]).unwrap_or(1),
+            is_test,
+            is_for_tests: is_test,
+            ..Function::default()
+        });
+        let within = At {
+            name,
+            function: Some(self.source.functions.len() - 1),
+            ..At::default()
+        };
+        self.node(&node["Body"], &within);
+        self.node(&node["Description"], at);
+    }
+
+    /// An `if`, an `elif` or an `else`.
+    fn branches(&mut self, node: &Value, at: &At) {
+        let mut within = at.clone();
+        self.node(
+            &node["Cond"],
+            &At {
+                may_fail: true,
+                ..at.clone()
+            },
+        );
+        within.is_conditional |= !is_constant(&node["Cond"]);
+        self.node(&node["Then"], &within);
+        self.node(&node["ThenLast"], &within);
+        if !node["Else"].is_null() {
+            self.branches(&node["Else"], &within);
+        }
+        self.node(&node["Last"], &within);
+        self.node(&node["CondLast"], &within);
+    }
+
+    /// Two commands with `&&`, `||` or a pipe between them.
+    fn two(&mut self, node: &Value, at: &At) {
+        let is_or = node["Op"] == "||";
+        let mut second = at.clone();
+        if is_or || node["Op"] == "&&" {
+            second.is_conditional |= !is_constant(&node["X"]);
+        }
+        let first = At {
+            may_fail: at.may_fail || is_or,
+            ..at.clone()
+        };
+        self.node(&node["X"], &first);
+        self.node(&node["Y"], &second);
+    }
+
+    fn command(&mut self, node: &Value, at: &At) {
+        self.node(&node["Assigns"], at);
+        self.node(&node["Args"], at);
+        let args = node["Args"].as_array().map_or(&[][..], Vec::as_slice);
+        let Some(first) = args.first() else {
+            return;
+        };
+        let words: Vec<Option<String>> = args.iter().map(literal).collect();
+        let is_retry = |word: &String| {
+            let value = word.strip_prefix(RETRIES);
+            value.is_some_and(|value| (value.is_empty() || value.starts_with('=')) && value != "=0")
+        };
+        // Such as `env BATS_TEST_RETRIES=2 bats tests` or `read BATS_TEST_RETRIES`.
+        if words[0].as_deref() != Some("unset") && words.iter().flatten().any(is_retry) {
+            self.retries(node);
+        }
+        let place = line(&node["Pos"]).unwrap_or(1);
+        let name = self.name(first);
+        if name == "skip" {
+            let has_reason = match (args.get(1), words.get(1)) {
+                (Some(_), Some(Some(reason))) => reason.contains(char::is_alphanumeric),
+                (reason, _) => reason.is_some(),
+            };
+            let lacks = if !has_reason {
+                Some("a reason")
+            } else {
+                (!at.is_conditional).then_some("a condition")
+            };
+            self.source.skips.push(Place {
+                what: self.raw(node).into(),
+                at: place,
+                on: at.name.clone(),
+                lacks,
+            });
+        }
+        // What `run` starts is the first of its words that is no option.
+        let is_option = |word: &&Option<String>| {
+            let word = word.as_deref();
+            word.is_some_and(|word| word.starts_with(['-', '!']))
+        };
+        let started = if name == "run" {
+            1 + words[1..].iter().take_while(is_option).count()
+        } else {
+            0
+        };
+        let started = args.get(started).map(|word| self.name(word));
+        let is_program = |name: String| {
+            name.contains('/') || ["bash", "dash", "ksh", "sh", "zsh"].contains(&&*name)
+        };
+        let Some(function) = at.function else {
+            return;
+        };
+        let function = &mut self.source.functions[function];
+        if started.is_some_and(is_program) {
+            function.starts.push(place);
+        }
+        if name == "sleep" && !at.is_in_loop {
+            function.sleeps.push(place);
+        }
+        if name == "run" {
+            function.checks |= !at.may_fail && expects_code(&words[1..]);
+        } else if !at.may_fail && !NEVER_FAIL.contains(&&*name) {
+            function.mentions.insert(name);
+        }
+    }
+
+    /// A command's name, or how the script writes it where that is known only as it runs.
+    fn name(&self, word: &Value) -> String {
+        literal(word).unwrap_or_else(|| self.raw(word).into())
+    }
+
+    fn checks(&mut self, at: &At) {
+        if let (Some(function), false) = (at.function, at.may_fail) {
+            self.source.functions[function].checks = true;
+        }
+    }
+
+    fn retries(&mut self, node: &Value) {
+        self.source.retries.push(Place {
+            what: self.raw(node).into(),
+            at: line(&node["Pos"]).unwrap_or(1),
+            on: String::new(),
+            lacks: None,
+        });
+    }
+
+    /// A node as the script writes it.
+    fn raw(&self, node: &Value) -> &str {
+        let range = offset(&node["Pos"]).zip(offset(&node["End"]));
+        let text = range.and_then(|(start, end)| self.text.get(start..end));
+        text.unwrap_or_default()
+    }
+}
+
+/// Commands that end no test. Every other one does when it fails.
+const NEVER_FAIL: [&str; 12] = [
+    ".",
+    ":",
+    "bats_load_library",
+    "bats_require_minimum_version",
+    "echo",
+    "load",
+    "printf",
+    "skip",
+    "sleep",
+    "source",
+    "true",
+    "unset",
+];
+
+/// Whether `run` is told which exit code to expect, as in `run -0 dod` or `run ! dod`. Without one
+/// it keeps a failure from ending the test.
+fn expects_code(words: &[Option<String>]) -> bool {
+    let is_code = |word: &str| {
+        let number = word.strip_prefix('-').map(str::parse::<u8>);
+        word == "!" || number.is_some_and(|number| number.is_ok())
+    };
+    let options = words.iter().map_while(Option::as_deref);
+    let mut options = options.take_while(|word| *word == "!" || word.starts_with('-'));
+    options.any(is_code)
+}
+
+/// The text of a word that holds no variable and no command.
+fn literal(word: &Value) -> Option<String> {
+    let mut text = String::new();
+    for part in word["Parts"].as_array()? {
+        match part["Type"].as_str()? {
+            "Lit" => text.extend(part["Value"].as_str()?.chars().filter(|c| *c != '\\')),
+            "SglQuoted" => text.push_str(part["Value"].as_str().unwrap_or_default()),
+            "DblQuoted" if part["Parts"].is_null() => {}
+            "DblQuoted" => text.push_str(&literal(part)?),
+            _ => return None,
+        }
+    }
+    Some(text)
+}
+
+fn is_zero(word: &Value) -> bool {
+    literal(word).is_some_and(|value| value == "0")
+}
+
+fn names(name: &Value, known: &str) -> bool {
+    name["Value"].as_str() == Some(known)
+}
+
+/// Whether a condition says the same in every run: it reads no variable, runs no command but those
+/// that compare what stands there, and looks at no file.
+fn is_constant(node: &Value) -> bool {
+    const PLAIN: [&str; 5] = [":", "[", "false", "test", "true"];
+    match node {
+        Value::Array(nodes) => nodes.iter().all(is_constant),
+        Value::Object(fields) => {
+            let is_plain = match fields.get("Type").and_then(Value::as_str) {
+                Some("ParamExp" | "CmdSubst" | "ProcSubst" | "ArithmExp") => false,
+                Some("CallExpr") => {
+                    let args = node["Args"].as_array().map_or(&[][..], Vec::as_slice);
+                    let words: Option<Vec<String>> = args.iter().map(literal).collect();
+                    words.is_some_and(|words| {
+                        let name = words.first().map_or("", String::as_str);
+                        PLAIN.contains(&name) && !words[1..].iter().any(|word| is_of_file(word))
+                    })
+                }
+                Some("UnaryTest" | "BinaryTest") => !is_of_file(node["Op"].as_str().unwrap_or("")),
+                // A word in it may be a variable's name.
+                Some("ArithmCmd") => is_number(&node["X"]),
+                _ => true,
+            };
+            is_plain && fields.values().all(is_constant)
+        }
+        _ => true,
+    }
+}
+
+fn is_number(node: &Value) -> bool {
+    match node {
+        Value::Array(nodes) => nodes.iter().all(is_number),
+        Value::Object(fields) => match fields.get("Type").and_then(Value::as_str) {
+            Some("Lit") => {
+                let value = node["Value"].as_str().unwrap_or_default();
+                value.bytes().all(|byte| byte.is_ascii_digit())
+            }
+            _ => fields.values().all(is_number),
+        },
+        _ => true,
+    }
+}
+
+/// Whether an operator of `test` asks the computer something. The others compare words.
+fn is_of_file(operator: &str) -> bool {
+    match operator.strip_prefix('-') {
+        Some("ef" | "nt" | "ot") => true,
+        Some(letter) => {
+            letter.len() == 1
+                && !["n", "z"].contains(&letter)
+                && letter.is_ascii()
+                && letter.bytes().all(|byte| byte.is_ascii_alphabetic())
+        }
+        None => false,
+    }
+}

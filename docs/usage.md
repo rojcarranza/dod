@@ -72,6 +72,7 @@ For Shell:
 - A layer passes when at least one of its tests ran and every one passed.
 - Property tests are written with proptest, or as scripts that `dod prop` runs. dod counts the inputs each one tried.
 - The tests run with no network too.
+- dod runs the unit layer once more with no program on the search path, and lists the tests that fail only then.
 - The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
 - A line that only an end-to-end test reaches counts as untested, and so do the lines of the end-to-end test itself.
 
@@ -219,6 +220,35 @@ It needs an entry in `CHANGELOG.md`, notes in `docs/releases/<version>.md`, and 
 
 More: [the release rule](design/checks.md#release).
 
+## 7. Skip a test or silence a check
+
+Each skip and each silenced check that a change brings names an issue and an end date, on the line right above it:
+
+```rust
+#[test]
+// dod: #123 until 2027-03-01
+#[cfg_attr(windows, ignore = "needs a pipe")]
+fn reads_a_pipe() {
+```
+
+```sh
+# dod: #123 until 2027-03-01
+[ -e /dev/kvm ] || skip "needs KVM"
+```
+
+```sh
+# dod: #124 until 2027-03-01
+# shellcheck disable=SC2086
+```
+
+- The end date lies at most 180 days after the commit of main that dod judges against. dod compares it with that commit and never with today.
+- Once the end date has passed, every change refuses until the exception is gone or has a new date.
+- A skip needs a condition and a reason too, so a bare `#[ignore]` or `skip` refuses.
+- A focus marker or a retry setting always refuses.
+- What main had before is listed, and refuses only once its end date has passed.
+
+More: [skips](design/checks.md#honest-tests), and [what silences a check](design/checks.md#exceptions).
+
 ## Read the report
 
 On a terminal, `dod check` opens what there is to fix as a full-screen list:
@@ -238,7 +268,7 @@ What stays behind is the numbered list, grouped by rule:
    2  src/parse.rs:4:20  writing `&String` instead of `&str` involves a new object where a slice will do
    3  src/parse.rs:8:12  length comparison to zero
 
-not done  3 to fix, 6 of 11 rules met
+not done  3 to fix, 9 of 14 rules met
 ```
 
 `dod show` opens any part of that report later. It judges nothing, and says first when your files changed since.

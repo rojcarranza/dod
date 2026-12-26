@@ -132,6 +132,7 @@ impl Sides<'_> {
                 ..Outcome::refused(not_run(pin), incomplete(cut), String::new())
             };
         }
+        outcome.looser = settings.listed.len();
         outcome.listed.extend(settings.listed);
         if !unread.is_empty() {
             let unread: Vec<String> = unread.into_iter().collect();

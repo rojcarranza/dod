@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use dod_core::{File, Language, Layer, Pin, Runner, Test};
 
@@ -206,6 +207,20 @@ impl<'a> Runners<'a> {
                 (Ok(ran), log)
             }
         }
+    }
+
+    /// The tests of the unit layer that fail once no program is on their search path, all of which
+    /// passed before, or the log that says why nobody knows them.
+    pub fn starting(&self, selection: &Selection, limit: Duration) -> Result<Vec<String>, String> {
+        let (ran, log) = match selection {
+            Selection::Nextest(chosen) => self.nextest()?.alone(chosen, Layer::Unit, limit),
+            Selection::Bats(chosen) => self.bats().alone(chosen, limit),
+            // Neither is for the unit layer, and each finds what it runs in the project.
+            Selection::Prop(_) | Selection::Tlc(_) => return Ok(Vec::new()),
+        };
+        let tests = ran.map_err(|()| log)?.tests.into_iter();
+        let failed = tests.filter(|(_, test)| !test.passed);
+        Ok(failed.map(|(name, _)| name).collect())
     }
 }
 

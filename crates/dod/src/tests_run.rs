@@ -19,7 +19,7 @@ use crate::report::{self, Check, Fix, Listed, timed};
 use crate::runners::{Notes, Ran, Runners, Selection};
 use crate::sides::{Sides, Tree};
 use crate::toolchain::Toolchain;
-use crate::{languages, nextest, progress, rule_file, tlc};
+use crate::{alone, languages, nextest, progress, rule_file, tlc};
 
 pub const RULE: &str = "tests run";
 
@@ -37,6 +37,8 @@ pub struct Judged {
     pub ran: Vec<(nextest::Selection, Vec<String>)>,
     /// Why nothing that rests on every one of these layers can start, where one did not pass.
     pub waits: Option<(Wait, Fix)>,
+    /// What a second run of the unit tests shows, for Honest tests to list.
+    pub alone: Option<Listed>,
 }
 
 /// What the last stage gave, and what every layer gave together.
@@ -95,6 +97,7 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
         tests: RefCell::default(),
         before: Vec::new(),
         answers: RefCell::default(),
+        alone: RefCell::default(),
     };
     let mut judged = Judged::default();
     if !layers.code.contains(&true) {
@@ -143,7 +146,21 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
         layers.unmet()
     };
     judged.ran = layers.ran.take();
+    judged.alone = layers.alone.take();
     (judged, layers)
+}
+
+/// The files and folders that the unit layer's command has bats run.
+pub fn unit_paths(root: &Path, tracked: &[File]) -> Vec<String> {
+    let names: Vec<String> = tracked.iter().map(|file| file.path.clone()).collect();
+    let text = text(root, &names, rule_file::FILE).ok().flatten();
+    // The language is that of the example in a refusal, which nobody reads here.
+    let rows = layer_table::read(text.as_deref(), Language::Shell).unwrap_or_default();
+    let unit = rows.into_iter().find(|row| row.layer == Layer::Unit);
+    match unit.and_then(|row| row.command.ok()?.selection) {
+        Some(Selection::Bats(chosen)) => chosen.paths().to_vec(),
+        _ => Vec::new(),
+    }
 }
 
 /// Why nothing of the later stages runs under `--static`.
@@ -271,6 +288,7 @@ pub struct Layers<'a> {
     /// Every result of the stages so far.
     before: Vec<(String, Status)>,
     answers: RefCell<Vec<Answer>>,
+    alone: RefCell<Option<Listed>>,
 }
 
 impl Layers<'_> {
@@ -535,11 +553,33 @@ impl Layers<'_> {
             let faulty = failed(ran).len() + untried(layer, ran).len();
             outcome.counts = Some((ran.tests.len() - faulty, faulty));
             outcome.listed.extend(slow(layer, ran));
+            if layer == Layer::Unit && status == Status::Pass {
+                let starting = self.starting(selection, runners, ran.milliseconds);
+                self.alone.replace(starting);
+            }
         }
         outcome.listed.extend(self.not_held(layer));
         outcome.listed.extend(self.here(layer, command, &after));
         outcome.listed.extend(self.redeclared(selection, runners));
         (outcome, took)
+    }
+
+    /// What a second run of the unit tests shows, after a first one of so many milliseconds.
+    fn starting(
+        &self,
+        selection: &Selection,
+        runners: &Runners,
+        milliseconds: u64,
+    ) -> Option<Listed> {
+        let starting = if milliseconds > UNIT_MILLISECONDS {
+            Err("the first run took too long to do it twice".into())
+        } else {
+            runners.starting(selection, alone::limit(milliseconds))
+        };
+        without_programs(starting.map_err(|log| match self.project.sides {
+            Some(sides) => sides.plain(&log),
+            None => log,
+        }))
     }
 
     /// A layer that was started, or that main's run stands for, and that does not pass.
@@ -726,6 +766,32 @@ fn untried(layer: Layer, ran: &Ran) -> Vec<&str> {
     let is_empty = |test: &Test| layer == Layer::Property && test.passed && test.cases == 0;
     let untried = ran.tests.iter().filter(|(_, test)| is_empty(test));
     untried.map(|(name, _)| name.as_str()).collect()
+}
+
+/// What a run of the unit tests with no program on their search path shows.
+fn without_programs(starting: Result<Vec<String>, String>) -> Option<Listed> {
+    match starting {
+        Ok(tests) => (!tests.is_empty()).then(|| Listed {
+            saw: format!(
+                "unit tests that fail with no program on the search path: {}",
+                tests.join(", ")
+            ),
+            write: "test the code without that program, or move them to the integration layer"
+                .into(),
+        }),
+        Err(log) => {
+            let log = log.trim();
+            // What a tool quotes stands below the first line, where a secret is looked for.
+            let gap = if log.contains('\n') { "\n" } else { " " };
+            Some(Listed {
+                saw: format!(
+                    "the unit tests did not run a second time with no program on the search \
+                     path:{gap}{log}"
+                ),
+                write: "look for yourself which of them start a program".into(),
+            })
+        }
+    }
 }
 
 fn slow(layer: Layer, ran: &Ran) -> Option<Listed> {

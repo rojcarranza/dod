@@ -1,5 +1,6 @@
 //! Takes out of a copy's own nextest configuration what would change which tests run, or would
-//! count one that did not finish. The configuration of the project wins over the one dod passes.
+//! count one that did not finish, and finds what would run a failed one again. The configuration of
+//! the project wins over the one dod passes.
 
 use toml::{Table, Value};
 
@@ -7,8 +8,9 @@ use crate::sides::{Tree, put};
 
 const FILE: &str = ".config/nextest.toml";
 
-/// Returns what was taken out, for the report.
-pub fn seal(tree: &Tree) -> Result<Vec<String>, String> {
+/// Returns what was taken out, for the report, and adds each setting that retries to `retries`,
+/// with its file.
+pub fn seal(tree: &Tree, retries: &mut Vec<(String, String)>) -> Result<Vec<String>, String> {
     let mut dropped = Vec::new();
     for name in &tree.tracked {
         if !format!("/{name}").ends_with(&format!("/{FILE}")) {
@@ -19,6 +21,10 @@ pub fn seal(tree: &Tree) -> Result<Vec<String>, String> {
         let Ok(mut table) = text.parse::<Table>() else {
             continue;
         };
+        let mut tries = Vec::new();
+        find_retries(&table, "", &mut tries);
+        let tries = tries.into_iter();
+        retries.extend(tries.map(|setting| (name.clone(), setting)));
         let mut out = Vec::new();
         take_out(&mut table, &mut out);
         put(&tree.root, name, table.to_string())?;
@@ -30,6 +36,25 @@ pub fn seal(tree: &Tree) -> Result<Vec<String>, String> {
         );
     }
     Ok(dropped)
+}
+
+/// A profile, each of its overrides and nextest's older names for one hold `retries`, which is a
+/// count or a table with one.
+fn find_retries(table: &Table, of: &str, tries: &mut Vec<String>) {
+    for (key, value) in table {
+        let key = if of.is_empty() {
+            key.clone()
+        } else {
+            format!("{of}.{key}")
+        };
+        let entries = value.as_array().map_or(&[][..], Vec::as_slice);
+        let tables = entries.iter().chain([value]).filter_map(Value::as_table);
+        if !key.ends_with(".retries") {
+            tables.for_each(|table| find_retries(table, &key, tries));
+        } else if value.get("count").unwrap_or(value).as_integer() != Some(0) {
+            tries.push(format!("{key} = {value}"));
+        }
+    }
 }
 
 fn take_out(table: &mut Table, out: &mut Vec<&'static str>) {

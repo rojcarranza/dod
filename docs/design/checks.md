@@ -121,7 +121,22 @@ Their commands stand in the same table, under `fuzz`, `smoke` and `contract`.
 ## Honest tests
 
 - Focus markers, retry settings and skips are read from the source and settings of each runner: `#[ignore]` and nextest's retries for Rust, `skip` and `BATS_TEST_RETRIES` for bats.
-- A check that asserts nothing, a fixed sleep and a unit test that starts a program are listed. The unit layer runs a second time with no program on the search path, and a test that fails only then is listed.
+- dod reads the tokens of Rust and shfmt's syntax tree of Shell, so a comment or a string never counts, and what a macro is given does.
+- **A skip needs a condition and a reason.** One that lacks either refuses, and no mark makes up for it. `#[ignore]` stands on every system, so only `#[cfg_attr(<condition>, ignore = "<reason>")]` can hold. In bats an `if`, a `case`, `&&` or `||` around `skip "<reason>"` is its condition. A condition that is always true, such as `all()` or `true`, is none.
+- A test that no build can hold, under `#[cfg(any())]` or `#[cfg(not(test))]`, counts as a skip with no condition. A `cfg` for a system or a feature is no skip, and Coverage counts such lines as untested.
+- A skip that holds needs its mark too, as Exceptions says. An older skip with no condition, reason or mark is listed.
+- **Focus.** bats has the tag `bats:focus`. Rust's test runners have none.
+- **Retries.** They refuse on main's own too: `retries` in a profile or an override of cargo-nextest, `NEXTEST_RETRIES` in cargo's `[env]`, a `retry`, `flaky` or `flaky_test` attribute, and `BATS_TEST_RETRIES` in any script that bats may read. A count of 0 is none.
+- `#[should_panic]` checks that the code panics, so it is an assertion and no expected failure. Neither runner has a mark for a test that is expected to fail.
+- **A test that checks nothing** is listed: one of Rust with no assertion, no `unwrap`, `?` or other word that fails it, and no call of a function in the project's tests that has one. In bats every command ends the test when it fails, so only a test of nothing but `run`, `echo` and the like is listed.
+- **A fixed sleep** in a test or its helpers is listed, but for one in a loop, which waits for something.
+- **A unit test that starts a program** is listed twice over. dod reads `Command::new` in the tests of Rust that stand beside the code and in the helpers they call, and in bats a shell or a path that the test starts. Then the unit layer runs a second time with no program on the search path, once it passed, and a test that fails only then is listed. bats and its tests keep the most common programs there, such as `sed` and `grep`, or none of them would run.
+- That second run counts for no coverage. One that goes on for 10 seconds longer than twice the first is stopped. There is none when the first took over 60 seconds. The report lists that dod could not tell.
+
+## Fixes bring tests
+
+- A test changed when a file of tests did in more than its comments, when a config of a model did, or when a function under a test attribute beside the code is new or edited. A test that the change deletes is none.
+- A file of tests is known by its path: a folder such as `tests` or `spec`, or a name such as `test_x`, `x_test`, `x.spec` or `x.bats`. That holds for every language, so a change to code that dod cannot judge counts too.
 
 ## Coverage
 
@@ -237,10 +252,16 @@ Where main's differ from the change's, the tool runs on the change a second time
 
 ## Exceptions
 
-- The line above a skip, expected failure or silenced check reads `// dod: #123 until 2027-03-01`, or `# dod: #123 until 2027-03-01` in Shell.
+- The line above a skip, expected failure or silenced check reads `// dod: #123 until 2027-03-01`, or `# dod: #123 until 2027-03-01` in Shell. It stands right above, with no blank line and no other word.
+- One mark covers all that its line silences or skips. dod judges each of them by itself.
 - The date is compared with the commit date, in UTC, of the main commit judged against (R7).
 - A date may lie at most 180 days after that commit date. A later one refuses.
 - A change that moves an end date later is listed with both dates.
+- **Which one is old.** An exception is old when it pairs one to one with one of main's that has the same words, mark, file and item around it. Its line may move. One whose mark the change edits or takes out is new, so an ended mark cannot be cut off to have it read as older than the rule.
+- **What silences a check.** For Rust: `#[allow]` and `#[expect]`, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check.
+- A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. A whole file of tests in a language that dod does not read is named by its path, and so is a config of a model.
+- Looser settings and stated claims are named one by one under the rules that find them. This rule counts them and says where.
+- When a source cannot be read, or the pinned shfmt is missing, this rule and Honest tests read as not run.
 
 ## What was asked for
 

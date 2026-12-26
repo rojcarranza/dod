@@ -42,6 +42,11 @@ const HOLDS: &str = "#!/usr/bin/env bash\n[ \"$1\" = \"$1\" ]\n";
 /// main holds a script with a test in each layer that the gate runs, all of which pass, and a model
 /// that waits for the merge. The branch adds `change`. Its whole gate takes seconds.
 fn script(change: &[(&str, &str)]) -> Sample {
+    script_beside(&[], change)
+}
+
+/// The same, where `on_main` adds to main's files.
+fn script_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
     let pins = format!("{}bats {}\n", shell_pins(), version("bats"));
     let integration = PRINTS.replace("prints one", "says one::and no more");
     let end_to_end = PRINTS.replace("prints one", "can be read");
@@ -55,6 +60,7 @@ fn script(change: &[(&str, &str)]) -> Sample {
         ("tests/e2e/one.bats", &end_to_end),
     ];
     main.extend_from_slice(&MODELS);
+    main.extend_from_slice(on_main);
     Sample::beside(&main, change)
 }
 
@@ -312,13 +318,12 @@ fn r14_a_named_test_that_did_not_pass_refuses() {
 #[test]
 fn r14_a_name_of_no_test_that_ran_refuses() {
     let later = "@test \"prints two\" {\n\tskip 'later'\n}\n";
-    let sample = script(&[
-        ("tests/unit/two.bats", later),
-        (
-            "tests/more/three.bats",
-            &PRINTS.replace("prints one", "prints three"),
-        ),
-    ]);
+    let three = PRINTS.replace("prints one", "prints three");
+    // Honest tests lets a skip that main has pass.
+    let sample = script_beside(
+        &[("tests/unit/two.bats", later)],
+        &[("tests/more/three.bats", &three)],
+    );
     asks(
         &sample,
         "\

@@ -1,19 +1,22 @@
 //! Answers the proof cases with the shipped functions. It is no command of dod.
 //! The case formats are described in the `.lean` file beside each rule's cases in `proofs/cases/`,
 //! those about test layers in `proofs/Rules/LayerCase.lean`, those about coverage in
-//! `proofs/Rules/CoverageCase.lean`, and those about what was asked for in
-//! `proofs/Rules/AcceptanceCase.lean`.
+//! `proofs/Rules/CoverageCase.lean`, those about what was asked for in
+//! `proofs/Rules/AcceptanceCase.lean`, and those about skips, silenced checks and their marks in
+//! `proofs/Rules/ExceptionCase.lean`.
 
 use std::io::BufRead;
 
 use dod_core::{
-    Age, Block, Changed, Chosen, Command, Covered, File, FileState, Finding, Given, Held, Hits,
-    Language, Layer, LayerFacts, Lines, Newest, Part, Pin, RanTest, Reach, Release, Runs, Share,
-    Source, Status, Test, ToolRun, Verdict, Version, age, all_pins, asked_status, block_state,
-    count_once, coverage_status, done, exit_code, file_state, files_status, is_enough, is_lower,
-    is_named, layer_status, lint_status, model_test, new_findings, pin_state, prop_test,
-    proven_merge_status, reach, release_status, rule_file_status, rule_status, score,
-    secret_status, share, source, stage_tests, stricter, tool_status,
+    Age, Block, Changed, Chosen, Command, Covered, Exception, ExceptionState, File, FileState,
+    Finding, Given, Held, Hits, Language, Layer, LayerFacts, Lines, Newest, Part, Pin, RanTest,
+    Reach, Release, Runs, Share, Source, Status, Terms, Test, ToolRun, Verdict, Version, age,
+    all_pins, asked_status, block_state, commit_day, count_once, coverage_status, date, done,
+    exception_states, exceptions_status, exit_code, file_state, files_status, fixes_status,
+    honest_tests_status, is_enough, is_lower, is_named, layer_status, lint_status, model_test,
+    new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
+    rule_file_status, rule_status, score, secret_status, share, source, stage_tests, stricter,
+    terms, tool_status,
 };
 
 fn status(word: &str) -> Status {
@@ -559,6 +562,89 @@ fn asked<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
     format!("{} {}", name(result), exit_code(&[result]))
 }
 
+fn exception(word: &str) -> Exception {
+    let bare = word.strip_suffix('!');
+    let parts: Vec<&str> = bare.unwrap_or(word).split(':').collect();
+    let [check, file, line, issue, ends] = parts[..] else {
+        panic!("no exception reads {word}")
+    };
+    Exception {
+        finding: Finding {
+            check: check.into(),
+            file: file.into(),
+            line: line.into(),
+        },
+        terms: Terms {
+            issue: (issue != "-").then(|| issue.into()),
+            ends: (ends != "-").then(|| ends.parse().expect("an end date is the number of a day")),
+        },
+        is_bare: bare.is_some(),
+    }
+}
+
+/// How the change's exceptions stand, by the last three words of a case.
+fn states<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<Vec<ExceptionState>> {
+    let mut next = || words.next().expect("a case has a day and both sides");
+    let day = next().parse().expect("a day has a number");
+    let mut side = || {
+        let exceptions = list(next())?;
+        Some(exceptions.into_iter().map(exception).collect::<Vec<_>>())
+    };
+    let change = side().expect("the change is known");
+    Some(exception_states(&change, &side()?, day))
+}
+
+/// `?` is a list that nobody knows, and otherwise a letter stands for each file.
+fn is_code(word: &str) -> Option<Vec<bool>> {
+    let letters = word.chars().filter(|letter| *letter != '-');
+    (word != "?").then(|| letters.map(|letter| letter == 'c').collect())
+}
+
+/// The cases that `proofs/Rules/ExceptionCase.lean` describes.
+fn exceptions(case: &str) -> String {
+    let words: Vec<&str> = case.split_whitespace().collect();
+    match words[..] {
+        ["date", word] => date(word).map_or("none".into(), |day| day.to_string()),
+        ["commit", seconds] => {
+            commit_day(seconds.parse().expect("a commit has its seconds")).to_string()
+        }
+        ["mark", code, ..] => {
+            let found = terms(language(code), &words[2..]);
+            let ends = found.ends.map_or("-".into(), |day| day.to_string());
+            format!("{}:{ends}", found.issue.as_deref().unwrap_or("-"))
+        }
+        ["exceptions", ..] => {
+            let states = states(words[1..].iter().copied());
+            let names: Vec<&str> = states.iter().flatten().map(state_name).collect();
+            let names = if names.is_empty() {
+                "-".into()
+            } else {
+                names.join(",")
+            };
+            format!("{names} {}", name(exceptions_status(states.as_deref())))
+        }
+        ["honest", code, markers, ..] => {
+            let code = is_code(code).expect("the tracked files are known");
+            let states = states(words[3..].iter().copied());
+            let markers = (markers != "?").then(|| markers.parse().expect("a count of markers"));
+            name(honest_tests_status(&code, markers, states.as_deref())).into()
+        }
+        ["fixes", touched] => name(fixes_status(is_code(touched).as_deref())).into(),
+        _ => panic!("no case reads {case}"),
+    }
+}
+
+fn state_name(state: &ExceptionState) -> &'static str {
+    match state {
+        ExceptionState::Holds => "holds",
+        ExceptionState::Older => "older",
+        ExceptionState::Ended => "ended",
+        ExceptionState::Bare => "bare",
+        ExceptionState::Unnamed => "unnamed",
+        ExceptionState::TooFar => "too-far",
+    }
+}
+
 fn answer(rule: &str, case: &str) -> String {
     let mut words = case.split_whitespace();
     let first = words.next().expect("a case has at least one word");
@@ -645,6 +731,7 @@ fn answer(rule: &str, case: &str) -> String {
             if is_name { "yes" } else { "no" }.to_string()
         }
         ("R8", _) => rule_file(case),
+        ("R7" | "R15", _) | ("R2" | "R9", "exceptions" | "honest" | "fixes") => exceptions(case),
         ("R9", "rule") => {
             let checks = checks(words.next().expect("a rule case names its checks"));
             name(rule_status(&checks)).to_string()

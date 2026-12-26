@@ -48,6 +48,16 @@ pub fn list(root: &Path, selection: &Selection) -> Vec<String> {
     })
 }
 
+/// Whether a file is a config that TLC checks, as one test. Other tools keep settings in a `.cfg`
+/// too, and declare no verdict there.
+pub fn is_config(name: &str, content: &[u8]) -> bool {
+    let declares = |line: &str| {
+        let note = line.trim().strip_prefix("\\*");
+        note.is_some_and(|note| note.trim().starts_with("Verdict:"))
+    };
+    name.ends_with(".cfg") && String::from_utf8_lossy(content).lines().any(declares)
+}
+
 /// Each config that a command chooses, by whether it declares that a promise breaks. `Err` says
 /// what is wrong with each that dod cannot read.
 pub fn must_break(root: &Path, selection: &Selection) -> Result<Vec<bool>, String> {

@@ -32,15 +32,19 @@ proven merge: pass: the checked-out commit holds main's newest commit on GitHub,
 needs the check plan-first
   dod 0.0.0 read 4 answers from GitHub
 release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change
+honest tests: does not apply: no code is tracked
+fixes bring tests: does not apply: the change edits no code
+exceptions: pass: silenced checks: 0
+  dod 0.0.0 read 0 files
 tests run: does not apply: no code is tracked
 coverage: does not apply: the change adds no line of code in Rust or Shell
 what was asked for: fail: tests that issue #1 names and that no layer ran: doubles_two
   dod 0.0.0 read 1 answer from GitHub
 
-not checked yet, and no part of the verdict: 7 rules
-  honest tests, fixes bring tests, \
-exceptions, documents, dependencies, workflow files, agent guard
-does not apply, left out of the score: format, lint, types, release, tests run, coverage
+not checked yet, and no part of the verdict: 4 rules
+  documents, dependencies, workflow files, agent guard
+does not apply, left out of the score: format, lint, types, release, honest tests, \
+fixes bring tests, tests run, coverage
 rules for agents, not checked:
   - a failing test comes before the code
   - evidence comes before a claim
@@ -66,12 +70,12 @@ and passed
 
 change {short commit} beside main {short main}, checked in
 
-✓ met      rule file, files, secrets, proven merge
+✓ met      rule file, files, secrets, proven merge, exceptions
 
 ✗ what was asked for  1 to fix
    1  no layer ran `doubles_two`, which issue #1 names
 
-not done  1 to fix, 4 of 5 rules met
+not done  1 to fix, 5 of 6 rules met
 refused
 ";
 
@@ -108,7 +112,7 @@ fn r6_a_refused_rule_keeps_the_verdict_from_done_and_states_its_fix() {
         "  cause: the code is not laid out as the pinned rustfmt writes it, or rustfmt cannot read it",
         "  write: run `rustfmt --edition 2024 ./src/lib.rs`",
         "· waiting  the stages after the first run with dod check",
-        "not done  1 to fix, 7 of 11 rules met",
+        "not done  1 to fix, 10 of 14 rules met",
         "refused",
     ] {
         run.expect(1, line);
@@ -118,7 +122,7 @@ fn r6_a_refused_rule_keeps_the_verdict_from_done_and_states_its_fix() {
 #[test]
 fn r6_a_met_rule_reads_done_and_names_no_unchecked_rule_on_the_verdict_line() {
     let run = gate(&tested(&[]));
-    run.expect(0, "done  10 of 10 rules met");
+    run.expect(0, "done  12 of 12 rules met");
     run.refuses(0, &[]);
 }
 
@@ -237,7 +241,7 @@ fn r6_done_names_each_unjudged_language_and_its_share() {
     let (run, report) = with_json(&sample, &["check"]);
     run.expect(
         0,
-        "done for the languages checked, Rust  10 of 10 rules met, not judged: Ruby 9%, Swift 13%",
+        "done for the languages checked, Rust  13 of 13 rules met, not judged: Ruby 9%, Swift 13%",
     );
     run.expect(
         0,
@@ -267,7 +271,7 @@ fn r9_a_project_of_unjudged_code_alone_still_needs_tests() {
     );
     run.expect(
         1,
-        "not done  4 to fix, 4 of 6 rules met, not judged: Swift 33%, tclsh script 67%",
+        "not done  4 to fix, 7 of 9 rules met, not judged: Swift 33%, tclsh script 67%",
     );
 }
 
@@ -276,7 +280,7 @@ fn a_refusal_names_the_unjudged_languages_beside_what_is_left() {
     let sample = Sample::package(&[("src/lib.rs", UNFORMATTED), ("Main.swift", "func a() {}\n")]);
     sample.check().expect(
         1,
-        "not done  1 to fix, 7 of 11 rules met, not judged: Swift 50%",
+        "not done  1 to fix, 10 of 14 rules met, not judged: Swift 50%",
     );
 }
 
@@ -309,7 +313,7 @@ fn the_json_holds_the_data_the_text_shows() {
         json!([{"number": 1, "text_sha256": sha256sum(ASKED)}])
     );
     assert_eq!(report["verdict"], "not done");
-    assert_eq!(report["score"], json!({"met": 7, "of": 11}));
+    assert_eq!(report["score"], json!({"met": 10, "of": 14}));
     assert_eq!(
         report["left"],
         json!(["format", "tests run", "coverage", "what was asked for"])
@@ -332,9 +336,8 @@ fn the_json_holds_the_data_the_text_shows() {
         let result = match rule["rule"].as_str().unwrap() {
             "format" | "tests run" => "fail",
             "coverage" | "what was asked for" => "not run",
-            "rule file" | "lint" | "types" | "files" | "secrets" | "proven merge" | "release" => {
-                "pass"
-            }
+            "rule file" | "lint" | "types" | "files" | "secrets" | "proven merge" | "release"
+            | "honest tests" | "fixes bring tests" | "exceptions" => "pass",
             _ => "unchecked",
         };
         assert_eq!(rule["result"], result, "{rule}");

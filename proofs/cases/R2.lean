@@ -1,12 +1,14 @@
 import Rules.R2
 import Rules.LayerCase
+import Rules.ExceptionCase
 /-
 One case a line, answered with the result for these tracked files:
   tool <language> <pin> <own run> <main's run> <file>...  one tool under both sides' settings
   lint <language> <pin> <own findings> <main's findings> <main> <file>...  Lint, with <main> found
                                                                           on main
   secrets <pin> <own versions> <main's versions>  the result of Secrets
-  layer and late cases, as `Rules/LayerCase.lean` describes them
+  layer and late cases, as `Rules/LayerCase.lean` describes them, and exception cases, as
+    `Rules/ExceptionCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.
@@ -76,6 +78,7 @@ def answer (line : String) : IO String := do
     return name (lintStatus (← language code) (← tracked.mapM file) (← pin state)
       (← findings own) (← findings mains) (← findings main))
   | words =>
+    if let some answer ← ExceptionCase.answer words then return answer
     let some answer ← LayerCase.answer words | throw <| IO.userError s!"no case reads {line}"
     return answer
 

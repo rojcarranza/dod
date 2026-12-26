@@ -114,7 +114,7 @@ fn r4_95_of_100_changed_lines_pass_and_the_other_5_are_named() {
         "coverage: pass: a test ran 95 of 100 changed lines of code (95.0%), and the target is \
          100%. Of the whole project's, 104 of 119 ran (87.3%)",
         "  ·   changed lines of code that no test ran: src/never.rs 1 to 5",
-        "done  11 of 11 rules met",
+        "done  14 of 14 rules met",
         "pass",
     ] {
         run.expect(0, line);
@@ -405,7 +405,7 @@ macro_rules! size {
         "coverage: does not apply: the change adds no line of code but src/shapes.rs 12 to 17, in \
          the definition of a macro",
     );
-    run.expect(0, "done  10 of 10 rules met");
+    run.expect(0, "done  13 of 13 rules met");
 }
 
 /// A package whose unit tests are its only ones, so that its samples run fast.

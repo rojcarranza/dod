@@ -127,6 +127,22 @@ impl Project {
         )
     }
 
+    /// When a commit was made, in seconds from the start of 1970.
+    pub fn made(&self, commit: &str) -> Result<u64, String> {
+        let show = [
+            "show",
+            "--no-patch",
+            "--no-show-signature",
+            "--format=%ct",
+            commit,
+        ];
+        let seconds = git(Some(&self.root), &show)?;
+        let seconds = seconds.trim();
+        seconds
+            .parse()
+            .map_err(|_| format!("Git gives {commit} no date after 1970: {seconds}"))
+    }
+
     /// Whether the change holds a commit, or `None` when the history here is cut short. A commit
     /// that this computer never fetched is one the change lacks.
     pub fn holds(&self, commit: &str) -> Option<bool> {

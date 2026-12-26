@@ -32,7 +32,7 @@ fn check_rules(text: &str) -> Run {
 
 /// The lines that list something of the rule file, without what to write.
 fn listed(run: &Run) -> Vec<&str> {
-    let next = "  ·   dod does not run the ";
+    let next = "  ·   a change to code that changes no test: src/lib.rs";
     let of_rule_file = run.out.lines().take_while(|line| !line.starts_with(next));
     of_rule_file
         .filter_map(|line| line.strip_prefix("  ·   "))
@@ -49,7 +49,7 @@ fn block_prints_the_standards_block_and_a_project_that_adds_it_has_nothing_liste
         0,
         "rule file: pass: both markers of the standard's block stand in order in AGENTS.md",
     );
-    run.expect(0, "not done  0 to fix, 8 of 11 rules met");
+    run.expect(0, "not done  0 to fix, 11 of 14 rules met");
     assert_eq!(listed(&run), [""; 0], "{}", run.out);
 }
 
@@ -99,8 +99,8 @@ fn r8_each_kind_of_broken_marker_stops_the_run() {
             "proven merge: not run: the run stopped at the rule file",
             "release: not run: the run stopped at the rule file",
             "tests run: not run: the run stopped at the rule file",
-            "· waiting  the other 10 rules start once that is fixed",
-            "not done  1 to fix, 0 of 11 rules met",
+            "· waiting  the other 13 rules start once that is fixed",
+            "not done  1 to fix, 0 of 14 rules met",
             "refused",
         ] {
             run.expect(1, line);

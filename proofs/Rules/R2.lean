@@ -1,10 +1,14 @@
 import Rules.R1
+import Rules.Exceptions
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.ExceptionCase
 
 /-
 R2: a change is never judged more loosely than main's settings or its own would judge it.
 Covers `stricter`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
-`left_out` and `layer_status` in `crates/core/src/lib.rs`, and `waits` and `source` in
-`crates/core/src/after_merge.rs`. Secrets, and for each language each check
+`left_out` and `layer_status` in `crates/core/src/lib.rs`, `waits` and `source` in
+`crates/core/src/after_merge.rs`, and `exception_states` and `exceptions_status` in
+`crates/core/src/exceptions.rs`. Secrets, and for each language each check
 of Format and Lint, run under the change's settings and under main's, and the gate lets the pair
 through exactly when it would let each through alone. A test layer reads as pass only when it would
 with main's command left out of account, and when each test that main's command finds on the change
@@ -15,6 +19,9 @@ the tests found as given: that dod runs the tool under main's settings, and asks
 main's command, is shown by the samples in `crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs`
 for Shell, `e2e_files.rs` for Secrets, `e2e_layers.rs` for the layers and `e2e_after_merge.rs` for
 those that may wait for the merge. Files reads no setting.
+The mark above a skip or a silenced check is a setting that a change can write itself. So one passes
+only under a whole mark, or where main has as many under the very same mark, and what main holds
+frees none that would pass beside an empty main from being judged.
 -/
 open Judge
 
@@ -36,7 +43,32 @@ theorem R2 :
             (chosen.waits = true → facts.waits = true)) ∧
     (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
       (facts.runs = Runs.gate ∨ facts.mainsRuns ≠ some facts.runs) →
-        testsRun facts.layer facts.tests = some ToolRun.clean) := by
+        testsRun facts.layer facts.tests = some ToolRun.clean) ∧
+    (∀ (change main : List Exception) (mainDay : Nat),
+      exceptionsStatus (some (exceptionStates mainDay change main)) = Status.pass →
+        ∀ one : Exception, change.count one ≤ main.count one ∨
+          one.isBare = false ∧ one.terms.issue.isSome = true ∧ ∃ ends, one.terms.ends = some ends ∧
+            mainDay ≤ ends ∧ ends ≤ mainDay + mostDays) ∧
+    (∀ (change main : List Exception) (mainDay : Nat),
+      exceptionsStatus (some (exceptionStates mainDay change [])) = Status.pass →
+        exceptionsStatus (some (exceptionStates mainDay change main)) = Status.pass) := by
+  have fine : ∀ states : List ExceptionState, exceptionsStatus (some states) = Status.pass ↔
+      ∀ state ∈ states, state.isRefused = false := by
+    intro states
+    simp only [exceptionsStatus]
+    split
+    · rename_i some
+      obtain ⟨state, member, refused⟩ := List.any_eq_true.mp some
+      simp only [reduceCtorEq, false_iff]
+      intro all
+      rw [all state member] at refused
+      contradiction
+    · rename_i none
+      simp only [true_iff]
+      intro state member
+      cases is : state.isRefused
+      · rfl
+      · exact absurd (List.any_eq_true.mpr ⟨state, member, is⟩) none
   have ran_both : ∀ (pin : Pin) (own mains : Option ToolRun),
       done [ranStatus pin (stricter own mains)] = true ↔
         done [ranStatus pin own] = true ∧ done [ranStatus pin mains] = true := by
@@ -54,7 +86,8 @@ theorem R2 :
   have same : ∀ run : Option ToolRun, stricter run run = run := by
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
-  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_⟩
+  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_,
+    fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_⟩
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)
@@ -110,3 +143,26 @@ theorem R2 :
         contradiction
       · rw [runs, mains] at other
         exact absurd rfl other
+  · by_cases old : change.count one ≤ main.count one
+    · exact .inl old
+    refine .inr ?_
+    have held := (fine _).mp passed _ (new_state mainDay change main one (by omega))
+    unfold exceptionState newState at held
+    rcases one with ⟨finding, ⟨issue, ends⟩, isBare⟩
+    cases ends with
+    | none => cases isBare <;> simp [ExceptionState.isRefused] at held
+    | some ends =>
+      by_cases past : ends < mainDay <;> cases isBare <;> cases issue <;>
+        by_cases near : ends ≤ mainDay + mostDays <;>
+          simp [past, near, ExceptionState.isRefused] at held ⊢
+      omega
+  · refine (fine _).mpr fun state member => ?_
+    obtain ⟨one, inside, isOld, is⟩ := state_of mainDay change main state member
+    have alone := (fine _).mp passed _ (new_state mainDay change [] one (by
+      have := List.count_pos_iff.mpr inside
+      simpa using this))
+    subst is
+    unfold exceptionState at alone ⊢
+    cases isOld
+    · exact alone
+    · split <;> simp_all [ExceptionState.isRefused]

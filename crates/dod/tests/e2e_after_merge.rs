@@ -461,7 +461,7 @@ fn r1_an_end_to_end_test_that_fails_refuses_and_the_model_beside_it_is_still_jud
         FAILED,
         "tests run, model: pass: configs that gave the verdict they declare: 2. Those that break a promise: 1. States that the smallest found: 3",
         "✗ tests run  1 to fix",
-        "not done  1 to fix, 7 of 8 rules met, not judged: TLA+ 54%",
+        "not done  1 to fix, 9 of 10 rules met, not judged: TLA+ 54%",
         "not judged: no rule but files and secrets was checked on the code in TLA+ (beside the models that the model layer runs)",
         "refused",
     ] {
