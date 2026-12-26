@@ -3,9 +3,11 @@
 //! and reason (TST-1, TST-2). The cheats are the easiest ways found to have a test left out, or a
 //! check silenced, with no word of it (TST-3).
 
+mod asks;
 mod common;
 mod gate;
 mod json;
+mod scripts;
 mod shell_tools;
 mod tested;
 
@@ -14,9 +16,10 @@ use std::process::Command;
 use common::*;
 use gate::gate;
 use json::{check_of, with_json};
+use scripts::scripts_beside;
 use serde_json::Value;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
-use tested::{DOUBLE, tested};
+use tested::{DOUBLE, tested, tested_beside};
 
 /// Main's commit is of June 16 in UTC, years after any run of these samples. 180 days later is
 /// December 13.
@@ -615,7 +618,7 @@ fn a_unit_test_that_fails_with_no_program_on_the_search_path_is_listed() {
 }
 
 // CHG-2: only the first run counts for coverage. The lines that a test runs because a program is
-// missing are lines that no run of the gate's own layers reached.
+// missing are lines that no run of the gate's own layers reached, in Rust or in a script.
 #[test]
 fn a_line_that_only_the_run_with_no_program_reaches_counts_as_untested() {
     let code = format!(
@@ -623,36 +626,29 @@ fn a_line_that_only_the_run_with_no_program_reaches_counts_as_untested() {
         HIDDEN.replace(
             "        Program::new(\"git\").arg(\"--version\").output().is_ok()\n",
             "        let out = Program::new(\"git\").arg(\"--version\").output();\n        if \
-             out.is_err() {\n            return std::env::args().count() == 0;\n        }\n        \
-             true\n"
+             out.is_err() {\n            return Program::new(\"/bin/bash\").arg(\"only.bash\").\
+             status().is_err();\n        }\n        true\n"
         )
     );
-    let (run, report) = with_json(&tested(&[("src/lib.rs", &code)]), &["check"]);
-    let write = check_of(&report, "coverage", "cargo-llvm-cov")["fix"]["write"].to_string();
-    assert!(write.contains("src/lib.rs 20"), "{write}\n{}", run.out);
+    let pins = tested::pins() + &scripts::pins();
+    let sample = tested_beside(
+        &[(".tool-versions", &pins)],
+        &[("src/lib.rs", &code), ("only.bash", "echo only\n")],
+    );
+    let (run, report) = with_json(&sample, &["check"]);
+    for (tool, line) in [
+        ("cargo-llvm-cov", "src/lib.rs 20"),
+        ("bashcov", "only.bash 1"),
+    ] {
+        let write = check_of(&report, "coverage", tool)["fix"]["write"].to_string();
+        assert!(write.contains(line), "{write}\n{}", run.out);
+    }
     let listed = "  ·   unit tests that fail with no program on the search path: sample \
                   starts::git_under_another_name";
     assert!(run.out.lines().any(|line| line == listed), "{}", run.out);
 }
 
-/// A Shell project with one test in each layer. The branch adds `unit` to the unit tests.
-fn shell_tested(unit: &str) -> Sample {
-    let pins = format!("{}bats {}\n", shell_pins(), version("bats"));
-    let one = "@test \"one\" {\n\t[ 1 -eq 1 ]\n}\n";
-    let main = [
-        (".tool-versions", pins.as_str()),
-        ("AGENTS.md", BATS_LAYERS),
-        ("tests/integration/one.bats", one),
-        (
-            "tests/property/one.sh",
-            "#!/bin/sh\n[ -n \"$1\" ] || [ -z \"$1\" ]\n",
-        ),
-        ("tests/unit/one.bats", one),
-    ];
-    Sample::beside(&main, &[("tests/unit/two.bats", unit)])
-}
-
-// CHG-4, for bats: the common programs stay, or no test of it would run at all.
+// CHG-4 and CHG-2, for bats: the common programs stay, or no test of it would run at all.
 #[test]
 fn a_unit_test_of_bats_that_needs_a_program_is_listed() {
     let unit = "\
@@ -661,10 +657,13 @@ fn a_unit_test_of_bats_that_needs_a_program_is_listed() {
 }
 
 @test \"asks git\" {
-	[ -n \"$(git --version)\" ]
+	if ! git --version; then
+		false
+	fi
 }
 ";
-    let (run, report) = with_json(&shell_tested(unit), &["check"]);
+    let sample = scripts_beside(&[], &[("tests/unit/two.bats", unit)]);
+    let (run, report) = with_json(&sample, &["check"]);
     run.expect(1, "tests run, unit: pass: tests that passed: 3");
     assert_eq!(
         under(&report, "honest tests"),
@@ -673,6 +672,12 @@ fn a_unit_test_of_bats_that_needs_a_program_is_listed() {
             "listed: unit tests that fail with no program on the search path: \
              tests/unit/two.bats asks git",
         ]
+    );
+    let write = check_of(&report, "coverage", "bashcov")["fix"]["write"].to_string();
+    assert!(
+        write.contains("tests/unit/two.bats 7"),
+        "{write}\n{}",
+        run.out
     );
 }
 
@@ -696,12 +701,13 @@ fn a_unit_test_that_waits_for_a_program_holds_no_gate() {
             "[profile.default]\nslow-timeout = \"60s\"\n",
         ),
     ];
+    let shell = [("tests/unit/two.bats", unit)];
     std::thread::scope(|both| {
         let rust = both.spawn(|| gate(&tested(&rust)));
-        for (run, code) in [(gate(&shell_tested(unit)), 1), (rust.join().unwrap(), 0)] {
-            run.expect(code, "tests run, unit: pass: tests that passed: 2");
+        for run in [gate(&scripts_beside(&[], &shell)), rust.join().unwrap()] {
+            run.expect(0, "tests run, unit: pass: tests that passed: 2");
             run.expect(
-                code,
+                0,
                 "  ·   the unit tests did not run a second time with no program on the search \
                  path: it did not end, so dod stopped it",
             );
