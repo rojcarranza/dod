@@ -249,8 +249,14 @@ fn run_4_the_tests_run_with_the_network_off() {
         &format!("proven merge: not run: dod could not read main's newest commit: {OFFLINE}"),
         "tests run, unit: pass: tests that passed: 1",
         "tests run, property: pass: tests that passed: 1, each on 256 generated inputs or more",
+        "tests run, end-to-end: pass: tests that passed: 1",
+        // Only main's run says how a layer went that waits for the merge.
+        &format!(
+            "tests run, model: not run: dod could not read main's run of models.yml: {OFFLINE}"
+        ),
         "✗ proven merge  1 to fix",
         "✗ what was asked for  needs 1",
+        "✗ tests run  1 to fix",
         "refused",
     ] {
         run.expect(1, line);
@@ -503,9 +509,11 @@ fn r1_a_main_that_github_does_not_show_is_not_run() {
     ] {
         answer(&sample, MAIN, 200, &own);
         answer(&sample, PROJECT_THERE, 200, PROJECT);
-        gate(&sample).refuses(1, ALL_BUT_ASKED);
+        // A token GitHub does not know is the one way to its answer 401 here.
+        let asked = || run(&sample.root, &["check"], &[("GH_TOKEN", "one-token")]);
+        asked().refuses(1, ALL_BUT_ASKED);
         answer(&sample, path, status, body);
-        let run = gate(&sample);
+        let run = asked();
         let saw = format!("dod could not read main's newest commit: {why}");
         run.expect(1, &format!("proven merge: not run: {saw}"));
         run.expect(1, &format!("  write: {write}"));

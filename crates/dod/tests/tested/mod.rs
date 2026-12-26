@@ -18,6 +18,12 @@ mod tests {
     }
 }
 ";
+const END_TO_END: &str = "\
+#[test]
+fn doubles_four() {
+    assert_eq!(sample::double(4), 8);
+}
+";
 const INTEGRATION: &str = "\
 #[test]
 fn doubles_three() {
@@ -41,8 +47,9 @@ proptest = { version = \"1\", default-features = false, features = [\"std\"] }
 /// What `cargo generate-lockfile` writes for a package that asks for it.
 const PROPTEST_LOCK: &str = include_str!("proptest.lock");
 
-/// main holds a package with one test in each layer that dod runs, all of which pass, and the
-/// branch adds `change`. The property test needs proptest itself, whose build takes seconds.
+/// main holds a package with one test in each layer of cargo-nextest, all of which pass, and the
+/// branch adds `change`. The property test needs proptest itself, whose build takes seconds. The
+/// models wait for the merge, so dod reads their configs and starts nothing.
 pub fn tested(change: &[(&str, &str)]) -> Sample {
     tested_beside(&[], change)
 }
@@ -57,8 +64,14 @@ pub fn tested_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sampl
         ("Cargo.toml", &manifest),
         ("Cargo.lock", PROPTEST_LOCK),
         ("src/lib.rs", DOUBLE),
+        ("tests/e2e_double.rs", END_TO_END),
         ("tests/int_double.rs", INTEGRATION),
         ("tests/prop_double.rs", PROPERTY),
+        ("models/Sync.cfg", include_str!("../models/Sync.cfg")),
+        (
+            "models/Sync.broken.cfg",
+            include_str!("../models/Sync.broken.cfg"),
+        ),
     ];
     main.extend_from_slice(on_main);
     Sample::beside(&main, change)

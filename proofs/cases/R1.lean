@@ -11,7 +11,7 @@ One case a line:
   merge <release> <holds>  the result of Proven merge
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   files <beside>...  the result of Files, and how each file stands
-  layer and stage cases, as `Rules/LayerCase.lean` describes them
+  layer, late, pins and stage cases, as `Rules/LayerCase.lean` describes them
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.

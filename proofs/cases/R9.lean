@@ -10,7 +10,7 @@ One case a line:
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   files <beside>...  the result of Files, and how each file stands
   release <tracked> <main's tracked> <releases> <main's versions>   the result of Release
-  layer cases, as `Rules/LayerCase.lean` describes them, coverage cases, as
+  layer and late cases, as `Rules/LayerCase.lean` describes them, coverage cases, as
     `Rules/CoverageCase.lean` does, and cases about what was asked for, as
     `Rules/AcceptanceCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.

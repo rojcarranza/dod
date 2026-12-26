@@ -58,7 +58,7 @@ fn from<'a>(out: &'a str, start: &str) -> &'a str {
 
 const MANY: &str = "\
 ✓ met      rule file, types, secrets, proven merge, release
-· noted    7 that refuse nothing: dod show noted
+· noted    5 that refuse nothing: dod show noted
 · waiting  tests run, coverage and what was asked for start once format, lint and files are met
 
 ✗ format  1 to fix
@@ -197,6 +197,8 @@ tests run, static: fail: rules of the first stage that did not pass: format, lin
 tests run, unit: not run: a stage before this one did not pass: format, lint, files
 tests run, integration: not run: a stage before this one did not pass: format, lint, files
 tests run, property: not run: a stage before this one did not pass: format, lint, files
+tests run, end-to-end: not run: a stage before this one did not pass: format, lint, files
+tests run, model: not run: a stage before this one did not pass: format, lint, files
 "
     );
     assert_eq!(
@@ -208,7 +210,7 @@ dod does not check exceptions yet
     );
     let noted = shown("noted");
     assert!(whole.contains(&format!("\n{noted}\n")), "{noted}");
-    assert_eq!(noted.matches("  ·   ").count(), 7, "{noted}");
+    assert_eq!(noted.matches("  ·   ").count(), 5, "{noted}");
 
     for unknown in ["0", "4", "nothing.rs", "1 2"] {
         assert_eq!(show(&sample, unknown).code, 2, "{unknown}");
@@ -245,8 +247,8 @@ is left out
 
 {title_of}\
 ✓ met      rule file, format, lint, types, files, secrets, proven merge, release
-· noted    7 that refuse nothing: dod show noted
-· waiting  integration and property tests start once the unit tests pass
+· noted    5 that refuse nothing: dod show noted
+· waiting  integration, property, end-to-end and model tests start once the unit tests pass
 · waiting  coverage and what was asked for start once the unit tests pass
 
 ✗ tests run  1 to fix
@@ -301,7 +303,7 @@ code. A line that no run reached counts as untested, whatever mark it carries.
 
 {title}\
 ✓ met      rule file, files, proven merge, release
-· noted    7 that refuse nothing: dod show noted
+· noted    5 that refuse nothing: dod show noted
 · waiting  tests run and what was asked for start once format, lint, types and secrets are met
 
 ✗ format  1 to fix

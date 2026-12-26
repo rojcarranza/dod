@@ -566,7 +566,10 @@ impl View<'_> {
                 )));
             }
             if !report.unjudged.is_empty() {
-                let names = report.unjudged.iter().map(|u| u.language.as_str());
+                let names = report.unjudged.iter().map(|u| match u.language.as_str() {
+                    "TLA+" => "TLA+ (beside the models that the model layer runs)",
+                    name => name,
+                });
                 out.push(Line::plain(format!(
                     "not judged: no rule but files and secrets was checked on the code in {}",
                     names.collect::<Vec<_>>().join(", ")

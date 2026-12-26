@@ -19,8 +19,19 @@ dod installs nothing.
 | Shell scripts | shfmt and shellcheck | `shfmt = "3.15.0"` and `shellcheck = "0.12.0"` under `[tools]` in `mise.toml` |
 | Shell tests | bats 1.9 or later | `bats = "1.14.0"` under `[tools]` in `mise.toml` |
 | Shell tests | [bashcov](https://github.com/infertux/bashcov), which counts the lines they ran | `"gem:bashcov" = "4.0.3"` under `[tools]` in `mise.toml` |
+| Models in TLA+ | Java | `java = "temurin-21.0.12.1+1.0.LTS"` under `[tools]` in `mise.toml` |
+| Models in TLA+ | The file with TLC, by its checksum | The lines below, in `mise.toml` |
 
 bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the search path, which macOS does not have: `brew install bash` installs one.
+
+```toml
+[tools."http:tla2tools"]
+version = "1.7.4"
+url = "https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar"
+checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+```
+
+`mise exec -- dod check` puts that file on the search path, where dod looks for `tla2tools.jar`.
 
 More: [which files count as a pin](design/checks.md#pins).
 
@@ -39,7 +50,7 @@ For Rust:
 | integration | `cargo nextest run --test 'int_*'` | gate |
 | property | `cargo nextest run --test 'prop_*'` | gate |
 | end-to-end | `cargo nextest run --test 'e2e_*'` | gate |
-| model | `tlc models/Sync.cfg` | gate |
+| model | `tlc models` | gate |
 ```
 
 For Shell:
@@ -54,16 +65,17 @@ For Shell:
 | integration | `bats tests/integration` | gate |
 | property | `dod prop tests/property` | gate |
 | end-to-end | `bats tests/e2e` | gate |
-| model | `tlc models/Sync.cfg` | gate |
+| model | `tlc models` | gate |
 ```
 
-- Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers. It stops after a stage that fails.
+- Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then the end-to-end and model layers. It stops after a stage that fails.
 - A layer passes when at least one of its tests ran and every one passed.
 - Property tests are written with proptest, or as scripts that `dod prop` runs. dod counts the inputs each one tried.
 - The tests run with no network too.
-- The three layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
+- The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
+- A line that only an end-to-end test reaches counts as untested, and so do the lines of the end-to-end test itself.
 
-So far the end-to-end and model layers are only listed.
+### Property tests in Shell
 
 A property test in Shell is a script that starts with `#!` and may be started (`chmod +x`).
 `dod prop` runs it on 256 texts, the same ones each time, and hands it each as `$1`.
@@ -79,6 +91,72 @@ once=$(trim "$1")
 
 Run `dod prop tests/property` by itself from the project's root to see what each script gave.
 For one that failed, it prints a command that runs it on the same text again.
+
+### Models
+
+A model is a design written in [TLA+](https://lamport.azurewebsites.net/tla/tla.html), which TLC checks in every order of its steps.
+`tlc models` runs each `.cfg` file in the folder `models`, and each says which verdict it has to give:
+
+```text
+\* Verdict: holds
+SPECIFICATION Spec
+CONSTANT Checks = TRUE
+INVARIANT NoneInvented
+```
+
+At least one has to fail, which shows that TLC would find the fault.
+It leaves out the step that keeps the promise, and names the promise that breaks:
+
+```text
+\* Verdict: breaks NoneInvented
+\* Spec: Sync.tla
+SPECIFICATION Spec
+CONSTANT Checks = FALSE
+INVARIANT NoneInvented
+```
+
+A config checks the spec of its own name, `Sync.cfg` that of `Sync.tla`, unless a line `\* Spec:` names another.
+
+### Layers that run after the merge
+
+End-to-end tests and models may take too long for each change.
+Name a workflow in the Runs column, by its file in `.github/workflows`, and dod reads that layer from the workflow's run on main's newest commit:
+
+```markdown
+| end-to-end | `cargo nextest run --test 'e2e_*'` | after merge: e2e.yml |
+```
+
+- The workflow runs on each push to main, with no filter on paths, and keeps the JUnit report of the tests in an artifact named `end-to-end` or `model`. With several systems, name them `end-to-end-linux` and `end-to-end-macos`.
+- cargo-nextest and bats write JUnit themselves. TLC does not, so a workflow for the models starts it from a test that does, such as one of bats.
+- While that run is still on its first try, the newest one that ended before it counts.
+- When the run failed, was started again, kept no test that passed, or is not there, the gate runs the layer on the change. So a change that mends it can pass.
+- GitHub starts no workflow for a push made with a workflow's own `GITHUB_TOKEN`, such as one that raises the version. main's newest commit then has no run, and the gate runs the layer.
+- The change still has to hold a test of the layer, and for the models a config that must fail.
+- The change that adds the line runs the layer in the gate one last time.
+- GitHub gives an artifact only to a signed-in request, so set `GH_TOKEN` to a token that can read the project's actions. Without one the layer reads as not run.
+
+```yaml
+name: e2e
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Install the pinned tools here.
+      - run: cargo nextest run --profile ci --test 'e2e_*'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: end-to-end
+          path: target/nextest/ci/junit.xml
+```
+
+Here `.config/nextest.toml` has the line `path = "junit.xml"` under `[profile.ci.junit]`.
 
 More: [which options a command may use, and which settings count](design/checks.md#tests-run), and [which lines count](design/checks.md#coverage).
 
@@ -100,7 +178,7 @@ dod uses `curl` to ask GitHub about the project that the remote `origin` names.
 
 - Your branch has to hold main's newest commit on GitHub.
 - With no network, that check and the one of the next step read as not run, and dod refuses.
-- A public project needs no sign-in. For a private one, or past GitHub's limit of 60 requests an hour, set `GH_TOKEN` or `GITHUB_TOKEN` to a token that can only read.
+- A public project needs no sign-in. For a private one, or past GitHub's limit of 60 requests an hour, set `GH_TOKEN` or `GITHUB_TOKEN` to a token that can only read. A layer that runs after the merge needs one on a public project too.
 - A merge rule on GitHub that is missing or weak is listed.
 - A dod older than its newest release judges nothing.
 
@@ -122,9 +200,9 @@ Each line ends with `Test:` and the name of a test:
 - [ ] What is trimmed once has nothing left to trim. Test: `trims_once.sh`
 ```
 
-- A name is a Rust function's, a bats test's sentence or a property script's file.
+- A name is a Rust function's, a bats test's sentence, or the file of a property script or of a model's config.
 - Put it in backquotes, so that no letter of it is read as a mark.
-- The test has to run in the unit, integration or property layer, and pass. A test in the end-to-end or model layer does not count yet.
+- The test has to run in the gate, and pass. One in a [layer that runs after the merge](#layers-that-run-after-the-merge) does not run there, so name a test of another layer.
 - It does not matter whether a box is ticked.
 - When the commits name several issues, the lines of all of them count.
 

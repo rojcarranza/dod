@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs what the shipped program needs to answer the cases and to replay an order of events: the
 # cargo-nextest that runs a project's tests, the cargo-llvm-cov and the llvm-tools that say which
-# lines they ran, and the betterleaks that looks for secrets.
+# lines they ran, the betterleaks that looks for secrets, and the tla2tools.jar that a project with a
+# model pins.
 # The programs go in the folder given, or beside cargo: the proofs run in a later shell of the same
 # step, whose search path no step can add to.
 set -eu
@@ -12,6 +13,8 @@ trap 'rm -rf "$folder"' EXIT
 nextest=0.9.136
 llvm_cov=0.8.7
 betterleaks=2.0.3
+tla2tools=1.7.4
+tla2tools_sha256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 case $(uname -sm) in
 "Linux x86_64")
 	nextest_target=x86_64-unknown-linux-gnu
@@ -59,6 +62,14 @@ fetch cargo-llvm-cov \
 fetch betterleaks \
 	"$host/betterleaks/betterleaks/releases/download/v$betterleaks/betterleaks_${betterleaks}_$betterleaks_target.tar.gz" \
 	"$betterleaks_sha256"
+
+# Java opens this one, so it is no program that the shell could find.
+if [ ! -f "$to/tla2tools.jar" ]; then
+	curl -fsSL --retry 2 -o "$folder/tla2tools.jar" \
+		"$host/tlaplus/tlaplus/releases/download/v$tla2tools/tla2tools.jar"
+	echo "$tla2tools_sha256  $folder/tla2tools.jar" | shasum -a 256 -c -
+	mv "$folder/tla2tools.jar" "$to/"
+fi
 
 # The samples run whichever Rust a project with no toolchain file gets here, and not dod's own.
 cd "$folder"

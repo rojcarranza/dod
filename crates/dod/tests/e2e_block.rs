@@ -21,8 +21,7 @@ fn rules(own: &str) -> String {
 
 /// A package whose code passes its checks, so that only the rule file is in question.
 fn project(files: &[(&str, &str)]) -> Sample {
-    // The table of the layers names the second file.
-    let mut all = vec![("src/lib.rs", FORMATTED), ("models/Sync.cfg", "")];
+    let mut all = vec![("src/lib.rs", FORMATTED)];
     all.extend_from_slice(files);
     Sample::package(&all)
 }

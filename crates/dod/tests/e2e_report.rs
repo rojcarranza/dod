@@ -226,7 +226,7 @@ fn r1_a_tool_that_is_not_pinned_states_its_fix_in_three_parts() {
     );
 }
 
-// Rust: 21 lines. Swift: 4. Ruby, by a `#!` line with no extension: 2, and 1 in `.rb`.
+// Rust: 25 lines. Swift: 4. Ruby, by a `#!` line with no extension: 2, and 1 in `.rb`.
 #[test]
 fn r6_done_names_each_unjudged_language_and_its_share() {
     let sample = tested(&[
@@ -237,7 +237,7 @@ fn r6_done_names_each_unjudged_language_and_its_share() {
     let (run, report) = with_json(&sample, &["check"]);
     run.expect(
         0,
-        "done for the languages checked, Rust  10 of 10 rules met, not judged: Ruby 11%, Swift 14%",
+        "done for the languages checked, Rust  10 of 10 rules met, not judged: Ruby 9%, Swift 13%",
     );
     run.expect(
         0,
@@ -246,8 +246,8 @@ fn r6_done_names_each_unjudged_language_and_its_share() {
     assert_eq!(
         report["unjudged"],
         json!([
-            {"language": "Ruby", "lines": 3, "share_percent": 11},
-            {"language": "Swift", "lines": 4, "share_percent": 14},
+            {"language": "Ruby", "lines": 3, "share_percent": 9},
+            {"language": "Swift", "lines": 4, "share_percent": 13},
         ])
     );
 }

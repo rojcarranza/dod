@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="2" failures="1" errors="0" uuid="5d4f2e29-55ad-431b-aa51-1b701dabe590" timestamp="2026-12-26T15:04:40.593+00:00" time="0.006">
+    <testsuite name="sample::e2e_double" tests="2" disabled="0" errors="0" failures="1">
+        <testcase name="fails" classname="sample::e2e_double" timestamp="2026-12-26T15:04:40.593+00:00" time="0.005">
+            <failure message="thread &apos;fails&apos; (1657099) panicked at tests/e2e_double.rs:8:5" type="test failure with exit code 101">thread &apos;fails&apos; (1657099) panicked at tests/e2e_double.rs:8:5:
+assertion `left == right` failed
+  left: 8
+ right: 9
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test fails ... FAILED
+
+failures:
+
+failures:
+    fails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;fails&apos; (1657099) panicked at tests/e2e_double.rs:8:5:
+assertion `left == right` failed
+  left: 8
+ right: 9
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="doubles_four" classname="sample::e2e_double" timestamp="2026-12-26T15:04:40.593+00:00" time="0.006">
+        </testcase>
+    </testsuite>
+</testsuites>

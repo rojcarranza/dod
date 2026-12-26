@@ -40,6 +40,8 @@ A tool runs only when its version is the one the project pins. Otherwise its che
 - Rust is pinned in `rust-toolchain.toml`, `rust-toolchain`, `mise.toml`, `.mise.toml`, `mise.lock` or `.tool-versions`, at the root.
 - shfmt, shellcheck, betterleaks, cargo-nextest, cargo-llvm-cov, bats and bashcov are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`. mise knows bashcov only as `gem:bashcov`.
 - Nothing pins the Ruby that runs bashcov, nor the Bash that runs the tests. That Bash has to be 4.3 or later for coverage.
+- Java is pinned in those four too, by `java` or `core:java`, for the model layer. Its version is three or four numbers after the maker's name, as in `temurin-21.0.12.1+1.0.LTS`, and what follows a `+` does not count. A Java that calls itself `25` is `25.0.0`. A build that its maker numbers in another way than Java itself, such as Corretto's or Zulu's, is no exact pin or another version, so the layer reads as not run.
+- TLC is pinned in `mise.toml`, `.mise.toml` or `mise.lock`, as `http:tla2tools` with a version and the SHA-256 of its `tla2tools.jar`. The file does not say which release it is, so dod compares the checksum of the one on the search path, and a version by itself pins nothing.
 - `dod prop` needs no pin, since the dod that judges runs those tests itself.
 - proptest is pinned by the `Cargo.lock` that the property layer's command reads.
 - dod never runs the tool manager. Where the search path holds mise's stand-in for one of these tools, the check reads as not run and names `mise exec -- dod check`, which puts the tools themselves there.
@@ -53,8 +55,8 @@ A project sets no number: every limit is the standard's. What it can set is judg
 |---|---|
 | Linter, formatter and scanner settings files | The tool runs under main's and under the change's, and the findings of both count |
 | The `Systems:` line | The systems of main and of the change together |
-| A layer's command | Every test that main's command finds on the change must also run under the change's commands. A test the change deletes is listed |
-| A layer's Runs column | `gate` wins over `after merge` |
+| A layer's command | Every test that main's command finds on the change must also run under the change's commands, and one that main runs in the gate must run in a layer of the gate. A test the change deletes is listed |
+| A layer's Runs column | `gate` wins over `after merge`. A layer waits only once main names the same workflow for it |
 | A test runner's settings | Retries and focus refuse wherever they stand |
 | The gate's workflow file | Listed when it differs from main's. No program check holds it |
 
@@ -76,18 +78,34 @@ A project sets no number: every limit is the standard's. What it can set is judg
 - dod makes each runner write its report: a JUnit profile passed to cargo-nextest with `--tool-config-file`, the JUnit formatter for bats, and TLC's own output.
 - dod starts the JUnit formatter of bats in the C locale. That formatter ends in `tr`, and in a UTF-8 locale the `tr` of macOS stops at a byte that is no UTF-8, which a test may print. The tests themselves run in a UTF-8 locale. bats takes a formatter by its path from version 1.9 on, so an older one reads as not run.
 - A layer with no command, a command with another runner, or a report with no passed test is a fail.
-- **Stages.** The first is the static layer, which stands for the other rules that need no test. Proven merge is none of them, because it asks GitHub and the tests have to run with no network too. The second is the unit layer, and the third the integration and property layers. dod finishes a stage that fails, and the later ones read as not run. `dod check --static` judges the first stage alone and says that it is no gate.
-- **The command.** dod starts the runner itself, with no shell, so a command that needs one refuses. For cargo-nextest it passes on the options that choose tests or say how they are built, and for bats those that choose tests or say how many run at once. Any other refuses, such as `--retries`. `dod prop` takes no option. bats and `dod prop` need the files or folders of their tests by name, with no `*`, inside the project.
-- **This shell's settings.** dod takes out of the environment of bats and `dod prop` what would make bats or a shell run a test in another way: every `BATS_` variable but `BATS_LIB_PATH`, `BASH_ENV`, `ENV`, the options of bash, and functions that bash exports.
+- **Stages.** The first is the static layer, which stands for the other rules that need no test. Proven merge is none of them, because it asks GitHub and the tests have to run with no network too. The second is the unit layer, the third the integration and property layers, and the last the end-to-end and model layers. Coverage is read before the last, so an end-to-end test counts for no line. dod finishes a stage that fails, and the later ones read as not run. `dod check --static` judges the first stage alone and says that it is no gate.
+- **The command.** dod starts the runner itself, with no shell, so a command that needs one refuses. For cargo-nextest it passes on the options that choose tests or say how they are built, and for bats those that choose tests or say how many run at once. Any other refuses, such as `--retries`. `dod prop` and `tlc` take no option. bats, `dod prop` and `tlc` need the files or folders of their tests by name, with no `*`, inside the project. `tlc` starts the model layer and no other, and that layer takes no other runner.
+- **This shell's settings.** dod takes out of the environment of bats and `dod prop` what would make bats or a shell run a test in another way: every `BATS_` variable but `BATS_LIB_PATH`, `BASH_ENV`, `ENV`, the options of bash, and functions that bash exports. It takes `CLASSPATH`, `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` and `_JAVA_OPTIONS` out of that of TLC.
 - **The project's settings.** dod runs each test once. It takes out of its copy, and lists, each setting of cargo-nextest or cargo that would leave out a test, start another program in its place or count one that ran out of time as passed.
-- **Main's command.** A property test that main's command finds has to stay in the property layer. Another test may move to any layer that dod runs, whichever runner that layer has.
-- **A test that did not run.** bats marks a skipped test, and dod does not count it as one that ran. A layer of skipped tests alone fails.
+- **Main's command.** A property test that main's command finds has to stay in the property layer. Another test may move to any layer that dod runs, whichever runner that layer has, but not from one that main runs in the gate to one that waits for the merge. Where dod cannot start main's command, that is listed.
+- **A test that did not run.** bats marks a skipped test, and dod does not count it as one that ran. A layer of skipped tests alone fails in the gate.
 - Unit tests that take over 60 seconds together are listed. The time is cargo-nextest's own and leaves out the build. bats leaves the setup of a file out of its own, so dod measures bats from start to end.
 - **Property layer.** For Rust, dod has proptest try 256 cases from a fixed seed, whatever the project sets, and counts the cases in proptest's verbose output. proptest reads a seed from version 1.7 on, so an older one reads as not run, and so does a project with no tracked `Cargo.lock`. For Shell, each test is a script, and `dod prop` runs it once for each of 256 texts from a fixed seed, so dod counts the cases itself. A property test with no counted case is a fail, and so is a bats test in this layer.
 - **What `dod prop` runs.** Of a folder it runs each file that starts with `#!`, and none of the folders below. The text is the script's first argument, `$1`. The first text is empty and the later ones grow to about 64 letters, with white space, marks that a shell reads, and letters of more than one byte among them. None holds a NUL, which no argument can. A script that ends with anything but 0 failed on that text. `dod prop` then stops running it, and prints a command that runs it on the same text again.
 - dod does not judge whether a test in the property layer is written as a property test, beyond that count.
 - **Model layer.** TLC comes from the tla2tools file that mise holds at a version and a checksum, run on a pinned Java. Each config declares the verdict it must give, and one must fail.
-- **A layer that runs after the merge.** Only end-to-end and model may, with `after merge: <workflow>` in the Runs column. dod reads that workflow's newest finished run on main from GitHub. It passes when the run passed and its JUnit artifact holds a passed test, and prints the commit it ran. When that run failed, or there is none yet, the gate runs the layer itself on the change, so a repair can pass. GitHub gives an artifact only to a signed-in request, so this needs a token. With no token or no network the layer reads as not run.
+  - `tlc models` runs each file in the folder `models` that ends in `.cfg`, and none of the folders below. Each is one test.
+  - A config holds one line `\* Verdict: holds`, or `\* Verdict: breaks <name>` with the invariant or property that breaks. `deadlock` names a state with no step out of it. It checks the spec of its own name, or the one that a line `\* Spec: <name>.tla` names, beside it.
+  - TLC gave a verdict only when its exit code and its message agree. A spec it cannot read is none, and neither is a run that stopped with states left to look at.
+  - A config that says it holds has to name an invariant or a property, and TLC has to find a state.
+  - TLC may not say which property over time broke, so a config that must break one names that property and no other.
+  - A config that declares another verdict than on main is listed, and so is an invariant or a property that main's config checks and the change's does not.
+  - TLC runs from dod's own copy of the pinned file, with a fixed seed. dod sets it no time limit, so a model has to be small enough to end.
+- **A layer that runs after the merge.** Only end-to-end and model may, with `after merge: <workflow>` in the Runs column. dod reads that workflow's run on main's newest commit from GitHub. It passes when the run passed and its JUnit artifact holds a passed test, and prints the commit it ran. When that run failed or is missing, the gate runs the layer itself on the change, so a repair can pass. GitHub gives an artifact only to a signed-in request, so this needs a token. With no token or no network the layer reads as not run.
+  - The workflow is named by its file in `.github/workflows`, such as `after merge: e2e.yml`.
+  - A run is main's when it ran on the project's own main and no pull request started it. The one that counts is the finished one on main's newest commit. When several finished there, one that failed counts before one that passed.
+  - While the runs on that commit are still on their first try, the newest one that ended on an older commit of main counts. When the workflow did not run on that commit at all, no run counts. Else a workflow that someone took out would pass for ever by its last run.
+  - Any run that did not end as a success counts as failed. So does one that someone started again, from that moment on, since a pass that needs a second try is none.
+  - The artifact is named `end-to-end` or `model`, or starts with that and a `-`, as in `end-to-end-macos`. dod reads each `.xml` in it, and in all of them that belong to the run. A test that was skipped did not run, and one that passed only when it ran again failed.
+  - A report with a failed test, one that dod cannot read, or none, has the gate run the layer. So does an artifact of over 64 MiB, packed or not, or a run that kept more than 100. The report says why the gate ran it.
+  - The change still has to hold a test of the layer, and for the models a config that must fail. dod lists them without running them. A config that it cannot read leaves the layer not run.
+  - The first change that has a layer wait still runs it in the gate, because main does not name the workflow yet.
+  - The layer's runner has to be the pinned one here too, because the gate may have to run the layer on any change.
 
 ### The three added kinds of test
 
@@ -120,7 +138,7 @@ Their commands stand in the same table, under `fuzz`, `smoke` and `contract`.
 - The whole project's figure covers the lines that the coverage file holds, and for Shell the lines of code of every tracked script. It is printed and compared with nothing.
 - The rule does not apply when no changed line is code: neither dod's reading nor the file says so. Where the change touches more than comments, only a coverage file can show that.
 - With several systems, a line is run when any system's run hit it.
-- Tests of the unit, integration and property layers count.
+- Tests of the unit, integration and property layers count. No other layer runs a line for this rule, so the lines of an end-to-end test count as untested themselves.
 - A change that edits both languages gets a check for each, and each has to reach 95% by itself.
 
 ### Shell
@@ -243,9 +261,9 @@ Which issues count:
 Which lines and tests count:
 
 - An acceptance line is an item of a list with a box, ticked or not. Its words are its first paragraph, without the marks for code or emphasis. An item in a comment or in fenced code is none.
-- The name is what follows the last `Test:` of those words. It is the test's name as the report prints it, such as `sample tests::doubles_two`, or a part that ends it and starts at a module, such as `tests::doubles_two` or `doubles_two`. For bats it is the sentence of the test, with or without its file before it, and for `dod prop` the script's path or the end of that from a folder on. A part of a word names nothing.
+- The name is what follows the last `Test:` of those words. It is the test's name as the report prints it, such as `sample tests::doubles_two`, or a part that ends it and starts at a module, such as `tests::doubles_two` or `doubles_two`. For bats it is the sentence of the test, with or without its file before it, and for `dod prop` or TLC the path of the script or the config, or the end of that from a folder on. A part of a word names nothing.
 - When several tests have the name, every one of them has to pass.
-- The test has to run in a layer that dod runs. One that is skipped or marked to be left out did not run. Until dod runs the end-to-end and model layers, a line that names a test there refuses.
+- The test has to run on the change. One that is skipped or marked to be left out did not run. Nor did one in a layer that main's run stands for, so a line that names it refuses.
 - A test that no layer ran refuses. While a layer has not run, the test may be in that one, and the check reads as not run.
 - A test that failed is listed under tests run alone, so that it is one thing to fix. The rule waits for it.
 

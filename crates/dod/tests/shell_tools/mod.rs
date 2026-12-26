@@ -13,7 +13,7 @@ pub const BATS_LAYERS: &str = "\
 | integration | `bats tests/integration` | gate |
 | property | `dod prop tests/property` | gate |
 | end-to-end | `bats tests/e2e` | gate |
-| model | `tlc models/Sync.cfg` | after merge: models.yml |
+| model | `tlc models` | after merge: models.yml |
 ";
 
 /// The version of a tool on this computer's search path.

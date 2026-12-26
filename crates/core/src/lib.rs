@@ -2,10 +2,14 @@
 //! and `proofs/Rules/Judge.lean` holds a copy of every function: change both together.
 
 mod acceptance;
+mod after_merge;
 mod coverage;
+mod model;
 
 pub use acceptance::*;
+pub use after_merge::*;
 pub use coverage::*;
+pub use model::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -46,6 +50,18 @@ pub fn pin_state<V: AsRef<str>>(sources: &[Vec<V>], found: Option<&str>) -> Pin 
         Pin::Matches
     } else {
         Pin::Differs
+    }
+}
+
+/// The state of a tool that comes with more than one pin, such as a file by its version and its
+/// checksum. Each has to be there and to match.
+pub fn all_pins(pins: &[Pin]) -> Pin {
+    if pins.is_empty() || pins.contains(&Pin::Absent) {
+        Pin::Absent
+    } else if pins.contains(&Pin::Differs) {
+        Pin::Differs
+    } else {
+        Pin::Matches
     }
 }
 
@@ -516,10 +532,11 @@ pub fn runner<W: AsRef<str>>(layer: Layer, command: &[W]) -> Option<Runner> {
     let words: Vec<&str> = command.iter().map(AsRef::as_ref).collect();
     match (layer, &words[..]) {
         (Layer::Static, ["dod", "check", "--static"]) => Some(Runner::Static),
-        (Layer::Static, _) => None,
+        // Any other program there would let a project pass with no model.
+        (Layer::Model, ["tlc", ..]) => Some(Runner::Tlc),
+        (Layer::Static | Layer::Model, _) => None,
         (_, ["cargo", "nextest", "run", ..]) => Some(Runner::Nextest),
         (_, ["bats", ..]) => Some(Runner::Bats),
-        (_, ["tlc", ..]) => Some(Runner::Tlc),
         (_, ["dod", "prop", ..]) => Some(Runner::Prop),
         _ => None,
     }
@@ -529,16 +546,28 @@ pub fn runner<W: AsRef<str>>(layer: Layer, command: &[W]) -> Option<Runner> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Test {
     pub passed: bool,
-    /// The generated inputs it held for.
+    /// The generated inputs it held for, or the states that a model checker looked at.
     pub cases: usize,
+    /// Whether it is a config of a model that has to break a promise.
+    pub must_fail: bool,
+}
+
+impl Test {
+    pub const fn new(passed: bool, cases: usize) -> Self {
+        Self {
+            passed,
+            cases,
+            must_fail: false,
+        }
+    }
 }
 
 /// One test of `dod prop`, by whether it held for each generated input that it ran on.
 pub fn prop_test(held: &[bool]) -> Test {
-    Test {
-        passed: !held.is_empty() && held.iter().all(|held| *held),
-        cases: held.iter().filter(|held| **held).count(),
-    }
+    Test::new(
+        !held.is_empty() && held.iter().all(|held| *held),
+        held.iter().filter(|held| **held).count(),
+    )
 }
 
 /// A property test that tried no input shows nothing.
@@ -546,45 +575,59 @@ fn is_sound(layer: Layer, test: Test) -> bool {
     test.passed && (layer != Layer::Property || test.cases > 0)
 }
 
-/// What a layer's tests say together. A layer with none that passed is at fault.
+/// What a layer's tests say together. A layer with none that passed is at fault, and so is a model
+/// with no config that breaks a promise: nothing shows that such a model can fail.
 pub fn tests_run(layer: Layer, tests: Option<&[Test]>) -> Option<ToolRun> {
     let tests = tests?;
     let are_sound = tests.iter().all(|test| is_sound(layer, *test));
-    Some(if !tests.is_empty() && are_sound {
+    let can_fail = can_fail(layer, tests.iter().map(|test| test.must_fail));
+    Some(if !tests.is_empty() && are_sound && can_fail {
         ToolRun::Clean
     } else {
         ToolRun::Findings
     })
 }
 
+/// A model shows that it can fail only by a config that has to break a promise.
+fn can_fail(layer: Layer, mut must_fail: impl Iterator<Item = bool>) -> bool {
+    layer != Layer::Model || must_fail.any(|must| must)
+}
+
 /// The static layer's tests are the checks of the first stage. `None` when one did not run and
 /// none failed.
 pub fn stage_tests(results: &[Status]) -> Option<Vec<Test>> {
     let test = |status: &Status| match status {
-        Status::Pass => Some(Test {
-            passed: true,
-            cases: 0,
-        }),
-        Status::Fail => Some(Test {
-            passed: false,
-            cases: 0,
-        }),
+        Status::Pass => Some(Test::new(true, 0)),
+        Status::Fail => Some(Test::new(false, 0)),
         Status::DoesNotApply | Status::NotRun | Status::Stated => None,
     };
     (done(results) || results.contains(&Status::Fail))
         .then(|| results.iter().filter_map(test).collect())
 }
 
+/// A test that one of the change's commands runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chosen<T> {
+    pub layer: Layer,
+    /// Whether that layer waits for the merge.
+    pub waits: bool,
+    pub test: T,
+}
+
 /// The tests that main's command for a layer finds on the change and that the change leaves out.
-/// Another layer may run them, but only the property layer counts the inputs of a property test.
+/// Another layer may run them, but only the property layer counts the inputs of a property test,
+/// and a test that the gate runs on main never comes to wait for the merge.
 pub fn left_out<'a, T: PartialEq>(
     layer: Layer,
+    waits: bool,
     mains: &'a [T],
-    change: &[(Layer, T)],
+    change: &[Chosen<T>],
 ) -> Vec<&'a T> {
     let runs = |test: &T| {
-        change.iter().any(|(in_layer, name)| {
-            name == test && (layer != Layer::Property || *in_layer == Layer::Property)
+        change.iter().any(|chosen| {
+            chosen.test == *test
+                && (layer != Layer::Property || chosen.layer == Layer::Property)
+                && (waits || !chosen.waits)
         })
     };
     mains.iter().filter(|test| !runs(test)).collect()
@@ -596,12 +639,27 @@ pub struct LayerFacts<'a, W, T> {
     /// The words of its command. There are none where the table names no command dod can run.
     pub command: &'a [W],
     pub pin: Pin,
-    /// `None` when the runner did not start, or left no report that agrees with how it ended.
+    /// The change's Runs column.
+    pub runs: &'a Runs,
+    /// Main's, or `None` where main's table names none.
+    pub mains_runs: Option<&'a Runs>,
+    pub newest: Newest<'a>,
+    /// What the gate's own run gave. `None` when the runner did not start, or left no report that
+    /// agrees with how it ended.
     pub tests: Option<&'a [Test]>,
+    /// The tests that `command` finds on the change, each by whether it has to break a promise, for
+    /// a layer that main's run stands for. `None` when that is not known.
+    pub found: Option<&'a [bool]>,
     /// What main's command for this layer finds on the change, or `None` when that is not known.
     pub mains: Option<&'a [T]>,
-    /// What the change's commands run, each with its layer.
-    pub change: &'a [(Layer, T)],
+    /// What the change's commands run.
+    pub change: &'a [Chosen<T>],
+}
+
+impl<W, T> LayerFacts<'_, W, T> {
+    pub fn waits(&self) -> bool {
+        waits(self.layer, self.runs, self.mains_runs)
+    }
 }
 
 /// Judges one layer of Tests run. `code` says of every tracked file whether it is code, so that no
@@ -616,17 +674,19 @@ pub fn layer_status<W: AsRef<str>, T: PartialEq>(
     if runner(facts.layer, facts.command).is_none() {
         return Status::Fail;
     }
+    let own = match source(facts.waits(), facts.newest) {
+        Source::Gate => tests_run(facts.layer, facts.tests),
+        Source::Main => tests_found(facts.layer, facts.found),
+        Source::Unknown => None,
+    };
     let kept = facts.mains.map(|mains| {
-        if left_out(facts.layer, mains, facts.change).is_empty() {
+        if left_out(facts.layer, facts.waits(), mains, facts.change).is_empty() {
             ToolRun::Clean
         } else {
             ToolRun::Findings
         }
     });
-    ran_status(
-        facts.pin,
-        stricter(tests_run(facts.layer, facts.tests), kept),
-    )
+    ran_status(facts.pin, stricter(own, kept))
 }
 
 /// The unit layer is listed when its tests took longer than this.

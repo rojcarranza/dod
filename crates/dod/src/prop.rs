@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use dod_core::{Layer, Test, ToolRun, prop_test, tests_run};
 
-use crate::command_line::{plain, tests_at};
+use crate::command_line::{all_tests_at, found};
 use crate::runners::{self, CASES, Notes, Ran, SEED};
 use crate::toolchain::text;
 
@@ -21,40 +21,14 @@ pub struct Selection {
 impl Selection {
     /// `words` are those after `dod prop`.
     pub fn parse(words: &[String]) -> Result<Self, String> {
-        if let Some(option) = words.iter().find(|word| word.starts_with('-')) {
-            return Err(format!("dod prop takes no option, and {option} is one"));
-        }
-        if words.is_empty() {
-            return Err("it names no file or folder of tests".into());
-        }
-        let paths = words.iter().map(|word| tests_at(word));
-        Ok(Self {
-            paths: paths.collect::<Result<_, _>>()?,
-        })
+        let paths = all_tests_at("dod prop", words)?;
+        Ok(Self { paths })
     }
 }
 
-/// The scripts that a command chooses, by their names from the root: a file that it names, and in a
-/// folder each file that starts with `#!`.
+/// The scripts that a command chooses: in a folder, each file that starts with `#!`.
 pub fn list(root: &Path, selection: &Selection) -> Vec<String> {
-    let mut tests: Vec<String> = Vec::new();
-    for path in &selection.paths {
-        let at = root.join(path);
-        let mut found = match std::fs::read_dir(&at) {
-            Ok(entries) => {
-                let scripts = entries.flatten().filter(|entry| is_script(&entry.path()));
-                scripts
-                    .map(|entry| plain(&Path::new(path).join(entry.file_name())))
-                    .collect()
-            }
-            Err(_) if at.exists() => vec![path.clone()],
-            Err(_) => Vec::new(),
-        };
-        found.sort();
-        found.retain(|test| !tests.contains(test));
-        tests.extend(found);
-    }
-    tests
+    found(root, &selection.paths, is_script)
 }
 
 fn is_script(path: &Path) -> bool {

@@ -19,9 +19,11 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | proptest, at the version in the project's `Cargo.lock` | The number of inputs each property test tried, which dod counts in what it prints |
 | bashcov on the search path with its Ruby, and Bash | Which lines of Shell the tests ran, when the release of bashcov is the pinned one. Neither Ruby nor Bash is pinned |
 | bats on the search path, and the libraries that `BATS_LIB_PATH` names | Which tests ran and how each ended, when the release of bats is the pinned one |
+| TLC in the `tla2tools.jar` on the search path, and the Java that runs it | Which verdict each config of a model gives, when the file has the pinned checksum and Java is the pinned release |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
 | GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
+| A workflow of the project on main, for a layer that runs after the merge | That the reports it kept are those of the layer's own tests, run with the pinned tools on the commit GitHub names |
 | The registries a project's packages come from | That a package is what the project means it to be |
 | The computer dod runs on | That the tools are what they say they are, and that nothing outside the project changes them, such as cargo's configuration in the home folder |
 
@@ -39,7 +41,6 @@ A report that says "with uncommitted changes" judged something other than the co
 
 | Rule | Built in piece |
 |---|---|
-| Tests run: the end-to-end and model layers, which are listed | 17 |
 | Tests run: fuzz, smoke and contract tests | 18 |
 | Honest tests | 10 |
 | Fixes bring tests | 10 |
@@ -119,13 +120,22 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A test that checks nothing, or one that is skipped, until piece 10 |
 | Tests run | A bats test that fails at first and passes when it runs again, where its file sets `BATS_TEST_RETRIES`, until piece 10 |
 | Tests run | A test that the change deletes, until piece 10 |
-| Tests run | A test that no layer's command chooses, such as one of an end-to-end layer that is not run yet |
+| Tests run | A test that no layer's command chooses |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
 | Tests run | A property test that prints proptest's own line for a passed input, and tries none |
 | Tests run | A property test that needs more than the 256 inputs dod has it try, whatever the project sets |
 | Tests run | A script that `dod prop` runs and that never reads its input. dod counts the runs, and not what the script does with the text |
 | Tests run | A build script, a macro or a test that changes the tools or the report while it runs |
-| Tests run | Tests that main's command found, where main named a command that dod does not run, such as `tlc`. The command is listed |
+| Tests run | Tests that main's command found, where main named a command that dod does not start. The command is listed |
+| Tests run | A fault that only a layer after the merge would find in this change. The next change is judged on main's run |
+| Tests run | A run of main that is older than main's newest commit, whose own run has not finished, however long that takes. The report names the commit that ran |
+| Tests run | A workflow on main that writes a report of tests it did not run, or of another layer's |
+| Tests run | A test that passed on main only when its runner tried it again, where someone then starts a new run by hand on that commit and it passes at once. dod reads the reports of the newest run alone |
+| Tests run | A model that differs from the code, or that promises too little, such as an invariant that is always true |
+| Tests run | A config whose declared verdict the change turned from holds to breaks, or that checks fewer promises than on main. It is listed |
+| Tests run | A config that the change weakens in another way, such as a constraint, a smaller constant, or a promise of the same name that says less. It is not listed |
+| Tests run | A change of the pinned address and checksum of TLC, since dod runs the file that the change's own pin names. It is not listed |
+| Tests run | A test that the change breaks, or a config that TLC cannot read or that gives another verdict, while the layer waits for the merge. Only the run on main finds it |
 | What was asked for | A change that names an easier issue than the one it was made for, or an issue that asks for less than the change does |
 | What was asked for | An acceptance line whose test shows something else. dod reads the name, and not what the test checks |
 | What was asked for | What an issue asks outside its task list |

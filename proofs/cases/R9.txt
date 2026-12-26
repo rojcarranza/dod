@@ -3764,3 +3764,55 @@ asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doub
 asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two -
 asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two
 asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two ?
+late end-to-end - matches a.yml a.yml ? p1! t - - cargo nextest run --test e2e
+late end-to-end - matches a.yml a.yml none p1! t - - cargo nextest run --test e2e
+late end-to-end - matches a.yml a.yml passed:p0 p1! t - - cargo nextest run --test e2e
+late end-to-end - matches a.yml a.yml failed:f0 p1! t - - cargo nextest run --test e2e
+late end-to-end n matches a.yml a.yml ? p1! t - - cargo nextest run --test e2e
+late end-to-end n matches a.yml a.yml none p1! t - - cargo nextest run --test e2e
+late end-to-end n matches a.yml a.yml passed:p0 p1! t - - cargo nextest run --test e2e
+late end-to-end n matches a.yml a.yml failed:f0 p1! t - - cargo nextest run --test e2e
+late end-to-end nn matches a.yml a.yml ? p1! t - - cargo nextest run --test e2e
+late end-to-end nn matches a.yml a.yml none p1! t - - cargo nextest run --test e2e
+late end-to-end nn matches a.yml a.yml passed:p0 p1! t - - cargo nextest run --test e2e
+late end-to-end nn matches a.yml a.yml failed:f0 p1! t - - cargo nextest run --test e2e
+late end-to-end nc matches a.yml a.yml ? p1! t - - cargo nextest run --test e2e
+late end-to-end nc matches a.yml a.yml none p1! t - - cargo nextest run --test e2e
+late end-to-end nc matches a.yml a.yml passed:p0 p1! t - - cargo nextest run --test e2e
+late end-to-end nc matches a.yml a.yml failed:f0 p1! t - - cargo nextest run --test e2e
+late end-to-end c matches a.yml a.yml ? p1! t - - cargo nextest run --test e2e
+late end-to-end c matches a.yml a.yml none p1! t - - cargo nextest run --test e2e
+late end-to-end c matches a.yml a.yml passed:p0 p1! t - - cargo nextest run --test e2e
+late end-to-end c matches a.yml a.yml failed:f0 p1! t - - cargo nextest run --test e2e
+late model - matches a.yml a.yml ? p1! t,t! - - tlc models/Sync.cfg
+late model - matches a.yml a.yml none p1! t,t! - - tlc models/Sync.cfg
+late model - matches a.yml a.yml passed:p0 p1! t,t! - - tlc models/Sync.cfg
+late model - matches a.yml a.yml failed:f0 p1! t,t! - - tlc models/Sync.cfg
+late model n matches a.yml a.yml ? p1! t,t! - - tlc models/Sync.cfg
+late model n matches a.yml a.yml none p1! t,t! - - tlc models/Sync.cfg
+late model n matches a.yml a.yml passed:p0 p1! t,t! - - tlc models/Sync.cfg
+late model n matches a.yml a.yml failed:f0 p1! t,t! - - tlc models/Sync.cfg
+late model nn matches a.yml a.yml ? p1! t,t! - - tlc models/Sync.cfg
+late model nn matches a.yml a.yml none p1! t,t! - - tlc models/Sync.cfg
+late model nn matches a.yml a.yml passed:p0 p1! t,t! - - tlc models/Sync.cfg
+late model nn matches a.yml a.yml failed:f0 p1! t,t! - - tlc models/Sync.cfg
+late model nc matches a.yml a.yml ? p1! t,t! - - tlc models/Sync.cfg
+late model nc matches a.yml a.yml none p1! t,t! - - tlc models/Sync.cfg
+late model nc matches a.yml a.yml passed:p0 p1! t,t! - - tlc models/Sync.cfg
+late model nc matches a.yml a.yml failed:f0 p1! t,t! - - tlc models/Sync.cfg
+late model c matches a.yml a.yml ? p1! t,t! - - tlc models/Sync.cfg
+late model c matches a.yml a.yml none p1! t,t! - - tlc models/Sync.cfg
+late model c matches a.yml a.yml passed:p0 p1! t,t! - - tlc models/Sync.cfg
+late model c matches a.yml a.yml failed:f0 p1! t,t! - - tlc models/Sync.cfg
+late end-to-end - matches a.yml a.yml passed:p0 ? ? - - cargo nextest run --test e2e
+late end-to-end - matches a.yml a.yml passed:p0 ? - - - cargo nextest run --test e2e
+late end-to-end n matches a.yml a.yml passed:p0 ? ? - - cargo nextest run --test e2e
+late end-to-end n matches a.yml a.yml passed:p0 ? - - - cargo nextest run --test e2e
+late end-to-end c matches a.yml a.yml passed:p0 ? ? - - cargo nextest run --test e2e
+late end-to-end c matches a.yml a.yml passed:p0 ? - - - cargo nextest run --test e2e
+late model - matches a.yml a.yml passed:p0 ? ? - - tlc models/Sync.cfg
+late model - matches a.yml a.yml passed:p0 ? - - - tlc models/Sync.cfg
+late model n matches a.yml a.yml passed:p0 ? ? - - tlc models/Sync.cfg
+late model n matches a.yml a.yml passed:p0 ? - - - tlc models/Sync.cfg
+late model c matches a.yml a.yml passed:p0 ? ? - - tlc models/Sync.cfg
+late model c matches a.yml a.yml passed:p0 ? - - - tlc models/Sync.cfg

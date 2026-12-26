@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites time="0">
+<testsuite name="skipped.bats" tests="2" failures="0" errors="0" skipped="2" time="0" timestamp="2026-12-26T15:04:32" hostname="runner">
+    <testcase classname="skipped.bats" name="Sync.cfg holds" time="0">
+        <skipped>no java</skipped>
+    </testcase>
+    <testcase classname="skipped.bats" name="Sync.broken.cfg breaks NoneInvented" time="0">
+        <skipped>no java</skipped>
+    </testcase>
+</testsuite>
+</testsuites>

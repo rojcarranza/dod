@@ -1,0 +1,53 @@
+{
+  "total_count": 487,
+  "workflow_runs": [
+    {
+      "id": 51923753295,
+      "name": "CI",
+      "head_branch": "main",
+      "head_sha": "b795bc2247c933d69f3cdc601cb6b1efc97b89ae",
+      "path": ".github/workflows/ci.yml",
+      "run_number": 11601,
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 19471629,
+      "run_attempt": 1,
+      "created_at": "2026-12-26T08:46:21Z",
+      "updated_at": "2026-12-26T09:06:07Z",
+      "run_started_at": "2026-12-26T08:46:21Z",
+      "repository": {
+        "id": 456728202,
+        "full_name": "nextest-rs/nextest"
+      },
+      "head_repository": {
+        "id": 456728202,
+        "full_name": "nextest-rs/nextest"
+      }
+    },
+    {
+      "id": 51923147715,
+      "name": "CI",
+      "head_branch": "main",
+      "head_sha": "a24402263a3c58859687aeedac9ee5b138691288",
+      "path": ".github/workflows/ci.yml",
+      "run_number": 11600,
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 19471629,
+      "run_attempt": 1,
+      "created_at": "2026-12-26T08:40:41Z",
+      "updated_at": "2026-12-26T08:58:03Z",
+      "run_started_at": "2026-12-26T08:40:41Z",
+      "repository": {
+        "id": 456728202,
+        "full_name": "nextest-rs/nextest"
+      },
+      "head_repository": {
+        "id": 456728202,
+        "full_name": "nextest-rs/nextest"
+      }
+    }
+  ]
+}

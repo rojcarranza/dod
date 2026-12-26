@@ -331,6 +331,7 @@ fn r3_a_line_of_rust_that_only_bats_reaches_counts_as_untested() {
         ("src/main.rs", "fn main() {\n    println!(\"6\");\n}\n"),
         ("tests/unit/six.bats", prints_six),
         ("tests/integration/six.bats", prints_six),
+        ("tests/e2e/six.bats", prints_six),
         ("tests/property/any.sh", "#!/bin/sh\n[ \"$1\" = \"$1\" ]\n"),
     ];
     let change = "fn main() {\n    println!(\"{}\", 2 * 3);\n}\n";
@@ -350,6 +351,24 @@ fn r3_a_line_of_rust_that_only_bats_reaches_counts_as_untested() {
         1,
         "  write: a test that cargo-nextest runs in the unit, integration or property layer and \
          that reaches these lines, or take them out: src/main.rs 2",
+    );
+    run.refuses(1, &["coverage"]);
+}
+
+// That layer may wait for the merge, so no line may lean on it. The test's own lines count too.
+#[test]
+fn r3_a_line_that_only_an_end_to_end_test_reaches_counts_as_untested() {
+    let library = format!("pub fn triple(n: u32) -> u64 {{\n    u64::from(n) * 3\n}}\n\n{DOUBLE}");
+    let test = "#[test]\nfn triples_two() {\n    assert_eq!(sample::triple(2), 6);\n}\n";
+    let run = gate(&tested(&[
+        ("src/lib.rs", &library),
+        ("tests/e2e_triple.rs", test),
+    ]));
+    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    run.expect(
+        1,
+        "  write: a test that cargo-nextest runs in the unit, integration or property layer and \
+         that reaches these lines, or take them out: src/lib.rs 1 to 3; tests/e2e_triple.rs 3",
     );
     run.refuses(1, &["coverage"]);
 }

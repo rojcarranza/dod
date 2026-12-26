@@ -1,4 +1,5 @@
 mod acceptance_lines;
+mod after_merge;
 mod asked_for;
 mod bash_trace;
 mod bashcov;
@@ -61,6 +62,7 @@ mod sides;
 mod standard;
 mod terminal;
 mod tests_run;
+mod tlc;
 mod toml_text;
 mod toolchain;
 mod types;
@@ -281,12 +283,21 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         proven,
         asked_for,
     };
-    let mut judged = judged(&project, &tracked, &files, &main, whole, stop, asked)?;
+    let known = Known {
+        project: &project,
+        host: &host,
+        tracked: &tracked,
+        files: &files,
+        main: &main,
+    };
+    let mut judged = judged(&known, whole, stop, asked)?;
+    host.answers.append(&mut judged.answers);
     judged.hide_secrets(&mut host);
     let Judged {
         checks,
         first,
         hidden,
+        ..
     } = judged;
     let code = if asked.only_static {
         first
@@ -351,9 +362,18 @@ fn at_most(files: &[File], asked: &Asked) -> usize {
     // The layers of the tests, and the coverage of each language.
     let layers = match asked.only_static {
         true => 0,
-        false => 3 + holds(Language::Rust) + holds(Language::Shell),
+        false => 5 + holds(Language::Rust) + holds(Language::Shell),
     };
     first + layers
+}
+
+/// What is known before any code is judged.
+struct Known<'a> {
+    project: &'a files::Project,
+    host: &'a github::Host,
+    tracked: &'a [String],
+    files: &'a [File],
+    main: &'a Result<String, String>,
 }
 
 struct Judged {
@@ -362,6 +382,8 @@ struct Judged {
     /// The exit code of the first stage alone.
     first: u8,
     hidden: Hidden,
+    /// What the host answered while the code was judged.
+    answers: Vec<github::Answer>,
 }
 
 impl Judged {
@@ -390,14 +412,18 @@ struct Whole {
 
 /// No check that reads code runs when something has to `stop` the run.
 fn judged(
-    project: &files::Project,
-    tracked: &[String],
-    files: &[File],
-    main: &Result<String, String>,
+    known: &Known,
     whole: Whole,
     stop: Option<&Fix>,
     asked: &Asked,
 ) -> Result<Judged, String> {
+    let Known {
+        project,
+        host,
+        tracked,
+        files,
+        main,
+    } = *known;
     let is_judged = |file: &File| languages::JUDGED.iter().any(|l| l.holds(file));
     // A project with no such file needs no copy and no tool.
     let sides = if stop.is_none() && files.iter().any(is_judged) {
@@ -424,7 +450,7 @@ fn judged(
         types::RULE.check(files, rust, stop),
     ];
     let mut hidden = Hidden::default();
-    let mut later = Vec::new();
+    let (mut later, mut answers) = (Vec::new(), Vec::new());
     let before_proven = checks.len() + 2;
     if let Some(why) = stop {
         let two = [limits::RULE, secrets::RULE];
@@ -456,25 +482,27 @@ fn judged(
             shell: shell.map(|shell| &shell.tools),
             only_static: asked.only_static,
         })?;
-        let layers = tests_run::check(
-            &tests_run::Project {
-                root: &project.root,
-                names: tracked,
-                tracked: files,
-                sides: sides.as_ref(),
-                toolchain: rust.map(|rust| &rust.tools),
-                only_static: asked.only_static,
-                notes: coverage.notes(),
-            },
-            &checks,
-        );
-        let covered = coverage.check(&layers);
-        let asked_for = whole.asked_for.as_ref();
-        let asked_for = asked_for.map(|a| a.check(&layers.tests, layers.waits.as_ref()));
-        checks.extend(layers.first);
-        later = layers.later;
+        let of_layers = tests_run::Project {
+            files: project,
+            host,
+            root: &project.root,
+            names: tracked,
+            tracked: files,
+            sides: sides.as_ref(),
+            toolchain: rust.map(|rust| &rust.tools),
+            only_static: asked.only_static,
+            notes: coverage.notes(),
+        };
+        let (judged, layers) = tests_run::check(&of_layers, &checks);
+        let covered = coverage.check(&judged);
+        checks.extend(judged.first);
+        later = judged.later;
+        let last = layers.last(judged.waits);
+        later.extend(last.checks);
         later.extend(covered);
-        later.extend(asked_for);
+        let asked_for = whole.asked_for.as_ref();
+        later.extend(asked_for.map(|a| a.check(&last.tests, last.waits.as_ref())));
+        answers = last.answers;
     }
     let first = report::code(&checks);
     // Proven merge asks GitHub, so it is no part of the first stage: the tests run with no
@@ -485,6 +513,7 @@ fn judged(
         checks,
         first,
         hidden,
+        answers,
     })
 }
 

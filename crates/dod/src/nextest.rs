@@ -317,6 +317,12 @@ fn plain(log: &str) -> String {
     log.lines().filter(is_case).collect::<Vec<_>>().join("\n")
 }
 
+/// Whether a report's suite of this name is a setup script, which stands beside the tests and is
+/// none.
+pub fn is_setup(suite: &str) -> bool {
+    suite.starts_with("@setup-script:")
+}
+
 /// Reads the report of the one profile that ran, with each test by the names of its target and its
 /// own.
 fn report(store: &Path) -> Option<Ran> {
@@ -331,8 +337,7 @@ fn report(store: &Path) -> Option<Ran> {
     let mut said = BTreeMap::new();
     for case in report.descendants().filter(|n| n.has_tag_name("testcase")) {
         let target = case.parent()?.attribute("name")?;
-        // It stands beside the tests, and is none.
-        if target.starts_with("@setup-script:") {
+        if is_setup(target) {
             continue;
         }
         let part = |name| case.children().find(move |n| n.has_tag_name(name));
@@ -350,7 +355,7 @@ fn report(store: &Path) -> Option<Ran> {
             said.insert(name.clone(), plain(&texts.join("\n")));
         }
         let cases = cases.count();
-        tests.push((name, Test { passed, cases }));
+        tests.push((name, Test::new(passed, cases)));
     }
     Some(Ran {
         tests,

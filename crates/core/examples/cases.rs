@@ -7,12 +7,13 @@
 use std::io::BufRead;
 
 use dod_core::{
-    Age, Block, Changed, Command, Covered, File, FileState, Finding, Given, Held, Hits, Language,
-    Layer, LayerFacts, Lines, Part, Pin, RanTest, Reach, Release, Share, Status, Test, ToolRun,
-    Version, age, asked_status, block_state, count_once, coverage_status, done, exit_code,
-    file_state, files_status, is_enough, is_lower, is_named, layer_status, lint_status,
-    new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
-    rule_file_status, rule_status, score, secret_status, share, stage_tests, stricter, tool_status,
+    Age, Block, Changed, Chosen, Command, Covered, File, FileState, Finding, Given, Held, Hits,
+    Language, Layer, LayerFacts, Lines, Newest, Part, Pin, RanTest, Reach, Release, Runs, Share,
+    Source, Status, Test, ToolRun, Verdict, Version, age, all_pins, asked_status, block_state,
+    count_once, coverage_status, done, exit_code, file_state, files_status, is_enough, is_lower,
+    is_named, layer_status, lint_status, model_test, new_findings, pin_state, prop_test,
+    proven_merge_status, reach, release_status, rule_file_status, rule_status, score,
+    secret_status, share, source, stage_tests, stricter, tool_status,
 };
 
 fn status(word: &str) -> Status {
@@ -343,37 +344,110 @@ fn test(word: &str) -> Test {
             "f" => false,
             _ => panic!("no test reads {word}"),
         },
-        cases: cases.parse().expect("the inputs a test tried"),
+        cases: cases
+            .trim_end_matches('!')
+            .parse()
+            .expect("the inputs a test tried"),
+        must_fail: cases.ends_with('!'),
     }
 }
 
-/// The result of one test layer, and the exit code of a gate that holds it alone.
-fn layer_case<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
-    let mut next = || {
-        words
-            .next()
-            .expect("a layer case has six words and a command")
-    };
+fn tests(word: &str) -> Option<Vec<Test>> {
+    list(word).map(|tests| tests.into_iter().map(test).collect())
+}
+
+/// Whether a test that a command finds has to break a promise.
+fn must_fail(word: &str) -> bool {
+    match word {
+        "t" => false,
+        "t!" => true,
+        _ => panic!("no test found reads {word}"),
+    }
+}
+
+fn chosen(word: &str) -> Chosen<&str> {
+    let (in_layer, test) = word.split_once(':').expect("an entry names its layer");
+    Chosen {
+        layer: layer(in_layer.trim_end_matches('+')),
+        waits: in_layer.ends_with('+'),
+        test,
+    }
+}
+
+fn runs(word: &str) -> Runs {
+    match word {
+        "gate" => Runs::Gate,
+        _ => Runs::AfterMerge(word.into()),
+    }
+}
+
+/// The result of one test layer, the exit code of a gate that holds it alone, and for a layer that
+/// may wait, where its result comes from.
+fn layer_case<'a>(mut words: impl Iterator<Item = &'a str>, is_late: bool) -> String {
+    let mut next = || words.next().expect("a layer case names each of its facts");
     let in_layer = layer(next());
     let code: Vec<bool> = next().trim_matches('-').chars().map(|c| c == 'c').collect();
     let pin = pin(next());
-    let (ran, mains, change) = (next(), next(), next());
-    let tests: Option<Vec<Test>> = list(ran).map(|tests| tests.into_iter().map(test).collect());
-    let mains = list(mains);
-    let change = list(change).unwrap_or_default().into_iter().map(|entry| {
-        let (in_layer, name) = entry.split_once(':').expect("an entry names its layer");
-        (layer(in_layer), name)
-    });
+    let (own, mains_runs, last) = if is_late {
+        (next(), next(), next())
+    } else {
+        ("gate", "gate", "?")
+    };
+    let (own, mains_runs) = (runs(own), (mains_runs != "?").then(|| runs(mains_runs)));
+    let (state, of_main) = last.split_once(':').unwrap_or((last, "-"));
+    let of_main = tests(of_main).unwrap_or_default();
+    let newest = match state {
+        "?" => Newest::Unknown,
+        "none" => Newest::Missing,
+        "passed" | "failed" => Newest::Finished {
+            passed: state == "passed",
+            tests: &of_main,
+        },
+        _ => panic!("no run reads {last}"),
+    };
+    let ran = tests(next());
+    let found: Option<Vec<bool>> = is_late
+        .then(|| list(next()))
+        .flatten()
+        .map(|found| found.into_iter().map(must_fail).collect());
+    let (mains, change) = (list(next()), list(next()));
+    let change: Vec<Chosen<&str>> = change.unwrap_or_default().into_iter().map(chosen).collect();
     let facts = LayerFacts {
         layer: in_layer,
         command: &words.collect::<Vec<_>>(),
         pin,
-        tests: tests.as_deref(),
+        runs: &own,
+        mains_runs: mains_runs.as_ref(),
+        newest,
+        tests: ran.as_deref(),
+        found: found.as_deref(),
         mains: mains.as_deref(),
-        change: &change.collect::<Vec<_>>(),
+        change: &change,
     };
     let result = layer_status(&code, &facts);
-    format!("{} {}", name(result), exit_code(&[result]))
+    let place = match source(facts.waits(), newest) {
+        _ if !is_late => "",
+        Source::Gate => " gate",
+        Source::Main => " main",
+        Source::Unknown => " unknown",
+    };
+    format!("{} {}{place}", name(result), exit_code(&[result]))
+}
+
+fn model_verdict(word: &str) -> Option<Verdict> {
+    match word {
+        "?" => None,
+        "holds" => Some(Verdict::Holds),
+        _ => Some(Verdict::Breaks(word.into())),
+    }
+}
+
+/// The test that a config of a model makes.
+fn model<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
+    let mut next = || words.next().expect("a model case has three words");
+    let (declared, gave) = (model_verdict(next()), model_verdict(next()));
+    let states = next().parse().expect("the states it looked at");
+    test_word(&model_test(declared.as_ref(), gave.as_ref(), states))
 }
 
 fn stage<'a>(words: impl Iterator<Item = &'a str>) -> String {
@@ -386,7 +460,9 @@ fn stage<'a>(words: impl Iterator<Item = &'a str>) -> String {
 }
 
 fn test_word(test: &Test) -> String {
-    format!("{}{}", if test.passed { "p" } else { "f" }, test.cases)
+    let result = if test.passed { "p" } else { "f" };
+    let must_fail = if test.must_fail { "!" } else { "" };
+    format!("{result}{}{must_fail}", test.cases)
 }
 
 /// The test that `dod prop` makes of the inputs it ran a script on.
@@ -490,7 +566,10 @@ fn answer(rule: &str, case: &str) -> String {
         words.map(|word| rule_status(&checks(word))).collect()
     };
     match (rule, first) {
-        ("R1" | "R2" | "R9" | "R13", "layer") => layer_case(words),
+        ("R1" | "R2" | "R9" | "R13", "layer") => layer_case(words, false),
+        ("R1" | "R2" | "R9" | "R13", "late") => layer_case(words, true),
+        ("R1", "pins") => pin_name(all_pins(&words.map(pin).collect::<Vec<_>>())).into(),
+        ("R13", "model") => model(words),
         ("R1" | "R13", "stage") => stage(words),
         ("R13", "prop") => prop(words.next().expect("a prop case names its inputs")),
         ("R1", "gate") => exit_code(&words.map(status).collect::<Vec<_>>()).to_string(),

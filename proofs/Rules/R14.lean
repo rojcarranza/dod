@@ -11,7 +11,7 @@ there is one or more, the text of each was read, each has an acceptance line, an
 test that ran, where every test of that name passed. A gate that holds the rule passes no sooner,
 whatever its other rules say. A name is a test's whole name or the end of one, from the start of a
 word on. A change with no issue, an issue with no acceptance line, a line with no test, a named test
-that failed, and one that no layer has all read as fail. An issue that could not be read, as with no
+that failed, and one that no layer ran all read as fail. An issue that could not be read, as with no
 network, reads as not run where nothing else is at fault. The proof takes the issues' lines and the
 runners' reports as given: that dod reads them rightly is shown by the samples in
 `crates/dod/tests/e2e_asked.rs`.

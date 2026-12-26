@@ -3,14 +3,18 @@ import Rules.R1
 /-
 R2: a change is never judged more loosely than main's settings or its own would judge it.
 Covers `stricter`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
-`left_out` and `layer_status` in `crates/core/src/lib.rs`. Secrets, and for each language each check
+`left_out` and `layer_status` in `crates/core/src/lib.rs`, and `waits` and `source` in
+`crates/core/src/after_merge.rs`. Secrets, and for each language each check
 of Format and Lint, run under the change's settings and under main's, and the gate lets the pair
 through exactly when it would let each through alone. A test layer reads as pass only when it would
 with main's command left out of account, and when each test that main's command finds on the change
-is one the change's commands run, a property test in the property layer. The proof takes the runs and
+is one the change's commands run, a property test in the property layer, and one that main runs in
+the gate in a layer of the gate. main's newest run after a merge counts only where main names the
+same workflow for that layer. The proof takes the runs and
 the tests found as given: that dod runs the tool under main's settings, and asks for the tests of
 main's command, is shown by the samples in `crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs`
-for Shell, `e2e_files.rs` for Secrets and `e2e_layers.rs` for the layers. Files reads no setting.
+for Shell, `e2e_files.rs` for Secrets, `e2e_layers.rs` for the layers and `e2e_after_merge.rs` for
+those that may wait for the merge. Files reads no setting.
 -/
 open Judge
 
@@ -27,8 +31,12 @@ theorem R2 :
         done [secretStatus pin own own] = true ∧ done [secretStatus pin mains mains] = true) ∧
     (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
       layerStatus code { facts with mains := some [] } = Status.pass ∧
-        ∃ mains, facts.mains = some mains ∧ ∀ test ∈ mains, ∃ entry ∈ facts.change,
-          entry.2 = test ∧ (facts.layer = Layer.property → entry.1 = Layer.property)) := by
+        ∃ mains, facts.mains = some mains ∧ ∀ test ∈ mains, ∃ chosen ∈ facts.change,
+          chosen.test = test ∧ (facts.layer = Layer.property → chosen.layer = Layer.property) ∧
+            (chosen.waits = true → facts.waits = true)) ∧
+    (∀ (code : List Bool) (facts : LayerFacts), layerStatus code facts = Status.pass →
+      (facts.runs = Runs.gate ∨ facts.mainsRuns ≠ some facts.runs) →
+        testsRun facts.layer facts.tests = some ToolRun.clean) := by
   have ran_both : ∀ (pin : Pin) (own mains : Option ToolRun),
       done [ranStatus pin (stricter own mains)] = true ↔
         done [ranStatus pin own] = true ∧ done [ranStatus pin mains] = true := by
@@ -46,7 +54,7 @@ theorem R2 :
   have same : ∀ run : Option ToolRun, stricter run run = run := by
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
-  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_⟩
+  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_⟩
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)
@@ -64,7 +72,10 @@ theorem R2 :
           cases has : runner facts.layer facts.command
           · rw [has] at named; contradiction
           · rfl
-        simp [some_named, own, pinned, keptRun, leftOut, stricter, ranStatus]
+        have none_left : keptRun { facts with mains := some [] } = some ToolRun.clean := rfl
+        have same_run : ownRun { facts with mains := some [] } = ownRun facts := rfl
+        rw [none_left, same_run, own]
+        simp [some_named, pinned, stricter, ranStatus]
       · contradiction
     · rcases known : facts.mains with _ | found
       · simp [keptRun, known] at mains
@@ -72,14 +83,30 @@ theorem R2 :
         simp only [keptRun, known, Option.map_some, Option.some.injEq] at mains
         split at mains
         · rename_i none_left
-          have kept : runs facts.layer facts.change test = true := by
-            cases has : runs facts.layer facts.change test
-            · have left : test ∈ leftOut facts.layer found facts.change :=
+          have kept : isRun facts.layer facts.waits facts.change test = true := by
+            cases has : isRun facts.layer facts.waits facts.change test
+            · have left : test ∈ leftOut facts.layer facts.waits found facts.change :=
                 List.mem_filter.mpr ⟨member, by simp [has]⟩
               rw [List.isEmpty_iff.mp none_left] at left
               contradiction
             · rfl
-          obtain ⟨entry, inside, same⟩ := List.any_eq_true.mp kept
-          simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at same
-          exact ⟨entry, inside, same.1, fun is => same.2.resolve_left (fun other => other is)⟩
+          obtain ⟨chosen, inside, same⟩ := List.any_eq_true.mp kept
+          simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+            Bool.not_eq_true'] at same
+          refine ⟨chosen, inside, same.1.1,
+            fun is => same.1.2.resolve_left (fun other => other is), fun late => ?_⟩
+          rcases same.2 with waiting | here
+          · exact waiting
+          · rw [late] at here
+            contradiction
         · contradiction
+  · intro code facts passed here
+    obtain ⟨_, _, own, _⟩ := layer_clean code facts passed
+    rcases own_clean facts own with ⟨_, ran⟩ | ⟨⟨waiting, _⟩, _⟩
+    · exact ran
+    · obtain ⟨_, workflow, runs, mains⟩ := waits_named _ _ _ waiting
+      rcases here with gate | other
+      · rw [runs] at gate
+        contradiction
+      · rw [runs, mains] at other
+        exact absurd rfl other

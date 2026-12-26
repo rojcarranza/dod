@@ -5,39 +5,55 @@ use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 
 use dod_core::{
-    File, Language, Layer, LayerFacts, Pin, RanTest, Status, Test, UNIT_MILLISECONDS, done,
-    layer_status, left_out, stage_tests,
+    Chosen, File, Language, Layer, LayerFacts, Pin, RanTest, Runs, Source, Status, Test,
+    UNIT_MILLISECONDS, done, layer_status, left_out, source, stage_tests, waits,
 };
 
+use crate::after_merge::{self, Newest};
 use crate::check::Outcome;
-use crate::files::text;
+use crate::files::{self, text};
+use crate::github::{Answer, Host};
 use crate::issues::{Issue, Wait};
 use crate::layer_table::{self, Command, Row};
 use crate::report::{self, Check, Fix, Listed, timed};
 use crate::runners::{Notes, Ran, Runners, Selection};
 use crate::sides::{Sides, Tree};
 use crate::toolchain::Toolchain;
-use crate::{languages, nextest, progress, rule_file};
+use crate::{languages, nextest, progress, rule_file, tlc};
 
 pub const RULE: &str = "tests run";
 
-/// The layers after the static one, stage by stage.
+/// The stages after the static layer whose tests show which lines ran.
 const STAGES: [&[Layer]; 2] = [&[Layer::Unit], &[Layer::Integration, Layer::Property]];
+/// The last stage: the slowest layers, and the only ones that may wait for the merge.
+const LAST: &[Layer] = &[Layer::EndToEnd, Layer::Model];
 
-/// The rule's checks, apart by what the first stage alone can judge.
+/// The rule's checks up to the last stage, apart by what the first stage alone can judge.
+#[derive(Default)]
 pub struct Judged {
     pub first: Vec<Check>,
     pub later: Vec<Check>,
     /// What cargo-nextest ran in the later stages, with the names of the tests in each.
     pub ran: Vec<(nextest::Selection, Vec<String>)>,
-    /// Every test that ran, whichever runner has it.
+    /// Why nothing that rests on every one of these layers can start, where one did not pass.
+    pub waits: Option<(Wait, Fix)>,
+}
+
+/// What the last stage gave, and what every layer gave together.
+pub struct Last {
+    pub checks: Vec<Check>,
+    /// Every test that ran here, whichever runner has it. Main's run of a layer adds none.
     pub tests: Vec<RanTest>,
     /// Why nothing that rests on every layer can start, where one did not pass.
     pub waits: Option<(Wait, Fix)>,
+    /// What GitHub answered for the layers that wait for the merge.
+    pub answers: Vec<Answer>,
 }
 
 /// What the layers are judged on.
 pub struct Project<'a> {
+    pub files: &'a files::Project,
+    pub host: &'a Host,
     pub root: &'a Path,
     pub names: &'a [String],
     pub tracked: &'a [File],
@@ -51,9 +67,9 @@ pub struct Project<'a> {
     pub notes: Notes<'a>,
 }
 
-/// `first` holds the other checks of the first stage, which are the static layer's tests.
-pub fn check(project: &Project, first: &[Check]) -> Judged {
-    let code = languages::code(project.root, project.tracked);
+/// Every stage but the last. `first` holds the other checks of the first stage, which are the
+/// static layer's tests.
+pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'a>) {
     let language = if languages::only(Language::Rust, project.tracked).is_empty() {
         Language::Shell
     } else {
@@ -61,88 +77,73 @@ pub fn check(project: &Project, first: &[Check]) -> Judged {
     };
     let table = text(project.root, project.names, rule_file::FILE)
         .and_then(|text| layer_table::read(text.as_deref(), language));
-    let layers = Layers {
+    let mut layers = Layers {
         project,
-        code: &code,
+        code: languages::code(project.root, project.tracked),
         runners: project.sides.map(|sides| Runners {
             project: project.root,
             tracked: project.tracked,
             tree: &sides.change.tree,
             toolchain: project.toolchain,
             notes: project.notes,
+            tlc: OnceCell::new(),
         }),
-        others: table.as_deref().unwrap_or_default(),
+        rows: Vec::new(),
         mains: mains(project, language),
         change: OnceCell::new(),
         ran: RefCell::default(),
         tests: RefCell::default(),
+        before: Vec::new(),
+        answers: RefCell::default(),
     };
-    let mut judged = Judged {
-        first: Vec::new(),
-        later: Vec::new(),
-        ran: Vec::new(),
-        tests: Vec::new(),
-        waits: None,
-    };
-    if !code.contains(&true) {
-        let status = layers.status(Layer::Static, &[], Pin::Matches, Gathered::default());
+    let mut judged = Judged::default();
+    if !layers.code.contains(&true) {
+        let status = layers.status(Layer::Static, None, Pin::Matches, Gathered::default());
         let outcome = Outcome::new(status, "no code is tracked".into());
         judged.first.push(entry(None, outcome));
-        return judged;
+        return (judged, layers);
     }
-    let rows = match &table {
-        Ok(rows) => rows,
+    match table {
+        Ok(rows) => layers.rows = rows,
         Err(why) => {
-            let status = layers.status(Layer::Static, &[], Pin::Matches, Gathered::default());
+            let status = layers.status(Layer::Static, None, Pin::Matches, Gathered::default());
             judged
                 .first
-                .push(entry(None, no_table(status, why, language)));
+                .push(entry(None, no_table(status, &why, language)));
             judged.waits = Some((
                 Wait::Stage(vec![RULE.into()]),
                 waits_for("the table of the test layers"),
             ));
-            return judged;
+            return (judged, layers);
         }
-    };
+    }
 
-    let results = report::results(first);
-    judged.first.push(layers.first(&rows[0], &results));
-    for row in &rows[1..] {
+    let (is_static_named, results) = (layers.rows[0].command.is_ok(), report::results(first));
+    judged.first.push(layers.first(&layers.rows[0], &results));
+    for row in &layers.rows[1..] {
         if let Err(fix) = layers.runs(row) {
-            let status = layers.status(row.layer, &[], Pin::Matches, Gathered::default());
+            let status = layers.status(row.layer, None, Pin::Matches, Gathered::default());
             judged
                 .first
                 .push(entry(Some(row.layer), bad_row(status, fix)));
         }
     }
-    judged.first[0].listed.extend(later_pieces(rows));
 
-    let mut before = named(&results);
+    layers.before = named(&results);
     // The static layer says again what the rules did, unless its own row is at fault.
-    let says_again = rows[0].command.is_ok() && !left(&before).is_empty();
-    before.extend(judged.first.iter().skip(says_again.into()).map(label));
+    let says_again = is_static_named && !left(&layers.before).is_empty();
+    let of_layers = judged.first.iter().skip(says_again.into()).map(label);
+    layers.before.extend(of_layers);
     for stage in STAGES {
-        let mut ran = Vec::new();
-        for row in rows.iter().filter(|row| stage.contains(&row.layer)) {
-            if let Ok(command) = layers.runs(row) {
-                ran.push(layers.judge(row.layer, command, &before));
-            }
-        }
-        // The layers that wait all name the one stage they wait for.
-        if left(&before).is_empty() {
-            before.extend(ran.iter().map(label));
-        }
-        judged.later.extend(ran);
+        judged.later.extend(layers.stage(stage));
     }
-    let left = left(&before);
     judged.waits = if project.only_static {
         Some((Wait::Gate, only_static()))
     } else {
-        (!left.is_empty()).then(|| (Wait::Stage(names(&before)), waits_for(&left)))
+        layers.unmet()
     };
     judged.ran = layers.ran.take();
-    judged.tests = layers.tests.take();
-    judged
+    (judged, layers)
 }
 
 /// Why nothing of the later stages runs under `--static`.
@@ -199,8 +200,8 @@ fn bad_row(status: Status, fix: Fix) -> Outcome {
 }
 
 /// For a command whose runner finds no test, since nothing is written in its language.
-fn no_files(layer: Layer, command: &Command, language: Language) -> Fix {
-    let language = languages::name(language);
+fn no_files(layer: Layer, command: &Command, language: Option<Language>) -> Fix {
+    let language = language.map_or("TLA+", languages::name);
     Fix {
         saw: format!(
             "`{}` of the {} layer runs {language} tests, and no {language} file is tracked",
@@ -210,25 +211,6 @@ fn no_files(layer: Layer, command: &Command, language: Language) -> Fix {
         cause: "a layer has at least one test that ran and passed".into(),
         write: "name a command whose runner runs this project's own tests".into(),
     }
-}
-
-/// The layers whose command is in order and that no version of dod runs so far.
-fn later_pieces(rows: &[Row]) -> Vec<Listed> {
-    let waits = |row: &&Row| matches!(row.layer, Layer::EndToEnd | Layer::Model);
-    rows.iter()
-        .filter(waits)
-        .filter_map(|row| {
-            let command = row.command.as_ref().ok()?;
-            Some(Listed {
-                saw: format!(
-                    "dod does not run the {} layer yet, `{}`",
-                    layer_table::name(row.layer),
-                    command.text
-                ),
-                write: "run it yourself, since no result of dod's says that it passes".into(),
-            })
-        })
-        .collect()
 }
 
 fn entry(layer: Option<Layer>, outcome: Outcome) -> Check {
@@ -249,39 +231,118 @@ fn entry(layer: Option<Layer>, outcome: Outcome) -> Check {
 
 /// What is known of one layer's tests, and of those that main's command finds.
 #[derive(Default)]
-struct Gathered {
+struct Gathered<'a> {
     tests: Option<Vec<(String, Test)>>,
+    /// The tests that the change's command finds, where main's run stands for the layer.
+    found: Option<Vec<bool>>,
     mains: Option<Vec<String>>,
+    /// Main's newest run, for a layer that waits for the merge.
+    newest: Option<&'a Newest>,
 }
 
-struct Layers<'a> {
+/// What one layer gave, where it was started or main's run was asked for.
+struct Known<'c> {
+    selection: &'c Selection,
+    /// `None` where the gate did not start the layer, and `Err` where its runner did not do its
+    /// work.
+    ran: Option<Result<Ran, ()>>,
+    /// The tests that the change's command finds, or why nobody knows, where main's run stands for
+    /// the layer.
+    found: Option<Result<Vec<bool>, String>>,
+    /// The tests that main's command finds on the change, or why nobody knows.
+    mains: Result<Vec<String>, String>,
+    /// The workflow of a layer that waits for the merge, and its newest run.
+    after: Option<(&'c str, Newest)>,
+    log: String,
+}
+
+pub struct Layers<'a> {
     project: &'a Project<'a>,
-    code: &'a [bool],
+    code: Vec<bool>,
     /// `None` when no file is tracked in a language that dod judges.
     runners: Option<Runners<'a>>,
-    /// The change's own table.
-    others: &'a [Row],
+    /// The change's own table, or no row where there is none to judge by.
+    rows: Vec<Row>,
     mains: Option<Vec<Row>>,
     /// Every test the change's commands choose, once a layer has to know it.
-    change: OnceCell<Result<Vec<(Layer, String)>, String>>,
+    change: OnceCell<Result<Vec<Chosen<String>>, String>>,
     ran: RefCell<Vec<(nextest::Selection, Vec<String>)>>,
     tests: RefCell<Vec<RanTest>>,
+    /// Every result of the stages so far.
+    before: Vec<(String, Status)>,
+    answers: RefCell<Vec<Answer>>,
 }
 
 impl Layers<'_> {
-    fn status(&self, layer: Layer, command: &[String], pin: Pin, known: Gathered) -> Status {
+    /// The last stage. It comes after the lines that the other layers ran are read, since its tests
+    /// count for none. `waits` is why it cannot start.
+    pub fn last(mut self, waits: Option<(Wait, Fix)>) -> Last {
+        // Bash takes several times as long where it notes each command.
+        if let Some(runners) = &mut self.runners {
+            runners.notes.shell = None;
+        }
+        Last {
+            checks: self.stage(LAST),
+            waits: waits.or_else(|| self.unmet()),
+            tests: self.tests.take(),
+            answers: self.answers.take(),
+        }
+    }
+
+    /// The stages so far that did not pass, for what starts once they did.
+    fn unmet(&self) -> Option<(Wait, Fix)> {
+        let left = left(&self.before);
+        (!left.is_empty()).then(|| (Wait::Stage(names(&self.before)), waits_for(&left)))
+    }
+
+    fn stage(&mut self, stage: &[Layer]) -> Vec<Check> {
+        let mut ran = Vec::new();
+        for row in self.rows.iter().filter(|row| stage.contains(&row.layer)) {
+            if let Ok(command) = self.runs(row) {
+                ran.push(self.judge(row.layer, command));
+            }
+        }
+        // The layers that wait all name the one stage they wait for.
+        if left(&self.before).is_empty() {
+            self.before.extend(ran.iter().map(label));
+        }
+        ran
+    }
+
+    /// `command` is `None` where the table names none that dod can start.
+    fn status(&self, layer: Layer, command: Option<&Command>, pin: Pin, known: Gathered) -> Status {
         let tests: Option<Vec<Test>> = known
             .tests
             .map(|tests| tests.into_iter().map(|(_, test)| test).collect());
+        let newest = known.newest.map(Newest::facts);
         let facts = LayerFacts {
             layer,
-            command,
+            command: command.map_or(&[], |command| &command.words),
             pin,
+            runs: command.map_or(&Runs::Gate, |command| &command.runs),
+            mains_runs: self.mains_command(layer).map(|command| &command.runs),
+            newest: newest.unwrap_or(dod_core::Newest::Unknown),
             tests: tests.as_deref(),
+            found: known.found.as_deref(),
             mains: known.mains.as_deref(),
             change: self.known_change(),
         };
-        layer_status(self.code, &facts)
+        layer_status(&self.code, &facts)
+    }
+
+    /// Main's command for a layer, where main is known and names one that dod can start.
+    fn mains_command(&self, layer: Layer) -> Option<&Command> {
+        let mut rows = self.mains.iter().flatten();
+        rows.find(|row| row.layer == layer)?.command.as_ref().ok()
+    }
+
+    /// The workflow that runs the layer after the merge, where main's table names it too.
+    fn waits<'c>(&self, layer: Layer, command: &'c Command) -> Option<&'c str> {
+        let mains = self.mains_command(layer).map(|command| &command.runs);
+        match &command.runs {
+            Runs::AfterMerge(workflow) if waits(layer, &command.runs, mains) => Some(workflow),
+            _ => None,
+        }
     }
 
     /// The row's command, where its runner has something in the project to run.
@@ -289,7 +350,7 @@ impl Layers<'_> {
         let command = row.command.as_ref().map_err(Fix::clone)?;
         let is_rust = matches!(&command.selection, Some(Selection::Nextest(_)));
         if is_rust && self.project.toolchain.is_none() {
-            return Err(no_files(row.layer, command, Language::Rust));
+            return Err(no_files(row.layer, command, Some(Language::Rust)));
         }
         Ok(command)
     }
@@ -299,7 +360,7 @@ impl Layers<'_> {
         let command = match &row.command {
             Ok(command) => command,
             Err(fix) => {
-                let status = self.status(row.layer, &[], Pin::Matches, Gathered::default());
+                let status = self.status(row.layer, None, Pin::Matches, Gathered::default());
                 return entry(Some(row.layer), bad_row(status, fix.clone()));
             }
         };
@@ -308,8 +369,9 @@ impl Layers<'_> {
             tests: stage_tests(&statuses)
                 .map(|tests| tests.into_iter().map(|t| (String::new(), t)).collect()),
             mains: Some(Vec::new()),
+            ..Gathered::default()
         };
-        let status = self.status(row.layer, &command.words, Pin::Matches, known);
+        let status = self.status(row.layer, Some(command), Pin::Matches, known);
         let mut waits = None;
         let mut outcome = if status == Status::Pass {
             let passed = statuses.iter().filter(|s| **s == Status::Pass).count();
@@ -345,39 +407,32 @@ impl Layers<'_> {
         }
     }
 
-    /// A layer of a later stage. `before` holds every result of the stages in front of it.
-    fn judge(&self, layer: Layer, command: &Command, before: &[(String, Status)]) -> Check {
-        let not_run = |fix: Fix| {
-            let status = self.status(layer, &command.words, Pin::Matches, Gathered::default());
-            entry(Some(layer), bad_row(status, fix))
+    /// A layer of a later stage.
+    fn judge(&self, layer: Layer, command: &Command) -> Check {
+        let waits = |wait: Wait, fix: Fix| {
+            let status = self.status(layer, Some(command), Pin::Matches, Gathered::default());
+            Check {
+                waits: Some(wait),
+                ..entry(Some(layer), Outcome::refused(status, fix, String::new()))
+            }
         };
-        let waits = |wait: Wait, fix: Fix| Check {
-            waits: Some(wait),
-            ..not_run(fix)
+        let selection = match &command.selection {
+            Some(selection) if !self.project.only_static => selection,
+            _ => return waits(Wait::Gate, only_static()),
         };
-        let Some(selection) = &command.selection else {
-            return not_run(Fix {
-                saw: format!("this version of dod does not run `{}`", command.text),
-                cause: "it runs the tests of cargo-nextest, bats and `dod prop` so far".into(),
-                write: "name a command that starts one of those, or wait for the version that \
-                        runs this one"
-                    .into(),
-            });
-        };
-        if self.project.only_static {
-            return waits(Wait::Gate, only_static());
-        }
-        let results: Vec<Status> = before.iter().map(|(_, status)| *status).collect();
+        let results: Vec<Status> = self.before.iter().map(|(_, status)| *status).collect();
         if !done(&results) {
-            return waits(Wait::Stage(names(before)), waits_for(&left(before)));
+            let stage = Wait::Stage(names(&self.before));
+            return waits(stage, waits_for(&left(&self.before)));
         }
 
         let (Some(sides), Some(runners)) = (self.project.sides, &self.runners) else {
             let known = Gathered {
                 tests: Some(Vec::new()),
                 mains: Some(Vec::new()),
+                ..Gathered::default()
             };
-            let status = self.status(layer, &command.words, Pin::Matches, known);
+            let status = self.status(layer, Some(command), Pin::Matches, known);
             let fix = no_files(layer, command, selection.language());
             return entry(Some(layer), bad_row(status, fix));
         };
@@ -385,75 +440,87 @@ impl Layers<'_> {
         let state = runners.state(selection, layer);
         let mut ran = None;
         let outcome = if let Some(fix) = state.fix {
-            let status = self.status(layer, &command.words, state.pin, Gathered::default());
+            let status = self.status(layer, Some(command), state.pin, Gathered::default());
             Outcome {
-                issues: state.issue.into_iter().collect(),
+                issues: state.issues,
                 ..Outcome::refused(status, fix, state.log)
             }
         } else {
-            let (outcome, took) = timed(|| self.tests(layer, command, selection, runners));
-            ran = Some(took);
+            let outcome;
+            (outcome, ran) = self.tests(layer, command, selection, runners);
             outcome
         };
         let mut check = entry(Some(layer), outcome);
         check.log = sides.plain(&check.log);
         sides.plain_issues(&mut check.issues);
         Check {
-            language: Some(languages::name(selection.language())),
+            language: selection.language().map(languages::name),
             tool: selection.tool(),
             tool_version: state.version,
-            files: languages::only(selection.language(), self.project.tracked),
+            files: match selection.language() {
+                Some(language) => languages::only(language, self.project.tracked),
+                None => runners.list(selection).unwrap_or_default(),
+            },
             ran,
             ..check
         }
     }
 
+    /// What the layer gave, and when its runner ran, where the gate started it.
     fn tests(
         &self,
         layer: Layer,
         command: &Command,
         selection: &Selection,
         runners: &Runners,
-    ) -> Outcome {
-        let (ran, log) = runners.run(selection, layer);
-        let mut listed = Vec::new();
-        let mains = self.of_main(layer, selection, runners, &mut listed);
-        let known = Gathered {
-            tests: ran.as_ref().ok().map(|ran| ran.tests.clone()),
-            mains: mains.as_ref().ok().cloned(),
-        };
-        let status = self.status(layer, &command.words, Pin::Matches, known);
-        let mut outcome = match (&ran, status) {
-            (Ok(ran), Status::Pass) => Outcome::new(status, passed(layer, ran)),
-            _ => {
-                let mut faults = Faults::default();
-                match &ran {
-                    Ok(ran) => faults.of_run(layer, command, ran, runners.tree),
-                    Err(()) => faults.unread(
-                        &format!(
-                            "{} left no report of the tests that agrees with how it ended",
-                            selection.tool()
-                        ),
-                        "mend what the log names",
-                    ),
-                }
-                match &mains {
-                    Ok(mains) => faults.of_main(&left_out(layer, mains, self.known_change())),
-                    Err(_) => faults.unread(
-                        "the tests of main's command for this layer could not be compared",
-                        "mend what the log names, or change the command in a change of its own",
-                    ),
-                }
-                let why = mains.as_ref().err().map_or("", String::as_str);
-                let log = format!("{log}{why}");
-                let (fix, issues) = faults.end(layer, &log);
-                Outcome {
-                    issues,
-                    ..Outcome::refused(status, fix, log)
-                }
+    ) -> (Outcome, Option<(u64, u64)>) {
+        let after = self.waits(layer, command).map(|workflow| {
+            let mut answers = self.answers.borrow_mut();
+            let Project { files, host, .. } = self.project;
+            let name = layer_table::name(layer);
+            let newest = after_merge::newest(files, host, &mut answers, workflow, name);
+            (workflow, newest)
+        });
+        let newest = after.as_ref().map(|(_, newest)| newest);
+        let place = source(
+            newest.is_some(),
+            newest.map_or(dod_core::Newest::Unknown, Newest::facts),
+        );
+        let (ran, log, took) = match place {
+            Source::Gate => {
+                let ((ran, log), took) = timed(|| runners.run(selection, layer));
+                (Some(ran), log, Some(took))
             }
+            Source::Main | Source::Unknown => (None, String::new(), None),
         };
-        if let Ok(ran) = &ran {
+        let known = Known {
+            selection,
+            ran,
+            // Main's run says nothing of the tests that the change holds.
+            found: (place == Source::Main).then(|| runners.found(selection)),
+            mains: self.of_main(layer, selection, runners),
+            after,
+            log,
+        };
+        let gathered = Gathered {
+            tests: known
+                .ran
+                .as_ref()
+                .and_then(|ran| Some(ran.as_ref().ok()?.tests.clone())),
+            found: known.found.as_ref().and_then(|found| found.clone().ok()),
+            mains: known.mains.as_ref().ok().cloned(),
+            newest: known.after.as_ref().map(|(_, newest)| newest),
+        };
+        let status = self.status(layer, Some(command), Pin::Matches, gathered);
+        let mut outcome = match (&known.ran, &known.after, status) {
+            (Some(Ok(ran)), _, Status::Pass) => Outcome::new(status, passed(layer, ran)),
+            (_, Some((workflow, newest)), Status::Pass) => {
+                Outcome::new(status, newest.says(workflow))
+            }
+            _ => self.refused(status, layer, command, runners, &known),
+        };
+        let Known { ran, after, .. } = known;
+        if let Some(Ok(ran)) = &ran {
             let tests = ran.tests.iter().map(|(name, test)| RanTest {
                 layer,
                 name: name.clone(),
@@ -467,14 +534,130 @@ impl Layers<'_> {
             }
             let faulty = failed(ran).len() + untried(layer, ran).len();
             outcome.counts = Some((ran.tests.len() - faulty, faulty));
-            listed.extend(slow(layer, ran));
+            outcome.listed.extend(slow(layer, ran));
         }
-        outcome.listed = listed;
-        outcome
+        outcome.listed.extend(self.not_held(layer));
+        outcome.listed.extend(self.here(layer, command, &after));
+        outcome.listed.extend(self.redeclared(selection, runners));
+        (outcome, took)
+    }
+
+    /// A layer that was started, or that main's run stands for, and that does not pass.
+    fn refused(
+        &self,
+        status: Status,
+        layer: Layer,
+        command: &Command,
+        runners: &Runners,
+        known: &Known,
+    ) -> Outcome {
+        let mut faults = Faults::default();
+        match (&known.ran, &known.after) {
+            (Some(Ok(ran)), _) => faults.of_run(layer, command, ran, runners.tree),
+            (Some(Err(())), _) => faults.unread(
+                &format!(
+                    "{} left no report of the tests that agrees with how it ended",
+                    known.selection.tool()
+                ),
+                "mend what the log names",
+            ),
+            (None, Some((workflow, newest))) => {
+                if let Newest::Unknown(gap) = newest {
+                    faults.alone(&newest.says(workflow), &gap.mend);
+                }
+            }
+            (None, None) => {}
+        }
+        match &known.found {
+            Some(Ok(found)) => faults.of_found(layer, command, found),
+            Some(Err(_)) => faults.unread(
+                &format!("dod cannot read every test that `{}` finds", command.text),
+                "mend what the log names",
+            ),
+            None => {}
+        }
+        match &known.mains {
+            Ok(mains) => {
+                let waits = known.after.is_some();
+                faults.of_main(&left_out(layer, waits, mains, self.known_change()));
+            }
+            Err(_) => faults.unread(
+                "the tests of main's command for this layer could not be compared",
+                "mend what the log names, or change the command in a change of its own",
+            ),
+        }
+        let mut log = known.log.clone();
+        let found = known.found.as_ref().and_then(|found| found.as_ref().err());
+        for why in [found, known.mains.as_ref().err()].into_iter().flatten() {
+            log.push_str(why);
+        }
+        let (fix, issues) = faults.end(layer, &log);
+        Outcome {
+            issues,
+            ..Outcome::refused(status, fix, log)
+        }
+    }
+
+    /// Main's row for the layer, where dod cannot start its command to learn which tests it finds.
+    fn not_held(&self, layer: Layer) -> Option<Listed> {
+        let row = self.mains.iter().flatten().find(|row| row.layer == layer)?;
+        let fix = row.command.as_ref().err()?;
+        Some(Listed {
+            saw: format!(
+                "the tests of main's command for this layer are not known: on main, {}",
+                fix.saw
+            ),
+            write: "see for yourself that its tests still run".into(),
+        })
+    }
+
+    /// Why the gate ran a layer that the change's table has run after the merge.
+    fn here(
+        &self,
+        layer: Layer,
+        command: &Command,
+        after: &Option<(&str, Newest)>,
+    ) -> Option<Listed> {
+        let Runs::AfterMerge(workflow) = &command.runs else {
+            return None;
+        };
+        match after {
+            None => Some(Listed {
+                saw: format!(
+                    "the gate ran this layer, because main's table does not have it run after the \
+                     merge in {workflow}"
+                ),
+                write: "nothing: once this table is on main, the layer waits for the merge".into(),
+            }),
+            Some((_, newest)) if source(true, newest.facts()) == Source::Gate => Some(Listed {
+                saw: format!("the gate ran this layer, because {}", newest.says(workflow)),
+                write: format!(
+                    "have {workflow} pass on main and keep its JUnit reports in an artifact named \
+                     {}, so that the next change need not run the layer here",
+                    layer_table::name(layer)
+                ),
+            }),
+            Some(_) => None,
+        }
+    }
+
+    /// The configs of a model that declare another verdict than on main.
+    fn redeclared(&self, selection: &Selection, runners: &Runners) -> Vec<Listed> {
+        let main = self
+            .project
+            .sides
+            .and_then(|sides| sides.main.as_ref().ok());
+        match (selection, main) {
+            (Selection::Tlc(chosen), Some(main)) => {
+                let configs = tlc::list(&runners.tree.root, chosen);
+                tlc::redeclared(&main.side.tree.root, &runners.tree.root, &configs)
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Every test of the change's commands, where a layer had to know them.
-    fn known_change(&self) -> &[(Layer, String)] {
+    fn known_change(&self) -> &[Chosen<String>] {
         let change = self.change.get().and_then(|known| known.as_ref().ok());
         change.map_or(&[], Vec::as_slice)
     }
@@ -485,21 +668,12 @@ impl Layers<'_> {
         layer: Layer,
         own: &Selection,
         runners: &Runners,
-        listed: &mut Vec<Listed>,
     ) -> Result<Vec<String>, String> {
-        let mains = self.mains.as_ref().ok_or("main was not found")?;
-        let row = mains.iter().find(|row| row.layer == layer);
-        let Some(Ok(command)) = row.map(|row| &row.command) else {
-            return Ok(Vec::new());
-        };
-        let Some(selection) = &command.selection else {
-            listed.push(Listed {
-                saw: format!(
-                    "main's command for this layer is `{}`, which this version of dod does not run",
-                    command.text
-                ),
-                write: "see for yourself that its tests still run".into(),
-            });
+        if self.mains.is_none() {
+            return Err("main was not found".into());
+        }
+        let command = self.mains_command(layer);
+        let Some(selection) = command.and_then(|command| command.selection.as_ref()) else {
             return Ok(Vec::new());
         };
         if selection == own {
@@ -507,13 +681,16 @@ impl Layers<'_> {
         }
         let change = self.change.get_or_init(|| {
             let mut change = Vec::new();
-            for row in self.others.iter() {
-                let command = row.command.as_ref().ok();
-                let runs = STAGES.iter().any(|stage| stage.contains(&row.layer));
-                if let Some(selection) = command.and_then(|c| c.selection.as_ref()).filter(|_| runs)
-                {
+            for row in &self.rows {
+                let Ok(command) = &row.command else { continue };
+                if let Some(selection) = &command.selection {
                     let tests = runners.list(selection)?;
-                    change.extend(tests.into_iter().map(|test| (row.layer, test)));
+                    let waits = self.waits(row.layer, command).is_some();
+                    change.extend(tests.into_iter().map(|test| Chosen {
+                        layer: row.layer,
+                        waits,
+                        test,
+                    }));
                 }
             }
             Ok(change)
@@ -525,7 +702,13 @@ impl Layers<'_> {
 
 fn passed(layer: Layer, ran: &Ran) -> String {
     let passed = format!("tests that passed: {}", ran.tests.len());
+    let must_fail = ran.tests.iter().filter(|(_, test)| test.must_fail).count();
     match ran.tests.iter().map(|(_, test)| test.cases).min() {
+        Some(fewest) if layer == Layer::Model => format!(
+            "configs that gave the verdict they declare: {}. Those that break a promise: \
+             {must_fail}. States that the smallest found: {fewest}",
+            ran.tests.len()
+        ),
         Some(fewest) if layer == Layer::Property => {
             format!("{passed}, each on {fewest} generated inputs or more")
         }
@@ -572,11 +755,16 @@ impl Faults {
         self.write.push(write.into());
     }
 
+    /// One that is an issue as it stands.
+    fn alone(&mut self, saw: &str, write: &str) {
+        self.add(saw, write);
+        self.issue(saw, write, Issue::default());
+    }
+
     /// One that only the log tells more of.
     fn unread(&mut self, saw: &str, write: &str) {
-        self.add(saw, write);
         self.from_log.push(self.issues.len());
-        self.issue(saw, write, Issue::default());
+        self.alone(saw, write);
     }
 
     fn issue(&mut self, saw: &str, write: &str, known: Issue) {
@@ -597,19 +785,32 @@ impl Faults {
         }
         let (failed, untried) = (failed(ran), untried(layer, ran));
         if !failed.is_empty() {
+            let (saw, each, write) = if layer == Layer::Model {
+                (
+                    "configs that did not give the verdict they declare",
+                    "did not give the verdict it declares",
+                    "mend the design, its spec or the config",
+                )
+            } else {
+                ("tests that failed", "failed", "mend the code or the test")
+            };
             self.add(
-                &format!("tests that failed: {}", failed.join(", ")),
-                "mend the code or the test that the log names",
+                &format!("{saw}: {}", failed.join(", ")),
+                &format!("{write} that the log names"),
             );
             for name in failed {
                 let said = ran.said.get(name).map_or("", String::as_str);
                 let known = failure(name, said, tree);
                 let own = known.name.clone().unwrap_or_default();
-                self.issue(&format!("{own} failed"), "mend the code or the test", known);
+                self.issue(&format!("{own} {each}"), write, known);
             }
         }
+        let must_fail = ran.tests.iter().any(|(_, test)| test.must_fail);
+        if layer == Layer::Model && !ran.tests.is_empty() && !must_fail {
+            self.none_breaks();
+        }
         if !untried.is_empty() {
-            let write = match command.selection.as_ref().map(Selection::language) {
+            let write = match command.selection.as_ref().and_then(Selection::language) {
                 Some(Language::Shell) => {
                     "write them as scripts that `dod prop` runs, or move them to another layer"
                 }
@@ -629,10 +830,32 @@ impl Faults {
         }
     }
 
+    /// A model that shows nowhere that it can fail.
+    fn none_breaks(&mut self) {
+        self.alone(
+            "no config there has to break a promise",
+            "add a config that leaves out the step that keeps a promise, with the line \
+             `\\* Verdict: breaks <name>` for that promise",
+        );
+    }
+
+    /// The tests that the change's command finds, where main's run stands for the layer.
+    fn of_found(&mut self, layer: Layer, command: &Command, found: &[bool]) {
+        if found.is_empty() {
+            self.alone(
+                &format!("`{}` finds no test in this change", command.text),
+                "add a test that the command finds",
+            );
+        } else if layer == Layer::Model && !found.contains(&true) {
+            self.none_breaks();
+        }
+    }
+
     fn of_main(&mut self, left: &[&String]) {
         let left: Vec<&str> = left.iter().map(|name| name.as_str()).collect();
         if !left.is_empty() {
-            let write = "have the change's commands run them too, and a property test in the property layer";
+            let write = "have the change's commands run them too, a property test in the property \
+                         layer and one that main runs in the gate in a layer of the gate";
             self.add(
                 &format!(
                     "tests that main's command runs and the change's do not: {}",
@@ -653,15 +876,21 @@ impl Faults {
         }
         let fix = Fix {
             saw: self.saw.join("; "),
-            cause: format!(
-                "a layer passes when a test of it ran, every one passed{}, and none that main's \
-                 command runs is left out",
-                if layer == Layer::Property {
-                    " on generated inputs"
-                } else {
-                    ""
-                }
-            ),
+            cause: match layer {
+                Layer::Model => "a model passes when each config gives the verdict it declares, \
+                                 one of them breaks a promise, and none that main's command runs \
+                                 is left out"
+                    .into(),
+                _ => format!(
+                    "a layer passes when a test of it ran, every one passed{}, and none that \
+                     main's command runs is left out",
+                    if layer == Layer::Property {
+                        " on generated inputs"
+                    } else {
+                        ""
+                    }
+                ),
+            },
             write: format!("{}, then run dod check again", self.write.join("; ")),
         };
         for issue in &mut self.issues {

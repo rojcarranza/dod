@@ -1,10 +1,11 @@
-//! Scripts with a test in each layer that dod runs.
+//! Scripts with a test in each layer that needs no model.
 
 use crate::asks::asks;
 use crate::common::Sample;
+use crate::models::MODELS;
 use crate::shell_tools::{BATS_LAYERS, shell_pins, version};
 
-/// Three lines of code. The files after it hold 3, 2, 2 and 3.
+/// Three lines of code. The files after it hold 3, 2, 2, 1 and 3.
 pub const TRIM: &str = "\
 trim() {
 	local text=$1
@@ -31,6 +32,11 @@ pub const PROGRAM: &str = "\
 source lib/trim.bash
 trim \"$1\"
 ";
+pub const END_TO_END: &str = "\
+@test \"a line that is trimmed can be compared\" {
+	[ \"$(bash trim.sh ' a')\" = \"$(bash trim.sh 'a ')\" ]
+}
+";
 pub const PROPERTY: &str = "\
 #!/usr/bin/env bash
 # What is trimmed once has nothing left to trim.
@@ -50,8 +56,8 @@ pub fn pins() -> String {
     format!("{}bats {bats}\ngem:bashcov {bashcov}\n", shell_pins())
 }
 
-/// main holds a script with one test in each layer that dod runs, all of which pass. `on_main`
-/// adds to main's files, and the branch adds `change`.
+/// main holds a script with one test in each layer that needs no model, all of which pass, and a
+/// model that waits for the merge. `on_main` adds to main's files, and the branch adds `change`.
 pub fn scripts_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
     let pins = pins();
     let mut main = vec![
@@ -62,7 +68,9 @@ pub fn scripts_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Samp
         (IN_UNIT, UNIT),
         (IN_INTEGRATION, INTEGRATION),
         (IN_PROPERTY, PROPERTY),
+        ("tests/e2e/trim.bats", END_TO_END),
     ];
+    main.extend_from_slice(&MODELS);
     main.extend_from_slice(on_main);
     let sample = Sample::beside(&main, change);
     asks(&sample, "- [ ] It trims a text. Test: trims both ends\n");

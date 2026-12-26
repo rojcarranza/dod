@@ -2,15 +2,26 @@ import Rules.Judge
 
 /-
 Reads the cases about test layers, which R1, R2, R9 and R13 share. No proof rests on it.
-  layer <layer> <code> <pin> <tests> <main's> <change's> <command>...
+  layer <layer> <code> <pin> <tests> <main's> <change's> <command>...   a layer of the gate
     <code> has one letter for each tracked file: `c` for code and `n` for none, or `-` for no file
-    <tests> is `?` for no report, `-` for a report of none, or tests split by `,`: `p` or `f`, and
-    then the inputs tried
+    <tests> is `?` for no report, `-` for a report of none, or tests split by `,`: `p` or `f`, then
+      the inputs tried, and then `!` for a config of a model that has to break a promise
     <main's> is `?` for not known, `-` for none, or names split by `,`
-    <change's> is `-` for none, or <layer>:<name> split by `,`
+    <change's> is `-` for none, or <layer>:<name> split by `,`, or <layer>+:<name> for a test of a
+      layer that waits for the merge
+  late <layer> <code> <pin> <runs> <main's runs> <newest> <tests> <found> <main's> <change's>
+      <command>...   a layer that may wait for the merge
+    <runs> is `gate`, or the name of the workflow that runs the layer after the merge, and
+    <main's runs> is `?` where main's table says nothing
+    <newest> is `?` for no answer, `none` for no run, or `passed` or `failed`, `:` and its tests
+    <found> is what the change's own command finds: `?` for not known, `-` for none, or tests split
+      by `,`: `t`, or `t!` for a config of a model that has to break a promise
   stage <status>...   the tests of the static layer, written as above
   prop <held>   the test that `dod prop` makes of its runs, written as above. <held> has one letter
     for each generated input: `h` for one it held for and `f` for one it failed on, or `-` for none
+  model <declared> <gave> <states>   the test that a config of a model makes, written as above. A
+    verdict is `holds`, the name of what breaks, or `?` for none
+  pins <pin>...   the state of a tool that comes with these pins
 -/
 namespace LayerCase
 open Judge
@@ -54,14 +65,42 @@ def known (word : String) (read : String → IO α) : IO (Option (List α)) :=
   if word = "?" then pure none else some <$> list word read
 
 def test (word : String) : IO Test := do
-  let some cases := (word.drop 1).toNat? | throw <| IO.userError s!"no test reads {word}"
-  if word.startsWith "p" then return { passed := true, cases }
-  if word.startsWith "f" then return { passed := false, cases }
+  let mustFail := word.endsWith "!"
+  let number := ((word.splitOn "!").headD "").drop 1
+  let some cases := number.toNat? | throw <| IO.userError s!"no test reads {word}"
+  if word.startsWith "p" then return { passed := true, cases, mustFail }
+  if word.startsWith "f" then return { passed := false, cases, mustFail }
   throw <| IO.userError s!"no test reads {word}"
 
-def entry (word : String) : IO (Layer × String) := do
-  let [inLayer, named] := word.splitOn ":" | throw <| IO.userError s!"no entry reads {word}"
-  return (← layer inLayer, named)
+def mustFail : String → IO Bool
+  | "t" => pure false
+  | "t!" => pure true
+  | word => throw <| IO.userError s!"no test found reads {word}"
+
+def entry (word : String) : IO Chosen := do
+  let [inLayer, test] := word.splitOn ":" | throw <| IO.userError s!"no entry reads {word}"
+  let named := (inLayer.splitOn "+").headD ""
+  return { layer := ← layer named, waits := inLayer.endsWith "+", test }
+
+def runs (word : String) : Runs := if word = "gate" then .gate else .afterMerge word
+
+def newest (word : String) : IO Newest := do
+  match word.splitOn ":" with
+  | ["?"] => return .unknown
+  | ["none"] => return .missing
+  | ["passed", tests] => return .finished true (← list tests test)
+  | ["failed", tests] => return .finished false (← list tests test)
+  | _ => throw <| IO.userError s!"no run reads {word}"
+
+def verdict : String → Option Verdict
+  | "?" => none
+  | "holds" => some .holds
+  | word => some (.breaks word)
+
+def pinName : Pin → String
+  | .matches => "matches"
+  | .differs => "differs"
+  | .absent => "absent"
 
 def code (word : String) : List Bool := if word = "-" then [] else word.toList.map (· == 'c')
 
@@ -69,16 +108,35 @@ def tests : Option (List Test) → String
   | none => "?"
   | some [] => "-"
   | some tests =>
-    ",".intercalate (tests.map fun test => s!"{if test.passed then "p" else "f"}{test.cases}")
+    ",".intercalate (tests.map fun test =>
+      s!"{if test.passed then "p" else "f"}{test.cases}{if test.mustFail then "!" else ""}")
 
-/-- The answer to a case that starts with one of the three words above. -/
+/-- The answer to a case that starts with one of the words above. -/
 def answer : List String → IO (Option String)
   | "layer" :: inLayer :: files :: state :: ran :: mains :: change :: command => do
     let facts : LayerFacts := {
-      layer := ← layer inLayer, command, pin := ← pin state, tests := ← known ran test,
+      layer := ← layer inLayer, command, pin := ← pin state, runs := .gate,
+      mainsRuns := some .gate, newest := .unknown, tests := ← known ran test, found := none,
       mains := ← known mains pure, change := ← list change entry }
     let result := layerStatus (code files) facts
     return some s!"{name result} {exitCode [result]}"
+  | "late" :: inLayer :: files :: state :: own :: other :: last :: ran :: found :: mains ::
+      change :: command => do
+    let facts : LayerFacts := {
+      layer := ← layer inLayer, command, pin := ← pin state, runs := runs own,
+      mainsRuns := if other = "?" then none else some (runs other), newest := ← newest last,
+      tests := ← known ran test, found := ← known found mustFail, mains := ← known mains pure,
+      change := ← list change entry }
+    let result := layerStatus (code files) facts
+    let place := match facts.source with
+      | .gate => "gate"
+      | .main => "main"
+      | .unknown => "unknown"
+    return some s!"{name result} {exitCode [result]} {place}"
+  | ["model", declared, gave, states] => do
+    let some states := states.toNat? | throw <| IO.userError s!"no number reads {states}"
+    return some (tests (some [modelTest (verdict declared) (verdict gave) states]))
+  | "pins" :: states => return some (pinName (allPins (← states.mapM pin)))
   | ["prop", held] =>
     let held := if held = "-" then [] else held.toList.map (· == 'h')
     return some (tests (some [propTest held]))
