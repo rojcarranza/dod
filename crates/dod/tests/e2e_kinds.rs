@@ -103,7 +103,7 @@ fn doubles_nothing() {
     bolero::check!()
         .with_iterations(0)
         .for_each(|bytes: &[u8]| {
-            assert_eq!(sample::double(bytes.len() as u32) % 2, 0);
+            let _ = sample::double(bytes.len() as u32);
         });
 }
 ";
@@ -154,6 +154,10 @@ fn doubles_nothing() {
     assert_eq!(contract["layer"], "contract");
     assert_eq!(contract["tool_version"], subcommand("semver-checks"));
     assert_eq!(layer(&report, "fuzz")["tool"], "cargo-nextest");
+    // CHG-4: a fuzz test that asserts nothing still checks that the code does not crash.
+    let honest = check_of(&report, "honest tests", "dod");
+    assert_eq!(honest["result"], "pass");
+    assert_eq!(honest["listed"], serde_json::json!([]));
     // RUN-5: the tests ran in a copy, and so did what gave them their inputs.
     assert_eq!(sample.git(&["status", "--porcelain", "--ignored"]), "");
 }
