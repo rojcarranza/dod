@@ -192,7 +192,7 @@ fn r3_code_that_does_not_look_like_a_change_to_rust_still_counts() {
     let library = format!(
         "#[path = \"other.txt\"]\npub mod other;\npub mod padded;\n\n\
          pub fn steps(n: u32) -> u32 {{\n    include!(\"steps.inc\")\n}}\n\
-         include!(concat!(\"table\", \".inc\"));\n\n{DOUBLE}"
+         include!(concat!(\"table\", \".inc\"));\n\n// \0\n{DOUBLE}"
     );
     let steps =
         "if n > 1 {\n    #[cfg(windows)]\n    let n = n + 2;\n    n * 2\n} else {\n    n\n}\n";

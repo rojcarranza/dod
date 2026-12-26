@@ -59,8 +59,8 @@ fn regular(tree: &Tree, name: &str) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(text))
 }
 
-/// The lines of `to` that `from` lacks. Nothing that this computer or the project says of a diff
-/// counts, such as `-diff` in `.gitattributes`, which would make a text read as a binary.
+/// The lines of `to` that `from` lacks. No setting of Git on this computer counts, and `--text` has
+/// it compare a source with a zero byte in a comment, which it takes for a binary otherwise.
 fn added(at: &Path, from: &Path, to: &Path) -> Result<BTreeSet<usize>, String> {
     let mut diff = files::command(Some(&at.to_path_buf()));
     diff.env("GIT_CEILING_DIRECTORIES", at.parent().unwrap_or(at))
