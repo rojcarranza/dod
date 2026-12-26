@@ -6,6 +6,9 @@ Reads the cases about coverage, which R3, R4 and R9 share. No proof rests on it.
   reach <line> <hits>            what the tests did with one changed line
   once <command> <line>,<line>... <hits>   the hits once the command counts at the same lines
     whichever line Bash named
+  counted <whose> <line> <hits> <hits>   what the tests did with a changed line, where the hits are
+    those before the end-to-end layer ran and those after it, and <whose> is `test` in a file of
+    tests alone and `product` in any other
   enough <ran> <of>              whether so many of the lines that count are enough
   coverage <pin> <measured> <file>...   the result, the exit code of a gate that holds it alone, and
     the lines that ran out of those that count
@@ -67,6 +70,9 @@ def answer : List String → IO (Option String)
   | ["once", over, lines, held] => do
     let lines ← LayerCase.list lines changed
     return some (hitsWord (countOnce (← command over) lines (← hits held)))
+  | ["counted", whose, line, before, after] => do
+    let held := counted (whose = "test") (← hits before) (← hits after)
+    return some (reachName (reach (← changed line) held))
   | ["enough", ran, of] =>
     return some (if isEnough (← number ran, ← number of) then "enough" else "too-few")
   | "coverage" :: pin :: measured :: files => do

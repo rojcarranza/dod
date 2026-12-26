@@ -57,7 +57,7 @@ impl<'a> Included<'a> {
 
 /// Whether the name at the end of this text stands where one takes in code: after `include!`, whose
 /// name may be put together over a few lines, or after a `path`, in Rust or in a manifest.
-fn takes_in(before: &str) -> bool {
+pub fn takes_in(before: &str) -> bool {
     let mut lines = before.rsplit('\n');
     let is_path = lines.next().is_some_and(|line| {
         let line = line.trim_start();
