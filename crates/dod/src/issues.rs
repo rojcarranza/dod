@@ -188,15 +188,22 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
             let mut rules = vec![tests_run::RULE];
             let too = others.extract_if(.., |(_, before)| *before == left);
             rules.extend(too.map(|(rule, _)| rule));
-            let starts = if rules.len() == 1 { "starts" } else { "start" };
-            out.push(format!("{} {starts} {}", and(&rules), once(left)));
+            out.push(start(&rules, left));
         } else {
             out.push(format!("{} tests start {}", and(&layers), once(left)));
         }
     }
-    let others = others.into_iter();
-    out.extend(others.map(|(rule, left)| format!("{rule} starts {}", once(left))));
+    while let Some((_, left)) = others.first().copied() {
+        let same = others.extract_if(.., |(_, before)| *before == left);
+        let rules: Vec<&str> = same.map(|(rule, _)| rule).collect();
+        out.push(start(&rules, left));
+    }
     out
+}
+
+fn start(rules: &[&str], left: &[String]) -> String {
+    let starts = if rules.len() == 1 { "starts" } else { "start" };
+    format!("{} {starts} {}", and(rules), once(left))
 }
 
 /// What has to be met first, in words.
@@ -299,6 +306,7 @@ mod tests {
             lines: BTreeMap::new(),
             standing: Standing::of(&Ok(Vec::new())),
             answers: Vec::new(),
+            github_issues: Vec::new(),
             only_static: false,
             code: 0,
         };

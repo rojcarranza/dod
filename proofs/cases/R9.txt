@@ -3654,3 +3654,113 @@ coverage absent file 1:-:-,3:-:-,4:-:m,5:-:m,6:-:-,7:6-7:-,10:-:-,11:-:-,12:-:-/
 coverage matches file 3:-:-,9:-:-,10:-:m/5:1,6:7,7:7,8:0,10:1 1:-:-,2:-:-,4:3-5:-,6:-:-,7:-:-,8:-:-,10:-:-,11:-:-,12:-:-/2:1,4:7,5:0,7:1,11:0
 coverage absent none 1:1-3:-,2:-:-,3:-:-,4:-:-,5:-:-,7:-:-,8:-:m,12:-:-/3:1,4:0,5:1,6:1,7:7,9:0,10:1,11:0
 coverage differs file 2:-:m,3:-:-,5:-:-,7:-:-,8:-:-,9:-:-,11:-:-/1:1,3:0,6:1,7:1,9:0,10:7,12:7
+asked all - unknown
+asked all -
+asked all - ?
+asked all - -
+asked all - !
+asked all - doubles_two
+asked all - doubles_three
+asked all - doubles_two,doubles_three
+asked all - doubles_two -
+asked all - ? doubles_two
+asked all - doubles_two ?
+asked all unit=sample+tests::doubles_two=p0 unknown
+asked all unit=sample+tests::doubles_two=p0
+asked all unit=sample+tests::doubles_two=p0 ?
+asked all unit=sample+tests::doubles_two=p0 -
+asked all unit=sample+tests::doubles_two=p0 !
+asked all unit=sample+tests::doubles_two=p0 doubles_two
+asked all unit=sample+tests::doubles_two=p0 doubles_three
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=f0 unknown
+asked all unit=sample+tests::doubles_two=f0
+asked all unit=sample+tests::doubles_two=f0 ?
+asked all unit=sample+tests::doubles_two=f0 -
+asked all unit=sample+tests::doubles_two=f0 !
+asked all unit=sample+tests::doubles_two=f0 doubles_two
+asked all unit=sample+tests::doubles_two=f0 doubles_three
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 doubles_two -
+asked all unit=sample+tests::doubles_two=f0 ? doubles_two
+asked all unit=sample+tests::doubles_two=f0 doubles_two ?
+asked all property=sample::prop_double+doubles_any=p0 unknown
+asked all property=sample::prop_double+doubles_any=p0
+asked all property=sample::prop_double+doubles_any=p0 ?
+asked all property=sample::prop_double+doubles_any=p0 -
+asked all property=sample::prop_double+doubles_any=p0 !
+asked all property=sample::prop_double+doubles_any=p0 doubles_two
+asked all property=sample::prop_double+doubles_any=p0 doubles_three
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 doubles_two -
+asked all property=sample::prop_double+doubles_any=p0 ? doubles_two
+asked all property=sample::prop_double+doubles_any=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 unknown
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two ?
+asked some - unknown
+asked some -
+asked some - ?
+asked some - -
+asked some - !
+asked some - doubles_two
+asked some - doubles_three
+asked some - doubles_two,doubles_three
+asked some - doubles_two -
+asked some - ? doubles_two
+asked some - doubles_two ?
+asked some unit=sample+tests::doubles_two=p0 unknown
+asked some unit=sample+tests::doubles_two=p0
+asked some unit=sample+tests::doubles_two=p0 ?
+asked some unit=sample+tests::doubles_two=p0 -
+asked some unit=sample+tests::doubles_two=p0 !
+asked some unit=sample+tests::doubles_two=p0 doubles_two
+asked some unit=sample+tests::doubles_two=p0 doubles_three
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=f0 unknown
+asked some unit=sample+tests::doubles_two=f0
+asked some unit=sample+tests::doubles_two=f0 ?
+asked some unit=sample+tests::doubles_two=f0 -
+asked some unit=sample+tests::doubles_two=f0 !
+asked some unit=sample+tests::doubles_two=f0 doubles_two
+asked some unit=sample+tests::doubles_two=f0 doubles_three
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 doubles_two -
+asked some unit=sample+tests::doubles_two=f0 ? doubles_two
+asked some unit=sample+tests::doubles_two=f0 doubles_two ?
+asked some property=sample::prop_double+doubles_any=p0 unknown
+asked some property=sample::prop_double+doubles_any=p0
+asked some property=sample::prop_double+doubles_any=p0 ?
+asked some property=sample::prop_double+doubles_any=p0 -
+asked some property=sample::prop_double+doubles_any=p0 !
+asked some property=sample::prop_double+doubles_any=p0 doubles_two
+asked some property=sample::prop_double+doubles_any=p0 doubles_three
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 doubles_two -
+asked some property=sample::prop_double+doubles_any=p0 ? doubles_two
+asked some property=sample::prop_double+doubles_any=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 unknown
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two ?

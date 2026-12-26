@@ -1,17 +1,18 @@
 //! Answers the proof cases with the shipped functions. It is no command of dod.
 //! The case formats are described in the `.lean` file beside each rule's cases in `proofs/cases/`,
-//! those about test layers in `proofs/Rules/LayerCase.lean`, and those about coverage in
-//! `proofs/Rules/CoverageCase.lean`.
+//! those about test layers in `proofs/Rules/LayerCase.lean`, those about coverage in
+//! `proofs/Rules/CoverageCase.lean`, and those about what was asked for in
+//! `proofs/Rules/AcceptanceCase.lean`.
 
 use std::io::BufRead;
 
 use dod_core::{
     Age, Block, Changed, Command, Covered, File, FileState, Finding, Given, Held, Hits, Language,
-    Layer, LayerFacts, Part, Pin, Reach, Release, Share, Status, Test, ToolRun, Version, age,
-    block_state, count_once, coverage_status, done, exit_code, file_state, files_status, is_enough,
-    is_lower, layer_status, lint_status, new_findings, pin_state, prop_test, proven_merge_status,
-    reach, release_status, rule_file_status, rule_status, score, secret_status, share, stage_tests,
-    stricter, tool_status,
+    Layer, LayerFacts, Lines, Part, Pin, RanTest, Reach, Release, Share, Status, Test, ToolRun,
+    Version, age, asked_status, block_state, count_once, coverage_status, done, exit_code,
+    file_state, files_status, is_enough, is_lower, is_named, layer_status, lint_status,
+    new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
+    rule_file_status, rule_status, score, secret_status, share, stage_tests, stricter, tool_status,
 };
 
 fn status(word: &str) -> Status {
@@ -451,6 +452,37 @@ fn coverage<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
     format!("{} {} {ran}/{of}", name(result), exit_code(&[result]))
 }
 
+/// `<layer>=<name>=<test>`, where a name has `+` for each space.
+fn ran_test(word: &str) -> RanTest {
+    let [in_layer, name, ran] = word.split('=').collect::<Vec<_>>()[..] else {
+        panic!("no test reads {word}")
+    };
+    RanTest {
+        layer: layer(in_layer),
+        name: name.replace('+', " "),
+        test: test(ran),
+    }
+}
+
+/// `?` is an issue that could not be read, and `!` a line of one that names no test.
+fn lines(word: &str) -> Option<Lines> {
+    let name = |line: &str| (line != "!").then(|| line.replace('+', " "));
+    list(word).map(|lines| lines.into_iter().map(name).collect())
+}
+
+/// The result of What was asked for, and the exit code of a gate that holds it alone.
+fn asked<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
+    let mut next = || words.next().expect("a case names the layers and the tests");
+    let (is_whole, ran) = (next() == "all", next());
+    let ran = list(ran).unwrap_or_default().into_iter();
+    let issues: Vec<&str> = words.collect();
+    let issues: Option<Vec<Option<Lines>>> =
+        (issues != ["unknown"]).then(|| issues.into_iter().map(lines).collect());
+    let ran: Vec<RanTest> = ran.map(ran_test).collect();
+    let result = asked_status(issues.as_deref(), &ran, is_whole);
+    format!("{} {}", name(result), exit_code(&[result]))
+}
+
 fn answer(rule: &str, case: &str) -> String {
     let mut words = case.split_whitespace();
     let first = words.next().expect("a case has at least one word");
@@ -524,6 +556,14 @@ fn answer(rule: &str, case: &str) -> String {
             };
             let enough = is_enough(share);
             if enough { "enough" } else { "too-few" }.to_string()
+        }
+        ("R9" | "R14", "asked") => asked(words),
+        ("R14", "named") => {
+            let mut next = || words.next().map(|word| word.replace('+', " "));
+            let (test, name) = (next(), next());
+            let test = test.expect("a naming case has a test");
+            let is_name = is_named(&test, &name.expect("a naming case has a name"));
+            if is_name { "yes" } else { "no" }.to_string()
         }
         ("R8", _) => rule_file(case),
         ("R9", "rule") => {

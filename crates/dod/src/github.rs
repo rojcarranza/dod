@@ -1,10 +1,11 @@
-//! What dod reads from GitHub: its own releases, and main's newest commit and merge rule for the
-//! project. It only reads, through the `curl` of this computer, and sends no project content.
+//! What dod reads from GitHub: its own releases, and for the project main's newest commit, the merge
+//! rule there and the issues that the change names. It only reads, through the `curl` of this
+//! computer, and sends no project content.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned, de::IgnoredAny};
 
 use crate::files::Project;
 use crate::report::{checksum, timed};
@@ -28,15 +29,19 @@ pub struct Answer {
 #[derive(Clone)]
 pub struct Gap {
     pub why: String,
-    pub write: String,
+    pub mend: String,
 }
 
 impl Gap {
-    fn new(why: impl Into<String>, write: &str) -> Self {
+    fn new(why: impl Into<String>, mend: &str) -> Self {
         Self {
             why: why.into(),
-            write: format!("{write}, then run dod again"),
+            mend: mend.into(),
         }
+    }
+
+    pub fn write(&self) -> String {
+        format!("{}, then run dod again", self.mend)
     }
 }
 
@@ -154,6 +159,49 @@ pub fn ask(project: &Project) -> Host {
     }
 }
 
+#[derive(Deserialize)]
+struct Issue {
+    number: u64,
+    /// `null` for an issue with no text.
+    body: Option<String>,
+    /// GitHub counts pull requests among the issues, and marks them by this.
+    pull_request: Option<IgnoredAny>,
+}
+
+/// The text of an issue of the project, or `None` where the number is a pull request's.
+pub fn issue(
+    answers: &mut Vec<Answer>,
+    repository: &str,
+    number: u64,
+) -> Result<Option<String>, Gap> {
+    let issue = get(answers, &format!("repos/{repository}/issues/{number}"));
+    let issue: Issue = issue.map_err(|gap| {
+        match answers.last().and_then(|answer| answer.status) {
+            // The project itself was read, so more often the number is wrong than the token.
+            Some(404 | 410) => Gap::new(
+                gap.why,
+                "name an issue that is there, or set GH_TOKEN to a token that can read the issues",
+            ),
+            _ => gap,
+        }
+    })?;
+    // GitHub sends a question about an issue that was moved on to where it is now.
+    if issue.number != number {
+        return Err(Gap::new(
+            "it was moved to another project",
+            "name an issue of this project",
+        ));
+    }
+    let is_issue = issue.pull_request.is_none();
+    Ok(is_issue.then(|| issue.body.unwrap_or_default()))
+}
+
+/// How many answers came.
+pub fn came(answers: &[Answer]) -> usize {
+    let came = answers.iter().filter(|answer| answer.status.is_some());
+    came.count()
+}
+
 /// The tag of each release of dod, without drafts and trial releases.
 pub fn releases(answers: &mut Vec<Answer>) -> Result<Vec<String>, Gap> {
     let releases: Vec<Release> = get(answers, &format!("repos/{DOD}/releases?per_page=100"))?;
@@ -244,6 +292,7 @@ fn refusal(status: u16, body: &[u8]) -> Gap {
         403 | 429 if limited => "GitHub's limit of requests is used up for now".into(),
         401 => "GitHub refused the token (401)".into(),
         404 => "GitHub shows nothing there, or only to a token that may read it (404)".into(),
+        410 => "what was there is deleted (410)".into(),
         _ => format!("GitHub refused to answer ({status})"),
     };
     let write = match status {

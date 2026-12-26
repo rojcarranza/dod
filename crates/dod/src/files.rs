@@ -1,6 +1,6 @@
 //! The project's tracked files, read through Git, in the change and on main.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -70,7 +70,7 @@ impl Project {
     pub fn tracked(&self) -> Result<Vec<String>, String> {
         let all = git(Some(&self.root), &["ls-files", "-z"])?;
         let deleted = git(Some(&self.root), &["ls-files", "-z", "--deleted"])?;
-        let deleted: std::collections::HashSet<&str> = deleted.split('\0').collect();
+        let deleted: HashSet<&str> = deleted.split('\0').collect();
         Ok(all
             .split('\0')
             .filter(|path| !path.is_empty() && !deleted.contains(path))
@@ -142,6 +142,32 @@ impl Project {
         shallow
             .is_ok_and(|cut| cut.trim() == "false")
             .then_some(false)
+    }
+
+    /// The first of these commits whose parents a shallow clone lacks.
+    pub fn cut(&self, commits: &[&str]) -> Result<Option<String>, String> {
+        let shallow = git(Some(&self.root), &["rev-parse", "--git-path", "shallow"])?;
+        // Git keeps no such file for a whole clone.
+        let shallow = std::fs::read_to_string(self.root.join(shallow.trim_end_matches('\n')));
+        let shallow = shallow.unwrap_or_default();
+        let ends: HashSet<&str> = shallow.lines().collect();
+        let cut = commits.iter().find(|commit| ends.contains(*commit));
+        Ok(cut.map(|commit| commit.to_string()))
+    }
+
+    /// The commits that the change adds to a commit of main, each by its name and its message.
+    pub fn messages(&self, main: &str) -> Result<Vec<(String, String)>, String> {
+        let mut log = command(Some(&self.root));
+        log.args(["log", "-z", "--no-show-signature", "--encoding=UTF-8"])
+            .args(["--format=%H%n%B", &format!("{main}..HEAD")]);
+        let log = bytes(log, b"")?;
+        // A message in a broken encoding still names its issue.
+        let log = String::from_utf8_lossy(&log);
+        let commits = log.split_terminator('\0');
+        let commits = commits.map(|commit| commit.split_once('\n').unwrap_or((commit, "")));
+        Ok(commits
+            .map(|(name, message)| (name.into(), message.into()))
+            .collect())
     }
 
     /// Writes a commit's files under `to`, and gives their names. `git archive` would leave out
@@ -286,13 +312,17 @@ pub fn git(root: Option<&PathBuf>, args: &[&str]) -> Result<String, String> {
 }
 
 /// What Git prints when it is given `input`.
-pub fn output(mut command: Command, input: &[u8]) -> Result<String, String> {
+pub fn output(command: Command, input: &[u8]) -> Result<String, String> {
+    // A lossy name would point rustfmt at a file that is not there.
+    String::from_utf8(bytes(command, input)?).map_err(|_| "a file name is not UTF-8".to_string())
+}
+
+fn bytes(mut command: Command, input: &[u8]) -> Result<Vec<u8>, String> {
     let out = feed(&mut command, input).map_err(|why| format!("git did not start: {why}"))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
-    // A lossy name would point rustfmt at a file that is not there.
-    String::from_utf8(out.stdout).map_err(|_| "a file name is not UTF-8".to_string())
+    Ok(out.stdout)
 }
 
 fn feed(command: &mut Command, input: &[u8]) -> std::io::Result<Output> {

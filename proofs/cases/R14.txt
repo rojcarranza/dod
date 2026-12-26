@@ -1,0 +1,1334 @@
+named sample+tests::doubles_two sample+tests::doubles_two
+named sample+tests::doubles_two tests::doubles_two
+named sample+tests::doubles_two sample
+named sample+tests::doubles_two ests::doubles_two
+named sample+tests::doubles_two tests::doubles_tw
+named sample+tests::doubles_two tests::doubles_two_x
+named sample+tests::doubles_two xtests::doubles_two
+named sample+tests::doubles_two ample+tests::doubles_two
+named sample+tests::doubles_two sample+doubles_two
+named sample+tests::doubles_two doubles_two
+named sample+tests::doubles_two ::doubles_two
+named sample+tests::doubles_two oubles_two
+named sample+tests::doubles_two doubles
+named sample+tests::doubles_two DOUBLES_TWO
+named sample+tests::doubles_two ::
+named sample+tests::doubles_two /
+named sample::int_double+doubles_three sample::int_double+doubles_three
+named sample::int_double+doubles_three doubles_three
+named sample::int_double+doubles_three sample::int_double
+named sample::int_double+doubles_three oubles_three
+named sample::int_double+doubles_three doubles_thre
+named sample::int_double+doubles_three doubles_three_x
+named sample::int_double+doubles_three xdoubles_three
+named sample::int_double+doubles_three ample::int_double+doubles_three
+named sample::int_double+doubles_three doubles
+named sample::int_double+doubles_three doubles_two
+named sample::int_double+doubles_three DOUBLES_TWO
+named sample::int_double+doubles_three ::
+named sample::int_double+doubles_three /
+named sample::prop_double+doubles_any sample::prop_double+doubles_any
+named sample::prop_double+doubles_any doubles_any
+named sample::prop_double+doubles_any sample::prop_double
+named sample::prop_double+doubles_any oubles_any
+named sample::prop_double+doubles_any doubles_an
+named sample::prop_double+doubles_any doubles_any_x
+named sample::prop_double+doubles_any xdoubles_any
+named sample::prop_double+doubles_any ample::prop_double+doubles_any
+named sample::prop_double+doubles_any doubles
+named sample::prop_double+doubles_any doubles_two
+named sample::prop_double+doubles_any DOUBLES_TWO
+named sample::prop_double+doubles_any ::
+named sample::prop_double+doubles_any /
+named tests/unit/add.bats+adds+two+numbers tests/unit/add.bats+adds+two+numbers
+named tests/unit/add.bats+adds+two+numbers adds+two+numbers
+named tests/unit/add.bats+adds+two+numbers tests/unit/add.bats
+named tests/unit/add.bats+adds+two+numbers dds+two+numbers
+named tests/unit/add.bats+adds+two+numbers adds+two+number
+named tests/unit/add.bats+adds+two+numbers adds+two+numbers_x
+named tests/unit/add.bats+adds+two+numbers xadds+two+numbers
+named tests/unit/add.bats+adds+two+numbers ests/unit/add.bats+adds+two+numbers
+named tests/unit/add.bats+adds+two+numbers numbers
+named tests/unit/add.bats+adds+two+numbers adds
+named tests/unit/add.bats+adds+two+numbers doubles
+named tests/unit/add.bats+adds+two+numbers doubles_two
+named tests/unit/add.bats+adds+two+numbers DOUBLES_TWO
+named tests/unit/add.bats+adds+two+numbers ::
+named tests/unit/add.bats+adds+two+numbers /
+named tests/unit/add.bats+counts+a::b+twice tests/unit/add.bats+counts+a::b+twice
+named tests/unit/add.bats+counts+a::b+twice counts+a::b+twice
+named tests/unit/add.bats+counts+a::b+twice tests/unit/add.bats
+named tests/unit/add.bats+counts+a::b+twice ounts+a::b+twice
+named tests/unit/add.bats+counts+a::b+twice counts+a::b+twic
+named tests/unit/add.bats+counts+a::b+twice counts+a::b+twice_x
+named tests/unit/add.bats+counts+a::b+twice xcounts+a::b+twice
+named tests/unit/add.bats+counts+a::b+twice ests/unit/add.bats+counts+a::b+twice
+named tests/unit/add.bats+counts+a::b+twice tests/unit/add.bats+b+twice
+named tests/unit/add.bats+counts+a::b+twice b+twice
+named tests/unit/add.bats+counts+a::b+twice ::b+twice
+named tests/unit/add.bats+counts+a::b+twice +twice
+named tests/unit/add.bats+counts+a::b+twice twice
+named tests/unit/add.bats+counts+a::b+twice counts
+named tests/unit/add.bats+counts+a::b+twice doubles
+named tests/unit/add.bats+counts+a::b+twice doubles_two
+named tests/unit/add.bats+counts+a::b+twice DOUBLES_TWO
+named tests/unit/add.bats+counts+a::b+twice ::
+named tests/unit/add.bats+counts+a::b+twice /
+named tests/property/doubles.sh tests/property/doubles.sh
+named tests/property/doubles.sh doubles.sh
+named tests/property/doubles.sh /doubles.sh
+named tests/property/doubles.sh oubles.sh
+named tests/property/doubles.sh property/doubles.sh
+named tests/property/doubles.sh xtests/property/doubles.sh
+named tests/property/doubles.sh doubles
+named tests/property/doubles.sh doubles_two
+named tests/property/doubles.sh DOUBLES_TWO
+named tests/property/doubles.sh ::
+named tests/property/doubles.sh /
+named doubles.sh doubles.sh
+named doubles.sh /doubles.sh
+named doubles.sh oubles.sh
+named doubles.sh xdoubles.sh
+named doubles.sh doubles
+named doubles.sh doubles_two
+named doubles.sh DOUBLES_TWO
+named doubles.sh ::
+named doubles.sh /
+named sample+tests::größe größe
+named sample+tests::größe röße
+named a b+a::b
+named a+m::n::adds n::adds
+named a+m::n::adds adds
+named a+b+c::adds adds
+asked all - unknown
+asked all -
+asked all - ?
+asked all - -
+asked all - doubles_two
+asked all - doubles_three
+asked all - doubles_any
+asked all - doubles
+asked all - !
+asked all - doubles_two,doubles_three
+asked all - doubles_two,doubles_any
+asked all - doubles_two,doubles
+asked all - doubles_two,!
+asked all - doubles_three,doubles_any
+asked all - doubles_three,doubles
+asked all - doubles_three,!
+asked all - doubles_any,doubles
+asked all - doubles_any,!
+asked all - doubles,!
+asked all - ? ?
+asked all - ? -
+asked all - ? doubles_two
+asked all - ? doubles_two,doubles_three
+asked all - ? !
+asked all - - ?
+asked all - - -
+asked all - - doubles_two
+asked all - - doubles_two,doubles_three
+asked all - - !
+asked all - doubles_two ?
+asked all - doubles_two -
+asked all - doubles_two doubles_two
+asked all - doubles_two doubles_two,doubles_three
+asked all - doubles_two !
+asked all - doubles_two,doubles_three ?
+asked all - doubles_two,doubles_three -
+asked all - doubles_two,doubles_three doubles_two
+asked all - doubles_two,doubles_three doubles_two,doubles_three
+asked all - doubles_two,doubles_three !
+asked all - ! ?
+asked all - ! -
+asked all - ! doubles_two
+asked all - ! doubles_two,doubles_three
+asked all - ! !
+asked all unit=sample+tests::doubles_two=p0 unknown
+asked all unit=sample+tests::doubles_two=p0
+asked all unit=sample+tests::doubles_two=p0 ?
+asked all unit=sample+tests::doubles_two=p0 -
+asked all unit=sample+tests::doubles_two=p0 doubles_two
+asked all unit=sample+tests::doubles_two=p0 doubles_three
+asked all unit=sample+tests::doubles_two=p0 doubles_any
+asked all unit=sample+tests::doubles_two=p0 doubles
+asked all unit=sample+tests::doubles_two=p0 !
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=p0 doubles_two,!
+asked all unit=sample+tests::doubles_two=p0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=p0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=p0 doubles_three,!
+asked all unit=sample+tests::doubles_two=p0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=p0 doubles_any,!
+asked all unit=sample+tests::doubles_two=p0 doubles,!
+asked all unit=sample+tests::doubles_two=p0 ? ?
+asked all unit=sample+tests::doubles_two=p0 ? -
+asked all unit=sample+tests::doubles_two=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 ? !
+asked all unit=sample+tests::doubles_two=p0 - ?
+asked all unit=sample+tests::doubles_two=p0 - -
+asked all unit=sample+tests::doubles_two=p0 - doubles_two
+asked all unit=sample+tests::doubles_two=p0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 - !
+asked all unit=sample+tests::doubles_two=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=p0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 doubles_two !
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=p0 ! ?
+asked all unit=sample+tests::doubles_two=p0 ! -
+asked all unit=sample+tests::doubles_two=p0 ! doubles_two
+asked all unit=sample+tests::doubles_two=p0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0 ! !
+asked all unit=sample+tests::doubles_two=f0 unknown
+asked all unit=sample+tests::doubles_two=f0
+asked all unit=sample+tests::doubles_two=f0 ?
+asked all unit=sample+tests::doubles_two=f0 -
+asked all unit=sample+tests::doubles_two=f0 doubles_two
+asked all unit=sample+tests::doubles_two=f0 doubles_three
+asked all unit=sample+tests::doubles_two=f0 doubles_any
+asked all unit=sample+tests::doubles_two=f0 doubles
+asked all unit=sample+tests::doubles_two=f0 !
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=f0 doubles_two,!
+asked all unit=sample+tests::doubles_two=f0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=f0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=f0 doubles_three,!
+asked all unit=sample+tests::doubles_two=f0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=f0 doubles_any,!
+asked all unit=sample+tests::doubles_two=f0 doubles,!
+asked all unit=sample+tests::doubles_two=f0 ? ?
+asked all unit=sample+tests::doubles_two=f0 ? -
+asked all unit=sample+tests::doubles_two=f0 ? doubles_two
+asked all unit=sample+tests::doubles_two=f0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 ? !
+asked all unit=sample+tests::doubles_two=f0 - ?
+asked all unit=sample+tests::doubles_two=f0 - -
+asked all unit=sample+tests::doubles_two=f0 - doubles_two
+asked all unit=sample+tests::doubles_two=f0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 - !
+asked all unit=sample+tests::doubles_two=f0 doubles_two ?
+asked all unit=sample+tests::doubles_two=f0 doubles_two -
+asked all unit=sample+tests::doubles_two=f0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=f0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 doubles_two !
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=f0 ! ?
+asked all unit=sample+tests::doubles_two=f0 ! -
+asked all unit=sample+tests::doubles_two=f0 ! doubles_two
+asked all unit=sample+tests::doubles_two=f0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0 ! !
+asked all property=sample::prop_double+doubles_any=p0 unknown
+asked all property=sample::prop_double+doubles_any=p0
+asked all property=sample::prop_double+doubles_any=p0 ?
+asked all property=sample::prop_double+doubles_any=p0 -
+asked all property=sample::prop_double+doubles_any=p0 doubles_two
+asked all property=sample::prop_double+doubles_any=p0 doubles_three
+asked all property=sample::prop_double+doubles_any=p0 doubles_any
+asked all property=sample::prop_double+doubles_any=p0 doubles
+asked all property=sample::prop_double+doubles_any=p0 !
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_any
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,!
+asked all property=sample::prop_double+doubles_any=p0 doubles_three,doubles_any
+asked all property=sample::prop_double+doubles_any=p0 doubles_three,doubles
+asked all property=sample::prop_double+doubles_any=p0 doubles_three,!
+asked all property=sample::prop_double+doubles_any=p0 doubles_any,doubles
+asked all property=sample::prop_double+doubles_any=p0 doubles_any,!
+asked all property=sample::prop_double+doubles_any=p0 doubles,!
+asked all property=sample::prop_double+doubles_any=p0 ? ?
+asked all property=sample::prop_double+doubles_any=p0 ? -
+asked all property=sample::prop_double+doubles_any=p0 ? doubles_two
+asked all property=sample::prop_double+doubles_any=p0 ? doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 ? !
+asked all property=sample::prop_double+doubles_any=p0 - ?
+asked all property=sample::prop_double+doubles_any=p0 - -
+asked all property=sample::prop_double+doubles_any=p0 - doubles_two
+asked all property=sample::prop_double+doubles_any=p0 - doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 - !
+asked all property=sample::prop_double+doubles_any=p0 doubles_two ?
+asked all property=sample::prop_double+doubles_any=p0 doubles_two -
+asked all property=sample::prop_double+doubles_any=p0 doubles_two doubles_two
+asked all property=sample::prop_double+doubles_any=p0 doubles_two doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 doubles_two !
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three ?
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three -
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three doubles_two
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three !
+asked all property=sample::prop_double+doubles_any=p0 ! ?
+asked all property=sample::prop_double+doubles_any=p0 ! -
+asked all property=sample::prop_double+doubles_any=p0 ! doubles_two
+asked all property=sample::prop_double+doubles_any=p0 ! doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p0 ! !
+asked all property=sample::prop_double+doubles_any=p256 unknown
+asked all property=sample::prop_double+doubles_any=p256
+asked all property=sample::prop_double+doubles_any=p256 ?
+asked all property=sample::prop_double+doubles_any=p256 -
+asked all property=sample::prop_double+doubles_any=p256 doubles_two
+asked all property=sample::prop_double+doubles_any=p256 doubles_three
+asked all property=sample::prop_double+doubles_any=p256 doubles_any
+asked all property=sample::prop_double+doubles_any=p256 doubles
+asked all property=sample::prop_double+doubles_any=p256 !
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_any
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,!
+asked all property=sample::prop_double+doubles_any=p256 doubles_three,doubles_any
+asked all property=sample::prop_double+doubles_any=p256 doubles_three,doubles
+asked all property=sample::prop_double+doubles_any=p256 doubles_three,!
+asked all property=sample::prop_double+doubles_any=p256 doubles_any,doubles
+asked all property=sample::prop_double+doubles_any=p256 doubles_any,!
+asked all property=sample::prop_double+doubles_any=p256 doubles,!
+asked all property=sample::prop_double+doubles_any=p256 ? ?
+asked all property=sample::prop_double+doubles_any=p256 ? -
+asked all property=sample::prop_double+doubles_any=p256 ? doubles_two
+asked all property=sample::prop_double+doubles_any=p256 ? doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p256 ? !
+asked all property=sample::prop_double+doubles_any=p256 - ?
+asked all property=sample::prop_double+doubles_any=p256 - -
+asked all property=sample::prop_double+doubles_any=p256 - doubles_two
+asked all property=sample::prop_double+doubles_any=p256 - doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p256 - !
+asked all property=sample::prop_double+doubles_any=p256 doubles_two ?
+asked all property=sample::prop_double+doubles_any=p256 doubles_two -
+asked all property=sample::prop_double+doubles_any=p256 doubles_two doubles_two
+asked all property=sample::prop_double+doubles_any=p256 doubles_two doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p256 doubles_two !
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three ?
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three -
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three doubles_two
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three !
+asked all property=sample::prop_double+doubles_any=p256 ! ?
+asked all property=sample::prop_double+doubles_any=p256 ! -
+asked all property=sample::prop_double+doubles_any=p256 ! doubles_two
+asked all property=sample::prop_double+doubles_any=p256 ! doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=p256 ! !
+asked all property=sample::prop_double+doubles_any=f3 unknown
+asked all property=sample::prop_double+doubles_any=f3
+asked all property=sample::prop_double+doubles_any=f3 ?
+asked all property=sample::prop_double+doubles_any=f3 -
+asked all property=sample::prop_double+doubles_any=f3 doubles_two
+asked all property=sample::prop_double+doubles_any=f3 doubles_three
+asked all property=sample::prop_double+doubles_any=f3 doubles_any
+asked all property=sample::prop_double+doubles_any=f3 doubles
+asked all property=sample::prop_double+doubles_any=f3 !
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_any
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,!
+asked all property=sample::prop_double+doubles_any=f3 doubles_three,doubles_any
+asked all property=sample::prop_double+doubles_any=f3 doubles_three,doubles
+asked all property=sample::prop_double+doubles_any=f3 doubles_three,!
+asked all property=sample::prop_double+doubles_any=f3 doubles_any,doubles
+asked all property=sample::prop_double+doubles_any=f3 doubles_any,!
+asked all property=sample::prop_double+doubles_any=f3 doubles,!
+asked all property=sample::prop_double+doubles_any=f3 ? ?
+asked all property=sample::prop_double+doubles_any=f3 ? -
+asked all property=sample::prop_double+doubles_any=f3 ? doubles_two
+asked all property=sample::prop_double+doubles_any=f3 ? doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=f3 ? !
+asked all property=sample::prop_double+doubles_any=f3 - ?
+asked all property=sample::prop_double+doubles_any=f3 - -
+asked all property=sample::prop_double+doubles_any=f3 - doubles_two
+asked all property=sample::prop_double+doubles_any=f3 - doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=f3 - !
+asked all property=sample::prop_double+doubles_any=f3 doubles_two ?
+asked all property=sample::prop_double+doubles_any=f3 doubles_two -
+asked all property=sample::prop_double+doubles_any=f3 doubles_two doubles_two
+asked all property=sample::prop_double+doubles_any=f3 doubles_two doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=f3 doubles_two !
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three ?
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three -
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three doubles_two
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three !
+asked all property=sample::prop_double+doubles_any=f3 ! ?
+asked all property=sample::prop_double+doubles_any=f3 ! -
+asked all property=sample::prop_double+doubles_any=f3 ! doubles_two
+asked all property=sample::prop_double+doubles_any=f3 ! doubles_two,doubles_three
+asked all property=sample::prop_double+doubles_any=f3 ! !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 unknown
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_any,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 unknown
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_any,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 unknown
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_any,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 unknown
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_any,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 unknown
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_any,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 unknown
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_any,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles,!
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! ?
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! -
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! doubles_two
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 unknown
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_any,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 unknown
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles_any
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_any,doubles
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_any,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles,!
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three !
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! ?
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! -
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! doubles_two
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! doubles_two,doubles_three
+asked all unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! !
+asked some - unknown
+asked some -
+asked some - ?
+asked some - -
+asked some - doubles_two
+asked some - doubles_three
+asked some - doubles_any
+asked some - doubles
+asked some - !
+asked some - doubles_two,doubles_three
+asked some - doubles_two,doubles_any
+asked some - doubles_two,doubles
+asked some - doubles_two,!
+asked some - doubles_three,doubles_any
+asked some - doubles_three,doubles
+asked some - doubles_three,!
+asked some - doubles_any,doubles
+asked some - doubles_any,!
+asked some - doubles,!
+asked some - ? ?
+asked some - ? -
+asked some - ? doubles_two
+asked some - ? doubles_two,doubles_three
+asked some - ? !
+asked some - - ?
+asked some - - -
+asked some - - doubles_two
+asked some - - doubles_two,doubles_three
+asked some - - !
+asked some - doubles_two ?
+asked some - doubles_two -
+asked some - doubles_two doubles_two
+asked some - doubles_two doubles_two,doubles_three
+asked some - doubles_two !
+asked some - doubles_two,doubles_three ?
+asked some - doubles_two,doubles_three -
+asked some - doubles_two,doubles_three doubles_two
+asked some - doubles_two,doubles_three doubles_two,doubles_three
+asked some - doubles_two,doubles_three !
+asked some - ! ?
+asked some - ! -
+asked some - ! doubles_two
+asked some - ! doubles_two,doubles_three
+asked some - ! !
+asked some unit=sample+tests::doubles_two=p0 unknown
+asked some unit=sample+tests::doubles_two=p0
+asked some unit=sample+tests::doubles_two=p0 ?
+asked some unit=sample+tests::doubles_two=p0 -
+asked some unit=sample+tests::doubles_two=p0 doubles_two
+asked some unit=sample+tests::doubles_two=p0 doubles_three
+asked some unit=sample+tests::doubles_two=p0 doubles_any
+asked some unit=sample+tests::doubles_two=p0 doubles
+asked some unit=sample+tests::doubles_two=p0 !
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=p0 doubles_two,!
+asked some unit=sample+tests::doubles_two=p0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=p0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=p0 doubles_three,!
+asked some unit=sample+tests::doubles_two=p0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=p0 doubles_any,!
+asked some unit=sample+tests::doubles_two=p0 doubles,!
+asked some unit=sample+tests::doubles_two=p0 ? ?
+asked some unit=sample+tests::doubles_two=p0 ? -
+asked some unit=sample+tests::doubles_two=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 ? !
+asked some unit=sample+tests::doubles_two=p0 - ?
+asked some unit=sample+tests::doubles_two=p0 - -
+asked some unit=sample+tests::doubles_two=p0 - doubles_two
+asked some unit=sample+tests::doubles_two=p0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 - !
+asked some unit=sample+tests::doubles_two=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=p0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 doubles_two !
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=p0 ! ?
+asked some unit=sample+tests::doubles_two=p0 ! -
+asked some unit=sample+tests::doubles_two=p0 ! doubles_two
+asked some unit=sample+tests::doubles_two=p0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0 ! !
+asked some unit=sample+tests::doubles_two=f0 unknown
+asked some unit=sample+tests::doubles_two=f0
+asked some unit=sample+tests::doubles_two=f0 ?
+asked some unit=sample+tests::doubles_two=f0 -
+asked some unit=sample+tests::doubles_two=f0 doubles_two
+asked some unit=sample+tests::doubles_two=f0 doubles_three
+asked some unit=sample+tests::doubles_two=f0 doubles_any
+asked some unit=sample+tests::doubles_two=f0 doubles
+asked some unit=sample+tests::doubles_two=f0 !
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=f0 doubles_two,!
+asked some unit=sample+tests::doubles_two=f0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=f0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=f0 doubles_three,!
+asked some unit=sample+tests::doubles_two=f0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=f0 doubles_any,!
+asked some unit=sample+tests::doubles_two=f0 doubles,!
+asked some unit=sample+tests::doubles_two=f0 ? ?
+asked some unit=sample+tests::doubles_two=f0 ? -
+asked some unit=sample+tests::doubles_two=f0 ? doubles_two
+asked some unit=sample+tests::doubles_two=f0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 ? !
+asked some unit=sample+tests::doubles_two=f0 - ?
+asked some unit=sample+tests::doubles_two=f0 - -
+asked some unit=sample+tests::doubles_two=f0 - doubles_two
+asked some unit=sample+tests::doubles_two=f0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 - !
+asked some unit=sample+tests::doubles_two=f0 doubles_two ?
+asked some unit=sample+tests::doubles_two=f0 doubles_two -
+asked some unit=sample+tests::doubles_two=f0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=f0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 doubles_two !
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=f0 ! ?
+asked some unit=sample+tests::doubles_two=f0 ! -
+asked some unit=sample+tests::doubles_two=f0 ! doubles_two
+asked some unit=sample+tests::doubles_two=f0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0 ! !
+asked some property=sample::prop_double+doubles_any=p0 unknown
+asked some property=sample::prop_double+doubles_any=p0
+asked some property=sample::prop_double+doubles_any=p0 ?
+asked some property=sample::prop_double+doubles_any=p0 -
+asked some property=sample::prop_double+doubles_any=p0 doubles_two
+asked some property=sample::prop_double+doubles_any=p0 doubles_three
+asked some property=sample::prop_double+doubles_any=p0 doubles_any
+asked some property=sample::prop_double+doubles_any=p0 doubles
+asked some property=sample::prop_double+doubles_any=p0 !
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_any
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,!
+asked some property=sample::prop_double+doubles_any=p0 doubles_three,doubles_any
+asked some property=sample::prop_double+doubles_any=p0 doubles_three,doubles
+asked some property=sample::prop_double+doubles_any=p0 doubles_three,!
+asked some property=sample::prop_double+doubles_any=p0 doubles_any,doubles
+asked some property=sample::prop_double+doubles_any=p0 doubles_any,!
+asked some property=sample::prop_double+doubles_any=p0 doubles,!
+asked some property=sample::prop_double+doubles_any=p0 ? ?
+asked some property=sample::prop_double+doubles_any=p0 ? -
+asked some property=sample::prop_double+doubles_any=p0 ? doubles_two
+asked some property=sample::prop_double+doubles_any=p0 ? doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 ? !
+asked some property=sample::prop_double+doubles_any=p0 - ?
+asked some property=sample::prop_double+doubles_any=p0 - -
+asked some property=sample::prop_double+doubles_any=p0 - doubles_two
+asked some property=sample::prop_double+doubles_any=p0 - doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 - !
+asked some property=sample::prop_double+doubles_any=p0 doubles_two ?
+asked some property=sample::prop_double+doubles_any=p0 doubles_two -
+asked some property=sample::prop_double+doubles_any=p0 doubles_two doubles_two
+asked some property=sample::prop_double+doubles_any=p0 doubles_two doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 doubles_two !
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three ?
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three -
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three doubles_two
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 doubles_two,doubles_three !
+asked some property=sample::prop_double+doubles_any=p0 ! ?
+asked some property=sample::prop_double+doubles_any=p0 ! -
+asked some property=sample::prop_double+doubles_any=p0 ! doubles_two
+asked some property=sample::prop_double+doubles_any=p0 ! doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p0 ! !
+asked some property=sample::prop_double+doubles_any=p256 unknown
+asked some property=sample::prop_double+doubles_any=p256
+asked some property=sample::prop_double+doubles_any=p256 ?
+asked some property=sample::prop_double+doubles_any=p256 -
+asked some property=sample::prop_double+doubles_any=p256 doubles_two
+asked some property=sample::prop_double+doubles_any=p256 doubles_three
+asked some property=sample::prop_double+doubles_any=p256 doubles_any
+asked some property=sample::prop_double+doubles_any=p256 doubles
+asked some property=sample::prop_double+doubles_any=p256 !
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_any
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,!
+asked some property=sample::prop_double+doubles_any=p256 doubles_three,doubles_any
+asked some property=sample::prop_double+doubles_any=p256 doubles_three,doubles
+asked some property=sample::prop_double+doubles_any=p256 doubles_three,!
+asked some property=sample::prop_double+doubles_any=p256 doubles_any,doubles
+asked some property=sample::prop_double+doubles_any=p256 doubles_any,!
+asked some property=sample::prop_double+doubles_any=p256 doubles,!
+asked some property=sample::prop_double+doubles_any=p256 ? ?
+asked some property=sample::prop_double+doubles_any=p256 ? -
+asked some property=sample::prop_double+doubles_any=p256 ? doubles_two
+asked some property=sample::prop_double+doubles_any=p256 ? doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p256 ? !
+asked some property=sample::prop_double+doubles_any=p256 - ?
+asked some property=sample::prop_double+doubles_any=p256 - -
+asked some property=sample::prop_double+doubles_any=p256 - doubles_two
+asked some property=sample::prop_double+doubles_any=p256 - doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p256 - !
+asked some property=sample::prop_double+doubles_any=p256 doubles_two ?
+asked some property=sample::prop_double+doubles_any=p256 doubles_two -
+asked some property=sample::prop_double+doubles_any=p256 doubles_two doubles_two
+asked some property=sample::prop_double+doubles_any=p256 doubles_two doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p256 doubles_two !
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three ?
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three -
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three doubles_two
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p256 doubles_two,doubles_three !
+asked some property=sample::prop_double+doubles_any=p256 ! ?
+asked some property=sample::prop_double+doubles_any=p256 ! -
+asked some property=sample::prop_double+doubles_any=p256 ! doubles_two
+asked some property=sample::prop_double+doubles_any=p256 ! doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=p256 ! !
+asked some property=sample::prop_double+doubles_any=f3 unknown
+asked some property=sample::prop_double+doubles_any=f3
+asked some property=sample::prop_double+doubles_any=f3 ?
+asked some property=sample::prop_double+doubles_any=f3 -
+asked some property=sample::prop_double+doubles_any=f3 doubles_two
+asked some property=sample::prop_double+doubles_any=f3 doubles_three
+asked some property=sample::prop_double+doubles_any=f3 doubles_any
+asked some property=sample::prop_double+doubles_any=f3 doubles
+asked some property=sample::prop_double+doubles_any=f3 !
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_any
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,!
+asked some property=sample::prop_double+doubles_any=f3 doubles_three,doubles_any
+asked some property=sample::prop_double+doubles_any=f3 doubles_three,doubles
+asked some property=sample::prop_double+doubles_any=f3 doubles_three,!
+asked some property=sample::prop_double+doubles_any=f3 doubles_any,doubles
+asked some property=sample::prop_double+doubles_any=f3 doubles_any,!
+asked some property=sample::prop_double+doubles_any=f3 doubles,!
+asked some property=sample::prop_double+doubles_any=f3 ? ?
+asked some property=sample::prop_double+doubles_any=f3 ? -
+asked some property=sample::prop_double+doubles_any=f3 ? doubles_two
+asked some property=sample::prop_double+doubles_any=f3 ? doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=f3 ? !
+asked some property=sample::prop_double+doubles_any=f3 - ?
+asked some property=sample::prop_double+doubles_any=f3 - -
+asked some property=sample::prop_double+doubles_any=f3 - doubles_two
+asked some property=sample::prop_double+doubles_any=f3 - doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=f3 - !
+asked some property=sample::prop_double+doubles_any=f3 doubles_two ?
+asked some property=sample::prop_double+doubles_any=f3 doubles_two -
+asked some property=sample::prop_double+doubles_any=f3 doubles_two doubles_two
+asked some property=sample::prop_double+doubles_any=f3 doubles_two doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=f3 doubles_two !
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three ?
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three -
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three doubles_two
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=f3 doubles_two,doubles_three !
+asked some property=sample::prop_double+doubles_any=f3 ! ?
+asked some property=sample::prop_double+doubles_any=f3 ! -
+asked some property=sample::prop_double+doubles_any=f3 ! doubles_two
+asked some property=sample::prop_double+doubles_any=f3 ! doubles_two,doubles_three
+asked some property=sample::prop_double+doubles_any=f3 ! !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 unknown
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_three,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_any,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ? !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 - !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=p0 ! !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 unknown
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_three,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_any,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ? !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 - !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_double+doubles_three=f0 ! !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 unknown
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_three,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_any,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ? !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 - !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=p0 ! !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 unknown
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_three,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_any,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ? !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 - !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_double+doubles_three=f0 ! !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 unknown
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_three,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_any,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ? !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 - !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=p0 ! !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 unknown
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_three,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_any,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles,!
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ? !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 - !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! ?
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! -
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! doubles_two
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=p0,integration=sample::int_other+doubles_two=f0 ! !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 unknown
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_three,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_any,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ? !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 - !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=p0 ! !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 unknown
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles_any
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_three,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_any,doubles
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_any,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles,!
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ? !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 - !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 doubles_two,doubles_three !
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! ?
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! -
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! doubles_two
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! doubles_two,doubles_three
+asked some unit=sample+tests::doubles_two=f0,integration=sample::int_other+doubles_two=f0 ! !

@@ -14,11 +14,19 @@ pub const MANIFEST: &str =
     "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
 
 /// Answers GitHub gave on Dec 26, 2026. Of a branch and a release, only the parts about people
-/// and pages are cut, and of a project only the parts that name it are kept.
+/// and pages are cut, and of a project and an issue only the parts that name it are kept.
 pub const PROJECT: &str = include_str!("../github/project.json");
 pub const RULES: &str = include_str!("../github/rules.json");
 pub const BRANCH: &str = include_str!("../github/branch.json");
+pub const ISSUE: &str = include_str!("../github/issue.json");
 pub const NOT_FOUND: &str = include_str!("../github/not-found.json");
+
+/// What the issue asks that a sample's change names. `tested` has a test of this name.
+pub const ASKED: &str = "\
+Numbers have to be doubled.
+
+- [ ] It doubles two. Test: `doubles_two`
+";
 
 /// One command for each test layer, as a rule file names them.
 pub const LAYERS: &str = "\
@@ -56,9 +64,10 @@ impl Sample {
     /// The project is on GitHub as `sample/sample`, where the sample's own main is the newest, its
     /// merge rule lacks nothing and dod has no release yet, unless a sample names another answer.
     ///
-    /// main holds `main`, and the branch adds `change` in a commit of its own. main pins the
-    /// betterleaks on this computer too, in a file that neither of them writes. A sample that
-    /// brings no rule file gets one on main that names its layers and nothing else.
+    /// main holds `main`, and the branch adds `change` in a commit of its own that names the issue
+    /// with `ASKED`. main pins the betterleaks on this computer too, in a file that neither of them
+    /// writes. A sample that brings no rule file gets one on main that names its layers and nothing
+    /// else.
     pub fn beside(main: &[(&str, &str)], change: &[(&str, &str)]) -> Self {
         let is_free = |file: &&str| !main.iter().chain(change).any(|(name, _)| name == file);
         let file = ["mise.toml", ".mise.toml"].into_iter().find(is_free);
@@ -91,7 +100,7 @@ impl Sample {
         }
         sample.commit(main);
         sample.git(&["switch", "--quiet", "-c", "change"]);
-        sample.commit(change);
+        sample.commit_as("sample\n\nCloses #1\n", change);
         sample
     }
 
@@ -106,11 +115,15 @@ impl Sample {
     }
 
     pub fn commit(&self, files: &[(&str, &str)]) {
+        self.commit_as("sample", files);
+    }
+
+    pub fn commit_as(&self, message: &str, files: &[(&str, &str)]) {
         for (path, content) in files {
             self.write(path, content);
         }
         self.git(&["add", "--all"]);
-        self.git(&["commit", "--quiet", "--allow-empty", "-m", "sample"]);
+        self.git(&["commit", "--quiet", "--allow-empty", "-m", message]);
     }
 
     pub fn git(&self, args: &[&str]) -> String {
@@ -161,6 +174,7 @@ pub fn github(root: &Path) -> PathBuf {
             ("rojcarranza_dod_releases", 200, "[\n\n]\n"),
             ("sample_sample", 200, PROJECT),
             ("sample_sample_rules_branches_main", 200, RULES),
+            ("sample_sample_issues_1", 200, &issue(ASKED)),
         ] {
             std::fs::write(folder.join(path), format!("{status}\n{body}")).unwrap();
         }
@@ -186,6 +200,13 @@ fn answer_main(root: &Path, github: &Path) {
 pub fn branch(recorded: &str, newest: &str) -> String {
     let mut answer: serde_json::Value = serde_json::from_str(recorded).unwrap();
     answer["commit"]["sha"] = newest.into();
+    answer.to_string()
+}
+
+/// The recorded issue, with another text.
+pub fn issue(text: &str) -> String {
+    let mut answer: serde_json::Value = serde_json::from_str(ISSUE).unwrap();
+    answer["body"] = text.into();
     answer.to_string()
 }
 

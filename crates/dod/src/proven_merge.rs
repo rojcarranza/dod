@@ -4,7 +4,7 @@
 use dod_core::{Age, Status, proven_merge_status, tag_version};
 
 use crate::files::Project;
-use crate::github::{Gap, Host, Rule};
+use crate::github::{self, Gap, Host, Rule};
 use crate::report::{Check, Fix, Listed};
 
 pub const RULE: &str = "proven merge";
@@ -49,17 +49,18 @@ impl Standing {
     /// Why the answer of a dod that may not be the newest one does not count.
     pub fn unknown(&self) -> Option<Fix> {
         let (why, write) = match &self.gap {
-            Some(gap) => (gap.why.as_str(), gap.write.as_str()),
+            Some(gap) => (gap.why.as_str(), gap.write()),
             None => (
                 "a release there names no version",
                 "name each release at https://github.com/rojcarranza/dod/releases by its \
-                 version, such as v1.2.3, then run dod again",
+                 version, such as v1.2.3, then run dod again"
+                    .into(),
             ),
         };
         (self.age == Age::Unknown).then(|| Fix {
             saw: format!("dod could not learn its newest release: {why}"),
             cause: "a newer dod may ask for more, so this one's answer does not count".into(),
-            write: write.into(),
+            write,
         })
     }
 }
@@ -69,7 +70,7 @@ pub fn holds(project: &Project, host: &Host) -> Result<bool, Fix> {
     let main = host.main.as_ref().map_err(|gap| Fix {
         saw: format!("dod could not read main's newest commit: {}", gap.why),
         cause: "only GitHub can say whether main moved on".into(),
-        write: gap.write.clone(),
+        write: gap.write(),
     })?;
     project.holds(main.newest()).ok_or_else(|| Fix {
         saw: "the history here is cut short, so main's newest commit may be missing from it alone"
@@ -138,6 +139,7 @@ pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Che
         status,
         detail,
         ran: Some(host.ran),
+        answers: Some(github::came(&host.answers)),
         fix,
         listed: listed(host, branch, rule),
         ..Check::new(RULE, None, "dod")
@@ -200,7 +202,7 @@ fn listed(host: &Host, branch: &str, rule: Result<MergeRule, &Gap>) -> Vec<Liste
         Err(gap) => {
             return vec![Listed {
                 saw: format!("the merge rule on {branch} could not be read: {}", gap.why),
-                write: gap.write.clone(),
+                write: gap.write(),
             }];
         }
     };

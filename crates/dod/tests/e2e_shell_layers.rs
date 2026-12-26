@@ -3,6 +3,7 @@
 //! and reason (TST-1, TST-2). The cheats are the easiest ways found to have a layer pass with no
 //! test (TST-3).
 
+mod asks;
 mod common;
 mod gate;
 mod json;

@@ -36,7 +36,7 @@ fn open(
 }
 
 const FIRST: &str = "\
-dod  2 to fix, 6 of 10 rules met, 8 noted
+dod  2 to fix, 6 of 11 rules met, 8 noted
 
 >  1  lint   src/lib.rs:2:5  unneeded `return` statement
    2  files  src/long.rs     1,001 lines, and the limit is 1,000
@@ -62,7 +62,7 @@ dod  2 to fix, 6 of 10 rules met, 8 noted
 up and down move   Enter opens it whole   q quits   o opens your editor there";
 
 const SECOND: &str = "\
-dod  2 to fix, 6 of 10 rules met, 8 noted
+dod  2 to fix, 6 of 11 rules met, 8 noted
 
    1  lint   src/lib.rs:2:5  unneeded `return` statement
 >  2  files  src/long.rs     1,001 lines, and the limit is 1,000
@@ -124,7 +124,7 @@ fn run_4_arrow_keys_move_through_the_issues_and_the_list_stays_behind() {
 ✗ files  1 to fix
    2  src/long.rs  1,001 lines, and the limit is 1,000
 
-not done  2 to fix, 6 of 10 rules met"
+not done  2 to fix, 6 of 11 rules met"
         )
     );
     assert!(
@@ -171,7 +171,7 @@ fn run_4_an_issue_opens_whole_and_in_the_editor() {
 
 /// A window of 12 rows, too low for all of an issue.
 const SHORT: &str = "\
-dod  1 to fix, 7 of 10 rules met, 7 noted
+dod  1 to fix, 7 of 11 rules met, 7 noted
 files changed since this report: run dod check again
 >  1  format  src/lib.rs:1  rustfmt would lay this out differently
 ────────────────────────────────────────────────────────────────────────────────
@@ -184,7 +184,7 @@ files changed since this report: run dod check again
   4 more lines: Enter opens it whole
 up and down move   Enter opens it whole   q quits   o opens your editor there";
 const WHOLE: &str = "\
-dod  1 to fix, 7 of 10 rules met, 7 noted
+dod  1 to fix, 7 of 11 rules met, 7 noted
 files changed since this report: run dod check again
 1 of 1  format
 src/lib.rs:1
@@ -197,7 +197,7 @@ src/lib.rs:1
   saw: rustfmt would change src/lib.rs
 up and down move   Esc goes back   q quits   o opens your editor there";
 const WHOLE_LOWER: &str = "\
-dod  1 to fix, 7 of 10 rules met, 7 noted
+dod  1 to fix, 7 of 11 rules met, 7 noted
 files changed since this report: run dod check again
 src/lib.rs:1
 
@@ -214,7 +214,7 @@ up and down move   Esc goes back   q quits   o opens your editor there";
 const TWELVE: &str = "
 ✓ met      rule file, secrets, proven merge
 · noted    7 that refuse nothing: dod show noted
-· waiting  tests run starts once files is met
+· waiting  the stages after the first run with dod check
 
 ✗ files  12 to fix
    1  jobs/nightly/report_01.py  1,001 lines, and the limit…
@@ -235,7 +235,7 @@ const TWELVE: &str = "
   15  AGENTS.md  `cargo nextest run --test 'prop_*'` of the…
   16  AGENTS.md  `cargo nextest run --test 'e2e_*'` of the …
 
-not done  16 to fix, 3 of 5 rules met, not judged: Python 100%";
+not done  16 to fix, 3 of 6 rules met, not judged: Python 100%";
 
 #[test]
 fn rpt_1_a_long_list_in_a_narrow_window_without_color() {
@@ -267,7 +267,7 @@ fn rpt_1_a_long_list_in_a_narrow_window_without_color() {
     let next = "
   dod show 1       opens the first, with its code and its fix
   dod show files   opens all 12 of that rule
-  dod show rules   names the 8 rules dod does not check yet and the 6 for agents";
+  dod show rules   names the 7 rules dod does not check yet and the 6 for agents";
     assert_eq!((code, left), (1, format!("{TWELVE}{next}").as_str()));
     assert!(!plain.raw.contains('\u{1b}'), "{:?}", plain.raw);
 }

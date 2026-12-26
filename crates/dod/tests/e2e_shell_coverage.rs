@@ -3,6 +3,7 @@
 //! reason (TST-1, TST-2). The cheats are the easiest ways found to have an untested line pass
 //! (TST-3).
 
+mod asks;
 mod common;
 mod gate;
 mod json;

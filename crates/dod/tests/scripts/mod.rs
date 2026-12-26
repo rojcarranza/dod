@@ -1,5 +1,6 @@
 //! Scripts with a test in each layer that dod runs.
 
+use crate::asks::asks;
 use crate::common::Sample;
 use crate::shell_tools::{BATS_LAYERS, shell_pins, version};
 
@@ -63,5 +64,7 @@ pub fn scripts_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Samp
         (IN_PROPERTY, PROPERTY),
     ];
     main.extend_from_slice(on_main);
-    Sample::beside(&main, change)
+    let sample = Sample::beside(&main, change);
+    asks(&sample, "- [ ] It trims a text. Test: trims both ends\n");
+    sample
 }

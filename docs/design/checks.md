@@ -232,6 +232,29 @@ Where main's differ from the change's, the tool runs on the change a second time
 - With no network the check reads as not run.
 - The report records a checksum of the issue's text, since an issue can be edited after a commit.
 
+Which issues count:
+
+- The commits are those that main's newest commit on GitHub lacks. A commit of main that the branch merged names nothing for the change. On main itself no commit is left, so the rule refuses.
+- Proven merge refuses a branch that lacks that commit of main. The commits are then those that the main known on this computer lacks, which may be older and leave some of main's own among them.
+- The word may be in any capitals and may end in a colon. The number stands right after it, as in `Closes #123`. An issue's address, or a number of another project such as `owner/name#123`, names none.
+- Every issue that a commit names counts, so an easy one named beside a hard one takes nothing away.
+- A pull request is no issue, though GitHub numbers both alike. Its number is passed over, and a change that names nothing else refuses.
+
+Which lines and tests count:
+
+- An acceptance line is an item of a list with a box, ticked or not. Its words are its first paragraph, without the marks for code or emphasis. An item in a comment or in fenced code is none.
+- The name is what follows the last `Test:` of those words. It is the test's name as the report prints it, such as `sample tests::doubles_two`, or a part that ends it and starts at a module, such as `tests::doubles_two` or `doubles_two`. For bats it is the sentence of the test, with or without its file before it, and for `dod prop` the script's path or the end of that from a folder on. A part of a word names nothing.
+- When several tests have the name, every one of them has to pass.
+- The test has to run in a layer that dod runs. One that is skipped or marked to be left out did not run. Until dod runs the end-to-end and model layers, a line that names a test there refuses.
+- A test that no layer ran refuses. While a layer has not run, the test may be in that one, and the check reads as not run.
+- A test that failed is listed under tests run alone, so that it is one thing to fix. The rule waits for it.
+
+What leaves the check not run, beside the network: a main that is not known, an issue that GitHub does not show or that moved to another project, and a clone that is cut off at a commit of the change.
+
+A project of documents alone has no test to name, so this rule refuses each of its changes.
+
+Anyone may write an issue. So the report prints at most 100 characters of a line or a name, and a space for each character that a terminal takes for an order.
+
 ## Release
 
 - A change that raises the version in `Cargo.toml`, or in a `VERSION` file, is a release change.

@@ -1,3 +1,5 @@
+mod acceptance_lines;
+mod asked_for;
 mod bash_trace;
 mod bashcov;
 mod bats;
@@ -71,6 +73,7 @@ use std::process::ExitCode;
 
 use dod_core::{File, Language};
 
+use asked_for::AskedFor;
 use check::Code;
 use hidden::Hidden;
 use progress::Progress;
@@ -265,7 +268,19 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         Some(why) => Check::stopped(proven_merge::RULE, None, "dod", why),
         None => proven_merge::check(&host, &standing, &holds),
     };
-    let whole = (rule_file, proven);
+    let asked_for = match stop {
+        Some(_) => None,
+        None => {
+            progress::on(asked_for::RULE, "GitHub");
+            Some(AskedFor::read(&project, &mut host, &holds, &main)?)
+        }
+    };
+    let github_issues = asked_for.iter().flat_map(AskedFor::entries).collect();
+    let whole = Whole {
+        rule_file,
+        proven,
+        asked_for,
+    };
     let mut judged = judged(&project, &tracked, &files, &main, whole, stop, asked)?;
     judged.hide_secrets(&mut host);
     let Judged {
@@ -285,6 +300,7 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         lines: hidden.keep_from_languages(languages::lines(&project.root, &files)),
         standing,
         answers: host.answers,
+        github_issues,
         only_static: asked.only_static,
         code,
     };
@@ -316,6 +332,7 @@ fn judge_tag(tag: &str) -> Result<u8, String> {
         lines: std::collections::BTreeMap::new(),
         standing,
         answers: Vec::new(),
+        github_issues: Vec::new(),
         only_static: false,
         code,
     };
@@ -328,8 +345,9 @@ fn judge_tag(tag: &str) -> Result<u8, String> {
 /// How many checks this run may start.
 fn at_most(files: &[File], asked: &Asked) -> usize {
     let holds = |language: Language| usize::from(files.iter().any(|file| language.holds(file)));
-    // Proven merge, the rule file, files, secrets and release are about no language.
-    let first = 5 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
+    // Proven merge, the rule file, what was asked for, files, secrets and release are about no
+    // language.
+    let first = 6 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
     // The layers of the tests, and the coverage of each language.
     let layers = match asked.only_static {
         true => 0,
@@ -362,14 +380,21 @@ impl Judged {
     }
 }
 
-/// `whole` holds the two checks that read no code. The others do not run when something has to
-/// `stop` the run.
+/// What is known before any code is read.
+struct Whole {
+    rule_file: Check,
+    proven: Check,
+    /// `None` when something has to stop the run.
+    asked_for: Option<AskedFor>,
+}
+
+/// No check that reads code runs when something has to `stop` the run.
 fn judged(
     project: &files::Project,
     tracked: &[String],
     files: &[File],
     main: &Result<String, String>,
-    whole: (Check, Check),
+    whole: Whole,
     stop: Option<&Fix>,
     asked: &Asked,
 ) -> Result<Judged, String> {
@@ -389,9 +414,8 @@ fn judged(
         })?;
     }
     let (rust, shell) = (rust.as_ref(), shell.as_ref());
-    let (rule_file, proven) = whole;
     let mut checks = vec![
-        rule_file,
+        whole.rule_file,
         rustfmt::RULE.check(files, rust, stop),
         shfmt::RULE.check(files, shell, stop),
         clippy::RULE.check(files, rust, stop),
@@ -413,6 +437,7 @@ fn judged(
             coverage::LLVM_COV,
             why,
         ));
+        checks.push(Check::stopped(asked_for::RULE, None, "dod", why));
     } else {
         let contents = contents::Contents::read(project, main)?;
         progress::on(limits::RULE.0, limits::RULE.1);
@@ -444,14 +469,17 @@ fn judged(
             &checks,
         );
         let covered = coverage.check(&layers);
+        let asked_for = whole.asked_for.as_ref();
+        let asked_for = asked_for.map(|a| a.check(&layers.tests, layers.waits.as_ref()));
         checks.extend(layers.first);
         later = layers.later;
         later.extend(covered);
+        later.extend(asked_for);
     }
     let first = report::code(&checks);
     // Proven merge asks GitHub, so it is no part of the first stage: the tests run with no
     // network too.
-    checks.insert(before_proven, proven);
+    checks.insert(before_proven, whole.proven);
     checks.extend(later);
     Ok(Judged {
         checks,

@@ -46,6 +46,8 @@ pub struct Check {
     pub counts: Option<(usize, usize)>,
     /// When the tool was started, in Unix milliseconds, and for how long it ran.
     pub ran: Option<(u64, u64)>,
+    /// How many answers GitHub gave to a check that reads those and no files.
+    pub answers: Option<usize>,
     pub log: String,
     pub fix: Option<Fix>,
     /// What there is to fix, where the check tells one thing from another.
@@ -71,6 +73,7 @@ impl Check {
             files: Vec::new(),
             counts: None,
             ran: None,
+            answers: None,
             log: String::new(),
             fix: None,
             issues: Vec::new(),
@@ -150,6 +153,7 @@ pub struct Run {
     pub standing: Standing,
     /// What was asked of the host, and what came back.
     pub answers: Vec<Answer>,
+    pub github_issues: Vec<GithubIssue>,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
     /// The exit code of a gate that holds what was asked for.
@@ -178,6 +182,8 @@ pub struct Report {
     pub leaves_out: String,
     /// What the host answered, by the checksum of each answer.
     pub answers: Vec<Answer>,
+    /// The issues on GitHub that the change names.
+    pub github_issues: Vec<GithubIssue>,
     /// Each thing to fix, once.
     pub issues: Vec<Issue>,
     /// What the rules wait for that are not met and have nothing to fix yet.
@@ -187,6 +193,14 @@ pub struct Report {
     pub tag: Option<String>,
     #[serde(skip)]
     pub last_line: String,
+}
+
+/// An issue may be edited after a commit named it, so the report says which text was judged.
+#[derive(Serialize, Deserialize)]
+pub struct GithubIssue {
+    pub number: u64,
+    /// `None` where dod could not read the text.
+    pub text_sha256: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -211,6 +225,7 @@ pub struct CheckEntry {
     pub failed: Option<usize>,
     pub started_ms: Option<u64>,
     pub duration_ms: Option<u64>,
+    pub answers: Option<usize>,
     pub log: String,
     pub log_sha256: String,
     pub fix: Option<Fix>,
@@ -334,6 +349,7 @@ impl Report {
                 .collect(),
             leaves_out: LEAVES_OUT.into(),
             answers: run.answers,
+            github_issues: run.github_issues,
             tag: tag.map(String::from),
             last_line: match run.code {
                 0 if run.only_static => "the first stage passes. The gate is `dod check`",
@@ -376,6 +392,7 @@ fn entry(check: Check) -> CheckEntry {
         failed: check.counts.map(|(_, failed)| failed),
         started_ms: check.ran.map(|(started, _)| started),
         duration_ms: check.ran.map(|(_, took)| took),
+        answers: check.answers,
         log: check.log,
         log_sha256,
         fix: check.fix,
