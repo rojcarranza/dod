@@ -13,9 +13,9 @@ which judges one layer of Tests run, and `release_status` in `crates/core/src/li
 tracked file is in its language, a rule only when one of its checks is and each of the others is too
 or is a stated line, and so Format, with a check for each language, and Lint, with one for Rust and
 two for Shell, only when every tracked file is in neither; a layer only when no tracked file is code;
-Release only when main's files are known and neither side tracks a
-version file; and Coverage only when the change is known, dod reads no statement in any line of it,
-and either the pinned tool left its file and that holds none of them, or each line is a comment.
+Release only when main's files are known and neither side tracks a version file; and Coverage only
+when the change is known, dod reads no statement in any line of it, and either the pinned tool left
+its file and that holds none of them, or each line is a comment.
 -/
 open Judge
 

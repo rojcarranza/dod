@@ -40,11 +40,23 @@ pub fn read(text: &str) -> Result<Lines, String> {
     let tokens: TokenStream = code
         .parse()
         .map_err(|why: proc_macro2::LexError| refused(why.span().start(), why.to_string()))?;
-    let file: syn::File =
-        syn::parse2(tokens.clone()).map_err(|why| refused(why.span().start(), why.to_string()))?;
 
     let mut reader = Reader::default();
-    reader.visit_file(&file);
+    match syn::parse2(tokens.clone()) {
+        Ok(file) => reader.visit_file(&file),
+        // What `include!` takes in may be no item: a value such as a table, which the compiler may
+        // work out, or a block that runs.
+        Err(why) => {
+            let statements = Block::parse_within
+                .parse2(tokens.clone())
+                .map_err(|_| refused(why.span().start(), why.to_string()))?;
+            let is_value =
+                matches!(&*statements, [Stmt::Expr(one, None)] if !matches!(one, Expr::Block(_)));
+            reader.within(!is_value, |reader| {
+                statements.iter().for_each(|one| reader.visit_stmt(one));
+            });
+        }
+    }
     let mut words = Vec::new();
     let mut lines = Lines {
         tests: reader.tests,

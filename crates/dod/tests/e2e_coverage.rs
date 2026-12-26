@@ -183,16 +183,19 @@ fn r3_a_line_that_a_mark_or_the_build_leaves_out_counts_as_untested() {
 // ran with comments.
 #[test]
 fn r3_code_that_does_not_look_like_a_change_to_rust_still_counts() {
+    // Inside a statement the coverage file holds them, with the hits of the statement.
     let padded = function("padded", 4).replacen(
-        "    let n",
-        &format!("{}    let n", "    // More words.\n".repeat(200)),
+        " + 1",
+        &format!("{}\n        + 1", "\n        // More words.".repeat(200)),
         1,
     );
     let library = format!(
         "#[path = \"other.txt\"]\npub mod other;\npub mod padded;\n\n\
+         pub fn steps(n: u32) -> u32 {{\n    include!(\"steps.inc\")\n}}\n\
          include!(concat!(\"table\", \".inc\"));\n\n{DOUBLE}"
     );
-    // The coverage file holds the first function alone, and what `include!` takes in.
+    let steps = "{\n    let n = n + 1;\n    #[cfg(windows)]\n    let n = n + 2;\n    n * 2\n}\n";
+    // The coverage file holds the first function alone, all of `table.inc` and none of `steps.inc`.
     let other = format!(
         "{}\n#[cfg(windows)]\n{}",
         function("other", 4),
@@ -204,17 +207,18 @@ fn r3_code_that_does_not_look_like_a_change_to_rust_still_counts() {
         ("src/lib.rs", &library),
         ("src/other.txt", &other),
         ("src/padded.rs", &padded),
+        ("src/steps.inc", steps),
         ("src/table.inc", &function("table", 4)),
         ("tests/int_padded.rs", test),
     ]));
-    // Four lines of `padded` and three of its test ran.
-    let saw = "a test ran 7 of 17 changed lines of code (41.1%)";
+    // Five lines of `padded` and three of its test ran.
+    let saw = "a test ran 8 of 24 changed lines of code (33.3%)";
     let is_told = |line: &str| line.starts_with(&format!("coverage: fail: {saw}"));
     assert!(run.out.lines().any(is_told), "{}", run.out);
     run.expect(
         1,
         "  write: a test of the unit, integration or property layer that runs these lines, or take \
-         them out: src/other.txt 1 to 4, 8 to 9; src/table.inc 1 to 4",
+         them out: src/lib.rs 5 to 7; src/other.txt 1 to 4, 8 to 9; src/steps.inc 2, 4 to 5; src/table.inc 1 to 4",
     );
 }
 
@@ -309,6 +313,8 @@ fn chg_2_a_change_with_no_line_of_code_needs_no_test() {
 /// The most it takes.
 pub const MOST: u32 = 1;
 
+pub static ALL: [u32; 2] = include!(\"all.in\");
+
 pub struct Size {
     pub width: u32,
 }
@@ -324,10 +330,11 @@ macro_rules! size {
     let run = gate(&tested(&[
         ("src/lib.rs", &library),
         ("src/shapes.rs", shapes),
+        ("src/all.in", "[\n    1,\n    2,\n]\n"),
     ]));
     run.expect(
         0,
-        "coverage: does not apply: the change adds no line of code but src/shapes.rs 10 to 15, in \
+        "coverage: does not apply: the change adds no line of code but src/shapes.rs 12 to 17, in \
          the definition of a macro",
     );
     run.expect(0, "score: 9 of 9 rules met");

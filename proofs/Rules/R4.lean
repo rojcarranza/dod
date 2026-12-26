@@ -1,4 +1,6 @@
 import Rules.Coverage
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.CoverageCase
 
 /-
 R4: a change passes coverage only when at least 95% of its changed lines of code ran.

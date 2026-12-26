@@ -1,4 +1,6 @@
 import Rules.Coverage
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.CoverageCase
 
 /-
 R3: a changed line of code that no run reached counts as untested, even when it is marked or left
