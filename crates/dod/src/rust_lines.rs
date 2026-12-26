@@ -3,7 +3,7 @@
 //! need no test.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use proc_macro2::{Delimiter, Group, LineColumn, Span, TokenStream, TokenTree};
 use quote::ToTokens;
@@ -13,21 +13,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Block, Expr, Stmt, Token};
 
-/// A first and a last line.
-pub type Range = (usize, usize);
-
-#[derive(Default)]
-pub struct Lines {
-    /// For each line of code, the smallest statement around it.
-    pub statements: BTreeMap<usize, Range>,
-    /// Every line that holds more than a comment.
-    pub written: BTreeSet<usize>,
-    /// The functions with a test's attribute, by the names of their modules and their own.
-    pub tests: Vec<(Vec<String>, Range)>,
-    /// What each `macro_rules!` spans. Its lines are code only where a call puts them, and the
-    /// compiler files them there.
-    pub definitions: Vec<Range>,
-}
+use crate::code_lines::{Lines, Range};
 
 pub fn read(text: &str) -> Result<Lines, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -59,11 +45,11 @@ pub fn read(text: &str) -> Result<Lines, String> {
     let mut words = Vec::new();
     let mut lines = Lines {
         tests: reader.tests,
-        definitions: reader.definitions,
+        unnamed: reader.definitions,
         ..Lines::default()
     };
     written(tokens, &mut lines.written, &mut words);
-    lines.statements = statements(&words, reader.parts);
+    statements(&words, reader.parts, &mut lines);
     Ok(lines)
 }
 
@@ -134,13 +120,12 @@ struct Part {
     is_code: bool,
 }
 
-/// The smallest statement around each line of code. `parts` stand beside or within each other.
-fn statements(words: &[Span], mut parts: Vec<Part>) -> BTreeMap<usize, Range> {
+/// Notes the smallest statement around each line of code. `parts` stand beside or within each other.
+fn statements(words: &[Span], mut parts: Vec<Part>, lines: &mut Lines) {
     // Parts that span the same keep the order they were found in, the outer one first.
     parts.sort_by_key(|part| (part.start, Reverse(part.end)));
     let mut parts = parts.into_iter().peekable();
     let mut around: Vec<Part> = Vec::new();
-    let mut lines: BTreeMap<usize, Range> = BTreeMap::new();
     for word in words {
         let at = word.start();
         while let Some(part) = parts.next_if(|part| part.start <= at) {
@@ -153,13 +138,9 @@ fn statements(words: &[Span], mut parts: Vec<Part>) -> BTreeMap<usize, Range> {
         };
         let range = (part.start.line, part.end.line);
         for line in over(*word) {
-            let known = lines.entry(line).or_insert(range);
-            if range.1 - range.0 < known.1 - known.0 {
-                *known = range;
-            }
+            lines.around(line, range);
         }
     }
-    lines
 }
 
 #[derive(Default)]

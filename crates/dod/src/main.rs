@@ -1,3 +1,5 @@
+mod bash_trace;
+mod bashcov;
 mod bats;
 mod betterleaks;
 mod binaries;
@@ -6,9 +8,11 @@ mod cargo_config;
 mod changed_lines;
 mod check;
 mod clippy;
+mod code_lines;
 mod command_line;
 mod contents;
 mod coverage;
+mod coverage_words;
 mod env_files;
 mod files;
 mod format;
@@ -46,7 +50,9 @@ mod screen;
 mod secrets;
 mod settings;
 mod shell;
+mod shell_lines;
 mod shell_settings;
+mod shell_tree;
 mod shellcheck;
 mod shfmt;
 mod sides;
@@ -324,10 +330,10 @@ fn at_most(files: &[File], asked: &Asked) -> usize {
     let holds = |language: Language| usize::from(files.iter().any(|file| language.holds(file)));
     // Proven merge, the rule file, files, secrets and release are about no language.
     let first = 5 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
-    // The layers of the tests, and the coverage of Rust.
+    // The layers of the tests, and the coverage of each language.
     let layers = match asked.only_static {
         true => 0,
-        false => 3 + holds(Language::Rust),
+        false => 3 + holds(Language::Rust) + holds(Language::Shell),
     };
     first + layers
 }
@@ -422,6 +428,7 @@ fn judged(
             tracked: files,
             sides: sides.as_ref(),
             toolchain: rust.map(|rust| &rust.tools),
+            shell: shell.map(|shell| &shell.tools),
             only_static: asked.only_static,
         })?;
         let layers = tests_run::check(

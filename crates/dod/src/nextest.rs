@@ -8,8 +8,7 @@ use dod_core::{Layer, Test};
 use serde_json::Value;
 
 use crate::command_line::leads_out;
-use crate::llvm_cov::LlvmCov;
-use crate::runners::{CASES, Ran, SEED};
+use crate::runners::{CASES, Notes, Ran, SEED};
 use crate::sides::Tree;
 use crate::toolchain::{Toolchain, find, text};
 
@@ -145,17 +144,11 @@ pub struct Nextest<'a> {
     program: Result<PathBuf, String>,
     toolchain: &'a Toolchain,
     tree: &'a Tree,
-    /// What notes the lines that the tests run, where coverage is judged.
-    notes: Option<&'a LlvmCov<'a>>,
+    notes: Notes<'a>,
 }
 
 impl<'a> Nextest<'a> {
-    pub fn new(
-        project: &Path,
-        toolchain: &'a Toolchain,
-        tree: &'a Tree,
-        notes: Option<&'a LlvmCov<'a>>,
-    ) -> Self {
+    pub fn new(project: &Path, toolchain: &'a Toolchain, tree: &'a Tree, notes: Notes<'a>) -> Self {
         Self {
             program: find(project, "cargo-nextest"),
             toolchain,
@@ -190,8 +183,10 @@ impl<'a> Nextest<'a> {
         let mut command = self.command()?;
         let variables = self
             .notes
+            .rust
             .map(|notes| notes.variables(selection.manifest()));
         command.envs(variables.and_then(Result::ok).unwrap_or_default());
+        self.notes.of_bash(&mut command);
         Ok(command)
     }
 

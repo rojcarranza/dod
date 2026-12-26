@@ -462,8 +462,12 @@ fn r1_a_missing_cargo_llvm_cov_reads_as_not_run() {
 #[test]
 fn r9_coverage_is_not_run_when_a_layer_did_not_pass() {
     let wrong = untested().replace("u64::from(n) * 2", "u64::from(n) * 3");
+    let pins = pins();
     for (library, saw) in [(UNFORMATTED, "format"), (&wrong, "the unit layer")] {
-        let run = gate(&package(&[], &[("src/lib.rs", library)]));
+        let run = gate(&Sample::package(&[
+            (".tool-versions", &pins),
+            ("src/lib.rs", library),
+        ]));
         let saw = format!("a stage before this one did not pass: {saw}");
         run.expect(1, &format!("coverage: not run: {saw}"));
     }
@@ -486,17 +490,36 @@ fn r3_a_change_whose_lines_nobody_knows_is_not_run() {
     );
 }
 
-// Piece 12 judges it. Until then no pass may say that a test ran it.
+// A test of a crate that starts a script reaches its lines too, and each language has its result.
 #[test]
-fn chg_2_a_change_to_a_script_is_not_run_yet() {
-    let script = "#!/bin/sh\necho one\n";
-    let sample = Sample::package(&[("run.sh", script)]);
-    sample.check().expect(
-        1,
-        "coverage: not run: this version of dod does not judge the coverage of Shell, and the \
-         change edits run.sh",
+fn chg_2_a_script_that_a_rust_test_starts_counts() {
+    let pins = format!(
+        "{}{}gem:bashcov {}\n",
+        pins(),
+        shell_pins(),
+        version("bashcov")
     );
-    let more = script.replace("echo", "# Says one.\necho");
-    let sample = Sample::beside(&[("run.sh", script)], &[("run.sh", &more)]);
-    sample.check().expect(1, NO_CODE);
+    let test = "\
+#[test]
+fn prints_one() {
+    let out = std::process::Command::new(\"./one.sh\").output().unwrap();
+    assert_eq!(out.stdout, b\"one\\n\");
+}
+";
+    let script = "#!/usr/bin/env bash\nif [ -n \"$1\" ]; then\n\texit 1\nfi\necho one\n";
+    let run = gate(&tested_beside(
+        &[(".tool-versions", &pins)],
+        &[("one.sh", script), ("tests/int_one.rs", test)],
+    ));
+    for line in [
+        "tests run, integration: pass: tests that passed: 2",
+        "coverage: pass: a test ran 4 of 4 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 13 of 13 ran (100.0%)",
+        "coverage: fail: a test ran 2 of 3 changed lines of code (66.6%), and the target is 100%. \
+         Of the whole project's, 2 of 3 ran (66.6%)",
+        "  write: a test that a layer's command runs in the unit, integration or property layer and \
+         that reaches these lines, or take them out: one.sh 3",
+    ] {
+        run.expect(1, line);
+    }
 }

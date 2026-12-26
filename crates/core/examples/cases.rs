@@ -6,11 +6,12 @@
 use std::io::BufRead;
 
 use dod_core::{
-    Age, Block, Changed, Covered, File, FileState, Finding, Given, Held, Hits, Language, Layer,
-    LayerFacts, Part, Pin, Reach, Release, Share, Status, Test, ToolRun, Version, age, block_state,
-    coverage_status, done, exit_code, file_state, files_status, is_enough, is_lower, layer_status,
-    lint_status, new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
-    rule_file_status, rule_status, score, secret_status, share, stage_tests, stricter, tool_status,
+    Age, Block, Changed, Command, Covered, File, FileState, Finding, Given, Held, Hits, Language,
+    Layer, LayerFacts, Part, Pin, Reach, Release, Share, Status, Test, ToolRun, Version, age,
+    block_state, count_once, coverage_status, done, exit_code, file_state, files_status, is_enough,
+    is_lower, layer_status, lint_status, new_findings, pin_state, prop_test, proven_merge_status,
+    reach, release_status, rule_file_status, rule_status, score, secret_status, share, stage_tests,
+    stricter, tool_status,
 };
 
 fn status(word: &str) -> Status {
@@ -407,6 +408,18 @@ fn changed(word: &str) -> Changed {
     }
 }
 
+/// A command over several lines, as <first>-<last>:<shared>.
+fn command(word: &str) -> Command {
+    let (span, shared) = word.split_once(':').expect("a command has two parts");
+    let (first, last) = span.split_once('-').expect("a command has two lines");
+    let number = |word: &str| word.parse().expect("the number of a line");
+    Command {
+        span: (number(first), number(last)),
+        shares_first: shared.contains('f'),
+        shares_last: shared.contains('l'),
+    }
+}
+
 fn hits(word: &str) -> Hits {
     let hit = |hit: &str| {
         let (line, times) = hit.split_once(':').expect("a hit is <line>:<times>");
@@ -484,6 +497,22 @@ fn answer(rule: &str, case: &str) -> String {
                 Reach::Uncounted => "uncounted",
             };
             word.to_string()
+        }
+        ("R3", "once") => {
+            let mut next = || {
+                words
+                    .next()
+                    .expect("a once case has a command, lines and hits")
+            };
+            let command = command(next());
+            let lines = list(next()).unwrap_or_default().into_iter();
+            let lines: Vec<Changed> = lines.map(changed).collect();
+            let once = count_once(&command, &lines, &hits(next()));
+            let once = once.iter().map(|(line, times)| format!("{line}:{times}"));
+            match &*once.collect::<Vec<_>>().join(",") {
+                "" => "-".into(),
+                once => once.into(),
+            }
         }
         ("R3" | "R4" | "R9", "coverage") => coverage(words),
         ("R4", "enough") => {

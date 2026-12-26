@@ -13,9 +13,8 @@ use crate::check::Outcome;
 use crate::files::text;
 use crate::issues::{Issue, Wait};
 use crate::layer_table::{self, Command, Row};
-use crate::llvm_cov::LlvmCov;
 use crate::report::{self, Check, Fix, Listed, timed};
-use crate::runners::{Ran, Runners, Selection};
+use crate::runners::{Notes, Ran, Runners, Selection};
 use crate::sides::{Sides, Tree};
 use crate::toolchain::Toolchain;
 use crate::{languages, nextest, progress, rule_file};
@@ -47,7 +46,7 @@ pub struct Project<'a> {
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
     /// What notes the lines that the tests run, where coverage is judged.
-    pub notes: Option<&'a LlvmCov<'a>>,
+    pub notes: Notes<'a>,
 }
 
 /// `first` holds the other checks of the first stage, which are the static layer's tests.

@@ -1,0 +1,67 @@
+//! Scripts with a test in each layer that dod runs.
+
+use crate::common::Sample;
+use crate::shell_tools::{BATS_LAYERS, shell_pins, version};
+
+/// Three lines of code. The files after it hold 3, 2, 2 and 3.
+pub const TRIM: &str = "\
+trim() {
+	local text=$1
+	text=${text#\"${text%%[![:space:]]*}\"}
+	printf '%s' \"${text%\"${text##*[![:space:]]}\"}\"
+}
+";
+pub const UNIT: &str = "\
+source lib/trim.bash
+
+@test \"trims both ends\" {
+	run trim ' a b '
+	[ \"$output\" = 'a b' ]
+}
+";
+pub const INTEGRATION: &str = "\
+@test \"the program trims its argument\" {
+	run bash trim.sh ' a b '
+	[ \"$output\" = 'a b' ]
+}
+";
+pub const PROGRAM: &str = "\
+#!/usr/bin/env bash
+source lib/trim.bash
+trim \"$1\"
+";
+pub const PROPERTY: &str = "\
+#!/usr/bin/env bash
+# What is trimmed once has nothing left to trim.
+source lib/trim.bash
+once=$(trim \"$1\")
+[ \"$(trim \"$once\")\" = \"$once\" ]
+";
+/// The table's rows and the files of the tests, by their place in a sample.
+pub const RULES: &str = "AGENTS.md";
+pub const IN_UNIT: &str = "tests/unit/trim.bats";
+pub const IN_INTEGRATION: &str = "tests/integration/trim.bats";
+pub const IN_PROPERTY: &str = "tests/property/trims_once.sh";
+
+/// Pins of the programs on this computer that judge a sample's scripts and run their tests.
+pub fn pins() -> String {
+    let (bats, bashcov) = (version("bats"), version("bashcov"));
+    format!("{}bats {bats}\ngem:bashcov {bashcov}\n", shell_pins())
+}
+
+/// main holds a script with one test in each layer that dod runs, all of which pass. `on_main`
+/// adds to main's files, and the branch adds `change`.
+pub fn scripts_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
+    let pins = pins();
+    let mut main = vec![
+        (".tool-versions", pins.as_str()),
+        (RULES, BATS_LAYERS),
+        ("lib/trim.bash", TRIM),
+        ("trim.sh", PROGRAM),
+        (IN_UNIT, UNIT),
+        (IN_INTEGRATION, INTEGRATION),
+        (IN_PROPERTY, PROPERTY),
+    ];
+    main.extend_from_slice(on_main);
+    Sample::beside(&main, change)
+}

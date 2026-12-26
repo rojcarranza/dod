@@ -38,7 +38,8 @@ A tool runs only when its version is the one the project pins. Otherwise its che
 - A version is exact when it is three numbers, such as `1.97.0`. `stable`, `1.97` or a dated nightly pins nothing, and a tool with no exact pin reads as not run.
 - A pin file that cannot be read leaves the tool not run.
 - Rust is pinned in `rust-toolchain.toml`, `rust-toolchain`, `mise.toml`, `.mise.toml`, `mise.lock` or `.tool-versions`, at the root.
-- shfmt, shellcheck, betterleaks, cargo-nextest, cargo-llvm-cov and bats are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`.
+- shfmt, shellcheck, betterleaks, cargo-nextest, cargo-llvm-cov, bats and bashcov are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`. mise knows bashcov only as `gem:bashcov`.
+- Nothing pins the Ruby that runs bashcov, nor the Bash that runs the tests. That Bash has to be 4.3 or later for coverage.
 - `dod prop` needs no pin, since the dod that judges runs those tests itself.
 - proptest is pinned by the `Cargo.lock` that the property layer's command reads.
 - dod never runs the tool manager. Where the search path holds mise's stand-in for one of these tools, the check reads as not run and names `mise exec -- dod check`, which puts the tools themselves there.
@@ -108,18 +109,29 @@ Their commands stand in the same table, under `fuzz`, `smoke` and `contract`.
 
 - dod reads each changed file's syntax itself and marks the lines that hold executable code: inside a function body for Rust, a statement for Shell from `shfmt --to-json`. Blank lines, comments and lines of braces alone are not code.
 - Such a line counts as run only when a coverage file holds a hit for it. A line that the file does not hold counts as untested (R3). So an exclusion mark, `cfg(not(coverage))` and code for a system dod does not run on take no line out of the count.
-- A line a coverage file reports counts too, even where dod's own reading did not mark it.
-- **A line the compiler gives no place.** The coverage file lacks some lines of a statement that ran, such as the last call of a chain. Such a line counts neither way when another line of the smallest statement around it ran, and as untested when none did.
+- A line a coverage file of Rust reports counts too, even where dod's own reading did not mark it.
+- **A line the compiler gives no place.** The coverage file of Rust lacks some lines of a statement that ran, such as the last call of a chain. Such a line counts neither way when another line of the smallest statement around it ran, and as untested when none did.
 - **What a macro writes.** The compiler files the lines of a `macro_rules!` body where the macro is defined or called, or nowhere, and those of a test that a macro writes anew, such as `proptest!`, under the macro's own source. So the lines of a definition count only where the file holds them, and the lines of such a test count neither way once cargo-nextest says that it ran. Both are listed.
 - **Lines that ran and still count as untested.** The coverage file never holds them, so dod cannot tell: the body of a function under `#[async_trait]`, what `include!` puts inside a function, what a macro takes apart token by token, and a `const fn` that only the compiler calls. Moved into a plain function that this code calls, they count as run.
-- **One run.** The tests that Tests run judges are the ones that note what they reached, each with the build of its own command. cargo-llvm-cov makes the build do so and reads the notes, so the tests run once. They run without `cfg(coverage)`, since the project ships the code without it. A test's own lines count like any other. bats and `dod prop` note nothing, so a line of Rust that only they reach counts as untested.
-- With a cargo-llvm-cov that is not the pinned one, the tests run without notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
+- **One run.** The tests that Tests run judges are the ones that note what they reached, each of Rust with the build of its own command. cargo-llvm-cov makes the build do so and reads the notes, so the tests run once. They run without `cfg(coverage)`, since the project ships the code without it. A test's own lines count like any other. bats and `dod prop` note no line of Rust, so one that only they reach counts as untested.
+- With a cargo-llvm-cov or a bashcov that is not the pinned one, the tests run without its notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
 - **The changed lines** are those Git shows between main's copy and the change's, found after renames. No attribute or setting of Git hides a file. A file that Rust code takes in by `include!` or a `path` is read as Rust whatever its name.
 - dod takes out of its copy, and lists, each setting of cargo that would send the notes elsewhere or file one source's lines under another's name, such as `--remap-path-prefix`.
-- The whole project's figure covers the lines that the coverage file holds. It is printed and compared with nothing.
+- The whole project's figure covers the lines that the coverage file holds, and for Shell the lines of code of every tracked script. It is printed and compared with nothing.
 - The rule does not apply when no changed line is code: neither dod's reading nor the file says so. Where the change touches more than comments, only a coverage file can show that.
 - With several systems, a line is run when any system's run hit it.
 - Tests of the unit, integration and property layers count.
+- A change that edits both languages gets a check for each, and each has to reach 95% by itself.
+
+### Shell
+
+- **Who notes what ran.** dod names a small file in `BASH_ENV`, which each Bash reads before its script. It has that Bash write each command it runs, with its file and line, to a file of its own process, apart from what the script prints. So a script counts whoever starts it: bats, `dod prop`, another script or a test of Rust. The notes take time and room: 400,000 commands made a layer of 4 seconds take 11, and wrote about 70 MB, which dod removes. Each Bash also opens one more file, so a virus scanner that reads every file makes short tests a few times slower.
+- **What bashcov does.** It counts the hits in those notes. dod does not have it run the tests: under it each script would get other options, and it takes a line of a text of its own, such as that of `eval`, for one of the file. It reads no `.simplecov`, and no variable of this shell for it or for SimpleCov.
+- **Bash 4.3 or later.** An older one cuts the notes short, and the Bash 3.2 of macOS writes them between what a script prints. With one of these first on the search path, coverage reads as not run.
+- **Lines of code.** Only a line of a command counts. One that holds nothing but a comment, a brace, a word such as `fi`, the end of a here-document or a redirection alone does not, since Bash notes none of them.
+- **A command over several lines.** Bash names one of its lines, and which one differs by release. So such a command counts as one line when it ran, or as two where it ends on a line that another command shares, and the others count neither way. When it did not run, each of its lines counts as untested.
+- **Code in a text of its own.** Bash counts the lines of a `$(...)`, an `eval` or a trap by themselves, so their numbers say nothing about the file. dod tells them apart by how deep Bash is and counts none. A `$(...)` of one command or one pipeline ran when the command around it did. The lines of a longer one count as untested, and the fix names them.
+- **A script for another shell**, such as `sh`, notes nothing when that shell runs it. Its lines count as untested, unless a test starts it with `bash`.
 
 ## Format, lint, types and files
 

@@ -7,6 +7,7 @@ mod common;
 mod gate;
 mod json;
 mod layers;
+mod scripts;
 mod shell_tools;
 
 use std::process::Command;
@@ -15,70 +16,18 @@ use common::*;
 use gate::gate;
 use json::{check_of, with_json};
 use layers::{layer, row, table};
+use scripts::{
+    IN_INTEGRATION, IN_PROPERTY, IN_UNIT, INTEGRATION, PROPERTY, RULES, UNIT, scripts_beside,
+};
 use serde_json::json;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
 
-const TRIM: &str = "\
-trim() {
-	local text=$1
-	text=${text#\"${text%%[![:space:]]*}\"}
-	printf '%s' \"${text%\"${text##*[![:space:]]}\"}\"
-}
-";
 /// It cuts at the first space, and not at the last letter.
 const WRONG: &str = "\
 trim() {
 	printf '%s' \"${1%% *}\"
 }
 ";
-const UNIT: &str = "\
-source lib/trim.bash
-
-@test \"trims both ends\" {
-	run trim ' a b '
-	[ \"$output\" = 'a b' ]
-}
-";
-const INTEGRATION: &str = "\
-@test \"the program trims its argument\" {
-	run bash trim.sh ' a b '
-	[ \"$output\" = 'a b' ]
-}
-";
-const PROGRAM: &str = "\
-#!/usr/bin/env bash
-source lib/trim.bash
-trim \"$1\"
-";
-const PROPERTY: &str = "\
-#!/usr/bin/env bash
-# What is trimmed once has nothing left to trim.
-source lib/trim.bash
-once=$(trim \"$1\")
-[ \"$(trim \"$once\")\" = \"$once\" ]
-";
-/// The table's rows and the files of the tests, by their place in a sample.
-const RULES: &str = "AGENTS.md";
-const IN_UNIT: &str = "tests/unit/trim.bats";
-const IN_INTEGRATION: &str = "tests/integration/trim.bats";
-const IN_PROPERTY: &str = "tests/property/trims_once.sh";
-
-/// main holds a script with one test in each layer that dod runs, all of which pass. `on_main`
-/// adds to main's files, and the branch adds `change`.
-fn scripts_beside(on_main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
-    let pins = format!("{}bats {}\n", shell_pins(), version("bats"));
-    let mut main = vec![
-        (".tool-versions", pins.as_str()),
-        (RULES, BATS_LAYERS),
-        ("lib/trim.bash", TRIM),
-        ("trim.sh", PROGRAM),
-        (IN_UNIT, UNIT),
-        (IN_INTEGRATION, INTEGRATION),
-        (IN_PROPERTY, PROPERTY),
-    ];
-    main.extend_from_slice(on_main);
-    Sample::beside(&main, change)
-}
 
 fn scripts(change: &[(&str, &str)]) -> Sample {
     scripts_beside(&[], change)
@@ -98,7 +47,7 @@ fn commands(rows: &[(&str, &str)]) -> String {
 fn r13_a_layer_passes_with_a_test_that_ran_and_each_property_test_runs_256_inputs() {
     // A file that starts with no `#!` is there for the tests to read, and is none.
     let help = ("tests/property/help.bash", "help() {\n\techo help\n}\n");
-    // dod does not judge the coverage of Shell, so a change that edits a script would refuse.
+    // The change edits no script, whose lines a test would have to run.
     let sample = scripts_beside(&[help], &[("README.md", "# Trim\n")]);
     let (run, report) = with_json(&sample, &["check"]);
     for line in [

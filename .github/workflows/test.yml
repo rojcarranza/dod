@@ -81,6 +81,33 @@ jobs:
           # It finds its own files beside the program that the link leads to.
           ln -s "../bats-core-$VERSION/bin/bats" bin/bats
 
+      # The Bash of macOS is 3.2, which cannot say which lines ran.
+      - name: Install a later Bash, which notes the lines that the samples run
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install bash
+
+      # SimpleCov 1.2 is the last that runs on Ruby 3.2, which a runner may have.
+      - name: Install bashcov, which counts those lines
+        env:
+          VERSION: 4.0.3
+          SHA256: beea63c03617a4ca800e39bd81ca029ec1eb178e9da6d4920bd5130dff5c49b9
+          SIMPLECOV: 1.2.0
+          SIMPLECOV_SHA256: ea6acd05eece5a41990e2a5171c57d15700d329326c7666c85ee8c6a0dd0977e
+          GEM_HOME: ${{ runner.temp }}/gems
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 --remote-name-all \
+            "https://rubygems.org/downloads/bashcov-$VERSION.gem" \
+            "https://rubygems.org/downloads/simplecov-$SIMPLECOV.gem"
+          echo "$SHA256  bashcov-$VERSION.gem" | shasum -a 256 -c -
+          echo "$SIMPLECOV_SHA256  simplecov-$SIMPLECOV.gem" | shasum -a 256 -c -
+          gem install --local --no-document --bindir bin \
+            "simplecov-$SIMPLECOV.gem" "bashcov-$VERSION.gem"
+          # The program looks there for its library.
+          echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
+
       - name: Install cargo-llvm-cov, llvm-tools and betterleaks, which the samples run
         run: sh proofs/setup.sh "$RUNNER_TEMP/bin"
 

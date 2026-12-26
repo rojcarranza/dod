@@ -17,6 +17,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | cargo-nextest on the search path | Which tests ran, how each ended and how long they took, when its release is the pinned one |
 | cargo-llvm-cov on the search path, and the llvm-tools of the Rust toolchain | Which lines the tests ran, when the release of cargo-llvm-cov is the pinned one |
 | proptest, at the version in the project's `Cargo.lock` | The number of inputs each property test tried, which dod counts in what it prints |
+| bashcov on the search path with its Ruby, and Bash | Which lines of Shell the tests ran, when the release of bashcov is the pinned one. Neither Ruby nor Bash is pinned |
 | bats on the search path, and the libraries that `BATS_LIB_PATH` names | Which tests ran and how each ended, when the release of bats is the pinned one |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
@@ -42,7 +43,6 @@ A report that says "with uncommitted changes" judged something other than the co
 | Tests run: fuzz, smoke and contract tests | 18 |
 | Honest tests | 10 |
 | Fixes bring tests | 10 |
-| Coverage of Shell, which reads as not run when a change edits a script | 12 |
 | Proven merge, for a job that was skipped or never ran | 16 |
 | Exceptions | 10 |
 | What was asked for | 14 |
@@ -101,6 +101,10 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Coverage | A line of a statement that a macro or a `cfg` drops, where another line of the statement ran |
 | Coverage | Code outside every function, such as the value of a constant that the compiler works out |
 | Coverage | A build script, a macro or a test that changes the report while it runs |
+| Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
+| Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
+| Coverage | A second command on a line of Shell, such as after `&&`, where the first one ran |
+| Coverage | A line of Shell whose number Bash gives to another one that ran: one in the text of a trap over several lines and, in Bash 5.1 and 5.2, one after `( ... ) \| ( ... ) &` |
 | Files | A new build of a built file that main has. It is listed |
 | Files | A built file that one commit of the change adds and a later one takes out |
 | Files | A long or built file that is staged, where the working copy has another content |

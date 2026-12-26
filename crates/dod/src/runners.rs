@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use dod_core::{File, Language, Layer, Pin, Runner, Test};
 
+use crate::bash_trace::BashTrace;
 use crate::bats::{self, Bats};
 use crate::github::without_token;
 use crate::llvm_cov::LlvmCov;
@@ -92,8 +93,23 @@ pub struct Runners<'a> {
     pub tree: &'a Tree,
     /// `None` when no Rust file is tracked.
     pub toolchain: Option<&'a Toolchain>,
-    /// What notes the lines that the tests of Rust run, where coverage is judged.
-    pub notes: Option<&'a LlvmCov<'a>>,
+    pub notes: Notes<'a>,
+}
+
+/// What notes the lines that the tests run, in each language whose coverage is judged.
+#[derive(Clone, Copy, Default)]
+pub struct Notes<'a> {
+    pub rust: Option<&'a LlvmCov<'a>>,
+    pub shell: Option<&'a BashTrace>,
+}
+
+impl Notes<'_> {
+    /// Has every Bash that a program starts note what it runs.
+    pub fn of_bash(self, command: &mut Command) {
+        if let Some(trace) = self.shell {
+            trace.follow(command);
+        }
+    }
 }
 
 impl<'a> Runners<'a> {
@@ -103,7 +119,7 @@ impl<'a> Runners<'a> {
     }
 
     fn bats(&self) -> Bats<'a> {
-        Bats::new(self.project, self.tree)
+        Bats::new(self.project, self.tree, self.notes)
     }
 
     /// How the runner stands against the pins that have to hold before it runs a layer.
@@ -160,7 +176,7 @@ impl<'a> Runners<'a> {
             },
             Selection::Bats(chosen) => self.bats().run(chosen, layer),
             Selection::Prop(chosen) => {
-                let (ran, log) = prop::run(&self.tree.root, chosen);
+                let (ran, log) = prop::run(&self.tree.root, chosen, self.notes);
                 (Ok(ran), log)
             }
         }

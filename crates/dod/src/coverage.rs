@@ -5,24 +5,29 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use dod_core::{
-    Changed, Covered, File, Hits, LEAST_PERCENT, Language, Pin, Reach, Share, Status,
-    coverage_status, reach, share,
+    Changed, Covered, File, Hits, Language, Pin, Reach, Share, Status, count_once, coverage_status,
+    reach, share,
 };
 
+use crate::bash_trace::BashTrace;
+use crate::bashcov::Bashcov;
 use crate::changed_lines::{self, Edited};
 use crate::check::Outcome;
+use crate::code_lines::Lines;
+use crate::coverage_words::{self as words, percent, ranges, told};
 use crate::files::text;
 use crate::included::Included;
-use crate::issues::{Issue, Wait};
+use crate::issues::Issue;
 use crate::llvm_cov::LlvmCov;
 use crate::nextest::Selection;
 use crate::pins::{self, State};
 use crate::report::{Check, Fix, Listed, timed};
-use crate::rust_lines::{self, Lines};
-use crate::sides::Sides;
+use crate::runners::Notes;
+use crate::shell::Shell;
+use crate::sides::{Sides, Tree};
 use crate::tests_run::Judged;
 use crate::toolchain::Toolchain;
-use crate::{languages, progress};
+use crate::{languages, progress, rust_lines, shell_lines};
 
 pub const RULE: &str = "coverage";
 pub const LLVM_COV: &str = "cargo-llvm-cov";
@@ -36,6 +41,8 @@ pub struct Project<'a> {
     pub sides: Option<&'a Sides>,
     /// `None` when no Rust file is tracked.
     pub toolchain: Option<&'a Toolchain>,
+    /// `None` when no Shell file is tracked.
+    pub shell: Option<&'a Shell>,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
 }
@@ -43,109 +50,150 @@ pub struct Project<'a> {
 /// The lines of the change that may be code, found before the tests run.
 pub struct Coverage<'a> {
     sides: Option<&'a Sides>,
-    /// Or why nobody knows them.
-    rust: Result<Vec<Rust>, Fix>,
-    /// The Shell files with a changed line that is more than a comment.
-    shell: Vec<String>,
-    /// The other edited files, of which the coverage file may still hold one.
+    /// Why nobody knows the lines, where main was not found.
+    no_main: Option<Fix>,
+    rust: Edits,
+    shell: Edits,
+    /// The other edited files, of which the coverage file of Rust may still hold one.
     others: Vec<Edited>,
     /// `None` where the tests are not to run, or the change edits no Rust.
-    tool: Option<(LlvmCov<'a>, State)>,
+    llvm_cov: Option<(LlvmCov<'a>, State)>,
+    /// `None` where the tests are not to run, or the change edits no Shell.
+    bash: Option<Bash>,
 }
 
-/// A Rust file that the change edits.
-struct Rust {
+/// The files in one language that the change edits, or why one of them cannot be read.
+type Edits = Result<Vec<Edit>, Fix>;
+
+struct Edit {
     name: String,
     /// The changed lines that hold more than a comment.
     changed: BTreeSet<usize>,
     lines: Lines,
 }
 
+/// What notes the lines of Shell that the tests run.
+struct Bash {
+    trace: BashTrace,
+    bashcov: Bashcov,
+    state: State,
+    /// Every line of the scripts that the change leaves as they are, for the project's own figure.
+    others: Vec<Edit>,
+    /// The scripts whose first line names another shell than Bash.
+    not_bash: HashSet<String>,
+}
+
 impl<'a> Coverage<'a> {
     pub fn gather(project: &Project<'a>) -> Result<Self, String> {
         let mut coverage = Self {
             sides: project.sides,
+            no_main: None,
             rust: Ok(Vec::new()),
-            shell: Vec::new(),
+            shell: Ok(Vec::new()),
             others: Vec::new(),
-            tool: None,
+            llvm_cov: None,
+            bash: None,
         };
         let Some(sides) = project.sides else {
             return Ok(coverage);
         };
         if let Err(why) = &sides.main {
-            coverage.rust = Err(no_main(why));
+            coverage.no_main = Some(words::no_main(why));
             return Ok(coverage);
         }
+        let tree = &sides.change.tree;
         let only = |language| -> HashSet<String> {
             let files = languages::only(language, project.tracked);
             files.into_iter().collect()
         };
-        let (rust, shell) = (only(Language::Rust), only(Language::Shell));
-        let mut included = Included::new(&sides.change.tree, project.tracked);
-        let mut read = Vec::new();
+        let (rust, scripts) = (only(Language::Rust), only(Language::Shell));
+        let mut included = Included::new(tree, project.tracked);
+        let (mut of_rust, mut of_shell) = (Vec::new(), Vec::new());
         for edited in changed_lines::read(sides)? {
-            if shell.contains(&edited.name) {
-                if is_shell_edited(&edited) {
-                    coverage.shell.push(edited.name);
-                }
+            if let (true, Some(shell)) = (scripts.contains(&edited.name), project.shell) {
+                of_shell.push(Edit::shell(shell, tree, edited));
             } else if rust.contains(&edited.name) || included.holds(&edited.name) {
-                read.push(edited);
+                of_rust.push(Edit::rust(edited));
             } else {
                 coverage.others.push(edited);
             }
         }
-        coverage.rust = read.into_iter().map(Rust::read).collect();
-        let edits_rust = coverage.rust.as_ref().is_ok_and(|files| {
-            let mut files = files.iter();
-            files.any(|file| !file.changed.is_empty())
-        });
+        coverage.rust = of_rust.into_iter().collect();
+        coverage.shell = of_shell.into_iter().collect();
+        if project.only_static {
+            return Ok(coverage);
+        }
         if let Some(toolchain) = project.toolchain
-            && edits_rust
-            && !project.only_static
+            && is_edited(&coverage.rust)
         {
-            let tree = &sides.change.tree;
             let notes = LlvmCov::new(project.root, toolchain, tree);
             let found = notes.version();
             let state = pins::LLVM_COV.judge(&tree.root, project.tracked, found, RULE, LLVM_COV);
-            coverage.tool = Some((notes, state));
+            coverage.llvm_cov = Some((notes, state));
+        }
+        if let (Some(shell), Ok(edits)) = (project.shell, &coverage.shell)
+            && is_edited(&coverage.shell)
+        {
+            coverage.bash = Some(Bash::gather(project, shell, tree, edits)?);
         }
         Ok(coverage)
     }
 
-    /// What the layers are to run under, where the tool is the pinned one.
-    pub fn notes(&self) -> Option<&LlvmCov<'a>> {
-        let (notes, state) = self.tool.as_ref()?;
-        state.fix.is_none().then_some(notes)
+    /// What the layers are to run under, where each tool is the pinned one.
+    pub fn notes(&self) -> Notes<'_> {
+        let rust = self.llvm_cov.as_ref().filter(|(_, s)| s.fix.is_none());
+        let shell = self.bash.as_ref().filter(|bash| bash.state.fix.is_none());
+        Notes {
+            rust: rust.map(|(notes, _)| notes),
+            shell: shell.map(|bash| &bash.trace),
+        }
     }
 
     pub fn check(&self, layers: &Judged) -> Vec<Check> {
-        let mut checks: Vec<Check> = self.rust(layers).into_iter().collect();
-        checks.extend(self.shell(layers));
+        if let Some(fix) = &self.no_main {
+            let status = coverage_status(Pin::Absent, None, false);
+            let outcome = Outcome::refused(status, fix.clone(), String::new());
+            return vec![outcome.check(RULE, (LLVM_COV, None), Vec::new(), None)];
+        }
+        let languages = [Language::Rust, Language::Shell].into_iter();
+        let mut checks: Vec<Check> = languages
+            .filter_map(|language| self.of(language, layers))
+            .collect();
         if checks.is_empty() {
             let status = coverage_status(Pin::Matches, Some(&[]), false);
-            let detail = "the change adds no line of code in Rust or Shell";
-            let outcome = Outcome::new(status, detail.into());
+            let outcome = Outcome::new(status, words::NO_CODE.into());
             checks.push(outcome.check(RULE, (LLVM_COV, None), Vec::new(), None));
         }
         checks
     }
 
-    /// `None` when the change edits no Rust.
-    fn rust(&self, layers: &Judged) -> Option<Check> {
-        let files = match &self.rust {
+    /// The check of one language, or `None` when the change edits none of it.
+    fn of(&self, language: Language, layers: &Judged) -> Option<Check> {
+        let (edits, state, tool) = match language {
+            Language::Rust => {
+                let state = self.llvm_cov.as_ref().map(|(_, state)| state);
+                (&self.rust, state, LLVM_COV)
+            }
+            Language::Shell => {
+                let state = self.bash.as_ref().map(|bash| &bash.state);
+                (&self.shell, state, BASHCOV)
+            }
+        };
+        let named = Some(languages::name(language));
+        let files = match edits {
             Ok(files) => files,
             Err(fix) => {
                 let status = coverage_status(Pin::Absent, None, false);
                 let outcome = Outcome::refused(status, fix.clone(), String::new());
-                return Some(outcome.check(RULE, (LLVM_COV, None), Vec::new(), None));
+                let mut check = outcome.check(RULE, (tool, None), Vec::new(), None);
+                check.language = named;
+                return Some(check);
             }
         };
-        if files.iter().all(|file| file.changed.is_empty()) {
+        if !is_edited(edits) {
             return None;
         }
         let names = files.iter().map(|file| file.name.clone()).collect();
-        let state = self.tool.as_ref().map(|(_, state)| state);
         let version = state.and_then(|state| state.version.clone());
         let pin = state.map_or(Pin::Absent, |state| state.pin);
         let not_run = |fix: &Fix, log: &str| {
@@ -168,30 +216,46 @@ impl<'a> Coverage<'a> {
                 not_run(fix, "")
             }
             (None, None) => {
-                let (notes, _) = self.tool.as_ref()?;
-                let selections: Vec<Selection> =
-                    layers.ran.iter().map(|(of, _)| of.clone()).collect();
-                progress::on(RULE, LLVM_COV);
-                let (hits, took) = timed(|| notes.hits(&selections));
+                progress::on(RULE, tool);
+                let (hits, took) = timed(|| self.hits(language, layers));
                 ran = Some(took);
                 match hits {
-                    Ok(hits) => self.judge(files, &hits, pin, layers),
-                    Err(why) => not_run(&no_report(), &why),
+                    Ok(hits) => self.judge(language, files, &hits, pin, layers),
+                    Err(why) => not_run(&words::no_report(language), &why),
                 }
             }
         };
         let is_aside = outcome.status == Status::DoesNotApply;
-        let mut check = outcome.check(RULE, (LLVM_COV, version), names, ran);
+        let mut check = outcome.check(RULE, (tool, version), names, ran);
         // The report says of a language set aside that no file of it is tracked.
-        check.language = (!is_aside).then(|| languages::name(Language::Rust));
+        check.language = named.filter(|_| !is_aside);
         check.log = self.sides?.plain(&check.log);
         check.waits = waits;
         Some(check)
     }
 
+    /// The lines that the tests ran, as the language's own tool counts them.
+    fn hits(&self, language: Language, layers: &Judged) -> Result<BTreeMap<String, Hits>, String> {
+        let unnoted = "the tests ran without notes";
+        match language {
+            Language::Rust => {
+                let (notes, _) = self.llvm_cov.as_ref().ok_or(unnoted)?;
+                let ran = layers.ran.iter();
+                let selections: Vec<Selection> = ran.map(|(of, _)| of.clone()).collect();
+                notes.hits(&selections)
+            }
+            Language::Shell => {
+                let bash = self.bash.as_ref().ok_or(unnoted)?;
+                let root = &self.sides.ok_or(unnoted)?.change.tree.root;
+                bash.bashcov.hits(&bash.trace.read(root)?)
+            }
+        }
+    }
+
     fn judge(
         &self,
-        files: &[Rust],
+        language: Language,
+        files: &[Edit],
         hits: &BTreeMap<String, Hits>,
         pin: Pin,
         layers: &Judged,
@@ -211,43 +275,38 @@ impl<'a> Coverage<'a> {
             }
         }
         let status = coverage_status(pin, Some(&covered), true);
-        let named = |which: &dyn Fn(&Changed, &Hits) -> bool| {
-            let files = names.iter().zip(&covered).filter_map(|(name, file)| {
-                let lines = file.changed.iter().filter(|line| which(line, &file.hits));
-                let lines = ranges(lines.map(|line| line.line));
-                (!lines.is_empty()).then(|| format!("{name} {lines}"))
-            });
-            files.collect::<Vec<_>>().join("; ")
-        };
-        let is_untested = |line: &Changed, hits: &Hits| reach(line, hits) == Reach::Untested;
-        let untested = named(&is_untested);
-        let is_built = !hits.is_empty();
-        let left_out = named(&|line, hits| {
-            is_built && is_untested(line, hits) && !hits.contains_key(&line.line)
-        });
+        let untested = untested(&names, &covered, |_, _| true);
         let untold = untold(files, &covered);
 
         if status == Status::DoesNotApply {
             let detail = match &*untold {
-                "" => "the change adds no line of code in Rust or Shell".into(),
+                "" => words::NO_CODE.into(),
                 untold => format!("the change adds no line of code but {untold}"),
             };
             return Outcome::new(status, detail);
         }
         let lines = share(&covered);
-        let whole = self.whole(hits);
+        let whole = self.whole(language, files, hits);
         let mut outcome = if status == Status::Pass {
             Outcome::new(status, format!("{}. {whole}", told(lines)))
         } else {
-            let fix = too_few(lines, &whole, &untested, &left_out);
+            let hint = match language {
+                Language::Rust if hits.is_empty() => String::new(),
+                Language::Rust => {
+                    let is_left_out = |at: usize, line| !covered[at].hits.contains_key(&line);
+                    words::left_out(&self::untested(&names, &covered, is_left_out))
+                }
+                Language::Shell => self.unnoted(files, &covered),
+            };
+            let fix = words::too_few(language, lines, &whole, &untested, &hint);
             let issues = names.iter().zip(&covered).filter_map(|(name, file)| {
                 let lines = file.changed.iter();
-                let lines = lines.filter(|line| is_untested(line, &file.hits));
+                let lines = lines.filter(|line| reach(line, &file.hits) == Reach::Untested);
                 self.issue(name, &lines.map(|line| line.line).collect::<Vec<_>>(), &fix)
             });
             Outcome {
                 issues: issues.collect(),
-                ..Outcome::refused(status, fix.clone(), "".into())
+                ..Outcome::refused(status, fix.clone(), String::new())
             }
         };
         outcome.counts = Some((lines.ran, lines.of - lines.ran));
@@ -289,12 +348,41 @@ impl<'a> Coverage<'a> {
         })
     }
 
+    /// The untested lines of Shell that Bash may have run and does not name.
+    fn unnoted(&self, files: &[Edit], covered: &[Covered]) -> String {
+        let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        let is_within = |at: usize, line| {
+            let mut ranges = files[at].lines.unnamed.iter();
+            ranges.any(|(first, last)| (*first..=*last).contains(&line))
+        };
+        let within = untested(&names, covered, is_within);
+        let not_bash = self.bash.as_ref().map(|bash| &bash.not_bash);
+        let is_other = |at: &usize| {
+            let has_untested =
+                !untested(&names[*at..=*at], &covered[*at..=*at], |_, _| true).is_empty();
+            has_untested && not_bash.is_some_and(|others| others.contains(names[*at]))
+        };
+        let others = (0..names.len()).filter(is_other).map(|at| names[at]);
+        words::unnoted(&within, &others.collect::<Vec<_>>().join(", "))
+    }
+
     /// How much of the whole project ran, which is compared with nothing.
-    fn whole(&self, hits: &BTreeMap<String, Hits>) -> String {
-        let tracked = self.sides.into_iter().flat_map(|s| &s.change.tree.tracked);
-        let hits = || tracked.clone().filter_map(|name| hits.get(name)).flatten();
-        let ran = hits().filter(|(_, times)| **times > 0).count();
-        let of = hits().count();
+    fn whole(&self, language: Language, files: &[Edit], hits: &BTreeMap<String, Hits>) -> String {
+        let Share { ran, of } = match (language, &self.bash) {
+            (Language::Shell, Some(bash)) => {
+                let files = files.iter().chain(&bash.others);
+                let whole = files.map(|file| file.covered(&file.lines.written, hits, &[]));
+                share(&whole.collect::<Vec<_>>())
+            }
+            _ => {
+                let tracked = self.sides.into_iter().flat_map(|s| &s.change.tree.tracked);
+                let hits = || tracked.clone().filter_map(|name| hits.get(name)).flatten();
+                Share {
+                    ran: hits().filter(|(_, times)| **times > 0).count(),
+                    of: hits().count(),
+                }
+            }
+        };
         if of == 0 {
             return "No line of the whole project was noted, which only a test that cargo-nextest \
                     runs does"
@@ -305,46 +393,83 @@ impl<'a> Coverage<'a> {
             percent(ran, of)
         )
     }
+}
 
-    /// `None` when the change edits no Shell.
-    fn shell(&self, layers: &Judged) -> Option<Check> {
-        if self.shell.is_empty() {
-            return None;
+impl Bash {
+    fn gather(
+        project: &Project,
+        shell: &Shell,
+        tree: &Tree,
+        edits: &[Edit],
+    ) -> Result<Self, String> {
+        let folder = tree.target().join("shell-coverage");
+        let bashcov = Bashcov::new(project.root, folder.join("bashcov"));
+        let found = bashcov.version();
+        let mut state = pins::BASHCOV.judge(&tree.root, project.tracked, found, RULE, BASHCOV);
+        if state.fix.is_none() {
+            state.fix = bashcov.too_old().map(|found| words::too_old(&found));
         }
-        let fix = Fix {
-            saw: format!(
-                "this version of dod does not judge the coverage of Shell, and the change edits {}",
-                self.shell.join(", ")
-            ),
-            cause: "a test has to run the changed lines of a Shell file too".into(),
-            write: "wait for the version that judges it".into(),
+        let mut others = Vec::new();
+        if state.fix.is_none() {
+            for name in languages::only(Language::Shell, project.tracked) {
+                let is_edit = edits.iter().any(|edit| edit.name == name);
+                let path = tree.root.join(&name);
+                // One that does not parse has the format check refuse.
+                if !is_edit
+                    && path.symlink_metadata().is_ok_and(|kind| kind.is_file())
+                    && let Ok(lines) = shell_lines::read(shell, &tree.root, &name)
+                {
+                    let changed = BTreeSet::new();
+                    others.push(Edit {
+                        name,
+                        changed,
+                        lines,
+                    });
+                }
+            }
+        }
+        let is_other = |file: &&File| {
+            let program = file.program.as_deref();
+            program.is_some_and(|program| !["bash", "bats"].contains(&program))
         };
-        let status = coverage_status(Pin::Absent, None, false);
-        let outcome = Outcome::refused(status, fix, String::new());
-        // The first stage alone refuses on no coverage, so its list holds none either.
-        let gate = layers.waits.as_ref().map(|(wait, _)| wait.clone());
-        Some(Check {
-            language: Some(languages::name(Language::Shell)),
-            waits: gate.filter(|wait| matches!(wait, Wait::Gate)),
-            ..outcome.check(RULE, (BASHCOV, None), self.shell.clone(), None)
+        let not_bash = project.tracked.iter().filter(is_other);
+        Ok(Self {
+            trace: BashTrace::new(&folder)?,
+            bashcov,
+            state,
+            others,
+            not_bash: not_bash.map(|file| file.path.clone()).collect(),
         })
     }
 }
 
-impl Rust {
-    fn read(edited: Edited) -> Result<Self, Fix> {
+fn is_edited(edits: &Edits) -> bool {
+    let mut files = edits.iter().flatten();
+    files.any(|file| !file.changed.is_empty())
+}
+
+impl Edit {
+    fn rust(edited: Edited) -> Result<Self, Fix> {
         let text = String::from_utf8(edited.text).map_err(|why| why.to_string());
         let lines = text.and_then(|text| rust_lines::read(&text));
-        let lines = lines.map_err(|why| Fix {
-            saw: format!("{} cannot be read as Rust: {why}", edited.name),
-            cause: "dod reads the syntax of each changed file to find the lines that are code"
-                .into(),
-            write: "mend the file, or write it in syntax that a stable compiler takes".into(),
-        })?;
-        let changed = edited.lines.intersection(&lines.written);
+        Self::new(Language::Rust, edited.name, &edited.lines, lines)
+    }
+
+    fn shell(shell: &Shell, tree: &Tree, edited: Edited) -> Result<Self, Fix> {
+        let lines = shell_lines::read(shell, &tree.root, &edited.name);
+        Self::new(Language::Shell, edited.name, &edited.lines, lines)
+    }
+
+    fn new(
+        language: Language,
+        name: String,
+        changed: &BTreeSet<usize>,
+        lines: Result<Lines, String>,
+    ) -> Result<Self, Fix> {
+        let lines = lines.map_err(|why| words::unread(language, &name, why.trim()))?;
         Ok(Self {
-            name: edited.name,
-            changed: changed.copied().collect(),
+            name,
+            changed: changed.intersection(&lines.written).copied().collect(),
             lines,
         })
     }
@@ -360,6 +485,26 @@ impl Rust {
                 && ran.iter().any(|test| is_within(path, test))
         })
     }
+
+    /// Some lines of the file beside its hits. `tests` ran.
+    fn covered(
+        &self,
+        lines: &BTreeSet<usize>,
+        hits: &BTreeMap<String, Hits>,
+        tests: &[&str],
+    ) -> Covered {
+        let mut hits = hits.get(&self.name).cloned().unwrap_or_default();
+        let changed = lines.iter().map(|line| Changed {
+            line: *line,
+            statement: self.lines.statements.get(line).copied(),
+            in_macro_test: self.is_in_macro_test(*line, &hits, tests),
+        });
+        let changed: Vec<Changed> = changed.collect();
+        for command in self.lines.commands() {
+            hits = count_once(&command, &changed, &hits);
+        }
+        Covered { changed, hits }
+    }
 }
 
 /// Whether a test's path, such as `tests::adds::case_1`, holds these names next to each other.
@@ -368,20 +513,25 @@ fn is_within(path: &[String], test: &str) -> bool {
     parts.windows(path.len()).any(|part| part == path)
 }
 
-fn covered(files: &[Rust], hits: &BTreeMap<String, Hits>, tests: &[&str]) -> Vec<Covered> {
-    let files = files.iter().map(|file| {
-        let hits = hits.get(&file.name).cloned().unwrap_or_default();
-        let changed = file.changed.iter().map(|line| Changed {
-            line: *line,
-            statement: file.lines.statements.get(line).copied(),
-            in_macro_test: file.is_in_macro_test(*line, &hits, tests),
-        });
-        Covered {
-            changed: changed.collect(),
-            hits,
-        }
+fn covered(files: &[Edit], hits: &BTreeMap<String, Hits>, tests: &[&str]) -> Vec<Covered> {
+    let files = files.iter();
+    files
+        .map(|file| file.covered(&file.changed, hits, tests))
+        .collect()
+}
+
+/// The untested lines that `which` holds for, given the place of the file and the line.
+fn untested(names: &[&str], covered: &[Covered], which: impl Fn(usize, usize) -> bool) -> String {
+    let files = names.iter().zip(covered).enumerate();
+    let named = files.filter_map(|(at, (name, file))| {
+        let lines = file
+            .changed
+            .iter()
+            .filter(|line| reach(line, &file.hits) == Reach::Untested && which(at, line.line));
+        let lines = ranges(lines.map(|line| line.line));
+        (!lines.is_empty()).then(|| format!("{name} {lines}"))
     });
-    files.collect()
+    named.collect::<Vec<_>>().join("; ")
 }
 
 /// The changed lines that the coverage file holds of a file that dod did not take for Rust.
@@ -399,14 +549,15 @@ fn held(other: &Edited, hits: &Hits) -> Covered {
 }
 
 /// The changed lines of code that no coverage file can hold, whether or not they ran.
-fn untold(files: &[Rust], covered: &[Covered]) -> String {
+fn untold(files: &[Edit], covered: &[Covered]) -> String {
     let mut said = Vec::new();
     for (file, covered) in files.iter().zip(covered) {
-        let lines = || covered.changed.iter();
+        let is_uncounted = |line: &&Changed| reach(line, &covered.hits) == Reach::Uncounted;
+        let lines = || covered.changed.iter().filter(is_uncounted);
         let is_defined = |line: &&Changed| {
-            let mut definitions = file.lines.definitions.iter();
-            let is_held = covered.hits.contains_key(&line.line);
-            !is_held && definitions.any(|(first, last)| (*first..=*last).contains(&line.line))
+            let mut definitions = file.lines.unnamed.iter();
+            line.statement.is_none()
+                && definitions.any(|(first, last)| (*first..=*last).contains(&line.line))
         };
         let of_macros = ranges(lines().filter(is_defined).map(|line| line.line));
         let is_test = |line: &&Changed| line.in_macro_test && line.statement.is_some();
@@ -421,83 +572,4 @@ fn untold(files: &[Rust], covered: &[Covered]) -> String {
         }
     }
     said.join("; ")
-}
-
-fn is_shell_edited(edited: &Edited) -> bool {
-    let lines = edited.text.split(|byte| *byte == b'\n').zip(1..);
-    let mut lines = lines.filter(|(_, line)| edited.lines.contains(line));
-    lines.any(|(text, _)| {
-        let text = text.trim_ascii();
-        !text.is_empty() && !text.starts_with(b"#")
-    })
-}
-
-fn told(Share { ran, of }: Share) -> String {
-    format!(
-        "a test ran {ran} of {of} changed lines of code ({}), and the target is 100%",
-        percent(ran, of)
-    )
-}
-
-/// Rounded down, so that 94.99% never reads as 95%.
-fn percent(ran: usize, of: usize) -> String {
-    let tenths = (ran * 1000).checked_div(of).unwrap_or(1000);
-    format!("{}.{}%", tenths / 10, tenths % 10)
-}
-
-/// Lines such as `3, 5 to 8`.
-fn ranges(lines: impl Iterator<Item = usize>) -> String {
-    let mut ranges: Vec<(usize, usize)> = Vec::new();
-    for line in lines {
-        match ranges.last_mut() {
-            Some((_, last)) if *last + 1 == line => *last = line,
-            _ => ranges.push((line, line)),
-        }
-    }
-    let ranges = ranges.iter().map(|(first, last)| match last - first {
-        0 => first.to_string(),
-        _ => format!("{first} to {last}"),
-    });
-    ranges.collect::<Vec<_>>().join(", ")
-}
-
-fn too_few(lines: Share, whole: &str, untested: &str, left_out: &str) -> Fix {
-    let mut write = format!(
-        "a test that cargo-nextest runs in the unit, integration or property layer and that \
-         reaches these lines, or take them out: {untested}"
-    );
-    if !left_out.is_empty() {
-        write.push_str(&format!(
-            "\nno build of these tests holds {left_out}, so look for a `cfg`, a feature that is \
-             off, a mark that turns coverage off, or a macro that drops its code"
-        ));
-    }
-    Fix {
-        saw: format!("{}. {whole}", told(lines)),
-        cause: format!(
-            "under {LEAST_PERCENT}% refuses, and a line that no test ran counts as untested \
-             whatever mark it carries and whatever leaves it out of the build"
-        ),
-        write,
-    }
-}
-
-fn no_main(why: &str) -> Fix {
-    Fix {
-        saw: format!("main was not found: {why}"),
-        cause: "coverage is judged on the lines that main does not have".into(),
-        write: "fetch the branch main with its history, such as by `git fetch --unshallow` in a \
-                shallow clone, then run dod check again"
-            .into(),
-    }
-}
-
-fn no_report() -> Fix {
-    Fix {
-        saw: "cargo-llvm-cov gave no report of the lines that the tests ran".into(),
-        cause: "a changed line counts as run only when that report says so".into(),
-        write: "mend what the log names. Where that is llvm-tools, name `llvm-tools` under \
-                `components` in rust-toolchain.toml, or run `rustup component add llvm-tools`"
-            .into(),
-    }
 }

@@ -14,7 +14,7 @@ use crate::toml_text::table;
 pub struct Pinned {
     /// As the report writes it.
     name: &'static str,
-    /// Its names in mise's files, each for one place mise fetches it from.
+    /// Its names in mise's files, each for one place mise fetches it from. A fix writes the first.
     names: &'static [&'static str],
     /// Whether rustup's files pin it. Its programs then come with the Rust release.
     is_rust: bool,
@@ -82,6 +82,13 @@ pub const LLVM_COV: Pinned = Pinned {
         "ubi:taiki-e/cargo-llvm-cov",
         "cargo:cargo-llvm-cov",
     ],
+    is_rust: false,
+};
+
+/// mise has no short name for it.
+pub const BASHCOV: Pinned = Pinned {
+    name: "bashcov",
+    names: &["gem:bashcov", "bashcov"],
     is_rust: false,
 };
 
@@ -234,7 +241,11 @@ impl Pinned {
                          and commit it"
                     )
                 } else {
-                    format!("`{name} = \"{release}\"` under `[tools]` in mise.toml, and commit it")
+                    let key = match self.names[0] {
+                        key if key.contains(':') => format!("\"{key}\""),
+                        key => key.into(),
+                    };
+                    format!("`{key} = \"{release}\"` under `[tools]` in mise.toml, and commit it")
                 };
                 let saw = format!(
                     "no tracked pin file names an exact {name} version, found {shown}{loose}"

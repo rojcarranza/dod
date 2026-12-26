@@ -50,6 +50,46 @@ pub fn reach(changed: &Changed, hits: &Hits) -> Reach {
     }
 }
 
+/// A command of Shell that stands on more than one line. Bash names one of them for it: 5.3 the
+/// first, and an older one mostly the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Command {
+    /// Its first and its last line.
+    pub span: (usize, usize),
+    /// Whether another statement ends on its first line, whose hit that line may hold.
+    pub shares_first: bool,
+    /// Whether another statement starts on its last line. That one runs after it, or beside it in a
+    /// pipeline, so a hit there says that this one ran too.
+    pub shares_last: bool,
+}
+
+/// The hits with those of a command at the same lines whichever line Bash named: at the first
+/// changed line that is the command's own, and at each one that it shares.
+pub fn count_once(command: &Command, changed: &[Changed], hits: &Hits) -> Hits {
+    let (first, last) = command.span;
+    let is_within = |line: usize| first <= line && line <= last;
+    let is_told = |line: usize| is_within(line) && !(command.shares_first && line == first);
+    let told = hits.iter().filter(|(line, _)| is_told(**line));
+    let times = told.map(|(_, times)| *times).max().unwrap_or(0);
+    if times == 0 {
+        return hits.clone();
+    }
+    let place = if command.shares_first {
+        first
+    } else {
+        let mut own = changed.iter();
+        own.find(|line| line.statement == Some(command.span))
+            .map_or(first, |line| line.line)
+    };
+    let others = hits.iter().filter(|(line, _)| !is_within(**line));
+    let mut once: Hits = others.map(|(line, times)| (*line, *times)).collect();
+    once.insert(place, times);
+    if command.shares_last {
+        once.insert(last, times);
+    }
+    once
+}
+
 /// The changed lines of one file, and what the coverage file holds of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Covered {

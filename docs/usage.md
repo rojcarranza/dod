@@ -18,6 +18,9 @@ dod installs nothing.
 | Rust property tests | proptest 1.7 or later | A tracked `Cargo.lock` |
 | Shell scripts | shfmt and shellcheck | `shfmt = "3.15.0"` and `shellcheck = "0.12.0"` under `[tools]` in `mise.toml` |
 | Shell tests | bats 1.9 or later | `bats = "1.14.0"` under `[tools]` in `mise.toml` |
+| Shell tests | [bashcov](https://github.com/infertux/bashcov), which counts the lines they ran | `"gem:bashcov" = "4.0.3"` under `[tools]` in `mise.toml` |
+
+bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the search path, which macOS does not have: `brew install bash` installs one.
 
 More: [which files count as a pin](design/checks.md#pins).
 
@@ -58,9 +61,8 @@ For Shell:
 - A layer passes when at least one of its tests ran and every one passed.
 - Property tests are written with proptest, or as scripts that `dod prop` runs. dod counts the inputs each one tried.
 - The tests run with no network too.
-- The three layers together have to run at least 95% of the lines of Rust that a change adds or edits, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
+- The three layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
 
-A change that edits a script cannot pass yet, since dod does not judge the coverage of Shell.
 So far the end-to-end and model layers are only listed.
 
 A property test in Shell is a script that starts with `#!` and may be started (`chmod +x`).

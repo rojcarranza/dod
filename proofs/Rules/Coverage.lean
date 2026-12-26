@@ -37,6 +37,37 @@ def reach (changed : Changed) (hits : Hits) : Reach :=
     if !changed.inMacroTest && !hits.ran first last then .untested else .uncounted
   | none, none => .uncounted
 
+/-- A command of Shell that stands on more than one line, of which Bash names one. -/
+structure Command where
+  first : Nat
+  last : Nat
+  sharesFirst : Bool
+  sharesLast : Bool
+
+def Command.isWithin (command : Command) (line : Nat) : Bool :=
+  decide (command.first ≤ line) && decide (line ≤ command.last)
+
+/-- Whether a hit on the line says that the command ran. -/
+def Command.isTold (command : Command) (line : Nat) : Bool :=
+  command.isWithin line && !(command.sharesFirst && decide (line = command.first))
+
+def Command.times (command : Command) (hits : Hits) : Nat :=
+  ((hits.filter (fun hit => command.isTold hit.1)).map (·.2)).foldl max 0
+
+/-- The first changed line that is the command's own, or its first line. -/
+def Command.place (command : Command) (changed : List Changed) : Nat :=
+  if command.sharesFirst then command.first
+  else match changed.find? (fun line => line.statement = some (command.first, command.last)) with
+    | some line => line.line
+    | none => command.first
+
+def countOnce (command : Command) (changed : List Changed) (hits : Hits) : Hits :=
+  if command.times hits = 0 then hits
+  else
+    (command.place changed, command.times hits) ::
+      ((if command.sharesLast then [(command.last, command.times hits)] else []) ++
+        hits.filter (fun hit => !command.isWithin hit.1))
+
 structure Covered where
   changed : List Changed
   hits : Hits

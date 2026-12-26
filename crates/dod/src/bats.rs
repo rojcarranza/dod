@@ -9,7 +9,7 @@ use std::time::Instant;
 use dod_core::{Layer, Test};
 
 use crate::command_line::tests_at;
-use crate::runners::{self, Ran};
+use crate::runners::{self, Notes, Ran};
 use crate::sides::Tree;
 use crate::toolchain::{find, text};
 
@@ -80,13 +80,15 @@ impl Selection {
 pub struct Bats<'a> {
     program: Result<PathBuf, String>,
     tree: &'a Tree,
+    notes: Notes<'a>,
 }
 
 impl<'a> Bats<'a> {
-    pub fn new(project: &Path, tree: &'a Tree) -> Self {
+    pub fn new(project: &Path, tree: &'a Tree, notes: Notes<'a>) -> Self {
         Self {
             program: find(project, "bats"),
             tree,
+            notes,
         }
     }
 
@@ -193,6 +195,7 @@ impl<'a> Bats<'a> {
             .and_then(|()| std::fs::set_permissions(&formatter, PermissionsExt::from_mode(0o700)))
             .map_err(|why| format!("no temporary folder: {why}"))?;
         let mut command = self.command()?;
+        self.notes.of_bash(&mut command);
         command
             .args(["--formatter", "tap", "--print-output-on-failure"])
             .arg("--report-formatter")

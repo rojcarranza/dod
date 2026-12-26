@@ -22,8 +22,12 @@ pub fn version(tool: &str) -> String {
     let printed = String::from_utf8(out.stdout).unwrap();
     let line = printed.lines().find_map(|l| l.strip_prefix("version: "));
     let version = line.unwrap_or(printed.trim());
-    // bats writes its name before it.
-    let version = version.strip_prefix("Bats ").unwrap_or(version);
+    // bats and bashcov write their name before it.
+    let name = ["Bats ", "bashcov "];
+    let version = name
+        .iter()
+        .find_map(|name| version.strip_prefix(name))
+        .unwrap_or(version);
     version.strip_prefix('v').unwrap_or(version).to_string()
 }
 

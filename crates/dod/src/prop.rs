@@ -9,7 +9,7 @@ use std::time::Instant;
 use dod_core::{Layer, Test, ToolRun, prop_test, tests_run};
 
 use crate::command_line::{plain, tests_at};
-use crate::runners::{self, CASES, Ran, SEED};
+use crate::runners::{self, CASES, Notes, Ran, SEED};
 use crate::toolchain::text;
 
 /// The files and folders of tests that a command names.
@@ -65,7 +65,7 @@ fn is_script(path: &Path) -> bool {
 }
 
 /// Runs each test until a text that it fails on. The log says which text that was.
-pub fn run(root: &Path, selection: &Selection) -> (Ran, String) {
+pub fn run(root: &Path, selection: &Selection, notes: Notes) -> (Ran, String) {
     let timer = Instant::now();
     let texts = texts();
     let mut tests = Vec::new();
@@ -82,7 +82,7 @@ pub fn run(root: &Path, selection: &Selection) -> (Ran, String) {
     for name in list(root, selection) {
         let mut held = Vec::new();
         for text in &texts {
-            let ended = ask(&root.join(&name), root, text);
+            let ended = ask(&root.join(&name), root, text, notes);
             held.push(ended.is_ok());
             if let Err(printed) = ended {
                 let quoted = quoted(text);
@@ -106,8 +106,10 @@ pub fn run(root: &Path, selection: &Selection) -> (Ran, String) {
 }
 
 /// One run of a test, or what it printed when it did not end with 0.
-fn ask(test: &Path, root: &Path, input: &str) -> Result<(), String> {
-    match runners::shell(test, root).arg(input).output() {
+fn ask(test: &Path, root: &Path, input: &str, notes: Notes) -> Result<(), String> {
+    let mut command = runners::shell(test, root);
+    notes.of_bash(&mut command);
+    match command.arg(input).output() {
         Ok(out) if out.status.success() => Ok(()),
         Ok(out) => Err(format!("{}{}", text(&out), out.status)),
         Err(why) => Err(format!("it did not start: {why}")),
@@ -173,7 +175,7 @@ impl Random {
 /// the layer would pass with them.
 pub fn report(selection: &Selection) -> Result<(String, bool), String> {
     let root = std::env::current_dir().map_err(|why| why.to_string())?;
-    let (ran, log) = run(&root, selection);
+    let (ran, log) = run(&root, selection, Notes::default());
     let mut out = String::new();
     for (name, test) in &ran.tests {
         let result = if test.passed { "pass" } else { "fail" };

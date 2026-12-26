@@ -4,12 +4,16 @@ import Rules.LayerCase
 /-
 Reads the cases about coverage, which R3, R4 and R9 share. No proof rests on it.
   reach <line> <hits>            what the tests did with one changed line
+  once <command> <line>,<line>... <hits>   the hits once the command counts at the same lines
+    whichever line Bash named
   enough <ran> <of>              whether so many of the lines that count are enough
   coverage <pin> <measured> <file>...   the result, the exit code of a gate that holds it alone, and
     the lines that ran out of those that count
     <line> is <number>:<statement>:<macro>, where <statement> is <first>-<last>, or `-` for a line
       dod reads no code in, and <macro> is `m` in a test that a macro wrote anew, and `-` elsewhere
     <hits> is `-` for a file that holds no line, or <line>:<times> split by `,`
+    <command> is <first>-<last>:<shared>, where <shared> holds `f` when the first line is shared with
+      another statement and `l` when the last one is, or is `-`
     <measured> is `file` where the tests left a coverage file, and `none` where they did not
     <file> is <line>,<line>.../<hits>, with `-` for no changed line, or `?` alone for a change that
       nobody knows
@@ -40,14 +44,29 @@ def file (word : String) : IO Covered := do
   let [lines, held] := word.splitOn "/" | throw <| IO.userError s!"no file reads {word}"
   return { changed := ← LayerCase.list lines changed, hits := ← hits held }
 
+def command (word : String) : IO Command := do
+  let [span, shared] := word.splitOn ":" | throw <| IO.userError s!"no command reads {word}"
+  let some (first, last) ← statement span | throw <| IO.userError s!"no command reads {word}"
+  return { first, last, sharesFirst := shared.contains 'f', sharesLast := shared.contains 'l' }
+
+/-- The hits in the order of their lines, with the one that counts for each. -/
+def hitsWord (hits : Hits) : String :=
+  let most := (hits.map (·.1)).foldl max 0
+  let held := (List.range (most + 1)).filterMap fun line =>
+    (hits.of line).map fun times => s!"{line}:{times}"
+  if held.isEmpty then "-" else ",".intercalate held
+
 def reachName : Reach → String
   | .ran => "ran"
   | .untested => "untested"
   | .uncounted => "uncounted"
 
-/-- The answer to a case that starts with one of the three words above. -/
+/-- The answer to a case that starts with one of the words above. -/
 def answer : List String → IO (Option String)
   | ["reach", line, held] => return some (reachName (reach (← changed line) (← hits held)))
+  | ["once", over, lines, held] => do
+    let lines ← LayerCase.list lines changed
+    return some (hitsWord (countOnce (← command over) lines (← hits held)))
   | ["enough", ran, of] =>
     return some (if isEnough (← number ran, ← number of) then "enough" else "too-few")
   | "coverage" :: pin :: measured :: files => do
