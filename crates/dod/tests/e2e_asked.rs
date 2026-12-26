@@ -305,6 +305,7 @@ fn r14_a_name_of_no_test_that_ran_refuses() {
         "\
 - [ ] It prints one. Test: prints one
 - [ ] It prints. Test: prints
+- [ ] It says one. Test: one
 - [ ] It prints two. Test: prints two
 - [ ] It prints three. Test: prints three
 - [ ] It prints any. Test: bats tests/unit
@@ -315,7 +316,7 @@ fn r14_a_name_of_no_test_that_ran_refuses() {
     run.expect(
         1,
         "what was asked for: fail: tests that issue #1 names and that no layer ran: \
-         bats tests/unit, prints, prints three, prints two",
+         bats tests/unit, one, prints, prints three, prints two",
     );
     run.expect(1, "✗ what was asked for  4 to fix");
     run.expect(1, "  saw: no layer ran prints three, which issue #1 names");
