@@ -3,6 +3,7 @@
 //! own gate.
 
 use std::fs::Permissions;
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -106,9 +107,20 @@ impl Sample {
     /// The same with no pin but those it is given.
     pub fn unpinned(main: &[(&str, &str)], change: &[(&str, &str)]) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let next = NEXT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("dod-sample-{}-{next}", std::process::id()));
-        std::fs::create_dir(&root).unwrap();
+        // A killed run leaves a sample's folders behind, and its process id comes round again.
+        let root = loop {
+            let next = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!("dod-sample-{}-{next}", std::process::id());
+            let root = std::env::temp_dir().join(name);
+            // `github` would take the old answers for this sample's.
+            if root.with_extension("github").exists() {
+                continue;
+            }
+            match std::fs::create_dir(&root) {
+                Ok(()) => break root,
+                Err(why) => assert_eq!(why.kind(), ErrorKind::AlreadyExists, "{root:?}: {why}"),
+            }
+        };
         let sample = Self { root };
         sample.git(&["init", "--quiet", "--initial-branch=main"]);
         sample.git(&[
