@@ -1,4 +1,6 @@
 import Rules.Exceptions
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.ExceptionCase
 
 /-
 R15: a skip or silenced check that main lacks refuses when it names no issue or no end date.

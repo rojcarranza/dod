@@ -1,5 +1,7 @@
 import Rules.R1
 import Rules.Exceptions
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.ExceptionCase
 
 /-
 R2: a change is never judged more loosely than main's settings or its own would judge it.

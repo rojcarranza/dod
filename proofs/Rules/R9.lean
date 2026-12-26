@@ -1,6 +1,8 @@
 import Rules.R3
 import Rules.R14
 import Rules.Exceptions
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.ExceptionCase
 
 /-
 R9: a rule is set aside only when the condition it names holds on the tracked files or on the

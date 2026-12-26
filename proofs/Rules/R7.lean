@@ -1,4 +1,6 @@
 import Rules.Exceptions
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.ExceptionCase
 
 /-
 R7: a skip or silenced check refuses once its end date is before the date of the main commit judged
