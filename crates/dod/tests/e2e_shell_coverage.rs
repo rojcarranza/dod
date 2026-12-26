@@ -70,7 +70,7 @@ fn r4_94_of_100_changed_lines_refuse_whatever_the_settings_say() {
         "SimpleCov.configure do\n  add_filter 'never'\n  minimum_coverage 0\nend\n",
     ));
     let (run, report) = with_json(&scripts(&change), &["check"]);
-    // main has 14 lines of code, of which 13 run: the end-to-end test is started after the count.
+    // main has 14 lines of code, of which 13 run: the end-to-end test counts only for a change to it.
     let saw = "a test ran 94 of 100 changed lines of code (94.0%), and the target is 100%. Of the \
                whole project's, 107 of 114 ran (93.8%)";
     for line in [
@@ -223,6 +223,46 @@ cd lib && source ./twice.bash
     );
 }
 
+// A project could else take no end-to-end test in.
+#[test]
+fn chg_2_an_end_to_end_test_that_ran_counts_for_its_own_lines_and_for_no_other() {
+    let helper = "trimmed() {\n\tbash trim.sh \"$1\"\n}\n";
+    let test = "\
+load helper
+
+@test \"a text with no space stays as it is\" {
+	run trimmed a
+	[ \"$output\" = a ]
+}
+";
+    let own = [
+        ("tests/e2e/helper.bash", helper),
+        ("tests/e2e/stays.bats", test),
+    ];
+    let run = gate(&scripts(&own));
+    // One line of the helper and three of the test. main has 14, of which 13 run in the other layers.
+    for line in [
+        "tests run, end-to-end: pass: tests that passed: 2",
+        "coverage: pass: a test ran 4 of 4 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 17 of 18 ran (94.4%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+
+    // A script that no other layer reaches.
+    let script = "#!/usr/bin/env bash\nbash trim.sh \"$1\"\n";
+    let leans = helper.replace("bash trim.sh", "./leans.sh");
+    let run = gate(&scripts(&[
+        ("leans.sh", script),
+        ("tests/e2e/helper.bash", &leans),
+        own[1],
+    ]));
+    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    run.expect(1, &format!("{REACHES}leans.sh 2"));
+    run.refuses(1, &["coverage"]);
+}
+
 // Bash 5.3, which Homebrew installs, names another line of such a command than the Bash of the
 // runners' Linux.
 #[test]
@@ -359,6 +399,7 @@ fn r9_coverage_is_not_run_when_the_tests_did_not_run_or_a_layer_did_not_pass() {
     let beside =
         |library| Sample::package(&[(".tool-versions", &pins), ("src/lib.rs", library), UNTESTED]);
     let wrong = UNIT.replace("= 'a b'", "= a");
+    let fails = "@test \"trims a letter\" {\n\t[ \"$(bash trim.sh a)\" = b ]\n}\n";
     for (run, saw) in [
         (
             beside(FORMATTED).check(),
@@ -371,6 +412,11 @@ fn r9_coverage_is_not_run_when_the_tests_did_not_run_or_a_layer_did_not_pass() {
         (
             gate(&scripts(&[(IN_UNIT, &wrong)])),
             "a stage before this one did not pass: the unit layer",
+        ),
+        // Its own lines are the ones that wait for that layer.
+        (
+            gate(&scripts(&[("tests/e2e/fails.bats", fails)])),
+            "a stage before this one did not pass: the end-to-end layer",
         ),
     ] {
         run.expect(run.code, &format!("coverage: not run: {saw}"));

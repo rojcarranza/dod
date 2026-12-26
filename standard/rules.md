@@ -32,7 +32,7 @@ Met when: dod read the change. A change to code with no changed test is listed, 
 ### Coverage
 
 Asks: Tests run the lines that a change adds or edits.
-Met when: the unit, integration and property tests ran at least 95% of the changed lines of code. A line that no run reached counts as untested, whatever mark it carries.
+Met when: the unit, integration and property tests ran at least 95% of the changed lines of code. A line that no run reached counts as untested, whatever mark it carries. An end-to-end test that the gate ran counts for its own lines and for no other.
 
 ### Format
 

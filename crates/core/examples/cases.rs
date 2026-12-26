@@ -11,8 +11,8 @@ use dod_core::{
     Age, Block, Changed, Chosen, Command, Covered, Exception, ExceptionState, File, FileState,
     Finding, Given, Held, Hits, Language, Layer, LayerFacts, Lines, Newest, Part, Pin, RanTest,
     Reach, Release, Runs, Share, Source, Status, Terms, Test, ToolRun, Verdict, Version, age,
-    all_pins, asked_status, block_state, commit_day, count_once, coverage_status, date, done,
-    exception_states, exceptions_status, exit_code, file_state, files_status, fixes_status,
+    all_pins, asked_status, block_state, commit_day, count_once, counted, coverage_status, date,
+    done, exception_states, exceptions_status, exit_code, file_state, files_status, fixes_status,
     honest_tests_status, is_enough, is_lower, is_named, layer_status, lint_status, model_test,
     new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
     rule_file_status, rule_status, score, secret_status, share, source, stage_tests, stricter,
@@ -488,6 +488,16 @@ fn changed(word: &str) -> Changed {
     }
 }
 
+/// What the tests did with a line.
+fn reached(line: &str, hits: &Hits) -> String {
+    let word = match reach(&changed(line), hits) {
+        Reach::Ran => "ran",
+        Reach::Untested => "untested",
+        Reach::Uncounted => "uncounted",
+    };
+    word.to_string()
+}
+
 /// A command over several lines, as <first>-<last>:<shared>.
 fn command(word: &str) -> Command {
     let (span, shared) = word.split_once(':').expect("a command has two parts");
@@ -688,12 +698,16 @@ fn answer(rule: &str, case: &str) -> String {
         ("R6" | "R9", "release") => release(words).to_string(),
         ("R3", "reach") => {
             let mut next = || words.next().expect("a reach case has a line and hits");
-            let word = match reach(&changed(next()), &hits(next())) {
-                Reach::Ran => "ran",
-                Reach::Untested => "untested",
-                Reach::Uncounted => "uncounted",
+            reached(next(), &hits(next()))
+        }
+        ("R3", "counted") => {
+            let mut next = || {
+                words
+                    .next()
+                    .expect("a counted case has a line and two hits")
             };
-            word.to_string()
+            let (is_test, line) = (next() == "test", next());
+            reached(line, &counted(is_test, &hits(next()), &hits(next())))
         }
         ("R3", "once") => {
             let mut next = || {

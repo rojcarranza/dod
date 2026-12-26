@@ -19,6 +19,7 @@ mod coverage;
 mod coverage_words;
 mod env_files;
 mod exceptions;
+mod failure;
 mod files;
 mod fixes;
 mod format;
@@ -72,6 +73,7 @@ mod sources;
 mod standard;
 mod terminal;
 mod test_facts;
+mod test_files;
 mod tests_run;
 mod tlc;
 mod toml_text;
@@ -519,14 +521,15 @@ fn judged(
             notes: coverage.notes(),
         };
         let (judged, layers) = tests_run::check(&of_layers, &checks);
-        let covered = coverage.check(&judged);
+        let before = coverage.read(&judged);
+        let last = layers.last(judged.waits.clone(), &before.of_tests);
+        let covered = coverage.check(&judged, before, &last);
         let honest_tests = checks.iter_mut().find(|c| c.rule == honest_tests::RULE);
         if let Some(check) = honest_tests {
             check.listed.extend(judged.alone);
         }
         checks.extend(judged.first);
         later = judged.later;
-        let last = layers.last(judged.waits);
         later.extend(last.checks);
         later.extend(covered);
         let asked_for = whole.asked_for.as_ref();

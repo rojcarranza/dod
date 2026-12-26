@@ -1,12 +1,13 @@
 //! The coverage rule: tests of the unit, integration and property layers run at least 95% of the
-//! lines of code that the change adds or edits. The layers' own run notes which lines those are.
+//! lines of code that the change adds or edits. The layers' own run notes which lines those are. The
+//! end-to-end layer counts for the lines of its own tests alone.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use dod_core::{
-    Changed, Covered, File, Hits, Language, Pin, Reach, Share, Status, count_once, coverage_status,
-    reach, share,
+    Changed, Covered, File, Hits, Language, Pin, Reach, Share, Status, count_once, counted,
+    coverage_status, reach, share,
 };
 
 use crate::bash_trace::BashTrace;
@@ -25,7 +26,8 @@ use crate::report::{Check, Fix, Listed, timed};
 use crate::runners::Notes;
 use crate::shell::Shell;
 use crate::sides::{Sides, Tree};
-use crate::tests_run::Judged;
+use crate::test_files::TestFiles;
+use crate::tests_run::{Judged, Last};
 use crate::toolchain::Toolchain;
 use crate::{languages, progress, rust_lines, shell_lines};
 
@@ -67,6 +69,8 @@ type Edits = Result<Vec<Edit>, Fix>;
 
 struct Edit {
     name: String,
+    /// Whether it holds tests alone, which the end-to-end layer may be the only one to run.
+    is_test: bool,
     /// The changed lines that hold more than a comment.
     changed: BTreeSet<usize>,
     lines: Lines,
@@ -81,6 +85,17 @@ struct Bash {
     others: Vec<Edit>,
     /// The scripts whose first line names another shell than Bash.
     not_bash: HashSet<String>,
+}
+
+/// The lines that ran, by file, or why nobody knows.
+type Ran = Result<BTreeMap<String, Hits>, String>;
+
+/// What the tests before the last stage ran, by language.
+pub struct Before {
+    rust: Option<(Ran, (u64, u64))>,
+    shell: Option<(Ran, (u64, u64))>,
+    /// The languages in which the change edits a line of a test that none of these ran.
+    pub of_tests: Vec<Language>,
 }
 
 impl<'a> Coverage<'a> {
@@ -108,12 +123,15 @@ impl<'a> Coverage<'a> {
         };
         let (rust, scripts) = (only(Language::Rust), only(Language::Shell));
         let mut included = Included::new(tree, project.tracked);
+        let tests = TestFiles::new(tree, project.tracked);
         let (mut of_rust, mut of_shell) = (Vec::new(), Vec::new());
         for edited in changed_lines::read(sides)? {
             if let (true, Some(shell)) = (scripts.contains(&edited.name), project.shell) {
-                of_shell.push(Edit::shell(shell, tree, edited));
+                let is_test = tests.holds(Language::Shell, &edited.name);
+                of_shell.push(Edit::shell(shell, tree, edited, is_test));
             } else if rust.contains(&edited.name) || included.holds(&edited.name) {
-                of_rust.push(Edit::rust(edited));
+                let is_test = tests.holds(Language::Rust, &edited.name);
+                of_rust.push(Edit::rust(edited, is_test));
             } else {
                 coverage.others.push(edited);
             }
@@ -149,7 +167,73 @@ impl<'a> Coverage<'a> {
         }
     }
 
-    pub fn check(&self, layers: &Judged) -> Vec<Check> {
+    /// The lines that the layers before the last stage ran.
+    pub fn read(&self, layers: &Judged) -> Before {
+        let read = |language| {
+            let (edits, state, tool) = self.known(language);
+            let is_noted = state.is_some_and(|state| state.fix.is_none());
+            (is_noted && layers.waits.is_none() && is_edited(edits)).then(|| {
+                progress::on(RULE, tool);
+                timed(|| self.hits(language, &[&layers.ran]))
+            })
+        };
+        let mut before = Before {
+            rust: read(Language::Rust),
+            shell: read(Language::Shell),
+            of_tests: Vec::new(),
+        };
+        let tests = names(&[&layers.ran]);
+        for (language, edits, ran) in [
+            (Language::Rust, &self.rust, &before.rust),
+            (Language::Shell, &self.shell, &before.shell),
+        ] {
+            let (Ok(files), Some((Ok(hits), _))) = (edits, ran) else {
+                continue;
+            };
+            let is_left = |file: &Edit| {
+                let covered = file.covered(&file.changed, hits, &tests);
+                let mut lines = covered.changed.iter();
+                file.is_test && lines.any(|line| reach(line, &covered.hits) == Reach::Untested)
+            };
+            if files.iter().any(is_left) {
+                before.of_tests.push(language);
+            }
+        }
+        before
+    }
+
+    /// The files of a language that the change edits, and the tool that says which lines ran.
+    fn known(&self, language: Language) -> (&Edits, Option<&State>, &'static str) {
+        match language {
+            Language::Rust => {
+                let state = self.llvm_cov.as_ref().map(|(_, state)| state);
+                (&self.rust, state, LLVM_COV)
+            }
+            Language::Shell => {
+                let state = self.bash.as_ref().map(|bash| &bash.state);
+                (&self.shell, state, BASHCOV)
+            }
+        }
+    }
+
+    /// What `before` holds, with the lines of the edited tests that the last stage ran.
+    fn after(&self, language: Language, before: Ran, layers: &[&Layer]) -> Ran {
+        let mut hits = before?;
+        let (edits, _, tool) = self.known(language);
+        progress::on(RULE, tool);
+        let after = self.hits(language, layers)?;
+        let none = Hits::new();
+        for file in edits.iter().flatten() {
+            let of = |ran: &BTreeMap<String, Hits>| ran.get(&file.name).unwrap_or(&none).clone();
+            let own = counted(file.is_test, &of(&hits), &of(&after));
+            if !own.is_empty() {
+                hits.insert(file.name.clone(), own);
+            }
+        }
+        Ok(hits)
+    }
+
+    pub fn check(&self, layers: &Judged, mut before: Before, last: &Last) -> Vec<Check> {
         if let Some(fix) = &self.no_main {
             let status = coverage_status(Pin::Absent, None, false);
             let outcome = Outcome::refused(status, fix.clone(), String::new());
@@ -157,7 +241,14 @@ impl<'a> Coverage<'a> {
         }
         let languages = [Language::Rust, Language::Shell].into_iter();
         let mut checks: Vec<Check> = languages
-            .filter_map(|language| self.of(language, layers))
+            .filter_map(|language| {
+                let ran = match language {
+                    Language::Rust => before.rust.take(),
+                    Language::Shell => before.shell.take(),
+                };
+                let last = before.of_tests.contains(&language).then_some(last);
+                self.of(language, layers, ran, last)
+            })
             .collect();
         if checks.is_empty() {
             let status = coverage_status(Pin::Matches, Some(&[]), false);
@@ -167,18 +258,16 @@ impl<'a> Coverage<'a> {
         checks
     }
 
-    /// The check of one language, or `None` when the change edits none of it.
-    fn of(&self, language: Language, layers: &Judged) -> Option<Check> {
-        let (edits, state, tool) = match language {
-            Language::Rust => {
-                let state = self.llvm_cov.as_ref().map(|(_, state)| state);
-                (&self.rust, state, LLVM_COV)
-            }
-            Language::Shell => {
-                let state = self.bash.as_ref().map(|bash| &bash.state);
-                (&self.shell, state, BASHCOV)
-            }
-        };
+    /// The check of one language, or `None` when the change edits none of it. `last` is there where
+    /// the change edits a test that the last stage was to run.
+    fn of(
+        &self,
+        language: Language,
+        layers: &Judged,
+        ran: Option<(Ran, (u64, u64))>,
+        last: Option<&Last>,
+    ) -> Option<Check> {
+        let (edits, state, tool) = self.known(language);
         let named = Some(languages::name(language));
         let files = match edits {
             Ok(files) => files,
@@ -201,49 +290,59 @@ impl<'a> Coverage<'a> {
             let status = coverage_status(pin, Some(&covered), false);
             Outcome::refused(status, fix.clone(), log.into())
         };
-        let mut ran = None;
-        let mut waits = None;
-        let outcome = match (state.and_then(|state| state.fix.as_ref()), &layers.waits) {
-            (Some(fix), _) => Outcome {
+        let waits = layers.waits.as_ref();
+        let waits = waits.or_else(|| last.and_then(|last| last.waits.as_ref()));
+        let mut waited = None;
+        let mut took = None;
+        let outcome = match (state.and_then(|state| state.fix.as_ref()), waits, ran) {
+            (Some(fix), ..) => Outcome {
                 issues: state.map_or(Vec::new(), |state| state.issues.clone()),
                 ..not_run(fix, state.map_or("", |state| &state.log))
             },
-            (None, Some((wait, fix))) => {
-                waits = Some(wait.clone());
+            (None, Some((wait, fix)), _) => {
+                waited = Some(wait.clone());
                 not_run(fix, "")
             }
-            (None, None) => {
-                progress::on(RULE, tool);
-                let (hits, took) = timed(|| self.hits(language, layers));
-                ran = Some(took);
+            (None, None, None) => not_run(&words::no_report(language), UNNOTED),
+            (None, None, Some((hits, (started, mut length)))) => {
+                let mut of_layers = vec![&layers.ran];
+                let hits = match last {
+                    Some(last) => {
+                        of_layers.push(&last.ran);
+                        let (hits, more) = timed(|| self.after(language, hits, &of_layers));
+                        length += more.1;
+                        hits
+                    }
+                    None => hits,
+                };
+                took = Some((started, length));
                 match hits {
-                    Ok(hits) => self.judge(language, files, &hits, pin, layers),
+                    Ok(hits) => self.judge(language, files, &hits, pin, &of_layers),
                     Err(why) => not_run(&words::no_report(language), &why),
                 }
             }
         };
         let is_aside = outcome.status == Status::DoesNotApply;
-        let mut check = outcome.check(RULE, (tool, version), names, ran);
+        let mut check = outcome.check(RULE, (tool, version), names, took);
         // The report says of a language set aside that no file of it is tracked.
         check.language = named.filter(|_| !is_aside);
         check.log = self.sides?.plain(&check.log);
-        check.waits = waits;
+        check.waits = waited;
         Some(check)
     }
 
     /// The lines that the tests ran, as the language's own tool counts them.
-    fn hits(&self, language: Language, layers: &Judged) -> Result<BTreeMap<String, Hits>, String> {
-        let unnoted = "the tests ran without notes";
+    fn hits(&self, language: Language, layers: &[&Layer]) -> Ran {
         match language {
             Language::Rust => {
-                let (notes, _) = self.llvm_cov.as_ref().ok_or(unnoted)?;
-                let ran = layers.ran.iter();
+                let (notes, _) = self.llvm_cov.as_ref().ok_or(UNNOTED)?;
+                let ran = layers.iter().copied().flatten();
                 let selections: Vec<Selection> = ran.map(|(of, _)| of.clone()).collect();
                 notes.hits(&selections)
             }
             Language::Shell => {
-                let bash = self.bash.as_ref().ok_or(unnoted)?;
-                let root = &self.sides.ok_or(unnoted)?.change.tree.root;
+                let bash = self.bash.as_ref().ok_or(UNNOTED)?;
+                let root = &self.sides.ok_or(UNNOTED)?.change.tree.root;
                 bash.bashcov.hits(&bash.trace.read(root)?)
             }
         }
@@ -255,16 +354,10 @@ impl<'a> Coverage<'a> {
         files: &[Edit],
         hits: &BTreeMap<String, Hits>,
         pin: Pin,
-        layers: &Judged,
+        layers: &[&Layer],
     ) -> Outcome {
-        let tests: Vec<&str> = layers
-            .ran
-            .iter()
-            .flat_map(|(_, tests)| tests)
-            .filter_map(|test| test.split_once(' ').map(|(_, path)| path))
-            .collect();
         let mut names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
-        let mut covered = covered(files, hits, &tests);
+        let mut covered = covered(files, hits, layers);
         for other in &self.others {
             if let Some(hits) = hits.get(&other.name) {
                 names.push(&other.name);
@@ -419,6 +512,7 @@ impl Bash {
                     let changed = BTreeSet::new();
                     others.push(Edit {
                         name,
+                        is_test: false,
                         changed,
                         lines,
                     });
@@ -440,21 +534,39 @@ impl Bash {
     }
 }
 
+/// What cargo-nextest ran in some layers, with the names of the tests in each.
+type Layer = Vec<(Selection, Vec<String>)>;
+
+const UNNOTED: &str = "the tests ran without notes";
+
+/// The path of each test in its target.
+fn names<'l>(layers: &[&'l Layer]) -> Vec<&'l str> {
+    let tests = layers
+        .iter()
+        .copied()
+        .flatten()
+        .flat_map(|(_, tests)| tests);
+    let paths = tests.filter_map(|test| test.split_once(' '));
+    paths.map(|(_, path)| path).collect()
+}
+
 fn is_edited(edits: &Edits) -> bool {
     let mut files = edits.iter().flatten();
     files.any(|file| !file.changed.is_empty())
 }
 
 impl Edit {
-    fn rust(edited: Edited) -> Result<Self, Fix> {
+    fn rust(edited: Edited, is_test: bool) -> Result<Self, Fix> {
         let text = String::from_utf8(edited.text).map_err(|why| why.to_string());
         let lines = text.and_then(|text| rust_lines::read(&text));
-        Self::new(Language::Rust, edited.name, &edited.lines, lines)
+        let edit = Self::new(Language::Rust, edited.name, &edited.lines, lines)?;
+        Ok(Self { is_test, ..edit })
     }
 
-    fn shell(shell: &Shell, tree: &Tree, edited: Edited) -> Result<Self, Fix> {
+    fn shell(shell: &Shell, tree: &Tree, edited: Edited, is_test: bool) -> Result<Self, Fix> {
         let lines = shell_lines::read(shell, &tree.root, &edited.name);
-        Self::new(Language::Shell, edited.name, &edited.lines, lines)
+        let edit = Self::new(Language::Shell, edited.name, &edited.lines, lines)?;
+        Ok(Self { is_test, ..edit })
     }
 
     fn new(
@@ -466,6 +578,7 @@ impl Edit {
         let lines = lines.map_err(|why| words::unread(language, &name, why.trim()))?;
         Ok(Self {
             name,
+            is_test: false,
             changed: changed.intersection(&lines.written).copied().collect(),
             lines,
         })
@@ -510,10 +623,13 @@ fn is_within(path: &[String], test: &str) -> bool {
     parts.windows(path.len()).any(|part| part == path)
 }
 
-fn covered(files: &[Edit], hits: &BTreeMap<String, Hits>, tests: &[&str]) -> Vec<Covered> {
+/// The end-to-end layer, which comes last in `layers`, counts for its own tests alone.
+fn covered(files: &[Edit], hits: &BTreeMap<String, Hits>, layers: &[&Layer]) -> Vec<Covered> {
+    let (all, before) = (names(layers), names(&layers[..layers.len().min(1)]));
+    let tests = |file: &Edit| if file.is_test { &all } else { &before };
     let files = files.iter();
     files
-        .map(|file| file.covered(&file.changed, hits, tests))
+        .map(|file| file.covered(&file.changed, hits, tests(file)))
         .collect()
 }
 

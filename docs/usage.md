@@ -134,6 +134,7 @@ Name a workflow in the Runs column, by its file in `.github/workflows`, and dod 
 - GitHub starts no workflow for a push made with a workflow's own `GITHUB_TOKEN`, such as one that raises the version. main's newest commit then has no run, and the gate runs the layer.
 - The change still has to hold a test of the layer, and for the models a config that must fail.
 - The change that adds the line runs the layer in the gate one last time.
+- A change that adds or edits end-to-end tests runs that layer in the gate too, so that the lines of those tests count as run.
 - GitHub gives an artifact only to a signed-in request, so set `GH_TOKEN` to a token that can read the project's actions. Without one the layer reads as not run.
 
 ```yaml

@@ -11,6 +11,7 @@ use dod_core::{
 
 use crate::after_merge::{self, Newest};
 use crate::check::Outcome;
+use crate::failure::failure;
 use crate::files::{self, text};
 use crate::github::{Answer, Host};
 use crate::issues::{Issue, Wait};
@@ -44,6 +45,8 @@ pub struct Judged {
 /// What the last stage gave, and what every layer gave together.
 pub struct Last {
     pub checks: Vec<Check>,
+    /// What cargo-nextest ran there, with the names of the tests in each.
+    pub ran: Vec<(nextest::Selection, Vec<String>)>,
     /// Every test that ran here, whichever runner has it. Main's run of a layer adds none.
     pub tests: Vec<RanTest>,
     /// Why nothing that rests on every layer can start, where one did not pass.
@@ -98,6 +101,7 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
         before: Vec::new(),
         answers: RefCell::default(),
         alone: RefCell::default(),
+        edited: Vec::new(),
     };
     let mut judged = Judged::default();
     if !layers.code.contains(&true) {
@@ -289,19 +293,28 @@ pub struct Layers<'a> {
     before: Vec<(String, Status)>,
     answers: RefCell<Vec<Answer>>,
     alone: RefCell<Option<Listed>>,
+    /// The languages in which the change edits tests that only the end-to-end layer may run.
+    edited: Vec<Language>,
 }
 
 impl Layers<'_> {
     /// The last stage. It comes after the lines that the other layers ran are read, since its tests
-    /// count for none. `waits` is why it cannot start.
-    pub fn last(mut self, waits: Option<(Wait, Fix)>) -> Last {
+    /// count for none but their own. `waits` is why it cannot start, and `edited` names the
+    /// languages in which the change edits tests that no layer before it ran.
+    pub fn last(mut self, waits: Option<(Wait, Fix)>, edited: &[Language]) -> Last {
         // Bash takes several times as long where it notes each command.
-        if let Some(runners) = &mut self.runners {
+        if !edited.contains(&Language::Shell)
+            && let Some(runners) = &mut self.runners
+        {
             runners.notes.shell = None;
         }
+        self.edited = edited.to_vec();
+        // It says of each test whether its layer waits, which `edited` may change.
+        self.change = OnceCell::new();
         Last {
             checks: self.stage(LAST),
             waits: waits.or_else(|| self.unmet()),
+            ran: self.ran.take(),
             tests: self.tests.take(),
             answers: self.answers.take(),
         }
@@ -337,7 +350,7 @@ impl Layers<'_> {
             layer,
             command: command.map_or(&[], |command| &command.words),
             pin,
-            runs: command.map_or(&Runs::Gate, |command| &command.runs),
+            runs: command.map_or(&Runs::Gate, |command| self.runs_in(layer, command)),
             mains_runs: self.mains_command(layer).map(|command| &command.runs),
             newest: newest.unwrap_or(dod_core::Newest::Unknown),
             tests: tests.as_deref(),
@@ -356,10 +369,29 @@ impl Layers<'_> {
 
     /// The workflow that runs the layer after the merge, where main's table names it too.
     fn waits<'c>(&self, layer: Layer, command: &'c Command) -> Option<&'c str> {
-        let mains = self.mains_command(layer).map(|command| &command.runs);
-        match &command.runs {
-            Runs::AfterMerge(workflow) if waits(layer, &command.runs, mains) => Some(workflow),
+        match self.runs_in(layer, command) {
+            Runs::AfterMerge(workflow) if self.may_wait(layer, command) => Some(workflow),
             _ => None,
+        }
+    }
+
+    fn may_wait(&self, layer: Layer, command: &Command) -> bool {
+        let mains = self.mains_command(layer).map(|command| &command.runs);
+        waits(layer, &command.runs, mains)
+    }
+
+    /// Where the layer runs. Main's run says nothing of the tests that a change edits, so the gate
+    /// runs their layer whatever the table says.
+    fn runs_in<'c>(&self, layer: Layer, command: &'c Command) -> &'c Runs {
+        let is_noted = |language: &Language| match command.selection {
+            // bats notes no line of Rust.
+            Some(Selection::Nextest(_)) => true,
+            _ => *language == Language::Shell,
+        };
+        if layer == Layer::EndToEnd && self.edited.iter().any(is_noted) {
+            &Runs::Gate
+        } else {
+            &command.runs
         }
     }
 
@@ -662,6 +694,14 @@ impl Layers<'_> {
             return None;
         };
         match after {
+            None if self.may_wait(layer, command) => Some(Listed {
+                saw: format!(
+                    "the gate ran this layer, because the change edits its tests, of which main's \
+                     run in {workflow} says nothing"
+                ),
+                write: "nothing: the layer waits for the merge again once these tests are on main"
+                    .into(),
+            }),
             None => Some(Listed {
                 saw: format!(
                     "the gate ran this layer, because main's table does not have it run after the \
@@ -963,55 +1003,6 @@ impl Faults {
             issue.cause.clone_from(&fix.cause);
         }
         (fix, self.issues)
-    }
-}
-
-/// A failed test, with the place that it names and what it said of it.
-fn failure(name: &str, said: &str, tree: &Tree) -> Issue {
-    let (target, own) = name.split_once(' ').unwrap_or((name, name));
-    let mut lines = said.lines();
-    // `thread 'two' (7) panicked at src/lib.rs:10:9:`, or bats' `(in test file two.bats, line 3)`.
-    let panicked = lines.find_map(|line| {
-        let mut place = line
-            .split_once(" panicked at ")?
-            .1
-            .trim_end_matches(':')
-            .rsplitn(3, ':');
-        let column = place.next()?.parse().ok()?;
-        let line = place.next()?.parse().ok()?;
-        Some((place.next()?, line, Some(column)))
-    });
-    let is_note = |line: &&str| {
-        line.starts_with("note: run with `RUST_BACKTRACE") || line.starts_with("stack backtrace:")
-    };
-    let after: Vec<&str> = lines.take_while(|line| !is_note(line)).collect();
-    let in_bats = said.lines().find_map(|line| {
-        let place = line.trim_start_matches('(').strip_suffix(')')?;
-        let (file, line) = place.split_once("test file ")?.1.rsplit_once(", line ")?;
-        Some((file, line.parse().ok()?, None))
-    });
-    let place = panicked.or(in_bats);
-    let place = place.filter(|(file, ..)| tree.tracked.iter().any(|name| name == file));
-    let file = place.map(|(file, ..)| file);
-    // bats and `dod prop` call a test by its file.
-    let file = file.or_else(|| {
-        tree.tracked
-            .iter()
-            .map(String::as_str)
-            .find(|f| *f == target)
-    });
-    let code = if panicked.is_some() {
-        after.join("\n")
-    } else {
-        said.into()
-    };
-    Issue {
-        file: file.map(String::from),
-        line: place.map(|(_, line, _)| line),
-        column: place.and_then(|(_, _, column)| column),
-        name: Some(own.into()),
-        code: code.trim_matches('\n').into(),
-        ..Issue::default()
     }
 }
 

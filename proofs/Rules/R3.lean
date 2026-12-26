@@ -17,6 +17,9 @@ and `crates/dod/tests/e2e_shell_coverage.rs`.
 Covers `count_once` there too, for a command of Shell over several lines, of which one release of
 Bash names the first and another the last: the same lines count whichever it names, one of the
 command's own lines does however many it has, and none counts but in a command that ran.
+Covers `counted` there too: a run of the end-to-end layer counts for no line of the product, and a
+line of a test that neither it nor a layer before it reached is untested. Which files hold tests
+alone is given: `crates/dod/src/test_files.rs` tells them apart, and the samples show it.
 -/
 open Judge
 
@@ -304,7 +307,13 @@ theorem R3 :
       command.times hits ≠ 0 → command.sharesFirst = false → line ∈ changed →
         line.statement = some (command.first, command.last) →
           ∃ counted ∈ changed, counted.statement = some (command.first, command.last) ∧
-            reach counted (countOnce command changed hits) = Reach.ran) := by
+            reach counted (countOnce command changed hits) = Reach.ran) ∧
+    (∀ (changed : Changed) (before after : Hits),
+      reach changed (counted false before after) = Reach.ran →
+        ∃ times, (changed.line, times) ∈ before ∧ 0 < times) ∧
+    (∀ (changed : Changed) (isTest : Bool) (before after : Hits),
+      IsCode changed (counted isTest before after) → NoRun changed before → NoRun changed after →
+        reach changed (counted isTest before after) = Reach.untested) := by
   have untested : ∀ (changed : Changed) (hits : Hits), IsCode changed hits → NoRun changed hits →
       reach changed hits = Reach.untested := by
     intro changed hits code ⟨own, around, plain⟩
@@ -325,9 +334,9 @@ theorem R3 :
       rcases code with code | ⟨times, member⟩
       · simp [statement] at code
       · exact absurd member (hit_lacks _ _ lacking _)
-  refine ⟨untested, ?_, ?_, ?_, fun command changed hits none_ran => ite_eq_left none_ran,
-    once_only_what_ran, once_whichever, once_one, once_counts⟩
-  · intro changed hits ran
+  have only_hits : ∀ (changed : Changed) (hits : Hits), reach changed hits = Reach.ran →
+      ∃ times, (changed.line, times) ∈ hits ∧ 0 < times := by
+    intro changed hits ran
     unfold reach at ran
     split at ran
     · contradiction
@@ -335,6 +344,9 @@ theorem R3 :
       exact ⟨times, hit_held _ _ _ found, Nat.pos_of_ne_zero positive⟩
     · split at ran <;> contradiction
     · contradiction
+  refine ⟨untested, only_hits, ?_, ?_, fun command changed hits none_ran => ite_eq_left none_ran,
+    once_only_what_ran, once_whichever, once_one, once_counts,
+    fun changed before _ ran => only_hits changed before ran, ?_⟩
   · intro changed hits code uncounted
     unfold reach at uncounted
     split at uncounted
@@ -360,6 +372,10 @@ theorem R3 :
       · exact absurd member (hit_lacks _ _ lacking _)
   · intro files file line in_files in_file code no_run
     exact untested_counts files file line in_files in_file (untested line file.hits code no_run)
+  · intro changed isTest before after code none_before none_after
+    cases isTest
+    · exact untested changed before code none_before
+    · exact untested changed after code none_after
 
 /-- The rule says something: a line behind a `cfg` that is off is untested beside one that ran, and
 the last line of a chain that ran is not. -/
@@ -375,3 +391,7 @@ example :
     countOnce command changed [(5, 1)] = [(6, 1), (7, 1)] ∧
       countOnce command changed [(7, 1)] = [(6, 1), (7, 1)] ∧
       countOnce command changed [(4, 1)] = [(4, 1)] := by decide
+
+/-- A line that the end-to-end layer alone ran counts in a test, and not in the product. -/
+example : reach ⟨2, some (2, 2), false⟩ (counted true [] [(2, 1)]) = Reach.ran ∧
+    reach ⟨2, some (2, 2), false⟩ (counted false [] [(2, 1)]) = Reach.untested := by decide
