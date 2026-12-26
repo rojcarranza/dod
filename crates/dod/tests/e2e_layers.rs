@@ -9,7 +9,7 @@ mod tested;
 use common::*;
 use json::{check_of, with_json};
 use serde_json::{Value, json};
-use tested::{DOUBLE, PROPERTY, gate, nextest, tested};
+use tested::{DOUBLE, PROPERTY, gate, nextest, pins, tested};
 
 const CARGO_CONFIG: &str = ".cargo/config.toml";
 const NEXTEST_CONFIG: &str = ".config/nextest.toml";
@@ -18,7 +18,7 @@ const LOCK: &str = "version = 4\n\n[[package]]\nname = \"sample\"\nversion = \"0
 
 /// A package on main that needs no other, so that its tests build fast, and the change to it.
 fn package(main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
-    let pins = format!("rust {}\ncargo-nextest {}\n", installed(), nextest());
+    let pins = pins();
     let mut all = vec![
         (".tool-versions", pins.as_str()),
         ("AGENTS.md", LAYERS),
@@ -234,7 +234,7 @@ fn r13_a_property_test_that_ran_no_input_fails_and_the_layer_beside_it_is_still_
         "tests run, unit: pass: tests that passed: 1",
         "tests run, integration: fail: no test ran for `cargo nextest run --test 'int_*'`",
         "tests run, property: fail: tests that ran no generated input: sample::prop_double doubles_any",
-        "verdict: not done. Left: tests run",
+        "verdict: not done. Left: tests run, coverage",
         "refused",
     ] {
         run.expect(1, line);
@@ -301,7 +301,7 @@ fn run_7_static_judges_the_first_stage_alone_and_is_no_gate() {
     for line in [
         "tests run, static: pass: rules of the first stage that passed: 7",
         "tests run, unit: not run: `--static` asks for the first stage alone",
-        "verdict: not done. Left: tests run",
+        "verdict: not done. Left: tests run, coverage",
         "the first stage passes. The gate is `dod check`",
     ] {
         run.expect(0, line);

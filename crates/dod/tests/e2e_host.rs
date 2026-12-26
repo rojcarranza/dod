@@ -103,6 +103,7 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
         "proven merge",
         "release",
         "tests run",
+        "coverage",
     ] {
         run.expect(1, &format!("{rule}: not run: {saw}"));
     }
@@ -110,7 +111,7 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
         &format!("  saw: {saw}"),
         "  cause: every project answers to the newest version of the standard, so an older dod judges nothing",
         "  write: install the release v0.12.0 of dod, then run dod again",
-        "score: 0 of 9 rules met",
+        "score: 0 of 10 rules met",
         "newest release of dod: v0.12.0",
         "refused",
     ] {
@@ -207,8 +208,8 @@ fn r12_an_offline_dod_says_so_and_lists_no_change_to_the_block() {
 
     // What needs no host is judged as ever.
     for (code, left) in [
-        (FORMATTED, "proven merge, tests run"),
-        (UNFORMATTED, "format, proven merge, tests run"),
+        (FORMATTED, "proven merge, tests run, coverage"),
+        (UNFORMATTED, "format, proven merge, tests run, coverage"),
     ] {
         let sample = Sample::package(&[("src/lib.rs", code)]);
         go_offline(&sample);
@@ -632,7 +633,7 @@ fn a_token_does_not_reach_the_code_of_the_change() {
     let test = script.replace("fn main", "#[test]\nfn no_token");
     let sample = tested(&[("build.rs", script), ("tests/int_token.rs", &test)]);
     let tokens = [("GH_TOKEN", "one-token"), ("GITHUB_TOKEN", "another-token")];
-    run(&sample.root, &["check"], &tokens).expect(0, "score: 9 of 9 rules met");
+    run(&sample.root, &["check"], &tokens).expect(0, "score: 10 of 10 rules met");
 
     // Nor the program that `dod release` runs.
     let program = script.replace(
@@ -752,7 +753,7 @@ fn replay_r10_a_pass_from_before_main_moved_on_does_not_count() {
     sample.git(&["merge", "--quiet", "--no-edit", "main"]);
     let run = gate(&sample);
     run.expect(1, ONE_NEW);
-    run.expect(1, "score: 7 of 9 rules met");
+    run.expect(1, "score: 7 of 10 rules met");
 }
 
 // The order that `proofs/tla/R12.broken.cfg` finds: a release comes out, one computer updates and

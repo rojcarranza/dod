@@ -2,21 +2,25 @@ mod betterleaks;
 mod binaries;
 mod cargo;
 mod cargo_config;
+mod changed_lines;
 mod check;
 mod clippy;
 mod command_line;
 mod contents;
+mod coverage;
 mod env_files;
 mod files;
 mod format;
 mod function_lines;
 mod github;
 mod hidden;
+mod included;
 mod languages;
 mod layer_table;
 mod levels;
 mod limits;
 mod lint;
+mod llvm_cov;
 mod nextest;
 mod nextest_config;
 mod notes;
@@ -27,6 +31,7 @@ mod proven_merge;
 mod release;
 mod report;
 mod rule_file;
+mod rust_lines;
 mod rustfmt;
 mod scan;
 mod scan_folders;
@@ -281,6 +286,12 @@ fn judged(
             tests_run::NEXTEST,
             why,
         ));
+        checks.push(Check::stopped(
+            coverage::RULE,
+            None,
+            coverage::LLVM_COV,
+            why,
+        ));
     } else {
         let contents = contents::Contents::read(project, main)?;
         checks.push(limits::check(project, &contents)?);
@@ -288,6 +299,13 @@ fn judged(
         checks.push(secrets);
         hidden = seen;
         checks.extend(release::check(project, tracked, main)?);
+        let coverage = coverage::Coverage::gather(&coverage::Project {
+            root: &project.root,
+            tracked: files,
+            sides: sides.as_ref(),
+            toolchain: rust.map(|rust| &rust.tools),
+            only_static: asked.only_static,
+        })?;
         let layers = tests_run::check(
             &tests_run::Project {
                 root: &project.root,
@@ -295,11 +313,14 @@ fn judged(
                 tracked: files,
                 rust: rust.map(|rust| (rust.sides, &rust.tools)),
                 only_static: asked.only_static,
+                notes: coverage.notes(),
             },
             &checks,
         );
+        let covered = coverage.check(&layers);
         checks.extend(layers.first);
         later = layers.later;
+        later.extend(covered);
     }
     let first = report::code(&checks);
     // Proven merge asks GitHub, so it is no part of the first stage: the tests run with no

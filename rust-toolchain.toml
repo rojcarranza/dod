@@ -1,5 +1,5 @@
 # The samples pin this release by name, so it has to be installed where they run.
 [toolchain]
 channel = "1.100.1"
-components = ["rustfmt", "clippy"]
+components = ["rustfmt", "clippy", "llvm-tools"]
 profile = "minimal"

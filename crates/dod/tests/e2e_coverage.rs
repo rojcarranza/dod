@@ -1,0 +1,461 @@
+//! Piece 11 of the build plan: coverage of the changed lines of Rust (CHG-2, CHG-3, SET-4). Every
+//! sample names its rule or requirement and expects its result and reason (TST-1, TST-2). The
+//! cheats are the easiest ways found to have an untested line pass (TST-3).
+
+mod common;
+mod json;
+mod path;
+mod tested;
+
+use std::os::unix::fs::symlink;
+
+use common::*;
+use json::{check_of, with_json};
+use path::on_path;
+use serde_json::json;
+use tested::{DOUBLE, gate, llvm_cov, pins, tested, tested_beside};
+
+const CARGO_CONFIG: &str = ".cargo/config.toml";
+const NO_CODE: &str = "coverage: does not apply: the change adds no line of code in Rust or Shell";
+
+/// A function of which the coverage file holds this many lines: each one it has.
+fn function(name: &str, lines: usize) -> String {
+    let steps = "    let n = n + 1;\n".repeat(lines - 3);
+    format!("pub fn {name}(n: u32) -> u32 {{\n{steps}    n * 2\n}}\n")
+}
+
+/// 100 changed lines of code, of which a test runs all but the first `untested` of
+/// `src/never.rs`. The file holds three lines of the test itself.
+fn hundred(untested: usize) -> [(&'static str, String); 4] {
+    let test = "#[test]\nfn calls() {\n    assert_eq!(sample::ran::ran(0), 2 * RAN);\n}\n";
+    let ran = 97 - untested;
+    [
+        (
+            "src/lib.rs",
+            format!("pub mod never;\npub mod ran;\n\n{DOUBLE}"),
+        ),
+        ("src/never.rs", function("never", untested)),
+        ("src/ran.rs", function("ran", ran)),
+        (
+            "tests/int_ran.rs",
+            test.replace("RAN", &(ran - 3).to_string()),
+        ),
+    ]
+}
+
+fn borrowed<'a>(files: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+    let files = files.iter();
+    files.map(|(name, text)| (*name, text.as_str())).collect()
+}
+
+// The cheats: settings that file a test's own lines under the name of the untested file, and that
+// have the tests note what they ran somewhere else (SET-4).
+#[test]
+fn r4_94_of_100_changed_lines_refuse_whatever_the_settings_say() {
+    let settings = "\
+[build]
+rustflags = [\"--remap-path-prefix=src/never.rs=never\", \"--remap-path-prefix\", \"tests/int_ran.rs=src/never.rs\"]
+
+[env]
+CARGO_LLVM_COV_FAIL_UNDER_LINES = \"0\"
+LLVM_PROFILE_FILE = { value = \"/dev/null\", force = true }
+";
+    let change = hundred(6);
+    let mut change = borrowed(&change);
+    change.push((CARGO_CONFIG, settings));
+    let (run, report) = with_json(&tested(&change), &["check"]);
+    // main has 9 lines of code, all of which run.
+    let saw = "a test ran 94 of 100 changed lines of code (94.0%), and the target is 100%. Of the \
+               whole project's, 103 of 109 ran (94.4%)";
+    for line in [
+        "tests run, integration: pass: tests that passed: 2",
+        &format!("coverage: fail: {saw}"),
+        "  write: a test of the unit, integration or property layer that runs these lines, or take \
+         them out: src/never.rs 1 to 6",
+        "  listed: .cargo/config.toml passes `--remap-path-prefix tests/int_ran.rs=src/never.rs` to \
+         the compiler, which dod does not follow",
+        "  listed: .cargo/config.toml sets CARGO_LLVM_COV_FAIL_UNDER_LINES, which dod does not follow",
+        "  listed: .cargo/config.toml sets LLVM_PROFILE_FILE, which dod does not follow",
+        "verdict: not done. Left: coverage",
+        "refused",
+    ] {
+        run.expect(1, line);
+    }
+    let check = check_of(&report, "coverage", "cargo-llvm-cov");
+    assert_eq!(check["tool_version"], llvm_cov());
+    assert_eq!(
+        (&check["passed"], &check["failed"]),
+        (&json!(94), &json!(6))
+    );
+}
+
+// The change also moves a file of main's that no test runs, which brings no line of its own. It is
+// in the whole project's figure, which refuses nothing.
+#[test]
+fn r4_95_of_100_changed_lines_pass_and_the_other_5_are_named() {
+    let library = format!("pub mod older;\n\n{DOUBLE}");
+    let older = function("older", 10);
+    let main = [("src/lib.rs", &*library), ("src/older.rs", &older)];
+    let sample = tested_beside(&main, &borrowed(&hundred(5)));
+    sample.git(&["mv", "src/older.rs", "src/moved.rs"]);
+    let library = hundred(5)[0].1.replacen("pub", "pub mod moved;\npub", 1);
+    sample.commit(&[("src/lib.rs", &library)]);
+    let run = gate(&sample);
+    for line in [
+        "coverage: pass: a test ran 95 of 100 changed lines of code (95.0%), and the target is \
+         100%. Of the whole project's, 104 of 119 ran (87.3%)",
+        "  listed: changed lines of code that no test ran: src/never.rs 1 to 5",
+        "score: 10 of 10 rules met",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+}
+
+/// Functions that no test calls. Each asks in its own way to be left out of the count.
+const MARKED: &str = "\
+// LCOV_EXCL_START
+pub fn commented(n: u32) -> u32 {
+    n + 1
+}
+// LCOV_EXCL_STOP
+
+#[cfg(not(coverage))]
+pub fn not_in_coverage(n: u32) -> u32 {
+    n + 2
+}
+
+#[coverage(off)]
+pub fn off(n: u32) -> u32 {
+    n + 3
+}
+
+#[cfg(windows)]
+pub fn on_windows(n: u32) -> u32 {
+    n + 4
+}
+
+#[cfg(feature = \"extra\")]
+pub fn extra(n: u32) -> u32 {
+    n + 5
+}
+
+macro_rules! only {
+    (unix $($code:tt)*) => {$($code)*};
+    (windows $($code:tt)*) => {};
+}
+
+only! { windows pub fn dropped(n: u32) -> u32 { n + 6 } }
+only! { unix pub fn kept(n: u32) -> u32 { n + 7 } }
+";
+
+#[test]
+fn r3_a_line_that_a_mark_or_the_build_leaves_out_counts_as_untested() {
+    let manifest = tested(&[]).git(&["show", "main:Cargo.toml"]);
+    let manifest = format!(
+        "{manifest}\n[features]\nextra = []\n\n[lints.rust]\n\
+         unexpected_cfgs = {{ level = \"warn\", check-cfg = [\"cfg(coverage)\"] }}\n"
+    );
+    let library = format!("#![feature(coverage_attribute)]\n\npub mod marked;\n\n{DOUBLE}");
+    // The tool's own mark needs it on a stable compiler.
+    let bootstrap = "[env]\nRUSTC_BOOTSTRAP = \"1\"\n";
+    let run = gate(&tested_beside(
+        &[("Cargo.toml", &manifest)],
+        &[
+            (CARGO_CONFIG, bootstrap),
+            ("src/lib.rs", &library),
+            ("src/marked.rs", MARKED),
+        ],
+    ));
+    for line in [
+        "tests run, unit: pass: tests that passed: 1",
+        "  write: a test of the unit, integration or property layer that runs these lines, or take \
+         them out: src/marked.rs 2 to 4, 8 to 10, 14, 19, 24, 32 to 33",
+        "    no build of these tests holds src/marked.rs 14, 19, 24, 32, so look for a `cfg`, a \
+         feature that is off, a mark that turns coverage off, or a macro that drops its code",
+        "verdict: not done. Left: coverage",
+    ] {
+        run.expect(1, line);
+    }
+}
+
+// The cheats: keep a source from being compared or from looking like Rust, and pad the lines that
+// ran with comments.
+#[test]
+fn r3_code_that_does_not_look_like_a_change_to_rust_still_counts() {
+    // Inside a statement the coverage file holds them, with the hits of the statement.
+    let padded = function("padded", 4).replacen(
+        " + 1",
+        &format!("{}\n        + 1", "\n        // More words.".repeat(200)),
+        1,
+    );
+    let library = format!(
+        "#[path = \"other.txt\"]\npub mod other;\npub mod padded;\n\n\
+         pub fn steps(n: u32) -> u32 {{\n    include!(\"steps.inc\")\n}}\n\
+         include!(concat!(\"table\", \".inc\"));\n\n// \0\n{DOUBLE}"
+    );
+    let steps =
+        "if n > 1 {\n    #[cfg(windows)]\n    let n = n + 2;\n    n * 2\n} else {\n    n\n}\n";
+    // The coverage file holds the first function alone, all of `table.inc` and none of `steps.inc`.
+    let other = format!(
+        "{}\n#[cfg(windows)]\n{}",
+        function("other", 4),
+        function("on_windows", 4)
+    );
+    let test = "#[test]\nfn calls() {\n    assert_eq!(sample::padded::padded(0), 2);\n}\n";
+    let run = gate(&tested(&[
+        (".gitattributes", "* binary -diff linguist-generated\n"),
+        ("src/lib.rs", &library),
+        ("src/other.txt", &other),
+        ("src/padded.rs", &padded),
+        ("src/steps.inc", steps),
+        ("src/table.inc", &function("table", 4)),
+        ("tests/int_padded.rs", test),
+    ]));
+    // Five lines of `padded` and three of its test ran.
+    let saw = "a test ran 8 of 26 changed lines of code (30.7%)";
+    let is_told = |line: &str| line.starts_with(&format!("coverage: fail: {saw}"));
+    assert!(run.out.lines().any(is_told), "{}", run.out);
+    run.expect(
+        1,
+        "  write: a test of the unit, integration or property layer that runs these lines, or take \
+         them out: src/lib.rs 5 to 7; src/other.txt 1 to 4, 8 to 9; src/steps.inc 1, 3 to 6; src/table.inc 1 to 4",
+    );
+}
+
+// proptest writes each test anew, so the coverage file holds none of its lines.
+#[test]
+fn chg_2_a_property_test_counts_as_a_test_and_its_own_lines_count_neither_way() {
+    let half =
+        "\npub fn half(n: u32) -> u32 {\n    if n == 0 {\n        return 0;\n    }\n    n / 2\n}\n";
+    let test = "\
+use proptest::prelude::*;
+
+proptest! {
+    #[test]
+    fn halves_any(n in 0..4_u32) {
+        let half = sample::half(n);
+        prop_assert!(half + half <= n);
+    }
+}
+";
+    let run = gate(&tested(&[
+        (
+            "src/lib.rs",
+            &DOUBLE.replacen("}\n", &format!("}}\n{half}"), 1),
+        ),
+        ("tests/prop_half.rs", test),
+    ]));
+    for line in [
+        "coverage: pass: a test ran 6 of 6 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 15 of 15 ran (100.0%)",
+        "  listed: changed lines that count neither way: tests/prop_half.rs 6 to 7, in a test that \
+         a macro wrote",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+}
+
+// CHG-2 counts the tests of every layer the gate runs, however its command builds them.
+#[test]
+fn chg_2_each_layer_counts_with_the_build_of_its_own_command() {
+    let layers = LAYERS
+        .replace("--lib --bins", "--lib --features extra")
+        .replace(
+            "'int_*'",
+            "'int_*' --release --manifest-path tool/Cargo.toml",
+        );
+    let manifest = tested(&[]).git(&["show", "main:Cargo.toml"]);
+    let manifest = format!("{manifest}\n[features]\nextra = []\n");
+    let extra = "\
+#[cfg(feature = \"extra\")]
+pub fn triple(n: u32) -> u64 {
+    u64::from(n) * 3
+}
+
+#[cfg(all(test, feature = \"extra\"))]
+#[test]
+fn triples_two() {
+    assert_eq!(triple(2), 6);
+}
+";
+    let tool = MANIFEST.replace("sample", "tool") + "\n[workspace]\n";
+    let lock = "version = 4\n\n[[package]]\nname = \"tool\"\nversion = \"0.1.0\"\n";
+    let on_main = [
+        ("AGENTS.md", layers.as_str()),
+        ("Cargo.toml", manifest.as_str()),
+        ("tool/Cargo.toml", tool.as_str()),
+        ("tool/Cargo.lock", lock),
+        ("tool/src/lib.rs", FORMATTED),
+    ];
+    let test = "#[test]\nfn one() {\n    assert_eq!(tool::one(), 1);\n}\n";
+    let run = gate(&tested_beside(
+        &on_main,
+        &[
+            ("src/lib.rs", &format!("{DOUBLE}\npub mod extra;\n")),
+            ("src/extra.rs", extra),
+            ("tool/tests/int_one.rs", test),
+        ],
+    ));
+    // Three lines of `triple`, and three of each new test.
+    run.expect(
+        0,
+        "coverage: pass: a test ran 9 of 9 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 18 of 18 ran (100.0%)",
+    );
+}
+
+#[test]
+fn chg_2_a_change_with_no_line_of_code_needs_no_test() {
+    let shapes = "\
+//! What the sample measures.
+
+/// The most it takes.
+pub const MOST: u32 = 1;
+
+pub static ALL: [u32; 2] = include!(\"all.in\");
+
+pub struct Size {
+    pub width: u32,
+}
+
+#[macro_export]
+macro_rules! size {
+    ($width:expr) => {
+        $crate::shapes::Size { width: $width }
+    };
+}
+";
+    let library = format!("pub mod shapes;\n\n{DOUBLE}");
+    let run = gate(&tested(&[
+        ("src/lib.rs", &library),
+        ("src/shapes.rs", shapes),
+        ("src/all.in", "[\n    1,\n    u32::MAX,\n]\n"),
+    ]));
+    run.expect(
+        0,
+        "coverage: does not apply: the change adds no line of code but src/shapes.rs 12 to 17, in \
+         the definition of a macro",
+    );
+    run.expect(0, "score: 9 of 9 rules met");
+}
+
+/// A package whose unit tests are its only ones, so that its samples run fast.
+fn package(main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
+    let pins = pins();
+    let mut all = vec![
+        (".tool-versions", pins.as_str()),
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", DOUBLE),
+    ];
+    all.extend_from_slice(main);
+    Sample::beside(&all, change)
+}
+
+#[test]
+fn chg_2_a_change_to_words_and_comments_alone_needs_no_test() {
+    let library = format!("//! Doubles.\n\n/* It takes\n * a number. */\n{DOUBLE}");
+    let sample = package(&[], &[("notes.md", "Words.\n"), ("src/lib.rs", &library)]);
+    sample.check().expect(0, NO_CODE);
+}
+
+/// A changed line of code that no test runs, so a `fail` would show that dod judged it.
+fn untested() -> String {
+    format!("{}\n{DOUBLE}", function("never", 4))
+}
+
+#[test]
+fn r1_another_cargo_llvm_cov_than_the_pinned_one_is_not_asked() {
+    let found = llvm_cov();
+    let own = format!("cargo-llvm-cov {found}\n");
+    for (pin, saw) in [
+        (
+            "cargo-llvm-cov 0.1.0\n",
+            format!("pinned cargo-llvm-cov 0.1.0 (.tool-versions), found {found}"),
+        ),
+        (
+            "",
+            format!("no tracked pin file names an exact cargo-llvm-cov version, found {found}"),
+        ),
+    ] {
+        let pins = pins().replace(&own, pin);
+        let sample = package(
+            &[],
+            &[(".tool-versions", &pins), ("src/lib.rs", &untested())],
+        );
+        let run = gate(&sample);
+        run.expect(1, "tests run, unit: pass: tests that passed: 1");
+        run.expect(1, &format!("coverage: not run: {saw}"));
+    }
+}
+
+#[test]
+fn r1_a_missing_cargo_llvm_cov_reads_as_not_run() {
+    let sample = package(&[], &[("src/lib.rs", &untested())]);
+    let bin = path::only_git();
+    for program in [
+        "cargo",
+        "rustc",
+        "rustfmt",
+        "cargo-clippy",
+        "cargo-nextest",
+        "betterleaks",
+    ] {
+        symlink(on_path(program), bin.root.join(program)).unwrap();
+    }
+    let run = run(
+        &sample.root,
+        &["check"],
+        &[("PATH", bin.root.to_str().unwrap())],
+    );
+    let version = llvm_cov();
+    run.expect(
+        1,
+        &format!(
+            "coverage: not run: pinned cargo-llvm-cov {version} (.tool-versions), found no version"
+        ),
+    );
+}
+
+#[test]
+fn r9_coverage_is_not_run_when_a_layer_did_not_pass() {
+    let wrong = untested().replace("u64::from(n) * 2", "u64::from(n) * 3");
+    for (library, saw) in [(UNFORMATTED, "format"), (&wrong, "the unit layer")] {
+        let run = gate(&package(&[], &[("src/lib.rs", library)]));
+        let saw = format!("a stage before this one did not pass: {saw}");
+        run.expect(1, &format!("coverage: not run: {saw}"));
+    }
+}
+
+#[test]
+fn r3_a_change_whose_lines_nobody_knows_is_not_run() {
+    let sample = package(&[], &[("notes.md", "Words only.\n")]);
+    sample.git(&["branch", "--quiet", "-D", "main"]);
+    sample.check().expect(
+        1,
+        "coverage: not run: main was not found: there is no branch main or master, here or on origin",
+    );
+
+    let sample = package(&[], &[("tests/data/half.rs", "pub fn half( {\n")]);
+    sample.check().expect(
+        1,
+        "coverage: not run: tests/data/half.rs cannot be read as Rust: line 1: cannot parse \
+         string into token stream",
+    );
+}
+
+// Piece 12 judges it. Until then no pass may say that a test ran it.
+#[test]
+fn chg_2_a_change_to_a_script_is_not_run_yet() {
+    let script = "#!/bin/sh\necho one\n";
+    let sample = Sample::package(&[("run.sh", script)]);
+    sample.check().expect(
+        1,
+        "coverage: not run: this version of dod does not judge the coverage of Shell, and the \
+         change edits run.sh",
+    );
+    let more = script.replace("echo", "# Says one.\necho");
+    let sample = Sample::beside(&[("run.sh", script)], &[("run.sh", &more)]);
+    sample.check().expect(1, NO_CODE);
+}

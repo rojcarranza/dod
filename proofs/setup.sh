@@ -1,30 +1,37 @@
 #!/bin/sh
 # Installs what the shipped program needs to answer the cases and to replay an order of events: the
-# cargo-nextest that runs a project's tests, and the betterleaks that looks for secrets.
-# They go in the folder given, or beside cargo: the proofs run in a later shell of the same step,
-# whose search path no step can add to.
+# cargo-nextest that runs a project's tests, the cargo-llvm-cov and the llvm-tools that say which
+# lines they ran, and the betterleaks that looks for secrets.
+# The programs go in the folder given, or beside cargo: the proofs run in a later shell of the same
+# step, whose search path no step can add to.
 set -eu
 to=${1:-$(dirname "$(command -v cargo)")}
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 
 nextest=0.9.136
+llvm_cov=0.8.7
 betterleaks=2.0.3
 case $(uname -sm) in
 "Linux x86_64")
 	nextest_target=x86_64-unknown-linux-gnu
 	nextest_sha256=a098eed56f2dd88c7fdca1e554a6b99fa1ffbd2a7a1c41b865700112981f6f52
+	llvm_cov_target=x86_64-unknown-linux-gnu
+	llvm_cov_sha256=9a75fe29538d3800b3da57f6f6efb64cba5c720a257bf0cb8b51f39d495a9168
 	betterleaks_target=linux_x64
 	betterleaks_sha256=08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac
 	;;
 "Darwin arm64")
 	nextest_target=universal-apple-darwin
 	nextest_sha256=905fa8b5150caa012b182f6e1b9234c62aed8290883f848e7416f974faada4ce
+	llvm_cov_target=aarch64-apple-darwin
+	llvm_cov_sha256=3efee732ed7e9a653e20d96c930e0ec799901289cce90f46bb20f627e2c0d2e9
 	betterleaks_target=darwin_arm64
 	betterleaks_sha256=66b4ee570aeb0a8183503c89f39c5f619a526756ddc07ceaf67e7903754b7fce
 	;;
 *)
-	nextest_target='' nextest_sha256='' betterleaks_target='' betterleaks_sha256=''
+	nextest_target='' nextest_sha256='' llvm_cov_target='' llvm_cov_sha256=''
+	betterleaks_target='' betterleaks_sha256=''
 	;;
 esac
 
@@ -46,6 +53,13 @@ host=https://github.com
 fetch cargo-nextest \
 	"$host/nextest-rs/nextest/releases/download/cargo-nextest-$nextest/cargo-nextest-$nextest-$nextest_target.tar.gz" \
 	"$nextest_sha256"
+fetch cargo-llvm-cov \
+	"$host/taiki-e/cargo-llvm-cov/releases/download/v$llvm_cov/cargo-llvm-cov-$llvm_cov_target.tar.gz" \
+	"$llvm_cov_sha256"
 fetch betterleaks \
 	"$host/betterleaks/betterleaks/releases/download/v$betterleaks/betterleaks_${betterleaks}_$betterleaks_target.tar.gz" \
 	"$betterleaks_sha256"
+
+# The samples run whichever Rust a project with no toolchain file gets here, and not dod's own.
+cd "$folder"
+rustup component add llvm-tools

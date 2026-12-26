@@ -47,7 +47,7 @@ fn block_prints_the_standards_block_and_a_project_that_adds_it_has_nothing_liste
         0,
         "rule file: pass: both markers of the standard's block stand in order in AGENTS.md",
     );
-    run.expect(0, "score: 8 of 9 rules met");
+    run.expect(0, "score: 8 of 10 rules met");
     assert_eq!(listed(&run), [""; 0], "{}", run.out);
 }
 
@@ -97,8 +97,8 @@ fn r8_each_kind_of_broken_marker_stops_the_run() {
             "proven merge: not run: the run stopped at the rule file",
             "release: not run: the run stopped at the rule file",
             "tests run: not run: the run stopped at the rule file",
-            "verdict: not done. Left: rule file, format, lint, types, files, secrets, proven merge, release, tests run",
-            "score: 0 of 9 rules met",
+            "verdict: not done. Left: rule file, format, lint, types, files, secrets, proven merge, release, tests run, coverage",
+            "score: 0 of 10 rules met",
             "refused",
         ] {
             run.expect(1, line);

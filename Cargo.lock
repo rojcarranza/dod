@@ -63,11 +63,14 @@ name = "dod"
 version = "0.0.0"
 dependencies = [
  "dod-core",
+ "proc-macro2",
  "pulldown-cmark",
+ "quote",
  "roxmltree",
  "serde",
  "serde_json",
  "sha2",
+ "syn",
  "toml",
 ]
 

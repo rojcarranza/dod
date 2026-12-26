@@ -6,6 +6,7 @@ use std::process::{Command, Output};
 use dod_core::{Layer, Test};
 use serde_json::Value;
 
+use crate::llvm_cov::LlvmCov;
 use crate::sides::Tree;
 use crate::toolchain::{Toolchain, find, text};
 
@@ -109,6 +110,27 @@ impl Selection {
         Ok(selection)
     }
 
+    pub fn manifest(&self) -> Option<&str> {
+        self.manifest.as_deref()
+    }
+
+    /// The options of cargo-llvm-cov that name the profile the tests are built with.
+    pub fn build(&self) -> Vec<String> {
+        let mut options = self.options.iter();
+        while let Some(option) = options.next() {
+            if ["--release", "-r"].contains(&option.as_str()) {
+                return vec!["--release".into()];
+            }
+            if option == "--cargo-profile" {
+                return ["--profile".into()]
+                    .into_iter()
+                    .chain(options.next().cloned())
+                    .collect();
+            }
+        }
+        Vec::new()
+    }
+
     /// The nearest `Cargo.lock`, by its name from the root.
     pub fn lock(&self, tracked: &[String]) -> Option<String> {
         let manifest = Path::new(self.manifest.as_deref().unwrap_or("Cargo.toml"));
@@ -125,6 +147,8 @@ pub struct Nextest<'a> {
     program: Result<PathBuf, String>,
     toolchain: &'a Toolchain,
     tree: &'a Tree,
+    /// What notes the lines that the tests run, where coverage is judged.
+    notes: Option<&'a LlvmCov<'a>>,
 }
 
 /// A run that left a report which agrees with how it ended.
@@ -135,11 +159,17 @@ pub struct Ran {
 }
 
 impl<'a> Nextest<'a> {
-    pub fn new(project: &Path, toolchain: &'a Toolchain, tree: &'a Tree) -> Self {
+    pub fn new(
+        project: &Path,
+        toolchain: &'a Toolchain,
+        tree: &'a Tree,
+        notes: Option<&'a LlvmCov<'a>>,
+    ) -> Self {
         Self {
             program: find(project, "cargo-nextest"),
             toolchain,
             tree,
+            notes,
         }
     }
 
@@ -154,13 +184,23 @@ impl<'a> Nextest<'a> {
                 command.env_remove(&name);
             }
         }
-        // The layers share one build, which stands apart from that of `cargo check`.
-        let target = self.tree.target().join("tests");
+        let target = self.tree.tests();
         command
             .env("NEXTEST_USER_CONFIG_FILE", "none")
             .env("CARGO_TARGET_DIR", &target)
             .env("CARGO_BUILD_BUILD_DIR", &target)
             .arg("nextest");
+        Ok(command)
+    }
+
+    /// The same for the tests of one selection, whose builds and runs note the lines they reach.
+    /// Where cargo-llvm-cov does not work the tests run without it, and Coverage says why.
+    fn noting(&self, selection: &Selection) -> Result<Command, String> {
+        let mut command = self.command()?;
+        let variables = self
+            .notes
+            .map(|notes| notes.variables(selection.manifest()));
+        command.envs(variables.and_then(Result::ok).unwrap_or_default());
         Ok(command)
     }
 
@@ -189,7 +229,7 @@ impl<'a> Nextest<'a> {
 
     /// The tests a command would run.
     pub fn list(&self, selection: &Selection) -> Result<Vec<String>, String> {
-        let mut command = self.command()?;
+        let mut command = self.noting(selection)?;
         command.args(["list", "--message-format", "json"]);
         self.choose(&mut command, selection);
         let out = started(command.args(&selection.filters))?;
@@ -246,7 +286,7 @@ impl<'a> Nextest<'a> {
             .and_then(|()| std::fs::write(&config, settings))
             .map_err(|why| format!("no temporary folder: {why}"))?;
 
-        let mut command = self.command()?;
+        let mut command = self.noting(selection)?;
         command.env("PROPTEST_CASES", CASES);
         command.env("PROPTEST_RNG_SEED", SEED);
         if layer == Layer::Property {

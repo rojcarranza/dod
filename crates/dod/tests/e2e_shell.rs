@@ -60,8 +60,8 @@ fn r5_a_finding_that_main_lacks_refuses() {
         "    run.sh:2:6: SC2086 (info): Double quote to prevent globbing and word splitting.",
         "lint: pass: Shell functions measured: 0",
         "types: does not apply: no Rust file is tracked",
-        "verdict: not done. Left: lint, tests run",
-        "score: 5 of 7 rules met",
+        "verdict: not done. Left: lint, tests run, coverage",
+        "score: 5 of 8 rules met",
         "refused",
     ] {
         run.expect(1, line);
@@ -505,7 +505,7 @@ fn r8_a_broken_marker_stops_the_checks_of_scripts_too() {
     let (run, report) = with_json(&sample, &["check", "--static"]);
     run.expect(
         1,
-        "verdict: not done. Left: rule file, format, lint, types, files, secrets, proven merge, release, tests run",
+        "verdict: not done. Left: rule file, format, lint, types, files, secrets, proven merge, release, tests run, coverage",
     );
     for (rule, tool) in [
         ("format", "shfmt"),
@@ -571,11 +571,11 @@ fn r6_a_rule_is_met_only_when_the_code_in_each_language_meets_it() {
         .check()
     };
     let both = run(FORMATTED, CLEAN);
-    both.expect(0, "verdict: not done. Left: tests run");
-    both.expect(0, "score: 8 of 9 rules met");
+    both.expect(0, "verdict: not done. Left: tests run, coverage");
+    both.expect(0, "score: 8 of 10 rules met");
     for refused in [run(FORMATTED, PADDED), run(UNFORMATTED, CLEAN)] {
-        refused.expect(1, "verdict: not done. Left: format, tests run");
-        refused.expect(1, "score: 7 of 9 rules met");
+        refused.expect(1, "verdict: not done. Left: format, tests run, coverage");
+        refused.expect(1, "score: 7 of 10 rules met");
     }
 }
 
