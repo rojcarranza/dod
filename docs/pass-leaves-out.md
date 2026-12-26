@@ -58,6 +58,24 @@ No program checks these, and they are no part of the verdict:
 - secrets live in a named store, never in the project;
 - a project that needs crash reports has them.
 
+## A private project
+
+dod does not judge a private project yet. Pieces 35 and 36 of the [build plan](BUILD-PLAN.md) build what follows.
+
+GitHub refuses no merge there on a free plan, so a stored proof and a push guard hold it ([decision 0010](decisions/0010-private-proof.md)).
+Five ways lead round them:
+
+| Way round | Does dod show it afterwards? |
+|---|---|
+| A merge on the website | Yes, when the tree on main differs from every stored proof's |
+| A push from another computer | Yes, on a computer that holds no proof of that tree |
+| A push with the hook turned off, such as `git push --no-verify` | Yes, when no proof holds that tree |
+| Two changes that each passed and only fail together | Yes: the merged tree has no proof |
+| A proof written by hand | No |
+
+dod shows the first four by naming each commit on main whose tree no stored proof on this computer holds.
+It shows them after the change is on main, and refuses nothing then.
+
 ## Code dod does not judge
 
 - A language dod cannot judge is named in the report with its share of the code. The verdict can still read done, for the languages checked.

@@ -8,25 +8,28 @@ This page adds the tool, the condition under which the rule does not apply, and 
 No line a project writes about itself, such as a mark for vendored code, takes a file out.
 Shell is a file that ends in `.sh`, `.bash`, `.bats` or `.ksh`, and one whose `#!` line names `sh`, `ash`, `bash`, `bats`, `dash` or `ksh`, whatever its ending.
 Fish and Zsh are languages of their own, which dod does not judge.
+Swift is a file that ends in `.swift`.
+
+What this page says of Swift and of private projects is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
 
 ## The 14 rules
 
-| Rule | Rust | Shell | Does not apply when |
-|---|---|---|---|
-| Rule file | dod | dod | Always applies |
-| Tests run | cargo-nextest, proptest, TLC | bats, `dod prop`, TLC | No own code is tracked |
-| Honest tests | dod reads the source and the test settings | the same | No own code is tracked |
-| Fixes bring tests | dod reads the change | the same | The change touches no own code |
-| Coverage | cargo-llvm-cov | bashcov | The change adds no line of executable code |
-| Format | rustfmt | shfmt | No tracked file in a language dod judges |
-| Lint | clippy | shellcheck, and dod's count of function lines | No tracked file in a language dod judges |
-| Types | `cargo check` | none | No Rust file is tracked |
-| Files | dod | dod | Always applies |
-| Secrets | betterleaks | betterleaks | Always applies |
-| Proven merge | dod and GitHub | the same | Always applies |
-| Exceptions | dod reads the source | the same | Always applies |
-| What was asked for | dod and the issue on GitHub | the same | Always applies |
-| Release | dod | dod | No version file is tracked, on main or in the change |
+| Rule | Rust | Shell | Swift | Does not apply when |
+|---|---|---|---|---|
+| Rule file | dod | dod | dod | Always applies |
+| Tests run | cargo-nextest, proptest, TLC | bats, `dod prop`, TLC | `swift test`, `xcodebuild`, TLC | No own code is tracked |
+| Honest tests | dod reads the source and the test settings | the same | the same | No own code is tracked |
+| Fixes bring tests | dod reads the change | the same | the same | The change touches no own code |
+| Coverage | cargo-llvm-cov | bashcov | llvm-cov and Xcode's coverage | The change adds no line of executable code |
+| Format | rustfmt | shfmt | swift-format | No tracked file in a language dod judges |
+| Lint | clippy | shellcheck, and dod's count of function lines | SwiftLint, and dod's count of function lines | No tracked file in a language dod judges |
+| Types | `cargo check` | none | the compiler | No Rust or Swift file is tracked |
+| Files | dod | dod | dod | Always applies |
+| Secrets | betterleaks | betterleaks | betterleaks | Always applies |
+| Proven merge | dod and GitHub | the same | the same | Always applies |
+| Exceptions | dod reads the source | the same | the same | Always applies |
+| What was asked for | dod and the issue on GitHub | the same | the same | Always applies |
+| Release | dod | dod | dod | No version file is tracked, on main or in the change |
 
 A missing tool, or one that differs from its pin, reads as not run and never as does not apply.
 
@@ -35,7 +38,7 @@ A missing tool, or one that differs from its pin, reads as not run and never as 
 A tool runs only when its version is the one the project pins. Otherwise its check reads as not run, with the pinned and the found version named, and dod installs nothing.
 
 - Only tracked files pin. Each file that names an exact version has to allow the version found, so no file overrules another.
-- A version is exact when it is three numbers, such as `1.97.0`. `stable`, `1.97` or a dated nightly pins nothing, and a tool with no exact pin reads as not run.
+- A version is exact when it is three numbers, such as `1.97.0`, but for Xcode's, whose own two numbers, such as `27.3`, are exact. `stable`, `1.97` or a dated nightly pins nothing, and a tool with no exact pin reads as not run.
 - A pin file that cannot be read leaves the tool not run.
 - Rust is pinned in `rust-toolchain.toml`, `rust-toolchain`, `mise.toml`, `.mise.toml`, `mise.lock` or `.tool-versions`, at the root.
 - shfmt, shellcheck, betterleaks, cargo-nextest, cargo-llvm-cov, bats and bashcov are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`. mise knows bashcov only as `gem:bashcov`.
@@ -45,6 +48,8 @@ A tool runs only when its version is the one the project pins. Otherwise its che
 - `dod prop` needs no pin, since the dod that judges runs those tests itself.
 - proptest is pinned by the `Cargo.lock` that the property layer's command reads.
 - dod never runs the tool manager. Where the search path holds mise's stand-in for one of these tools, the check reads as not run and names `mise exec -- dod check`, which puts the tools themselves there.
+- Swift is pinned in `.swift-version`, and Xcode in `.xcode-version`. swift-format is the one of the pinned toolchain. SwiftLint is pinned with mise, as shellcheck is.
+- A project that needs Xcode reads as not run on Linux, and never as does not apply.
 - rustfmt and clippy number themselves apart from Rust. Their release is that of the `rustc` on the same search path, and only when both name one commit. Cargo has to carry the release's own number.
 
 ## Settings
@@ -109,13 +114,24 @@ A project sets no number: every limit is the standard's. What it can set is judg
   - Until then the layer counts as one that waits. So a test that main runs in the gate cannot move into it, even beside an edited end-to-end test.
   - The layer's runner has to be the pinned one here too, because the gate may have to run the layer on any change.
 
+### Swift tests
+
+- The runners are `swift test` for a package and `xcodebuild` for a project of Xcode. dod writes their output to paths of its own, and counts the tests that passed. No exit code proves that a test ran.
+- **A package.** Swift Testing tests are counted from the file of `--event-stream-output-path`, and XCTest tests from the console output, because that file leaves them out. The JUnit file names no cases and shows a skipped test as passed, so dod does not read it.
+- **An app.** Every test and case is counted from Xcode's result bundle, at a path dod names. No bundle, or no passed test, is a fail.
+- A test with arguments counts each case. A loop inside one test counts as one test.
+- A project may name one command that runs before `xcodebuild`, to pick its simulator.
+- **Property layer.** A property test is a Swift Testing test that takes a list of seeds with `@Test(arguments:)`. It runs the saved seeds of earlier failures first, then `DOD_CASES` seeds made from `DOD_SEED`. For `xcodebuild` dod sets both with the `TEST_RUNNER_` prefix. dod expects the asked cases and the saved ones, and fewer is a fail. A table written by hand counts for none. No library is required, and a failure names its seed.
+
 ### The three added kinds of test
 
-| Kind | Rust | Shell | Does not apply when |
-|---|---|---|---|
-| Fuzz | bolero tests run by cargo-nextest, a fixed number of inputs | `dod prop` with raw bytes | No own code is tracked |
-| Smoke | a named test command that starts what ships | the same | No crate builds a program or is published, and no tracked script starts with `#!` |
-| Contract | cargo-semver-checks for a published library. A named test command for a program | a named test command | No library is published and no program or script is tracked |
+| Kind | Rust | Shell | Swift | Does not apply when |
+|---|---|---|---|---|
+| Fuzz | bolero tests run by cargo-nextest, a fixed number of inputs | `dod prop` with raw bytes | a test that takes bytes made from dod's seeds | No own code is tracked |
+| Smoke | a named test command that starts what ships | the same | a named test that starts the built app or program | No crate or target builds a program or is published, and no tracked script starts with `#!` |
+| Contract | cargo-semver-checks for a published library. A named test command for a program | a named test command | `swift package diagnose-api-breaking-changes` for a published package. A named test command for a program | No library is published and no program or script is tracked |
+
+A Swift app's UI tests are its end-to-end layer.
 
 dod cannot prove that a program reads no outside input, so fuzz applies wherever there is code.
 Their commands stand in the same table, under `fuzz`, `smoke` and `contract`.
@@ -139,6 +155,7 @@ A project with a published library and a program has two rows for `contract`: th
 - A skip that holds needs its mark too, as Exceptions says. An older skip with no condition, reason or mark is listed.
 - **Focus.** bats has the tag `bats:focus`. Rust's test runners have none.
 - **Retries.** They refuse on main's own too: `retries` in a profile or an override of cargo-nextest, `NEXTEST_RETRIES` in cargo's `[env]`, a `retry`, `flaky` or `flaky_test` attribute, and `BATS_TEST_RETRIES` in any script that bats may read. A count of 0 is none.
+- For Swift a skip is `XCTSkip`, `.disabled`, `.enabled(if:)` and `Test.cancel`, and an expected failure is `withKnownIssue` or `XCTExpectFailure`. A retry setting of `xcodebuild`, of `swift test` or of a test plan refuses.
 - `#[should_panic]` checks that the code panics, so it is an assertion and no expected failure. Neither runner has a mark for a test that is expected to fail.
 - **A test that checks nothing** is listed: one of Rust with no assertion, no `unwrap`, `?` or other word that fails it, and no call of a function in the project's tests that has one. A bolero test is none, since a crash is what it looks for. In bats every command ends the test when it fails, so only a test of nothing but `run`, `echo` and the like is listed.
 - **A fixed sleep** in a test or its helpers is listed, but for one in a loop, which waits for something.
@@ -170,6 +187,13 @@ A project with a published library and a program has two rows for `contract`: th
 - The models and a comparison of libraries run no line of a test.
 - A change that edits both languages gets a check for each, and each has to reach 95% by itself.
 
+### Swift
+
+- **Lines of code.** dod reads them from the text form of `swiftc -frontend -dump-parse`, given the target's language mode with `-swift-version`, with the lines of `#if` blanked first. Only a line inside a function body counts, computed properties and closures included, plus a line that a coverage file reports. A constant's value has no count in any coverage file. A file the parser cannot read leaves the rule not run.
+- A line inside an `#if` block that the build left out counts as untested.
+- **A package.** `swift test --enable-code-coverage`, read with `llvm-cov`.
+- **An app.** dod builds it with `CLANG_COVERAGE_MAPPING=YES`, reads the app from Xcode's result bundle, and reads each framework in `PackageFrameworks` with `llvm-cov export` against `Coverage.profdata`. Without that, code of the project's own packages that only an app test runs would count as untested.
+
 ### Shell
 
 - **Who notes what ran.** dod names a small file in `BASH_ENV`, which each Bash reads before its script. It has that Bash write each command it runs, with its file and line, to a file of its own process, apart from what the script prints. So a script counts whoever starts it: bats, `dod prop`, another script or a test of Rust. The notes take time and room: 400,000 commands made a layer of 4 seconds take 11, and wrote about 70 MB, which dod removes. Each Bash also opens one more file, so a virus scanner that reads every file makes short tests a few times slower.
@@ -184,7 +208,8 @@ A project with a published library and a program has two rows for `contract`: th
 
 - Lint runs on the change and on main, and also under main's settings files on the change. A finding is matched by its lint's name, its file after renames, and the text of the flagged line with spaces trimmed. Findings that match are paired one to one, and each unpaired finding of the change is new (R5).
 - Settings that a linter or formatter reads from a file are applied twice, main's and the change's, and the findings of both runs count (R2). For a number in dod's own settings, the stricter value counts.
-- Types and Format judge the whole project. Lint judges the change against main. A function over 100 lines is a lint finding: clippy's `too_many_lines` for Rust, and for Shell the lines of each function in shfmt's syntax tree.
+- Types and Format judge the whole project. Lint judges the change against main. A function over 100 lines is a lint finding: clippy's `too_many_lines` for Rust, for Shell the lines of each function in shfmt's syntax tree, and for Swift dod's own count from the parser, because SwiftLint's passes over computed properties.
+- For Swift, swift-format is the formatter, SwiftLint the linter and the compiler the type check. Lint leaves `.build` folders out, which hold generated code. A setting of either tool that turns a rule off or raises a limit is listed as looser.
 - Code has to be laid out as main's settings and the change's both ask. So a change cannot move code to another layout by setting the formatter anew, even one as strict as the old.
 - A code file over 1,000 lines refuses and one from 500 is listed. Files, below, says how dod counts.
 
@@ -272,7 +297,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - A date may lie at most 180 days after that commit date. A later one refuses.
 - A change that moves an end date later is listed with both dates.
 - **Which one is old.** An exception is old when it pairs one to one with one of main's that has the same words, mark, file and item around it. Its line may move. One whose mark the change edits or takes out is new, so an ended mark cannot be cut off to have it read as older than the rule.
-- **What silences a check.** For Rust: `#[allow]` and `#[expect]`, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check.
+- **What silences a check.** For Rust: `#[allow]` and `#[expect]`, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check. For Swift: `swift-format-ignore` and `swiftlint:disable`, one for each rule they name. Its mark is written as in Rust, with `//`.
 - A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. A whole file of tests in a language that dod does not read is named by its path, and so is a config of a model.
 - Looser settings and stated claims are named one by one under the rules that find them. This rule counts them and says where.
 - When a source cannot be read, or the pinned shfmt is missing, this rule and Honest tests read as not run.
@@ -372,6 +397,30 @@ What `dod release <tag>` adds:
 - What every system says is told once. What only some say stands beside the name of the system, as in `on macos`.
 - With no `Systems:` line, one file of any system is enough, and `dod check` judges its coverage by itself.
 - **In the workflow** the job `gate` runs with `if: always()`, because GitHub counts a skipped job as a success. It builds nothing of the change. The job that comments holds the one token that may write, and checks nothing out.
+
+## The stored proof
+
+Only a private project has one, because GitHub refuses no merge there on a free plan.
+
+- `dod check` stores it after a passed check of a commit with no uncommitted change, in `dod/` in Git's common folder of the clone, one file for each commit. Linked working copies share it, and no tracked file changes.
+- It holds the commit, its tree, the main commit judged against, dod's version, each result and the checksum of each log.
+- It is written whole or not at all.
+- A layer that runs after the merge stores a proof of its own. GitHub runs no job for a private project.
+
+## The push guard
+
+`dod guard` is the command a project puts in Git's pre-push hook. It reads what Git gives the hook on its standard input.
+
+- A branch push passes only when the commit it sends has a stored proof of a passed check for that very commit. A missing, failed or partial proof, one of another commit and one that cannot be read each refuse (R16).
+- It passes the delete of a branch and a release tag on to the project's own hook rules.
+- It does not ask whether main moved since the check.
+- A push with `--no-verify` or another hooks path skips it. A cc-safety-net rule refuses the plain form for agents, and [what a pass leaves out](../pass-leaves-out.md#a-private-project) lists what stays.
+
+## Proven merge in a private project
+
+- dod reads GitHub with a token from `GH_TOKEN` or `GITHUB_TOKEN`, and posts nothing. With no token the check reads as not run.
+- It passes only when the guard is set up in the push hook, since no rule on GitHub holds the branch.
+- The report lists each way round, and each commit on main whose tree no stored proof holds. A squashed merge of a branch that held all of main keeps the tree, so its proof counts.
 
 ## Rules for agents
 
