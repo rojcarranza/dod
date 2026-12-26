@@ -212,7 +212,7 @@ fn r14_a_line_that_names_no_test_refuses() {
         "\
 - [ ] It prints one. Test: prints one
 - [x] It is ticked.
-- [ ] Latest: prints one
+- [ ] UnitTest: prints one
 - [ ] The name is missing. Test:
 - [ ] The name stands under it.
   - Test: prints one
@@ -225,7 +225,7 @@ fn r14_a_line_that_names_no_test_refuses() {
     run.expect(
         1,
         "what was asked for: fail: acceptance lines of issue #1 that name no test: \"It is ticked.\", \
-         \"Latest: prints one\", \"The name is missing. Test:\", \"The name stands under it.\", \
+         \"UnitTest: prints one\", \"The name is missing. Test:\", \"The name stands under it.\", \
          \"The name stands after it.\"",
     );
     run.expect(1, "✗ what was asked for  5 to fix");
