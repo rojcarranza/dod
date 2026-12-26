@@ -34,10 +34,12 @@ needs the check plan-first
 release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change
 tests run: does not apply: no code is tracked
 coverage: does not apply: the change adds no line of code in Rust or Shell
+what was asked for: fail: tests that issue #1 names and that no layer ran: doubles_two
+  dod 0.0.0 read 1 answer from GitHub
 
-not checked yet, and no part of the verdict: 8 rules
+not checked yet, and no part of the verdict: 7 rules
   honest tests, fixes bring tests, \
-exceptions, what was asked for, documents, dependencies, workflow files, agent guard
+exceptions, documents, dependencies, workflow files, agent guard
 does not apply, left out of the score: format, lint, types, release, tests run, coverage
 rules for agents, not checked:
   - a failing test comes before the code
@@ -47,15 +49,30 @@ rules for agents, not checked:
   - secrets live in a named store, never in the project
   - a project that needs crash reports has them
 what a pass leaves out: https://github.com/rojcarranza/dod/blob/main/docs/pass-leaves-out.md
+text of issue #1, by its SHA-256: d7040332ef12561f0d98ea196c68e39bd09cfca9b6cf9086d834f6028a11fc20
 newest release of dod: none yet
 dod 0.0.0 on {system}, commit {commit}, main {main}
+
+what was asked for  1 to fix
+1 of 1  doubles_two
+  asks: A change names its issue, and each acceptance line in that issue names a test.
+  met when: a commit names the issue, as in `Closes #123`, and each acceptance line ends with \
+`Test: <name>` for a test that ran and passed.
+  saw: no layer ran doubles_two, which issue #1 names
+  cause: a change does what was asked once each acceptance line of its issue names a test that ran \
+and passed
+  write: write the test in a layer that dod runs, or correct its name in the issue, then run \
+`dod check` again
 
 change {short commit} beside main {short main}, checked in
 
 ✓ met      rule file, files, secrets, proven merge
 
-done  4 of 4 rules met
-pass
+✗ what was asked for  1 to fix
+   1  no layer ran doubles_two, which issue #1 names
+
+not done  1 to fix, 4 of 5 rules met
+refused
 ";
 
 /// What `dod block` prints.
@@ -79,7 +96,7 @@ fn r9_a_project_of_documents_alone_is_judged_on_what_applies() {
         .replace("{main}", main.trim())
         .replace("{betterleaks}", &scanner());
     let run = gate(&sample);
-    assert_eq!((run.code, without_times(&run.out)), (0, expected));
+    assert_eq!((run.code, without_times(&run.out)), (1, expected));
 }
 
 #[test]
@@ -91,7 +108,7 @@ fn r6_a_refused_rule_keeps_the_verdict_from_done_and_states_its_fix() {
         "  cause: the code is not laid out as the pinned rustfmt writes it, or rustfmt cannot read it",
         "  write: run `rustfmt --edition 2024 ./src/lib.rs`",
         "· waiting  the stages after the first run with dod check",
-        "not done  1 to fix, 7 of 10 rules met",
+        "not done  1 to fix, 7 of 11 rules met",
         "refused",
     ] {
         run.expect(1, line);
@@ -101,7 +118,7 @@ fn r6_a_refused_rule_keeps_the_verdict_from_done_and_states_its_fix() {
 #[test]
 fn r6_a_met_rule_reads_done_and_names_no_unchecked_rule_on_the_verdict_line() {
     let run = gate(&tested(&[]));
-    run.expect(0, "done  9 of 9 rules met");
+    run.expect(0, "done  10 of 10 rules met");
     run.refuses(0, &[]);
 }
 
@@ -220,7 +237,7 @@ fn r6_done_names_each_unjudged_language_and_its_share() {
     let (run, report) = with_json(&sample, &["check"]);
     run.expect(
         0,
-        "done for the languages checked, Rust  9 of 9 rules met, not judged: Ruby 11%, Swift 14%",
+        "done for the languages checked, Rust  10 of 10 rules met, not judged: Ruby 11%, Swift 14%",
     );
     run.expect(
         0,
@@ -250,7 +267,7 @@ fn r9_a_project_of_unjudged_code_alone_still_needs_tests() {
     );
     run.expect(
         1,
-        "not done  4 to fix, 4 of 5 rules met, not judged: Swift 33%, tclsh script 67%",
+        "not done  4 to fix, 4 of 6 rules met, not judged: Swift 33%, tclsh script 67%",
     );
 }
 
@@ -259,7 +276,7 @@ fn a_refusal_names_the_unjudged_languages_beside_what_is_left() {
     let sample = Sample::package(&[("src/lib.rs", UNFORMATTED), ("Main.swift", "func a() {}\n")]);
     sample.check().expect(
         1,
-        "not done  1 to fix, 7 of 10 rules met, not judged: Swift 50%",
+        "not done  1 to fix, 7 of 11 rules met, not judged: Swift 50%",
     );
 }
 
@@ -287,9 +304,16 @@ fn the_json_holds_the_data_the_text_shows() {
     );
     assert_eq!(report["commit"], commit.trim());
     assert_eq!(report["uncommitted"], false);
+    assert_eq!(
+        report["github_issues"],
+        json!([{"number": 1, "text_sha256": sha256sum(ASKED)}])
+    );
     assert_eq!(report["verdict"], "not done");
-    assert_eq!(report["score"], json!({"met": 7, "of": 10}));
-    assert_eq!(report["left"], json!(["format", "tests run", "coverage"]));
+    assert_eq!(report["score"], json!({"met": 7, "of": 11}));
+    assert_eq!(
+        report["left"],
+        json!(["format", "tests run", "coverage", "what was asked for"])
+    );
     assert_eq!(check["rule"], "format");
     assert_eq!(check["result"], "fail");
     assert_eq!(check["tool"], "rustfmt");
@@ -307,7 +331,7 @@ fn the_json_holds_the_data_the_text_shows() {
     for rule in rules {
         let result = match rule["rule"].as_str().unwrap() {
             "format" | "tests run" => "fail",
-            "coverage" => "not run",
+            "coverage" | "what was asked for" => "not run",
             "rule file" | "lint" | "types" | "files" | "secrets" | "proven merge" | "release" => {
                 "pass"
             }
@@ -472,6 +496,6 @@ fn rpt_1_the_json_holds_what_the_list_opens() {
             "fix": "mend it, then run `dod check` again",
         }])
     );
-    let waiting = json!(["tests run and coverage start once lint is met"]);
+    let waiting = json!(["tests run, coverage and what was asked for start once lint is met"]);
     assert_eq!(report["waiting"], waiting);
 }

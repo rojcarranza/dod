@@ -59,7 +59,7 @@ fn from<'a>(out: &'a str, start: &str) -> &'a str {
 const MANY: &str = "\
 ✓ met      rule file, types, secrets, proven merge, release
 · noted    7 that refuse nothing: dod show noted
-· waiting  tests run and coverage start once format, lint and files are met
+· waiting  tests run, coverage and what was asked for start once format, lint and files are met
 
 ✗ format  1 to fix
    1  src/two.rs:1  rustfmt would lay this out differently
@@ -70,7 +70,7 @@ const MANY: &str = "\
 ✗ files  1 to fix
    3  report.py  1,001 lines, and the limit is 1,000
 
-not done  3 to fix, 5 of 10 rules met, not judged: Python 99%
+not done  3 to fix, 5 of 11 rules met, not judged: Python 99%
 ";
 
 const MANY_OPENED: &str = "\
@@ -167,7 +167,7 @@ fn rpt_1_the_list_and_every_part_that_show_opens() {
         without_times(&run.out)
     };
     let next = "  dod show 1       opens the first, with its code and its fix\n  \
-                dod show rules   names the 8 rules dod does not check yet and the 6 for agents\n";
+                dod show rules   names the 7 rules dod does not check yet and the 6 for agents\n";
     assert_eq!(shown(""), format!("{title}{MANY}{next}"));
     assert_eq!(shown("all"), whole);
     assert_eq!(shown("2"), LINT_ALONE);
@@ -192,7 +192,7 @@ fn rpt_1_the_list_and_every_part_that_show_opens() {
     assert_eq!(
         shown("tests run"),
         "\
-nothing to fix in tests run yet: tests run and coverage start once format, lint and files are met
+nothing to fix in tests run yet: tests run, coverage and what was asked for start once format, lint and files are met
 tests run, static: fail: rules of the first stage that did not pass: format, lint, files
 tests run, unit: not run: a stage before this one did not pass: format, lint, files
 tests run, integration: not run: a stage before this one did not pass: format, lint, files
@@ -247,12 +247,12 @@ is left out
 ✓ met      rule file, format, lint, types, files, secrets, proven merge, release
 · noted    7 that refuse nothing: dod show noted
 · waiting  integration and property tests start once the unit tests pass
-· waiting  coverage starts once the unit tests pass
+· waiting  coverage and what was asked for start once the unit tests pass
 
 ✗ tests run  1 to fix
    1  src/lib.rs:9:9  tests::doubles_two failed
 
-not done  1 to fix, 8 of 10 rules met
+not done  1 to fix, 8 of 11 rules met
 refused
 "
         )
@@ -302,7 +302,7 @@ code. A line that no run reached counts as untested, whatever mark it carries.
 {title}\
 ✓ met      rule file, files, proven merge, release
 · noted    7 that refuse nothing: dod show noted
-· waiting  tests run starts once format, lint, types and secrets are met
+· waiting  tests run and what was asked for start once format, lint, types and secrets are met
 
 ✗ format  1 to fix
    1  rust-toolchain.toml  Rust has no pinned version
@@ -317,7 +317,7 @@ code. A line that no run reached counts as untested, whatever mark it carries.
 
 ✗ types  needs 1
 
-not done  3 to fix, 4 of 10 rules met
+not done  3 to fix, 4 of 11 rules met
 refused
 "
         )
@@ -333,14 +333,15 @@ refused
 
 #[test]
 fn rpt_1_a_project_that_meets_every_rule_has_no_list() {
-    let sample = Sample::new(&[("docs/plan.md", "# Plan\n")]);
+    let sample = tested(&[("docs/plan.md", "# Plan\n")]);
     let run = gate(&sample);
     let list = format!(
         "{}\
-✓ met      rule file, files, secrets, proven merge
-· noted    5 that refuse nothing: dod show noted
+✓ met      rule file, format, lint, types, files, secrets, proven merge, release, tests run, \
+what was asked for
+· noted    7 that refuse nothing: dod show noted
 
-done  4 of 4 rules met
+done  10 of 10 rules met
 ",
         title(&sample)
     );
@@ -351,7 +352,7 @@ done  4 of 4 rules met
     assert_eq!(
         from(&format!("\n{again}"), "change "),
         format!(
-            "{list}  dod show rules   names the 8 rules dod does not check yet and the 6 for agents\n"
+            "{list}  dod show rules   names the 7 rules dod does not check yet and the 6 for agents\n"
         )
     );
 }
@@ -414,7 +415,7 @@ fn rpt_1_the_kept_report_is_the_users_alone_and_outside_the_project() {
         "dod show cannot open this report, so all of it is above: {} is inside the project",
         inside.join("dod").display()
     );
-    run.expect(0, &why);
+    run.expect(1, &why);
     assert!(!inside.exists());
 }
 

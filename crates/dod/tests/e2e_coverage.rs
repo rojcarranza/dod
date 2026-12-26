@@ -2,6 +2,7 @@
 //! sample names its rule or requirement and expects its result and reason (TST-1, TST-2). The
 //! cheats are the easiest ways found to have an untested line pass (TST-3).
 
+mod asks;
 mod common;
 mod gate;
 mod json;
@@ -12,6 +13,7 @@ mod tested;
 
 use std::os::unix::fs::symlink;
 
+use asks::asks;
 use common::*;
 use gate::gate;
 use json::{check_of, with_json};
@@ -112,7 +114,7 @@ fn r4_95_of_100_changed_lines_pass_and_the_other_5_are_named() {
         "coverage: pass: a test ran 95 of 100 changed lines of code (95.0%), and the target is \
          100%. Of the whole project's, 104 of 119 ran (87.3%)",
         "  ·   changed lines of code that no test ran: src/never.rs 1 to 5",
-        "done  10 of 10 rules met",
+        "done  11 of 11 rules met",
         "pass",
     ] {
         run.expect(0, line);
@@ -332,7 +334,12 @@ fn r3_a_line_of_rust_that_only_bats_reaches_counts_as_untested() {
         ("tests/property/any.sh", "#!/bin/sh\n[ \"$1\" = \"$1\" ]\n"),
     ];
     let change = "fn main() {\n    println!(\"{}\", 2 * 3);\n}\n";
-    let run = gate(&tested_beside(&on_main, &[("src/main.rs", change)]));
+    let sample = tested_beside(&on_main, &[("src/main.rs", change)]);
+    asks(
+        &sample,
+        "- [ ] It prints six. Test: the program prints six\n",
+    );
+    let run = gate(&sample);
     run.expect(1, "tests run, integration: pass: tests that passed: 1");
     run.expect(
         1,
@@ -379,7 +386,7 @@ macro_rules! size {
         "coverage: does not apply: the change adds no line of code but src/shapes.rs 12 to 17, in \
          the definition of a macro",
     );
-    run.expect(0, "done  9 of 9 rules met");
+    run.expect(0, "done  10 of 10 rules met");
 }
 
 /// A package whose unit tests are its only ones, so that its samples run fast.

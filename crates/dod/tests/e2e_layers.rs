@@ -286,7 +286,7 @@ fn run_7_static_judges_the_first_stage_alone_and_is_no_gate() {
         "tests run, static: pass: rules of the first stage that passed: 7",
         "tests run, unit: not run: `--static` asks for the first stage alone",
         "· waiting  the stages after the first run with dod check",
-        "not done  0 to fix, 8 of 10 rules met",
+        "not done  0 to fix, 8 of 11 rules met",
         "the first stage passes. The gate is `dod check`",
     ] {
         run.expect(0, line);

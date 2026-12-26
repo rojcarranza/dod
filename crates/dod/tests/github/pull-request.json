@@ -1,0 +1,17 @@
+{
+  "url": "https://api.github.com/repos/rojcarranza/dod/issues/42",
+  "html_url": "https://github.com/rojcarranza/dod/pull/42",
+  "id": 7291208123,
+  "number": 42,
+  "title": "feat: judge the coverage of changed lines of Rust",
+  "state": "closed",
+  "draft": false,
+  "pull_request": {
+    "url": "https://api.github.com/repos/rojcarranza/dod/pulls/42",
+    "html_url": "https://github.com/rojcarranza/dod/pull/42",
+    "diff_url": "https://github.com/rojcarranza/dod/pull/42.diff",
+    "patch_url": "https://github.com/rojcarranza/dod/pull/42.patch",
+    "merged_at": "2026-12-26T14:24:03Z"
+  },
+  "body": "## Why\n\nPiece 11 of the build plan: dod ran a change's tests but could not say whether they reach the code that the change brings\\."
+}

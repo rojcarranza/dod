@@ -66,7 +66,7 @@ fn r5_a_finding_that_main_lacks_refuses() {
         "lint: pass: Shell functions measured: 0",
         "types: does not apply: no Rust file is tracked",
         "· waiting  the stages after the first run with dod check",
-        "not done  1 to fix, 5 of 8 rules met",
+        "not done  1 to fix, 5 of 9 rules met",
         "refused",
     ] {
         run.expect(1, line);
@@ -511,7 +511,7 @@ fn r8_a_broken_marker_stops_the_checks_of_scripts_too() {
     let sample = project(&[], &[("AGENTS.md", marker), ("run.sh", PADDED)]);
     let (run, report) = with_json(&sample, &["check", "--static"]);
     run.refuses(1, &["rule file"]);
-    run.expect(1, "not done  1 to fix, 0 of 10 rules met");
+    run.expect(1, "not done  1 to fix, 0 of 11 rules met");
     for (rule, tool) in [
         ("format", "shfmt"),
         ("lint", "shellcheck"),
@@ -577,10 +577,10 @@ fn r6_a_rule_is_met_only_when_the_code_in_each_language_meets_it() {
     };
     let both = run(FORMATTED, CLEAN);
     both.refuses(0, &[]);
-    both.expect(0, "not done  0 to fix, 8 of 10 rules met");
+    both.expect(0, "not done  0 to fix, 8 of 11 rules met");
     for refused in [run(FORMATTED, PADDED), run(UNFORMATTED, CLEAN)] {
         refused.refuses(1, &["format"]);
-        refused.expect(1, "not done  1 to fix, 7 of 10 rules met");
+        refused.expect(1, "not done  1 to fix, 7 of 11 rules met");
     }
 }
 
@@ -593,7 +593,7 @@ fn r6_a_script_for_another_shell_is_named_as_not_judged() {
     ];
     Sample::new(&files).check().expect(
         0,
-        "not done  0 to fix, 4 of 5 rules met, not judged: Fish 67%, Zsh 33%",
+        "not done  0 to fix, 4 of 6 rules met, not judged: Fish 67%, Zsh 33%",
     );
 }
 

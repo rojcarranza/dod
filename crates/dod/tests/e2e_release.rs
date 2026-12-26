@@ -49,7 +49,7 @@ fn rel_1_a_release_with_every_part_passes() {
         "release: pass: no earlier tag names 1.1.0 in Cargo.toml [package], which has its \
          changelog entry, notes and way to roll back",
     );
-    run.expect(0, "done  5 of 5 rules met");
+    run.expect(0, "not done  1 to fix, 5 of 6 rules met");
     assert!(!run.out.contains("nothing shows whether"), "{}", run.out);
     let read = &check_of(&report, "release", "dod")["files"];
     assert_eq!(read, &json!([CHANGELOG.0, "Cargo.toml", NOTES.0]));
@@ -120,7 +120,7 @@ fn rel_1_each_missing_part_refuses_by_its_own_name() {
     ] {
         let run = raise(&change).check();
         run.expect(1, &format!("release: fail: {saw}"));
-        run.refuses(1, &["release"]);
+        run.refuses(1, &["release", "what was asked for"]);
     }
 }
 
@@ -284,7 +284,7 @@ fn rpt_4_a_line_about_crash_reports_prints_as_stated_and_never_counts() {
         &["check", "--static"],
     );
     run.expect(0, CRASH_LINE);
-    run.expect(0, "done  5 of 5 rules met");
+    run.expect(0, "not done  1 to fix, 5 of 6 rules met");
     let checks = report["checks"].as_array().unwrap();
     let results: Vec<_> = checks
         .iter()
@@ -295,7 +295,7 @@ fn rpt_4_a_line_about_crash_reports_prints_as_stated_and_never_counts() {
 
     let run = raise(&[(NOTES.0, CRASHES)]).check();
     run.expect(1, CRASH_LINE);
-    run.expect(1, "not done  1 to fix, 4 of 5 rules met");
+    run.expect(1, "not done  2 to fix, 4 of 6 rules met");
 
     let headed = format!("{}\n## Crash reports\n\nNone since 1.0.0.\n", NOTES.1);
     raise(&[CHANGELOG, (NOTES.0, &headed)]).check().expect(
