@@ -336,8 +336,11 @@ fn r14_a_name_of_no_test_that_ran_refuses() {
         "what was asked for: fail: tests that issue #1 names and that no layer ran: \
          bats tests/unit, one, prints, prints three, prints two",
     );
-    run.expect(1, "✗ what was asked for  4 to fix");
-    run.expect(1, "  saw: no layer ran prints three, which issue #1 names");
+    run.expect(1, "✗ what was asked for  5 to fix");
+    run.expect(
+        1,
+        "  saw: no layer ran `prints three`, which issue #1 names",
+    );
     run.expect(
         1,
         "  write: write the test in a layer that dod runs, or correct its name in the issue, then run `dod check` again",

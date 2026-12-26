@@ -181,7 +181,7 @@ impl AskedFor {
                     write,
                 );
                 for test in missing {
-                    let saw = format!("no layer ran {test}, which issue #{number} names");
+                    let saw = format!("no layer ran `{test}`, which issue #{number} names");
                     faults.issue(saw, write, Some(test));
                 }
             }

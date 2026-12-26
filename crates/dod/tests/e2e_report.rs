@@ -58,7 +58,7 @@ what was asked for  1 to fix
   asks: A change names its issue, and each acceptance line in that issue names a test.
   met when: a commit names the issue, as in `Closes #123`, and each acceptance line ends with \
 `Test: <name>` for a test that ran and passed.
-  saw: no layer ran doubles_two, which issue #1 names
+  saw: no layer ran `doubles_two`, which issue #1 names
   cause: a change does what was asked once each acceptance line of its issue names a test that ran \
 and passed
   write: write the test in a layer that dod runs, or correct its name in the issue, then run \
@@ -69,7 +69,7 @@ change {short commit} beside main {short main}, checked in
 ✓ met      rule file, files, secrets, proven merge
 
 ✗ what was asked for  1 to fix
-   1  no layer ran doubles_two, which issue #1 names
+   1  no layer ran `doubles_two`, which issue #1 names
 
 not done  1 to fix, 4 of 5 rules met
 refused
