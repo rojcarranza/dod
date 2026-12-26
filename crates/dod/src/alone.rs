@@ -110,11 +110,22 @@ pub fn common(project: &Path, folder: &Path) -> Result<OsString, String> {
     Ok(folder.into())
 }
 
-/// Runs a program with all it starts, and ends them at the limit. bats has a limit of its own, but
-/// in 1.14.0 each test that fails then holds the run until that limit.
+/// Runs a program with all it starts, and ends them at the limit. Neither runner's own limit serves:
+/// a project's `slow-timeout` wins over the one that dod gives cargo-nextest, and in bats 1.14.0
+/// each test that fails holds the run until the limit.
 pub fn within(limit: Duration, command: &mut Command) -> Result<Output, String> {
     // It reads a pipe that closes with dod too, since Ctrl+C does not reach a group of its own.
-    const END: &str = "read _; kill -s KILL -- \"-$0\"";
+    // cargo-nextest gives each test a group of its own as well, and only ends them when it is asked
+    // to end and has the time.
+    const END: &str = "\
+        read _
+        kill -s TERM -- \"-$0\"
+        left=15
+        while [ $left -gt 0 ] && kill -s 0 -- \"-$0\" 2>/dev/null; do
+            sleep 1
+            left=$((left - 1))
+        done
+        kill -s KILL -- \"-$0\" 2>/dev/null";
     let failed = |why: std::io::Error| format!("it did not start: {why}");
     let mut child = command
         .process_group(0)

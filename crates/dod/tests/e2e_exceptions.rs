@@ -688,20 +688,24 @@ fn a_unit_test_that_waits_for_a_program_holds_no_gate() {
         "        assert!(is_there());\n",
         "        while !is_there() {}\n        assert!(is_there());\n",
     );
+    let rust = [
+        ("src/lib.rs", &*format!("{DOUBLE}{waits}")),
+        // It has cargo-nextest wait for a slow test for ever.
+        (
+            ".config/nextest.toml",
+            "[profile.default]\nslow-timeout = \"60s\"\n",
+        ),
+    ];
     std::thread::scope(|both| {
-        let rust = both.spawn(|| gate(&tested(&[("src/lib.rs", &format!("{DOUBLE}{waits}"))])));
-        let run = gate(&shell_tested(unit));
-        run.expect(1, "tests run, unit: pass: tests that passed: 2");
-        run.expect(
-            1,
-            "  ·   the unit tests did not run a second time with no program on the search \
-             path: it did not end, so dod stopped it",
-        );
-        rust.join().unwrap().expect(
-            0,
-            "  ·   unit tests that fail with no program on the search path: sample \
-             starts::git_under_another_name",
-        );
+        let rust = both.spawn(|| gate(&tested(&rust)));
+        for (run, code) in [(gate(&shell_tested(unit)), 1), (rust.join().unwrap(), 0)] {
+            run.expect(code, "tests run, unit: pass: tests that passed: 2");
+            run.expect(
+                code,
+                "  ·   the unit tests did not run a second time with no program on the search \
+                 path: it did not end, so dod stopped it",
+            );
+        }
     });
 }
 

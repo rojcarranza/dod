@@ -148,7 +148,6 @@ struct Alone<'a> {
     runner: &'a Path,
     /// Where the tests note which lines they reach.
     notes: &'a Path,
-    /// How long one test may take.
     limit: Duration,
 }
 
@@ -277,7 +276,7 @@ impl<'a> Nextest<'a> {
                 notes: &folder,
                 limit,
             };
-            self.start(selection, layer, &store, Some(alone))
+            self.start(selection, layer, &store, Some(&alone))
         });
         self.ran(&store, out)
     }
@@ -304,21 +303,14 @@ impl<'a> Nextest<'a> {
         selection: &Selection,
         layer: Layer,
         store: &Path,
-        alone: Option<Alone>,
+        alone: Option<&Alone>,
     ) -> Result<Output, String> {
         let config = store.with_extension("toml");
         let folder = toml::Value::from(store.to_string_lossy().into_owned());
-        let mut settings = format!(
+        let settings = format!(
             "[store]\ndir = {folder}\n[profile.default.junit]\npath = \"{REPORT}\"\n\
              store-success-output = true\nstore-failure-output = true\n"
         );
-        if let Some(alone) = &alone {
-            settings.push_str(&format!(
-                "[profile.default]\n\
-                 slow-timeout = {{ period = \"{}s\", terminate-after = 1 }}\n",
-                alone.limit.as_secs()
-            ));
-        }
         std::fs::create_dir_all(store)
             .and_then(|()| std::fs::write(&config, settings))
             .map_err(|why| format!("no temporary folder: {why}"))?;
@@ -344,7 +336,11 @@ impl<'a> Nextest<'a> {
                 .arg(format!("target.'cfg(all())'.runner=[{runner}]"));
         }
         self.choose(&mut command, selection);
-        started(command.args(&selection.threads).args(&selection.filters))
+        command.args(&selection.threads).args(&selection.filters);
+        match alone {
+            Some(alone) => alone::within(alone.limit, &mut command),
+            None => started(&mut command),
+        }
     }
 }
 

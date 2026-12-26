@@ -426,8 +426,8 @@ fn a_command_of_mains_that_dod_does_not_run_is_listed() {
 const FAILS: &str = "assert_eq!(super::double(2), 5);";
 const FAILED: &str = "tests run, unit: fail: tests that failed: sample more::holds";
 
-/// The gate on a failing test, or on one that only a cut run would pass, beside a
-/// setting that has cargo-nextest pass it. One more test passes, so that some test always runs.
+/// The gate on a failing test, or on one that only a cut run would pass, beside a setting that has
+/// cargo-nextest pass it. One more test passes, so that some test always runs.
 fn fails_with(file: &str, setting: &str, body: &str) -> Run {
     let sample = package(&[], &[(file, setting), ("src/lib.rs", &with_test(body))]);
     let run = gate(&sample);
