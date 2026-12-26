@@ -22,8 +22,6 @@ dod installs nothing.
 | Models in TLA+ | Java | `java = "temurin-21.0.12.1+1.0.LTS"` under `[tools]` in `mise.toml` |
 | Models in TLA+ | The file with TLC, by its checksum | The lines below, in `mise.toml` |
 
-bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the search path, which macOS does not have: `brew install bash` installs one.
-
 ```toml
 [tools."http:tla2tools"]
 version = "1.7.4"
@@ -32,6 +30,8 @@ checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050
 ```
 
 `mise exec -- dod check` puts that file on the search path, where dod looks for `tla2tools.jar`.
+
+bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the search path, which macOS does not have: `brew install bash` installs one.
 
 More: [which files count as a pin](design/checks.md#pins).
 

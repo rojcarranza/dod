@@ -342,9 +342,10 @@ fn r1_a_bash_that_cannot_say_which_lines_ran_reads_as_not_run() {
     for program in ["bashcov", "betterleaks", "shellcheck", "shfmt"] {
         symlink(on_path(program), bin.root.join(program)).unwrap();
     }
-    let rest = std::env::var("PATH").unwrap();
-    let path = format!("{}:{rest}", bin.root.display());
-    let run = run(&scripts(&[UNTESTED]).root, &["check"], &[("PATH", &path)]);
+    let sample = scripts(&[UNTESTED]);
+    let (github, rest) = (github(&sample.root), std::env::var("PATH").unwrap());
+    let path = format!("{}:{}:{rest}", bin.root.display(), github.display());
+    let run = run(&sample.root, &["check"], &[("PATH", &path)]);
     run.expect(
         1,
         "coverage: not run: the tests need Bash 4.3 or later to say which lines they run, found \

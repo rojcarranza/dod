@@ -4,7 +4,7 @@ use std::process::Command;
 
 use crate::common::{LAYERS, MANIFEST, Sample, installed};
 
-/// Rust with a unit test, 10 lines of code. The two files after it hold 4 and 7.
+/// Rust with a unit test, 10 lines of code. The files after it hold 4, 4 and 7.
 pub const DOUBLE: &str = "\
 pub fn double(n: u32) -> u64 {
     u64::from(n) * 2
