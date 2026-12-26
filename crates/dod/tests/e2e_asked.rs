@@ -245,6 +245,7 @@ fn r14_the_tests_of_a_rust_project_are_named_as_its_code_names_them() {
     let sample = tested(&[("README.md", "# Doubles\n")]);
     let lines = "\
 - [ ] It doubles two. Test: `tests::doubles_two`
+- [ ] It doubles two, by the last part of the name. Test: `doubles_two`
 - [ ] It doubles three. Test: `sample::int_double doubles_three`
 - [ ] It doubles any number. Test: `doubles_any`
 ";
@@ -252,7 +253,7 @@ fn r14_the_tests_of_a_rust_project_are_named_as_its_code_names_them() {
     let run = gate(&sample);
     run.expect(
         0,
-        "what was asked for: pass: acceptance lines whose test passed: 3, in issue #1",
+        "what was asked for: pass: acceptance lines whose test passed: 4, in issue #1",
     );
     run.expect(0, "pass");
 }
