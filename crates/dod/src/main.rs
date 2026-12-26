@@ -367,7 +367,7 @@ fn at_most(files: &[File], asked: &Asked) -> usize {
     first + layers
 }
 
-/// What is known before any code is judged.
+/// What the checks that read code are given.
 struct Known<'a> {
     project: &'a files::Project,
     host: &'a github::Host,
