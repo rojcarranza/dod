@@ -4,11 +4,13 @@
 mod acceptance;
 mod after_merge;
 mod coverage;
+mod exceptions;
 mod model;
 
 pub use acceptance::*;
 pub use after_merge::*;
 pub use coverage::*;
+pub use exceptions::*;
 pub use model::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

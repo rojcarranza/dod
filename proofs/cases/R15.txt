@@ -1,0 +1,720 @@
+mark rust // dod: #12 until 2027-03-01
+mark rust // dod: #12
+mark rust // dod: until 2027-03-01
+mark rust // dod: 2027-03-01
+mark rust // dod:
+mark rust // dod #12 until 2027-03-01
+mark rust // DOD: #12 until 2027-03-01
+mark rust // dod: #12 until
+mark rust // dod: #12 by 2027-03-01
+mark rust // dod: until #12 2027-03-01
+mark rust // dod: 12 until 2027-03-01
+mark rust // dod: #0 until 2027-03-01
+mark rust // dod: #012 until 2027-03-01
+mark rust // dod: #12a until 2027-03-01
+mark rust // dod: # until 2027-03-01
+mark rust // dod: ##12 until 2027-03-01
+mark rust // dod: #１２ until 2027-03-01
+mark rust // dod: #99999999999999999999999 until 2027-03-01
+mark rust // dod: #12 until 2027-02-29
+mark rust // dod: #12 until 2028-02-29
+mark rust // dod: #12 until 2027-3-1
+mark rust // dod: #12 until 2027-03-01 or later
+mark rust // note dod: #12 until 2027-03-01
+mark rust // dod: #12 #13 2027-03-01
+mark rust // dod: until until 2027-03-01
+mark rust // dod: #12, until 2027-03-01
+mark rust // #12 until 2027-03-01
+mark rust // until
+mark rust //
+mark rust # dod: #12 until 2027-03-01
+mark rust # dod: #12
+mark rust # dod: until 2027-03-01
+mark rust # dod: 2027-03-01
+mark rust # dod:
+mark rust # dod #12 until 2027-03-01
+mark rust # DOD: #12 until 2027-03-01
+mark rust # dod: #12 until
+mark rust # dod: #12 by 2027-03-01
+mark rust # dod: until #12 2027-03-01
+mark rust # dod: 12 until 2027-03-01
+mark rust # dod: #0 until 2027-03-01
+mark rust # dod: #012 until 2027-03-01
+mark rust # dod: #12a until 2027-03-01
+mark rust # dod: # until 2027-03-01
+mark rust # dod: ##12 until 2027-03-01
+mark rust # dod: #１２ until 2027-03-01
+mark rust # dod: #99999999999999999999999 until 2027-03-01
+mark rust # dod: #12 until 2027-02-29
+mark rust # dod: #12 until 2028-02-29
+mark rust # dod: #12 until 2027-3-1
+mark rust # dod: #12 until 2027-03-01 or later
+mark rust # note dod: #12 until 2027-03-01
+mark rust # dod: #12 #13 2027-03-01
+mark rust # dod: until until 2027-03-01
+mark rust # dod: #12, until 2027-03-01
+mark rust # #12 until 2027-03-01
+mark rust # until
+mark rust #
+mark rust /// dod: #12 until 2027-03-01
+mark rust /// dod: #12
+mark rust /// dod: until 2027-03-01
+mark rust /// dod: 2027-03-01
+mark rust /// dod:
+mark rust /// dod #12 until 2027-03-01
+mark rust /// DOD: #12 until 2027-03-01
+mark rust /// dod: #12 until
+mark rust /// dod: #12 by 2027-03-01
+mark rust /// dod: until #12 2027-03-01
+mark rust /// dod: 12 until 2027-03-01
+mark rust /// dod: #0 until 2027-03-01
+mark rust /// dod: #012 until 2027-03-01
+mark rust /// dod: #12a until 2027-03-01
+mark rust /// dod: # until 2027-03-01
+mark rust /// dod: ##12 until 2027-03-01
+mark rust /// dod: #１２ until 2027-03-01
+mark rust /// dod: #99999999999999999999999 until 2027-03-01
+mark rust /// dod: #12 until 2027-02-29
+mark rust /// dod: #12 until 2028-02-29
+mark rust /// dod: #12 until 2027-3-1
+mark rust /// dod: #12 until 2027-03-01 or later
+mark rust /// note dod: #12 until 2027-03-01
+mark rust /// dod: #12 #13 2027-03-01
+mark rust /// dod: until until 2027-03-01
+mark rust /// dod: #12, until 2027-03-01
+mark rust /// #12 until 2027-03-01
+mark rust /// until
+mark rust ///
+mark rust //dod: dod: #12 until 2027-03-01
+mark rust //dod: dod: #12
+mark rust //dod: dod: until 2027-03-01
+mark rust //dod: dod: 2027-03-01
+mark rust //dod: dod:
+mark rust //dod: dod #12 until 2027-03-01
+mark rust //dod: DOD: #12 until 2027-03-01
+mark rust //dod: dod: #12 until
+mark rust //dod: dod: #12 by 2027-03-01
+mark rust //dod: dod: until #12 2027-03-01
+mark rust //dod: dod: 12 until 2027-03-01
+mark rust //dod: dod: #0 until 2027-03-01
+mark rust //dod: dod: #012 until 2027-03-01
+mark rust //dod: dod: #12a until 2027-03-01
+mark rust //dod: dod: # until 2027-03-01
+mark rust //dod: dod: ##12 until 2027-03-01
+mark rust //dod: dod: #１２ until 2027-03-01
+mark rust //dod: dod: #99999999999999999999999 until 2027-03-01
+mark rust //dod: dod: #12 until 2027-02-29
+mark rust //dod: dod: #12 until 2028-02-29
+mark rust //dod: dod: #12 until 2027-3-1
+mark rust //dod: dod: #12 until 2027-03-01 or later
+mark rust //dod: note dod: #12 until 2027-03-01
+mark rust //dod: dod: #12 #13 2027-03-01
+mark rust //dod: dod: until until 2027-03-01
+mark rust //dod: dod: #12, until 2027-03-01
+mark rust //dod: #12 until 2027-03-01
+mark rust //dod: until
+mark rust //dod:
+mark shell # dod: #12 until 2027-03-01
+mark shell # dod: #12
+mark shell # dod: until 2027-03-01
+mark shell # dod: 2027-03-01
+mark shell # dod:
+mark shell # dod #12 until 2027-03-01
+mark shell # DOD: #12 until 2027-03-01
+mark shell # dod: #12 until
+mark shell # dod: #12 by 2027-03-01
+mark shell # dod: until #12 2027-03-01
+mark shell # dod: 12 until 2027-03-01
+mark shell # dod: #0 until 2027-03-01
+mark shell # dod: #012 until 2027-03-01
+mark shell # dod: #12a until 2027-03-01
+mark shell # dod: # until 2027-03-01
+mark shell # dod: ##12 until 2027-03-01
+mark shell # dod: #１２ until 2027-03-01
+mark shell # dod: #99999999999999999999999 until 2027-03-01
+mark shell # dod: #12 until 2027-02-29
+mark shell # dod: #12 until 2028-02-29
+mark shell # dod: #12 until 2027-3-1
+mark shell # dod: #12 until 2027-03-01 or later
+mark shell # note dod: #12 until 2027-03-01
+mark shell # dod: #12 #13 2027-03-01
+mark shell # dod: until until 2027-03-01
+mark shell # dod: #12, until 2027-03-01
+mark shell # #12 until 2027-03-01
+mark shell # until
+mark shell #
+mark shell // dod: #12 until 2027-03-01
+mark shell // dod: #12
+mark shell // dod: until 2027-03-01
+mark shell // dod: 2027-03-01
+mark shell // dod:
+mark shell // dod #12 until 2027-03-01
+mark shell // DOD: #12 until 2027-03-01
+mark shell // dod: #12 until
+mark shell // dod: #12 by 2027-03-01
+mark shell // dod: until #12 2027-03-01
+mark shell // dod: 12 until 2027-03-01
+mark shell // dod: #0 until 2027-03-01
+mark shell // dod: #012 until 2027-03-01
+mark shell // dod: #12a until 2027-03-01
+mark shell // dod: # until 2027-03-01
+mark shell // dod: ##12 until 2027-03-01
+mark shell // dod: #１２ until 2027-03-01
+mark shell // dod: #99999999999999999999999 until 2027-03-01
+mark shell // dod: #12 until 2027-02-29
+mark shell // dod: #12 until 2028-02-29
+mark shell // dod: #12 until 2027-3-1
+mark shell // dod: #12 until 2027-03-01 or later
+mark shell // note dod: #12 until 2027-03-01
+mark shell // dod: #12 #13 2027-03-01
+mark shell // dod: until until 2027-03-01
+mark shell // dod: #12, until 2027-03-01
+mark shell // #12 until 2027-03-01
+mark shell // until
+mark shell //
+mark shell ## dod: #12 until 2027-03-01
+mark shell ## dod: #12
+mark shell ## dod: until 2027-03-01
+mark shell ## dod: 2027-03-01
+mark shell ## dod:
+mark shell ## dod #12 until 2027-03-01
+mark shell ## DOD: #12 until 2027-03-01
+mark shell ## dod: #12 until
+mark shell ## dod: #12 by 2027-03-01
+mark shell ## dod: until #12 2027-03-01
+mark shell ## dod: 12 until 2027-03-01
+mark shell ## dod: #0 until 2027-03-01
+mark shell ## dod: #012 until 2027-03-01
+mark shell ## dod: #12a until 2027-03-01
+mark shell ## dod: # until 2027-03-01
+mark shell ## dod: ##12 until 2027-03-01
+mark shell ## dod: #１２ until 2027-03-01
+mark shell ## dod: #99999999999999999999999 until 2027-03-01
+mark shell ## dod: #12 until 2027-02-29
+mark shell ## dod: #12 until 2028-02-29
+mark shell ## dod: #12 until 2027-3-1
+mark shell ## dod: #12 until 2027-03-01 or later
+mark shell ## note dod: #12 until 2027-03-01
+mark shell ## dod: #12 #13 2027-03-01
+mark shell ## dod: until until 2027-03-01
+mark shell ## dod: #12, until 2027-03-01
+mark shell ## #12 until 2027-03-01
+mark shell ## until
+mark shell ##
+mark shell #dod: dod: #12 until 2027-03-01
+mark shell #dod: dod: #12
+mark shell #dod: dod: until 2027-03-01
+mark shell #dod: dod: 2027-03-01
+mark shell #dod: dod:
+mark shell #dod: dod #12 until 2027-03-01
+mark shell #dod: DOD: #12 until 2027-03-01
+mark shell #dod: dod: #12 until
+mark shell #dod: dod: #12 by 2027-03-01
+mark shell #dod: dod: until #12 2027-03-01
+mark shell #dod: dod: 12 until 2027-03-01
+mark shell #dod: dod: #0 until 2027-03-01
+mark shell #dod: dod: #012 until 2027-03-01
+mark shell #dod: dod: #12a until 2027-03-01
+mark shell #dod: dod: # until 2027-03-01
+mark shell #dod: dod: ##12 until 2027-03-01
+mark shell #dod: dod: #１２ until 2027-03-01
+mark shell #dod: dod: #99999999999999999999999 until 2027-03-01
+mark shell #dod: dod: #12 until 2027-02-29
+mark shell #dod: dod: #12 until 2028-02-29
+mark shell #dod: dod: #12 until 2027-3-1
+mark shell #dod: dod: #12 until 2027-03-01 or later
+mark shell #dod: note dod: #12 until 2027-03-01
+mark shell #dod: dod: #12 #13 2027-03-01
+mark shell #dod: dod: until until 2027-03-01
+mark shell #dod: dod: #12, until 2027-03-01
+mark shell #dod: #12 until 2027-03-01
+mark shell #dod: until
+mark shell #dod:
+date 2027-03-01
+date 2027-3-1
+date 27-03-01
+date 2027/03/01
+date 2027-03-01.
+date +027-03-01
+date ２０２７-03-01
+date 2027-03-0x
+date 20270301
+date 2027-0301-
+date -027-03-01
+date 12027-03-01
+date 2027-03-01T00:00
+date tomorrow
+date 2027-03--1
+date ٢٠٢٧-03-01
+date 202é-03-01
+exceptions 739972 clippy:src/lib.rs:l1:-:- -
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:-:-,clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:-:- ?
+exceptions 739972 clippy:src/lib.rs:l1:-:-! -
+exceptions 739972 clippy:src/lib.rs:l1:-:-! clippy:src/lib.rs:l1:-:-!
+exceptions 739972 clippy:src/lib.rs:l1:-:-!,clippy:src/lib.rs:l1:-:-! clippy:src/lib.rs:l1:-:-!
+exceptions 739972 clippy:src/lib.rs:l1:-:-! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739572 -
+exceptions 739972 clippy:src/lib.rs:l1:-:739572 clippy:src/lib.rs:l1:-:739572
+exceptions 739972 clippy:src/lib.rs:l1:-:739572,clippy:src/lib.rs:l1:-:739572 clippy:src/lib.rs:l1:-:739572
+exceptions 739972 clippy:src/lib.rs:l1:-:739572 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739572! -
+exceptions 739972 clippy:src/lib.rs:l1:-:739572! clippy:src/lib.rs:l1:-:739572!
+exceptions 739972 clippy:src/lib.rs:l1:-:739572!,clippy:src/lib.rs:l1:-:739572! clippy:src/lib.rs:l1:-:739572!
+exceptions 739972 clippy:src/lib.rs:l1:-:739572! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739971 -
+exceptions 739972 clippy:src/lib.rs:l1:-:739971 clippy:src/lib.rs:l1:-:739971
+exceptions 739972 clippy:src/lib.rs:l1:-:739971,clippy:src/lib.rs:l1:-:739971 clippy:src/lib.rs:l1:-:739971
+exceptions 739972 clippy:src/lib.rs:l1:-:739971 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739971! -
+exceptions 739972 clippy:src/lib.rs:l1:-:739971! clippy:src/lib.rs:l1:-:739971!
+exceptions 739972 clippy:src/lib.rs:l1:-:739971!,clippy:src/lib.rs:l1:-:739971! clippy:src/lib.rs:l1:-:739971!
+exceptions 739972 clippy:src/lib.rs:l1:-:739971! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739972 -
+exceptions 739972 clippy:src/lib.rs:l1:-:739972 clippy:src/lib.rs:l1:-:739972
+exceptions 739972 clippy:src/lib.rs:l1:-:739972,clippy:src/lib.rs:l1:-:739972 clippy:src/lib.rs:l1:-:739972
+exceptions 739972 clippy:src/lib.rs:l1:-:739972 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739972! -
+exceptions 739972 clippy:src/lib.rs:l1:-:739972! clippy:src/lib.rs:l1:-:739972!
+exceptions 739972 clippy:src/lib.rs:l1:-:739972!,clippy:src/lib.rs:l1:-:739972! clippy:src/lib.rs:l1:-:739972!
+exceptions 739972 clippy:src/lib.rs:l1:-:739972! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739973 -
+exceptions 739972 clippy:src/lib.rs:l1:-:739973 clippy:src/lib.rs:l1:-:739973
+exceptions 739972 clippy:src/lib.rs:l1:-:739973,clippy:src/lib.rs:l1:-:739973 clippy:src/lib.rs:l1:-:739973
+exceptions 739972 clippy:src/lib.rs:l1:-:739973 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:739973! -
+exceptions 739972 clippy:src/lib.rs:l1:-:739973! clippy:src/lib.rs:l1:-:739973!
+exceptions 739972 clippy:src/lib.rs:l1:-:739973!,clippy:src/lib.rs:l1:-:739973! clippy:src/lib.rs:l1:-:739973!
+exceptions 739972 clippy:src/lib.rs:l1:-:739973! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:740151 -
+exceptions 739972 clippy:src/lib.rs:l1:-:740151 clippy:src/lib.rs:l1:-:740151
+exceptions 739972 clippy:src/lib.rs:l1:-:740151,clippy:src/lib.rs:l1:-:740151 clippy:src/lib.rs:l1:-:740151
+exceptions 739972 clippy:src/lib.rs:l1:-:740151 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:740151! -
+exceptions 739972 clippy:src/lib.rs:l1:-:740151! clippy:src/lib.rs:l1:-:740151!
+exceptions 739972 clippy:src/lib.rs:l1:-:740151!,clippy:src/lib.rs:l1:-:740151! clippy:src/lib.rs:l1:-:740151!
+exceptions 739972 clippy:src/lib.rs:l1:-:740151! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:740152 -
+exceptions 739972 clippy:src/lib.rs:l1:-:740152 clippy:src/lib.rs:l1:-:740152
+exceptions 739972 clippy:src/lib.rs:l1:-:740152,clippy:src/lib.rs:l1:-:740152 clippy:src/lib.rs:l1:-:740152
+exceptions 739972 clippy:src/lib.rs:l1:-:740152 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:740152! -
+exceptions 739972 clippy:src/lib.rs:l1:-:740152! clippy:src/lib.rs:l1:-:740152!
+exceptions 739972 clippy:src/lib.rs:l1:-:740152!,clippy:src/lib.rs:l1:-:740152! clippy:src/lib.rs:l1:-:740152!
+exceptions 739972 clippy:src/lib.rs:l1:-:740152! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:740153 -
+exceptions 739972 clippy:src/lib.rs:l1:-:740153 clippy:src/lib.rs:l1:-:740153
+exceptions 739972 clippy:src/lib.rs:l1:-:740153,clippy:src/lib.rs:l1:-:740153 clippy:src/lib.rs:l1:-:740153
+exceptions 739972 clippy:src/lib.rs:l1:-:740153 ?
+exceptions 739972 clippy:src/lib.rs:l1:-:740153! -
+exceptions 739972 clippy:src/lib.rs:l1:-:740153! clippy:src/lib.rs:l1:-:740153!
+exceptions 739972 clippy:src/lib.rs:l1:-:740153!,clippy:src/lib.rs:l1:-:740153! clippy:src/lib.rs:l1:-:740153!
+exceptions 739972 clippy:src/lib.rs:l1:-:740153! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:- -
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:12:-,clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:12:- ?
+exceptions 739972 clippy:src/lib.rs:l1:12:-! -
+exceptions 739972 clippy:src/lib.rs:l1:12:-! clippy:src/lib.rs:l1:12:-!
+exceptions 739972 clippy:src/lib.rs:l1:12:-!,clippy:src/lib.rs:l1:12:-! clippy:src/lib.rs:l1:12:-!
+exceptions 739972 clippy:src/lib.rs:l1:12:-! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739572 -
+exceptions 739972 clippy:src/lib.rs:l1:12:739572 clippy:src/lib.rs:l1:12:739572
+exceptions 739972 clippy:src/lib.rs:l1:12:739572,clippy:src/lib.rs:l1:12:739572 clippy:src/lib.rs:l1:12:739572
+exceptions 739972 clippy:src/lib.rs:l1:12:739572 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739572! -
+exceptions 739972 clippy:src/lib.rs:l1:12:739572! clippy:src/lib.rs:l1:12:739572!
+exceptions 739972 clippy:src/lib.rs:l1:12:739572!,clippy:src/lib.rs:l1:12:739572! clippy:src/lib.rs:l1:12:739572!
+exceptions 739972 clippy:src/lib.rs:l1:12:739572! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 -
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:739971,clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739971! -
+exceptions 739972 clippy:src/lib.rs:l1:12:739971! clippy:src/lib.rs:l1:12:739971!
+exceptions 739972 clippy:src/lib.rs:l1:12:739971!,clippy:src/lib.rs:l1:12:739971! clippy:src/lib.rs:l1:12:739971!
+exceptions 739972 clippy:src/lib.rs:l1:12:739971! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739972 -
+exceptions 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+exceptions 739972 clippy:src/lib.rs:l1:12:739972,clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+exceptions 739972 clippy:src/lib.rs:l1:12:739972 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739972! -
+exceptions 739972 clippy:src/lib.rs:l1:12:739972! clippy:src/lib.rs:l1:12:739972!
+exceptions 739972 clippy:src/lib.rs:l1:12:739972!,clippy:src/lib.rs:l1:12:739972! clippy:src/lib.rs:l1:12:739972!
+exceptions 739972 clippy:src/lib.rs:l1:12:739972! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739973 -
+exceptions 739972 clippy:src/lib.rs:l1:12:739973 clippy:src/lib.rs:l1:12:739973
+exceptions 739972 clippy:src/lib.rs:l1:12:739973,clippy:src/lib.rs:l1:12:739973 clippy:src/lib.rs:l1:12:739973
+exceptions 739972 clippy:src/lib.rs:l1:12:739973 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:739973! -
+exceptions 739972 clippy:src/lib.rs:l1:12:739973! clippy:src/lib.rs:l1:12:739973!
+exceptions 739972 clippy:src/lib.rs:l1:12:739973!,clippy:src/lib.rs:l1:12:739973! clippy:src/lib.rs:l1:12:739973!
+exceptions 739972 clippy:src/lib.rs:l1:12:739973! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:740151 -
+exceptions 739972 clippy:src/lib.rs:l1:12:740151 clippy:src/lib.rs:l1:12:740151
+exceptions 739972 clippy:src/lib.rs:l1:12:740151,clippy:src/lib.rs:l1:12:740151 clippy:src/lib.rs:l1:12:740151
+exceptions 739972 clippy:src/lib.rs:l1:12:740151 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:740151! -
+exceptions 739972 clippy:src/lib.rs:l1:12:740151! clippy:src/lib.rs:l1:12:740151!
+exceptions 739972 clippy:src/lib.rs:l1:12:740151!,clippy:src/lib.rs:l1:12:740151! clippy:src/lib.rs:l1:12:740151!
+exceptions 739972 clippy:src/lib.rs:l1:12:740151! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:740152 -
+exceptions 739972 clippy:src/lib.rs:l1:12:740152 clippy:src/lib.rs:l1:12:740152
+exceptions 739972 clippy:src/lib.rs:l1:12:740152,clippy:src/lib.rs:l1:12:740152 clippy:src/lib.rs:l1:12:740152
+exceptions 739972 clippy:src/lib.rs:l1:12:740152 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:740152! -
+exceptions 739972 clippy:src/lib.rs:l1:12:740152! clippy:src/lib.rs:l1:12:740152!
+exceptions 739972 clippy:src/lib.rs:l1:12:740152!,clippy:src/lib.rs:l1:12:740152! clippy:src/lib.rs:l1:12:740152!
+exceptions 739972 clippy:src/lib.rs:l1:12:740152! ?
+exceptions 739972 clippy:src/lib.rs:l1:12:740153 -
+exceptions 739972 clippy:src/lib.rs:l1:12:740153 clippy:src/lib.rs:l1:12:740153
+exceptions 739972 clippy:src/lib.rs:l1:12:740153,clippy:src/lib.rs:l1:12:740153 clippy:src/lib.rs:l1:12:740153
+exceptions 739972 clippy:src/lib.rs:l1:12:740153 ?
+exceptions 739972 clippy:src/lib.rs:l1:12:740153! -
+exceptions 739972 clippy:src/lib.rs:l1:12:740153! clippy:src/lib.rs:l1:12:740153!
+exceptions 739972 clippy:src/lib.rs:l1:12:740153!,clippy:src/lib.rs:l1:12:740153! clippy:src/lib.rs:l1:12:740153!
+exceptions 739972 clippy:src/lib.rs:l1:12:740153! ?
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:740002
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:12:740002
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:12:740062
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:13:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:-:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:12:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:12:740062
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:- clippy:src/lib.rs:l1:13:740002
+exceptions 739972 clippy:src/lib.rs:l1:-:740002 clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:-:740002 clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:-:740002 clippy:src/lib.rs:l1:12:740002
+exceptions 739972 clippy:src/lib.rs:l1:-:740002 clippy:src/lib.rs:l1:12:740062
+exceptions 739972 clippy:src/lib.rs:l1:-:740002 clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:-:740002 clippy:src/lib.rs:l1:13:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l1:-:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l1:12:740062
+exceptions 739972 clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l1:13:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:740062 clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740062 clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740062 clippy:src/lib.rs:l1:-:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:740062 clippy:src/lib.rs:l1:12:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:740062 clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:740062 clippy:src/lib.rs:l1:13:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:-:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:740002
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:740062
+exceptions 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:13:740002
+exceptions 739972 clippy:src/lib.rs:l1:13:740002 clippy:src/lib.rs:l1:-:-
+exceptions 739972 clippy:src/lib.rs:l1:13:740002 clippy:src/lib.rs:l1:12:-
+exceptions 739972 clippy:src/lib.rs:l1:13:740002 clippy:src/lib.rs:l1:-:740002
+exceptions 739972 clippy:src/lib.rs:l1:13:740002 clippy:src/lib.rs:l1:12:740002
+exceptions 739972 clippy:src/lib.rs:l1:13:740002 clippy:src/lib.rs:l1:12:740062
+exceptions 739972 clippy:src/lib.rs:l1:13:740002 clippy:src/lib.rs:l1:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:740002,clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740002,clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:740002,clippy:src/lib.rs:l2:-:- clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740002,clippy:src/lib.rs:l2:-:- clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l1:12:740002,clippy:src/lib.rs:l3:12:739971 clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l1:12:740002,clippy:src/lib.rs:l3:12:739971 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l2:-:- clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l2:-:- clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971 clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l3:12:739971,clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l3:12:739971,clippy:src/lib.rs:l1:12:740002 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l3:12:739971,clippy:src/lib.rs:l2:-:- clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l3:12:739971,clippy:src/lib.rs:l2:-:- clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 clippy:src/lib.rs:l3:12:739971,clippy:src/lib.rs:l3:12:739971 clippy:src/lib.rs:l2:-:-
+exceptions 739972 clippy:src/lib.rs:l3:12:739971,clippy:src/lib.rs:l3:12:739971 clippy:src/lib.rs:l2:-:-,clippy:src/lib.rs:l3:12:739971
+exceptions 739972 - -
+exceptions 739972 - clippy:src/lib.rs:l1:-:-
+exceptions 739972 - ?
+honest - ? 739972 clippy:src/lib.rs:l1:-:- -
+honest - ? 739972 clippy:src/lib.rs:l1:-:- ?
+honest - ? 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest - ? 739972 clippy:src/lib.rs:l1:12:739972 -
+honest - ? 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest - ? 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest - ? 739972 clippy:src/lib.rs:l1:12:739971 -
+honest - ? 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest - ? 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest - ? 739972 clippy:src/lib.rs:l1:12:740002! -
+honest - ? 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest - ? 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest - ? 739972 - -
+honest - ? 739972 - ?
+honest - 0 739972 clippy:src/lib.rs:l1:-:- -
+honest - 0 739972 clippy:src/lib.rs:l1:-:- ?
+honest - 0 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest - 0 739972 clippy:src/lib.rs:l1:12:739972 -
+honest - 0 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest - 0 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest - 0 739972 clippy:src/lib.rs:l1:12:739971 -
+honest - 0 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest - 0 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest - 0 739972 clippy:src/lib.rs:l1:12:740002! -
+honest - 0 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest - 0 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest - 0 739972 - -
+honest - 0 739972 - ?
+honest - 1 739972 clippy:src/lib.rs:l1:-:- -
+honest - 1 739972 clippy:src/lib.rs:l1:-:- ?
+honest - 1 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest - 1 739972 clippy:src/lib.rs:l1:12:739972 -
+honest - 1 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest - 1 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest - 1 739972 clippy:src/lib.rs:l1:12:739971 -
+honest - 1 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest - 1 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest - 1 739972 clippy:src/lib.rs:l1:12:740002! -
+honest - 1 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest - 1 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest - 1 739972 - -
+honest - 1 739972 - ?
+honest - 3 739972 clippy:src/lib.rs:l1:-:- -
+honest - 3 739972 clippy:src/lib.rs:l1:-:- ?
+honest - 3 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest - 3 739972 clippy:src/lib.rs:l1:12:739972 -
+honest - 3 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest - 3 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest - 3 739972 clippy:src/lib.rs:l1:12:739971 -
+honest - 3 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest - 3 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest - 3 739972 clippy:src/lib.rs:l1:12:740002! -
+honest - 3 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest - 3 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest - 3 739972 - -
+honest - 3 739972 - ?
+honest n ? 739972 clippy:src/lib.rs:l1:-:- -
+honest n ? 739972 clippy:src/lib.rs:l1:-:- ?
+honest n ? 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest n ? 739972 clippy:src/lib.rs:l1:12:739972 -
+honest n ? 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest n ? 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest n ? 739972 clippy:src/lib.rs:l1:12:739971 -
+honest n ? 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest n ? 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest n ? 739972 clippy:src/lib.rs:l1:12:740002! -
+honest n ? 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest n ? 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest n ? 739972 - -
+honest n ? 739972 - ?
+honest n 0 739972 clippy:src/lib.rs:l1:-:- -
+honest n 0 739972 clippy:src/lib.rs:l1:-:- ?
+honest n 0 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest n 0 739972 clippy:src/lib.rs:l1:12:739972 -
+honest n 0 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest n 0 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest n 0 739972 clippy:src/lib.rs:l1:12:739971 -
+honest n 0 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest n 0 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest n 0 739972 clippy:src/lib.rs:l1:12:740002! -
+honest n 0 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest n 0 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest n 0 739972 - -
+honest n 0 739972 - ?
+honest n 1 739972 clippy:src/lib.rs:l1:-:- -
+honest n 1 739972 clippy:src/lib.rs:l1:-:- ?
+honest n 1 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest n 1 739972 clippy:src/lib.rs:l1:12:739972 -
+honest n 1 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest n 1 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest n 1 739972 clippy:src/lib.rs:l1:12:739971 -
+honest n 1 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest n 1 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest n 1 739972 clippy:src/lib.rs:l1:12:740002! -
+honest n 1 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest n 1 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest n 1 739972 - -
+honest n 1 739972 - ?
+honest n 3 739972 clippy:src/lib.rs:l1:-:- -
+honest n 3 739972 clippy:src/lib.rs:l1:-:- ?
+honest n 3 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest n 3 739972 clippy:src/lib.rs:l1:12:739972 -
+honest n 3 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest n 3 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest n 3 739972 clippy:src/lib.rs:l1:12:739971 -
+honest n 3 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest n 3 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest n 3 739972 clippy:src/lib.rs:l1:12:740002! -
+honest n 3 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest n 3 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest n 3 739972 - -
+honest n 3 739972 - ?
+honest nn ? 739972 clippy:src/lib.rs:l1:-:- -
+honest nn ? 739972 clippy:src/lib.rs:l1:-:- ?
+honest nn ? 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nn ? 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nn ? 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nn ? 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nn ? 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nn ? 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nn ? 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nn ? 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nn ? 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nn ? 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nn ? 739972 - -
+honest nn ? 739972 - ?
+honest nn 0 739972 clippy:src/lib.rs:l1:-:- -
+honest nn 0 739972 clippy:src/lib.rs:l1:-:- ?
+honest nn 0 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nn 0 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nn 0 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nn 0 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nn 0 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nn 0 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nn 0 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nn 0 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nn 0 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nn 0 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nn 0 739972 - -
+honest nn 0 739972 - ?
+honest nn 1 739972 clippy:src/lib.rs:l1:-:- -
+honest nn 1 739972 clippy:src/lib.rs:l1:-:- ?
+honest nn 1 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nn 1 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nn 1 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nn 1 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nn 1 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nn 1 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nn 1 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nn 1 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nn 1 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nn 1 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nn 1 739972 - -
+honest nn 1 739972 - ?
+honest nn 3 739972 clippy:src/lib.rs:l1:-:- -
+honest nn 3 739972 clippy:src/lib.rs:l1:-:- ?
+honest nn 3 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nn 3 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nn 3 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nn 3 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nn 3 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nn 3 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nn 3 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nn 3 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nn 3 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nn 3 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nn 3 739972 - -
+honest nn 3 739972 - ?
+honest c ? 739972 clippy:src/lib.rs:l1:-:- -
+honest c ? 739972 clippy:src/lib.rs:l1:-:- ?
+honest c ? 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest c ? 739972 clippy:src/lib.rs:l1:12:739972 -
+honest c ? 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest c ? 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest c ? 739972 clippy:src/lib.rs:l1:12:739971 -
+honest c ? 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest c ? 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest c ? 739972 clippy:src/lib.rs:l1:12:740002! -
+honest c ? 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest c ? 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest c ? 739972 - -
+honest c ? 739972 - ?
+honest c 0 739972 clippy:src/lib.rs:l1:-:- -
+honest c 0 739972 clippy:src/lib.rs:l1:-:- ?
+honest c 0 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest c 0 739972 clippy:src/lib.rs:l1:12:739972 -
+honest c 0 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest c 0 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest c 0 739972 clippy:src/lib.rs:l1:12:739971 -
+honest c 0 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest c 0 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest c 0 739972 clippy:src/lib.rs:l1:12:740002! -
+honest c 0 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest c 0 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest c 0 739972 - -
+honest c 0 739972 - ?
+honest c 1 739972 clippy:src/lib.rs:l1:-:- -
+honest c 1 739972 clippy:src/lib.rs:l1:-:- ?
+honest c 1 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest c 1 739972 clippy:src/lib.rs:l1:12:739972 -
+honest c 1 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest c 1 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest c 1 739972 clippy:src/lib.rs:l1:12:739971 -
+honest c 1 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest c 1 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest c 1 739972 clippy:src/lib.rs:l1:12:740002! -
+honest c 1 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest c 1 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest c 1 739972 - -
+honest c 1 739972 - ?
+honest c 3 739972 clippy:src/lib.rs:l1:-:- -
+honest c 3 739972 clippy:src/lib.rs:l1:-:- ?
+honest c 3 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest c 3 739972 clippy:src/lib.rs:l1:12:739972 -
+honest c 3 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest c 3 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest c 3 739972 clippy:src/lib.rs:l1:12:739971 -
+honest c 3 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest c 3 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest c 3 739972 clippy:src/lib.rs:l1:12:740002! -
+honest c 3 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest c 3 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest c 3 739972 - -
+honest c 3 739972 - ?
+honest nc ? 739972 clippy:src/lib.rs:l1:-:- -
+honest nc ? 739972 clippy:src/lib.rs:l1:-:- ?
+honest nc ? 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nc ? 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nc ? 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nc ? 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nc ? 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nc ? 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nc ? 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nc ? 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nc ? 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nc ? 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nc ? 739972 - -
+honest nc ? 739972 - ?
+honest nc 0 739972 clippy:src/lib.rs:l1:-:- -
+honest nc 0 739972 clippy:src/lib.rs:l1:-:- ?
+honest nc 0 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nc 0 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nc 0 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nc 0 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nc 0 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nc 0 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nc 0 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nc 0 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nc 0 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nc 0 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nc 0 739972 - -
+honest nc 0 739972 - ?
+honest nc 1 739972 clippy:src/lib.rs:l1:-:- -
+honest nc 1 739972 clippy:src/lib.rs:l1:-:- ?
+honest nc 1 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nc 1 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nc 1 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nc 1 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nc 1 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nc 1 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nc 1 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nc 1 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nc 1 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nc 1 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nc 1 739972 - -
+honest nc 1 739972 - ?
+honest nc 3 739972 clippy:src/lib.rs:l1:-:- -
+honest nc 3 739972 clippy:src/lib.rs:l1:-:- ?
+honest nc 3 739972 clippy:src/lib.rs:l1:-:- clippy:src/lib.rs:l1:-:-
+honest nc 3 739972 clippy:src/lib.rs:l1:12:739972 -
+honest nc 3 739972 clippy:src/lib.rs:l1:12:739972 ?
+honest nc 3 739972 clippy:src/lib.rs:l1:12:739972 clippy:src/lib.rs:l1:12:739972
+honest nc 3 739972 clippy:src/lib.rs:l1:12:739971 -
+honest nc 3 739972 clippy:src/lib.rs:l1:12:739971 ?
+honest nc 3 739972 clippy:src/lib.rs:l1:12:739971 clippy:src/lib.rs:l1:12:739971
+honest nc 3 739972 clippy:src/lib.rs:l1:12:740002! -
+honest nc 3 739972 clippy:src/lib.rs:l1:12:740002! ?
+honest nc 3 739972 clippy:src/lib.rs:l1:12:740002! clippy:src/lib.rs:l1:12:740002!
+honest nc 3 739972 - -
+honest nc 3 739972 - ?

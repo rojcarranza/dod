@@ -1,5 +1,6 @@
 import Rules.R3
 import Rules.R14
+import Rules.Exceptions
 
 /-
 R9: a rule is set aside only when the condition it names holds on the tracked files or on the
@@ -7,17 +8,22 @@ change. The rules built so far are Types, whose condition is that no Rust file i
 Lint, whose condition is that no file in Rust or Shell is, Files, Secrets and What was asked for,
 which name no condition and so are never set aside, Tests run, whose condition is that no tracked
 file is code, Release, whose condition is that no version file is tracked, on main or in the change,
-and Coverage, whose condition is that the change adds no line of executable code.
+Coverage, whose condition is that the change adds no line of executable code, Honest tests, whose
+condition is that no tracked file is code, Fixes bring tests, whose condition is that the change
+touches no code, and Exceptions, which names no condition.
 Covers `tool_status`, `lint_status`, `rule_status`, `secret_status`, `files_status`, `layer_status`,
 which judges one layer of Tests run, and `release_status` in `crates/core/src/lib.rs`,
-`coverage_status` in `crates/core/src/coverage.rs`, and `asked_status` in
-`crates/core/src/acceptance.rs`: a check of a tool is set aside only when no
+`coverage_status` in `crates/core/src/coverage.rs`, `asked_status` in
+`crates/core/src/acceptance.rs`, and `honest_tests_status`, `fixes_status` and `exceptions_status` in
+`crates/core/src/exceptions.rs`: a check of a tool is set aside only when no
 tracked file is in its language, a rule only when one of its checks is and each of the others is too
 or is a stated line, and so Format, with a check for each language, and Lint, with one for Rust and
 two for Shell, only when every tracked file is in neither; a layer only when no tracked file is code;
-Release only when main's files are known and neither side tracks a version file; and Coverage only
-when the change is known, dod reads no statement in any line of it, and either the pinned tool left
-its file and that holds none of them, or each line is a comment.
+Release only when main's files are known and neither side tracks a version file; Coverage only when
+the change is known, dod reads no statement in any line of it, and either the pinned tool left its
+file and that holds none of them, or each line is a comment; Honest tests only when no tracked file is
+code; Fixes bring tests only when the change is known and no file it touches is code; and Exceptions
+never.
 -/
 open Judge
 
@@ -56,7 +62,25 @@ theorem R9 :
           (∀ file ∈ known, ∀ line ∈ file.changed, ¬ IsCode line file.hits) ∧
           (pin = Pin.matches ∧ isMeasured = true ∨ ∀ file ∈ known, file.changed = [])) ∧
     (∀ (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
-      askedStatus issues ran isWhole ≠ Status.doesNotApply) := by
+      askedStatus issues ran isWhole ≠ Status.doesNotApply) ∧
+    (∀ (code : List Bool) (markers : Option Nat) (skips : Option (List ExceptionState)),
+      honestTestsStatus code markers skips = Status.doesNotApply → ∀ is_code ∈ code, is_code = false) ∧
+    (∀ touched : Option (List Bool), fixesStatus touched = Status.doesNotApply →
+      ∃ files, touched = some files ∧ ∀ is_code ∈ files, is_code = false) ∧
+    (∀ silenced : Option (List ExceptionState),
+      exceptionsStatus silenced ≠ Status.doesNotApply) := by
+  have always : ∀ silenced : Option (List ExceptionState),
+      exceptionsStatus silenced ≠ Status.doesNotApply := by
+    intro silenced
+    unfold exceptionsStatus
+    split
+    · decide
+    · split <;> decide
+  have no_code : ∀ code : List Bool, ¬ code.any id = true → ∀ is_code ∈ code, is_code = false := by
+    intro code none is_code member
+    cases is_code
+    · rfl
+    · exact absurd (List.any_eq_true.mpr ⟨true, member, rfl⟩) none
   have applies : ∀ (pin : Pin) (run : Option ToolRun), ranStatus pin run ≠ Status.doesNotApply := by
     intro pin run
     unfold ranStatus
@@ -115,7 +139,7 @@ theorem R9 :
     · exact absurd is (ran _ _ _ _)
   refine ⟨tool, fun language tracked pin own mains main => tool language tracked pin _, rule, ?_, ?_,
     fun pin own mains => applies pin _, fun files => ?_, ?_, ?_, ?_,
-    fun issues ran isWhole aside => ?_⟩
+    fun issues ran isWhole aside => ?_, ?_, ?_, always⟩
   · intro tracked rustPin shellPin rustRun shellRun aside file member language
     cases language
     · exact alone .rust tracked rustPin rustRun _ aside (by simp) file member
@@ -174,3 +198,21 @@ theorem R9 :
             · simp [Covered.holdsCode, found]
         · contradiction
   · rcases asked_only issues ran isWhole with is | is | is <;> rw [is] at aside <;> contradiction
+  · intro code markers skips aside
+    unfold honestTestsStatus at aside
+    split at aside
+    · split at aside
+      · contradiction
+      · exact absurd aside (always skips)
+      · contradiction
+    · rename_i none
+      exact no_code code none
+  · intro touched aside
+    unfold fixesStatus at aside
+    split at aside
+    · contradiction
+    · rename_i files
+      split at aside
+      · contradiction
+      · rename_i none
+        exact ⟨files, rfl, no_code files none⟩
