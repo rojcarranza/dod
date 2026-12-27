@@ -5,6 +5,8 @@
 mod common;
 mod window;
 
+use std::path::Path;
+
 use common::*;
 use window::Window;
 
@@ -136,25 +138,35 @@ not done  2 to fix, 9 of 14 rules met"
     assert!(window.raw.contains("\u{1b}[31m"), "{:?}", window.raw);
 }
 
-#[test]
-fn run_4_an_issue_opens_whole_and_in_the_editor() {
+/// One finding of rustfmt, on the first line of `src/lib.rs`.
+fn unformatted() -> Sample {
     let pin = format!("rust {}\n", installed());
     let main = [
         ("Cargo.toml", MANIFEST),
         (".tool-versions", &pin),
         ("src/lib.rs", FORMATTED),
     ];
-    let sample = Sample::beside(&main, &[("src/lib.rs", UNFORMATTED)]);
+    Sample::beside(&main, &[("src/lib.rs", UNFORMATTED)])
+}
+
+/// Stands in for an editor at this path, under a name that dod knows, and writes what it was told
+/// to open to the file that `TOLD` names.
+fn put_editor(at: &Path) {
+    let editor = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/window/vim");
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(editor, at).unwrap();
+}
+
+#[test]
+fn run_4_an_issue_opens_whole_and_in_the_editor() {
+    let sample = unformatted();
     sample.check().expect(1, "refused");
     sample.write("README.md", "# Another sample\n");
     sample.git(&["add", "README.md"]);
 
     // The first folder of dod's search path.
     let programs = sample.root.with_extension("github");
-    // Named as an editor whose way of being told of a line dod knows. EDITOR holds a command line,
-    // so a path in it would split at a space.
-    let editor = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/window/vim");
-    std::os::unix::fs::symlink(editor, programs.join("vim")).unwrap();
+    put_editor(&programs.join("vim"));
     let told = programs.join("told");
     let env = [("EDITOR", "vim"), ("TOLD", told.to_str().unwrap())];
     let mut window = open(&sample, &["show"], (80, 12), &env);
@@ -172,6 +184,44 @@ fn run_4_an_issue_opens_whole_and_in_the_editor() {
     assert_eq!(std::fs::read_to_string(&told).unwrap(), "+1 ./src/lib.rs\n");
     window.press("q");
     assert_eq!(window.end().0, 0);
+}
+
+/// A shell reads the editor's command, and a path with a space in it has to be quoted there. The
+/// file still has to open at its line.
+#[test]
+fn run_4_an_editor_whose_path_has_a_space_opens_at_the_line() {
+    let sample = unformatted();
+    sample.check().expect(1, "refused");
+    let programs = sample.root.with_extension("github");
+    let vim = programs.join("My Tools/vim");
+    let code = programs.join("Visual Studio Code.app/Contents/Resources/app/bin/code");
+    put_editor(&vim);
+    put_editor(&code);
+    let (vim, code) = (vim.to_str().unwrap(), code.to_str().unwrap());
+
+    let told = programs.join("told");
+    for (variable, command, opened) in [
+        ("EDITOR", format!("'{vim}'"), "+1 ./src/lib.rs\n"),
+        (
+            "VISUAL",
+            format!("\"{code}\" --wait"),
+            "--wait --goto ./src/lib.rs:1\n",
+        ),
+        ("EDITOR", vim.replace(' ', "\\ "), "+1 ./src/lib.rs\n"),
+    ] {
+        let env = [
+            (variable, command.as_str()),
+            ("TOLD", told.to_str().unwrap()),
+        ];
+        let mut window = open(&sample, &["show"], (80, 12), &env);
+        window.until("q quits");
+        window.press("o");
+        window.until("opened src/lib.rs:1 in your editor");
+        let read = std::fs::read_to_string(&told).unwrap();
+        assert_eq!(read, opened, "{variable}={command}");
+        window.press("q");
+        assert_eq!(window.end().0, 0);
+    }
 }
 
 /// A window of 12 rows, too low for all of an issue.
