@@ -1,3 +1,8 @@
+# Ten properties of roj's core
+
+The trial wrote this Rust, as [the trial's page](README.md#fill) says. It compiles only inside roj's crates, so no build of dod reads it.
+
+```rust
 //! Trial property tests for the pilot of dod's testing standard. Each property is a sentence
 //! roj's own comments or documents already promise; the quote is above the test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -115,3 +120,4 @@ proptest! {
         }
     }
 }
+```
