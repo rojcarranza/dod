@@ -4,10 +4,11 @@
 mod common;
 mod path;
 
+use std::os::unix::fs::symlink;
 use std::process::Command;
 
 use common::*;
-use path::only_git;
+use path::{on_path, only_git};
 
 const WOULD_CHANGE: &str = "format: fail: rustfmt would change or cannot read the code";
 
@@ -59,14 +60,21 @@ fn r1_a_missing_rustfmt_reads_as_not_run() {
     run.expect(1, "refused");
 }
 
-// rustup's stand-in for rustfmt is on the search path and exits 1, as a finding does.
+// rustup's stand-in for rustfmt is on the search path and exits 1, as a finding does. In dod's own
+// gate a toolchain's real programs come first there, so the sample links rustup's by their names.
 #[test]
 fn r1_a_pinned_toolchain_that_is_not_installed_reads_as_not_run() {
     let sample = Sample::new(&[
         ("rust-toolchain.toml", "[toolchain]\nchannel = \"1.0.0\"\n"),
         ("src/lib.rs", FORMATTED),
     ]);
-    sample.check().expect(
+    let bin = only_git();
+    for program in ["cargo", "rustc", "rustfmt"] {
+        symlink(on_path("rustup"), bin.root.join(program)).unwrap();
+    }
+    let path = bin.root.to_str().unwrap();
+    let run = run(&sample.root, &["check", "--static"], &[("PATH", path)]);
+    run.expect(
         1,
         "format: not run: pinned Rust 1.0.0 (rust-toolchain.toml), found no version",
     );
