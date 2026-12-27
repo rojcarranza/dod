@@ -1,5 +1,5 @@
-//! RUN-8 for every command line, where `contract_program.rs` types a few: no option lets a change
-//! past a gate that refuses it.
+//! RUN-8 for 256 samples of up to three words after `dod check`, where `contract_program.rs` types
+//! a few command lines: none lets a change with a broken block past the gate.
 
 mod project;
 
