@@ -266,7 +266,7 @@ fn follow(sample: &Sample, rounds: &[&[Mend]]) -> Run {
     last
 }
 
-// docs/records/hand-over.md holds the same with an agent. Here each mend is written down.
+// docs/trials/hand-over.md holds the same with an agent. Here each mend is written down.
 #[test]
 fn rpt_2_each_gap_of_the_first_stage_is_listed_until_it_is_mended() {
     let returns = "pub fn half(n: u32) -> u32 {\n    return n / 2;\n}\n";
