@@ -377,6 +377,18 @@ What `dod release <tag>` adds:
 
 Outside the verdict, shown in their own section as not checked: a failing test before the code, evidence before a claim, the cause before a fix, a lesson as a lint step or test before a written rule, secrets in a named store, and crash reports.
 
+The report names them. The hand-over holds what each asks.
+
+## The hand-over
+
+`dod show handover` tells a coding agent how to close the gaps of the last report. It judges nothing.
+
+- **Order.** The gaps stand in the order and under the numbers of the list. A broken rule file comes first and Proven merge second, since a branch that takes in main's newest commit can bring more to fix. The rules of the first stage follow, then the tests, the coverage and what was asked for.
+- **Done when.** Each gap names the quickest command that lists it while it stands: `dod check` for the tests, the coverage and what was asked for, and `dod check --static` for any other. That one refuses nothing for Proven merge, and lists it all the same. A tag's gaps name `dod release <tag>`. The gaps of several systems name `dod join`, since no single system can show that they are closed.
+- **The end.** The rules for agents come after the gaps, each with what it asks. The never list of [the standard](../../standard/rules.md#never) comes last, also when nothing is left to fix.
+- A bounded check in [issues.rs](../../crates/dod/src/issues.rs) holds dod to one place for each gap, in order and with its command, and to the never list as the end.
+- A report that dod cannot keep has no `dod show`. `dod check` then prints the hand-over before the report.
+
 ## Verdict and score
 
 - A listed item does not leave its rule unmet, so the gate's status and the verdict never differ.

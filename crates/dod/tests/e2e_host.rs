@@ -223,7 +223,7 @@ fn r12_an_offline_dod_says_so_and_lists_no_change_to_the_block() {
         ),
         (
             UNFORMATTED,
-            &["format", "proven merge", "coverage", "what was asked for"],
+            &["proven merge", "format", "coverage", "what was asked for"],
         ),
     ] {
         let sample = Sample::package(&[("src/lib.rs", code)]);

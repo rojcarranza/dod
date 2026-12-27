@@ -217,6 +217,9 @@ How the text looks depends on where it goes:
 - **On a terminal,** the issues open as a full-screen list that the arrow keys move through. It leaves a numbered list behind, grouped by rule, cut at the window's width and with at most ten of each rule. While dod works, one line names the check that runs.
 - **Anywhere else,** such as a pipe, a log or a host job, the whole report prints, with every issue opened and nothing cut or colored.
 
+A coding agent gets the hand-over, `dod show handover`: each issue in the order to fix it, with the command that no longer lists it once it is done, then the rules no program checks and what an agent never does.
+It is made from the last report and judges nothing. [design/checks.md](design/checks.md#the-hand-over) says how it picks the order and the commands.
+
 dod keeps the last report of each working copy for `dod show`, in the user's cache folder and never in the project.
 Only the user can read that file, and it holds no secret, as the JSON holds none.
 Two reports of one commit with the same answers differ only in times, system and logs.

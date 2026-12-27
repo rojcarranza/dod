@@ -199,7 +199,7 @@ fn run_8_no_option_gets_past_the_gate() {
             2,
             "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
              dod join [--json <file>] <folder or file>..., dod release <tag>, \
-             dod show [<number, rule, file, noted, rules or all>], \
+             dod show [<number, rule, file, noted, rules, handover or all>], \
              dod prop [--bytes] <file or folder>..., or dod block",
         );
     }

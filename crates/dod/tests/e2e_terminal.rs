@@ -322,9 +322,37 @@ fn rpt_1_a_long_list_in_a_narrow_window_without_color() {
     let (code, left) = plain.end();
     let (_, left) = left.split_once('\n').unwrap();
     let next = "
-  dod show 1       opens the first, with its code and its fix
-  dod show files   opens all 12 of that rule
-  dod show rules   names the 4 rules dod does not check yet and the 6 for agents";
+  dod show 1          opens the first, with its code and its fix
+  dod show files      opens all 12 of that rule
+  dod show handover   tells a coding agent how to fix it all
+  dod show rules      names the 4 rules dod does not check yet and the 6 for agents";
     assert_eq!((code, left), (1, format!("{TWELVE}{next}").as_str()));
     assert!(!plain.raw.contains('\u{1b}'), "{:?}", plain.raw);
+}
+
+#[test]
+fn rpt_2_a_hand_over_fits_a_narrow_window() {
+    let sample = Sample::package(&[("src/lib.rs", UNFORMATTED)]);
+    sample.check().ended(1);
+    let mut window = open(&sample, &["show", "handover"], (60, 24), &[]);
+    let (code, left) = window.end();
+    assert_eq!(code, 0, "{left}");
+    // A step and an item go on under their own words, and not under their mark.
+    for part in [
+        "
+2. After each one, run what stands at \"done when\". Git has
+   to know a new file first: `git add <file>`.
+3. After the last one, commit and run `dod check`. It ends
+   with `pass` once nothing is left. Until then, `dod show
+   handover` prints what it found next.
+",
+        "
+  - Never edit the standard's block in `AGENTS.md`. `dod
+    block` prints its words, and they are taken over whole.
+",
+    ] {
+        assert!(left.contains(part), "no {part} in:\n{left}");
+    }
+    let wide = left.lines().find(|line| line.chars().count() > 60);
+    assert_eq!(wide, None);
 }

@@ -21,6 +21,9 @@ use tested::{INTEGRATION, pins, tested};
 const DOCUMENTS_ONLY: &str = "\
 rule file: pass: both markers of the standard's block stand in order in AGENTS.md
   dod 0.0.0 read 1 file
+proven merge: pass: the checked-out commit holds main's newest commit on GitHub, {main}, and a merge there \
+needs the check plan-first
+  dod 0.0.0 read 4 answers from GitHub
 format: does not apply: no Rust or Shell file is tracked
 lint: does not apply: no Rust or Shell file is tracked
 types: does not apply: no Rust file is tracked
@@ -28,9 +31,6 @@ files: pass: tracked files read by dod: 4
   dod 0.0.0 read 4 files
 secrets: pass: tracked files given to betterleaks: 4, and commits: 1
   betterleaks {betterleaks} read 4 files
-proven merge: pass: the checked-out commit holds main's newest commit on GitHub, {main}, and a merge there \
-needs the check plan-first
-  dod 0.0.0 read 4 answers from GitHub
 release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change
 honest tests: does not apply: no code is tracked
 fixes bring tests: does not apply: the change edits no code
@@ -76,6 +76,8 @@ change {short commit} beside main {short main}, checked in
    1  no layer ran `doubles_two`, which issue #1 names
 
 not done  1 to fix, 5 of 6 rules met
+for a coding agent: `dod show handover` prints what to fix in order, and how to see that each is \
+done
 refused
 ";
 
