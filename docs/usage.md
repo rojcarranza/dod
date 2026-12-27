@@ -407,6 +407,38 @@ Where dod cannot write to your cache folder, as in some agents' sandboxes, `dod 
 
 [A recorded run](trials/hand-over.md) shows an agent with nothing else to go by.
 
+### Give your agent the /dod skill
+
+The [`/dod` skill](../skill/dod/SKILL.md) takes a coding agent from the first report to one pull request that you can approve.
+It is one Markdown file, in the format for skills that Claude Code, GitHub Copilot and Codex share.
+
+With Node installed, run this in your project, and choose the apps you use:
+
+```sh
+npx skills add rojcarranza/dod
+```
+
+Without Node, copy the folder `skill/dod` of this repository into your project:
+
+| App | Copy it to |
+|---|---|
+| Claude Code | `.claude/skills/dod` |
+| GitHub Copilot, Codex | `.agents/skills/dod` |
+
+Then commit it, and start it by its name:
+
+| What you want | Claude Code, Copilot | Codex |
+|---|---|---|
+| Take the change to a pull request | `/dod` | `$dod` |
+| Find why a test fails at random | `/dod <test> fails at random` | `$dod <test> fails at random` |
+| Test the change's tests by mutation, in Rust | `/dod test the tests of this change by mutation` | `$dod test the tests of this change by mutation` |
+
+- The agent runs `dod`, `git`, `gh` and your test commands, so let it run those. It needs the network, for GitHub.
+- It stops at the pull request. You read it and merge it.
+- Mutation testing uses [cargo-mutants](https://mutants.rs). It refuses nothing, and the agent asks before it installs the tool.
+
+[Recorded sessions](trials/skill.md) show what agents did with it, and what they left out.
+
 ## How dod judges
 
 - Rust is judged with rustfmt, clippy and `cargo check`. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types.
