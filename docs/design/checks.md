@@ -164,7 +164,7 @@ A project with a published library and a program has two rows for `contract`: th
 - dod takes out of its copy, and lists, each setting of cargo that would send the notes elsewhere or file one source's lines under another's name, such as `--remap-path-prefix`.
 - The whole project's figure covers the lines that the coverage file holds, and for Shell the lines of code of every tracked script. It is printed and compared with nothing.
 - The rule does not apply when no changed line is code: neither dod's reading nor the file says so. Where the change touches more than comments, only a coverage file can show that.
-- With several systems, a line is run when any system's run hit it.
+- With several systems, `dod check` judges no line. It writes the changed lines of each language into its result file, with the hits of its own system, and `dod join` counts a line as run when any system's run hit it. A line that no file holds counts as untested, and so does one that no run reached. [Several systems](#several-systems) says more.
 - Tests of the unit, integration and property layers count. The end-to-end, fuzz, smoke and contract layers count for the changed lines of their own tests alone, once the gate ran them and every layer passed. A line of the product that only these layers reach counts as untested.
 - **A file of tests.** For Rust it is one in the folder `tests` of its package, helpers included. For Shell it is a `.bats` file, or a script in a folder named `test` or `tests`. Where a manifest builds a program or library from a folder of tests, or code outside one takes in a file from there by `path` or `include!`, no Rust file of the project is a file of tests, because dod does not follow what the product then holds.
 - The models and a comparison of libraries run no line of a test.
@@ -357,6 +357,21 @@ What `dod release <tag>` adds:
 - The newest release is the highest version among dod's releases on GitHub. A draft or a prerelease is none, and with no release yet none is newer.
 - An older dod judges nothing: every rule reads as not run.
 - When the releases cannot be read, or one names no version, the report says so, Proven merge reads as not run, and no missing or changed block is listed. The other checks run.
+
+## Several systems
+
+`Systems: linux, macos` below the heading `## Test layers` names the systems that the gate has to pass on.
+
+- main's line and the change's count together, each system once. A line that names no system, or one that dod does not run on, refuses.
+- `dod check` runs whole on one system. Where two are named it leaves coverage waiting, and its own words say that the gate is `dod join`.
+- **What `dod join` reads.** Each file it is given, and each `.json` in a folder it is given, at any depth. It asks GitHub for main's newest commit by itself, builds nothing and runs no test.
+- **Which file counts.** One that this same version of dod wrote in a whole `dod check`, on the checked-out commit beside main's newest one, with no uncommitted change. One that does not count refuses, even beside one of the same system that does, since nothing says which came last.
+- **A system with no file refuses** (R11). A job that was skipped or cancelled, or that broke off, leaves none, so the workflow never reads how a job ended.
+- **Each rule has to be met by each run by itself.** The verdict in a file counts for nothing. `dod join` makes its own from the results of the checks, and a result in words that dod does not write reads as not run.
+- **Coverage is judged once,** over the lines of every file together (R3, R4). A line counts as run only by the hit of a run. The files name each changed file by its path, with any secret in it masked.
+- What every system says is told once. What only some say stands beside the name of the system, as in `on macos`.
+- With no `Systems:` line, one file of any system is enough, and `dod check` judges its coverage by itself.
+- **In the workflow** the job `gate` runs with `if: always()`, because GitHub counts a skipped job as a success. It builds nothing of the change. The job that comments holds the one token that may write, and checks nothing out.
 
 ## Rules for agents
 

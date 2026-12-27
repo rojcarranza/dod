@@ -1,4 +1,5 @@
 import Rules.Coverage
+import Rules.Join
 import Rules.LayerCase
 
 /-
@@ -17,6 +18,10 @@ Reads the cases about coverage, which R3, R4 and R9 share. No proof rests on it.
     <hits> is `-` for a file that holds no line, or <line>:<times> split by `,`
     <command> is <first>-<last>:<shared>, where <shared> holds `f` when the first line is shared with
       another statement and `l` when the last one is, or is `-`
+  joined <runs>                  what the runs of several systems did with each line of one file,
+    and the hits that they have together
+  join <pin> <measured> <runs>...   what `coverage` answers, for files that several systems ran
+    <runs> is a <file> for each system, split by `+`
     <measured> is `file` where the tests left a coverage file, and `none` where they did not
     <file> is <line>,<line>.../<hits>, with `-` for no changed line, or `?` alone for a change that
       nobody knows
@@ -47,6 +52,8 @@ def file (word : String) : IO Covered := do
   let [lines, held] := word.splitOn "/" | throw <| IO.userError s!"no file reads {word}"
   return { changed := ← LayerCase.list lines changed, hits := ← hits held }
 
+def runs (word : String) : IO Covered := joinedLines <$> (word.splitOn "+").mapM file
+
 def command (word : String) : IO Command := do
   let [span, shared] := word.splitOn ":" | throw <| IO.userError s!"no command reads {word}"
   let some (first, last) ← statement span | throw <| IO.userError s!"no command reads {word}"
@@ -64,6 +71,11 @@ def reachName : Reach → String
   | .untested => "untested"
   | .uncounted => "uncounted"
 
+def covered (pin : Pin) (files : Option (List Covered)) (isMeasured : Bool) : String :=
+  let result := coverageStatus pin files isMeasured
+  let (ran, of) := share (files.getD [])
+  s!"{LayerCase.name result} {exitCode [result]} {ran}/{of}"
+
 /-- The answer to a case that starts with one of the words above. -/
 def answer : List String → IO (Option String)
   | ["reach", line, held] => return some (reachName (reach (← changed line) (← hits held)))
@@ -77,9 +89,13 @@ def answer : List String → IO (Option String)
     return some (if isEnough (← number ran, ← number of) then "enough" else "too-few")
   | "coverage" :: pin :: measured :: files => do
     let known ← if files = ["?"] then pure none else some <$> files.mapM file
-    let result := coverageStatus (← LayerCase.pin pin) known (measured = "file")
-    let (ran, of) := share (known.getD [])
-    return some s!"{LayerCase.name result} {exitCode [result]} {ran}/{of}"
+    return some (covered (← LayerCase.pin pin) known (measured = "file"))
+  | ["joined", word] => do
+    let file ← runs word
+    let lines := file.changed.map fun line => s!"{line.line}:{reachName (reach line file.hits)}"
+    return some s!"{if lines.isEmpty then "-" else ",".intercalate lines} {hitsWord file.hits}"
+  | "join" :: pin :: measured :: files => do
+    return some (covered (← LayerCase.pin pin) (some (← files.mapM runs)) (measured = "file"))
   | _ => return none
 
 end CoverageCase

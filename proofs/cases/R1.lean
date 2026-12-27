@@ -1,5 +1,6 @@
 import Rules.R1
 import Rules.LayerCase
+import Rules.JoinCase
 /-
 One case a line:
   gate <status>...      the exit code for these results
@@ -12,6 +13,7 @@ One case a line:
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   files <beside>...  the result of Files, and how each file stands
   layer, late, pins and stage cases, as `Rules/LayerCase.lean` describes them
+  joined, systems and system cases, as `Rules/JoinCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.
@@ -156,6 +158,7 @@ def answer (line : String) : IO String := do
   | ["release", own, tags] => return releaseName (age own (released tags))
   | ["merge", state, held] => return name (provenMergeStatus (← release state) (← holds held))
   | words =>
+    if let some answer ← JoinCase.answer words then return answer
     let some answer ← LayerCase.answer words | throw <| IO.userError s!"no case reads {line}"
     return answer
 

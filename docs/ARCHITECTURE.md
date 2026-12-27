@@ -87,7 +87,7 @@ dod/
   crates/
     core/       the judging functions, with no input or output
     dod/        commands, gathering, adapters, report
-  standard/     the rules' words and the block for a rule file
+  standard/     the rules' words, the block for a rule file and the gate's workflow
   skill/        the /dod skill
   samples/      small projects, each with one planted fault or none
   proofs/       the rules of section 10.1 in Lean and TLA+

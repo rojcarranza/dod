@@ -11,9 +11,14 @@ pub struct Rule {
     pub met_when: &'static str,
 }
 
+/// The rules that a whole run of this dod checks.
+pub fn checked() -> Vec<Rule> {
+    group("Rules a program checks")
+}
+
 /// The rules the first version checks, and then the ones it does not, in the standard's order.
 pub fn rules() -> Vec<Rule> {
-    let mut rules = group("Rules a program checks");
+    let mut rules = checked();
     rules.extend(group("Rules no program checks yet"));
     rules
 }

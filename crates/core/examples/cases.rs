@@ -2,21 +2,22 @@
 //! The case formats are described in the `.lean` file beside each rule's cases in `proofs/cases/`,
 //! those about test layers in `proofs/Rules/LayerCase.lean`, those about coverage in
 //! `proofs/Rules/CoverageCase.lean`, those about what was asked for in
-//! `proofs/Rules/AcceptanceCase.lean`, and those about skips, silenced checks and their marks in
-//! `proofs/Rules/ExceptionCase.lean`.
+//! `proofs/Rules/AcceptanceCase.lean`, those about skips, silenced checks and their marks in
+//! `proofs/Rules/ExceptionCase.lean`, and those about several systems in `proofs/Rules/JoinCase.lean`.
 
 use std::io::BufRead;
 
 use dod_core::{
     Age, Block, Changed, Chosen, Command, Covered, Exception, ExceptionState, File, FileState,
     Finding, Given, Held, Hits, Language, Layer, LayerFacts, Lines, Newest, Package, Part, Pin,
-    RanTest, Reach, Release, Runs, Share, Source, Status, Terms, Test, ToolRun, Tracked, Verdict,
-    Version, age, all_pins, asked_status, block_state, commit_day, count_once, counted,
+    RanTest, Reach, Release, Runs, Share, Source, Status, SystemRun, Terms, Test, ToolRun, Tracked,
+    Verdict, Version, age, all_pins, asked_status, block_state, commit_day, count_once, counted,
     coverage_status, date, done, exception_states, exceptions_status, exit_code, file_state,
-    files_status, fixes_status, honest_tests_status, is_enough, is_lower, is_named, layer_status,
-    lint_status, model_test, new_findings, pin_state, prop_test, proven_merge_status, reach,
-    release_status, rule_file_status, rule_status, score, secret_status, share, source,
-    stage_tests, stricter, terms, tool_status,
+    files_status, fixes_status, honest_tests_status, is_enough, is_lower, is_named, joined_lines,
+    joined_status, layer_status, lint_status, model_test, named_systems, new_findings, pin_state,
+    prop_test, proven_merge_status, reach, release_status, rule_file_status, rule_status, score,
+    secret_status, share, source, stage_tests, stricter, system_code, systems_status, terms,
+    tool_status,
 };
 
 fn status(word: &str) -> Status {
@@ -553,16 +554,104 @@ fn covered(word: &str) -> Covered {
     }
 }
 
+/// One file as the runs of several systems left it.
+fn joined_file(word: &str) -> Covered {
+    joined_lines(&word.split('+').map(covered).collect::<Vec<_>>())
+}
+
+/// What the systems' runs did with each line of a file, and the hits that they have together.
+fn joined_reach(word: &str) -> String {
+    let file = joined_file(word);
+    let lines = file.changed.iter().map(|line| {
+        let around = line.statement;
+        let around = around.map_or("-".into(), |(first, last)| format!("{first}-{last}"));
+        let mark = if line.in_macro_test { "m" } else { "-" };
+        let line = line.line;
+        let reached = reached(&format!("{line}:{around}:{mark}"), &file.hits);
+        format!("{line}:{reached}")
+    });
+    let lines = lines.collect::<Vec<_>>().join(",");
+    let lines = if lines.is_empty() { "-" } else { &lines };
+    format!("{lines} {}", hits_word(&file.hits))
+}
+
+fn hits_word(hits: &Hits) -> String {
+    let hits = hits.iter().map(|(line, times)| format!("{line}:{times}"));
+    let hits = hits.collect::<Vec<_>>().join(",");
+    if hits.is_empty() { "-".into() } else { hits }
+}
+
 /// The result of Coverage, the exit code of a gate that holds it alone, and the share.
-fn coverage<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
+fn coverage<'a>(mut words: impl Iterator<Item = &'a str>, file: fn(&str) -> Covered) -> String {
     let mut next = || words.next().expect("a coverage case has a pin and a word");
     let (pin, is_measured) = (pin(next()), next() == "file");
     let files: Vec<&str> = words.collect();
     let files: Option<Vec<Covered>> =
-        (files != ["?"]).then(|| files.into_iter().map(covered).collect());
+        (files != ["?"]).then(|| files.into_iter().map(file).collect());
     let result = coverage_status(pin, files.as_deref(), is_measured);
     let Share { ran, of } = share(files.as_deref().unwrap_or_default());
     format!("{} {} {ran}/{of}", name(result), exit_code(&[result]))
+}
+
+/// One rule over every system, as <runs>=<own>.
+fn joined_rule(word: &str) -> Status {
+    let (runs, own) = word.split_once('=').expect("a rule is <runs>=<own>");
+    let check = |word: &str| (word != "left").then(|| status(word));
+    let run = |word: &str| -> Vec<Option<Status>> {
+        let checks = list(word).unwrap_or_default().into_iter();
+        checks.map(check).collect()
+    };
+    let runs: Vec<Vec<Option<Status>>> = match runs {
+        "none" => Vec::new(),
+        runs => runs.split('/').map(run).collect(),
+    };
+    joined_status(&runs, &checks(own))
+}
+
+/// `?` is a commit that is not known.
+fn commit(word: &str) -> Option<&str> {
+    (word != "?").then_some(word)
+}
+
+/// A run is <system>:<commit>:<main>:<whole>.
+fn system_run(word: &str) -> SystemRun<'_> {
+    let [system, judged, main, whole] = word.split(':').collect::<Vec<_>>()[..] else {
+        panic!("no run reads {word}")
+    };
+    SystemRun {
+        system,
+        commit: commit(judged),
+        main: commit(main),
+        is_whole: whole == "w",
+    }
+}
+
+/// The cases about several systems but for `joined`, which R1 and R6 answer each in their own way.
+fn systems(case: &str) -> String {
+    let words: Vec<&str> = case.split_whitespace().collect();
+    let count = |word: &str| {
+        word.parse::<usize>()
+            .expect("a system case has two numbers")
+    };
+    match &words[..] {
+        ["systems", judged, main, named, runs @ ..] => {
+            let runs: Vec<SystemRun> = runs.iter().map(|run| system_run(run)).collect();
+            let named = list(named).unwrap_or_default();
+            name(systems_status(&named, commit(judged), commit(main), &runs)).into()
+        }
+        ["system", left, named, results @ ..] => {
+            let results: Vec<Status> = results.iter().map(|word| status(word)).collect();
+            system_code(&results, count(left), count(named)).to_string()
+        }
+        ["named", mains, change] => {
+            let side = |word| list(word).unwrap_or_default();
+            match &*named_systems(&side(mains), &side(change)).join(",") {
+                "" => "-".into(),
+                named => named.into(),
+            }
+        }
+        _ => panic!("no case about systems reads {case}"),
+    }
 }
 
 /// `<layer>=<name>=<test>`, where a name has `+` for each space.
@@ -692,6 +781,17 @@ fn answer(rule: &str, case: &str) -> String {
         ("R13", "model") => model(words),
         ("R1" | "R13", "stage") => stage(words),
         ("R13", "prop") => prop(words.next().expect("a prop case names its inputs")),
+        ("R1", "joined") => {
+            let results: Vec<Status> = words.map(joined_rule).collect();
+            let names = results.iter().map(|result| name(*result).into());
+            let words: Vec<String> = [exit_code(&results).to_string()]
+                .into_iter()
+                .chain(names)
+                .collect();
+            words.join(" ")
+        }
+        ("R1", "systems" | "system") | ("R2", "systems" | "named") => systems(case),
+        ("R6", "joined") => verdict(&words.map(joined_rule).collect::<Vec<_>>()),
         ("R1", "gate") => exit_code(&words.map(status).collect::<Vec<_>>()).to_string(),
         ("R1", "rules") => exit_code(&rules(words)).to_string(),
         ("R1" | "R9", "tool") => tool(words).to_string(),
@@ -743,13 +843,11 @@ fn answer(rule: &str, case: &str) -> String {
             let lines = list(next()).unwrap_or_default().into_iter();
             let lines: Vec<Changed> = lines.map(changed).collect();
             let once = count_once(&command, &lines, &hits(next()));
-            let once = once.iter().map(|(line, times)| format!("{line}:{times}"));
-            match &*once.collect::<Vec<_>>().join(",") {
-                "" => "-".into(),
-                once => once.into(),
-            }
+            hits_word(&once)
         }
-        ("R3" | "R4" | "R9", "coverage") => coverage(words),
+        ("R3" | "R4" | "R9", "coverage") => coverage(words, covered),
+        ("R3", "joined") => joined_reach(words.next().expect("a joined case has a file")),
+        ("R4", "join") => coverage(words, joined_file),
         ("R4", "enough") => {
             let mut next = || words.next().and_then(|word| word.parse().ok());
             let (ran, of) = (next(), next());

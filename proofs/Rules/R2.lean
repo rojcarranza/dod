@@ -1,7 +1,9 @@
 import Rules.R1
 import Rules.Exceptions
--- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.Join
+-- No proof uses these. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
 import Rules.ExceptionCase
+import Rules.JoinCase
 
 /-
 R2: a change is never judged more loosely than main's settings or its own would judge it.
@@ -24,6 +26,8 @@ main's settings, and asks for the tests of main's command, is shown by the sampl
 The mark above a skip or a silenced check is a setting that a change can write itself. So one passes
 only under a whole mark, or where main has as many under the very same mark, and what main holds
 frees none that would pass beside an empty main from being judged.
+Covers `named_systems` in `crates/core/src/join.rs` too: the runs read as pass only when each system
+that main names has one, and each that the change names.
 -/
 open Judge
 
@@ -58,7 +62,11 @@ theorem R2 :
             mainDay ≤ ends ∧ ends ≤ mainDay + mostDays) ∧
     (∀ (change main : List Exception) (mainDay : Nat),
       exceptionsStatus (some (exceptionStates mainDay change [])) = Status.pass →
-        exceptionsStatus (some (exceptionStates mainDay change main)) = Status.pass) := by
+        exceptionsStatus (some (exceptionStates mainDay change main)) = Status.pass) ∧
+    (∀ (mains change : List String) (commit main : Option String) (runs : List SystemRun),
+      systemsStatus (namedSystems mains change) commit main runs = Status.pass →
+        systemsStatus mains commit main runs = Status.pass ∧
+          systemsStatus change commit main runs = Status.pass) := by
   have fine : ∀ states : List ExceptionState, exceptionsStatus (some states) = Status.pass ↔
       ∀ state ∈ states, state.isRefused = false := by
     intro states
@@ -94,7 +102,8 @@ theorem R2 :
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
   refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
-    fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_⟩
+    fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_,
+    fun mains change commit main runs passed => ?_⟩
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)
@@ -178,3 +187,16 @@ theorem R2 :
     cases isOld
     · exact alone
     · split <;> simp_all [ExceptionState.isRefused]
+  · have fewer : ∀ some : List String, (∀ system ∈ some, system ∈ namedSystems mains change) →
+        systemsStatus some commit main runs = Status.pass := by
+      intro some within
+      unfold systemsStatus at passed ⊢
+      split at passed
+      · rename_i all
+        rw [Bool.and_eq_true, List.all_eq_true] at all
+        rw [ite_eq_left]
+        rw [Bool.and_eq_true, List.all_eq_true]
+        exact ⟨all.1, fun system member => all.2 system (within system member)⟩
+      · contradiction
+    exact ⟨fewer mains fun system member => by simp [namedSystems, member],
+      fewer change fun system member => by simp [namedSystems, member]⟩

@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use dod_core::{Age, Status, done, exit_code, rule_status, score};
+use dod_core::{Age, Status, done, rule_status, score, system_code};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::covered_lines::CoveredLines;
 use crate::github::Answer;
 use crate::issues::{self, Issue, Wait};
 use crate::proven_merge::Standing;
@@ -23,7 +24,7 @@ pub struct Fix {
 }
 
 /// Named in the report, and no reason to refuse.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listed {
     pub saw: String,
     pub write: String,
@@ -59,6 +60,8 @@ pub struct Check {
     pub looser: usize,
     /// Findings that main has too, each with its place in the change.
     pub older_findings: Vec<String>,
+    /// The changed lines that wait for `dod join`.
+    pub lines: Option<CoveredLines>,
 }
 
 impl Check {
@@ -83,6 +86,7 @@ impl Check {
             listed: Vec::new(),
             looser: 0,
             older_findings: Vec::new(),
+            lines: None,
         }
     }
 
@@ -126,7 +130,7 @@ pub fn timed<T>(work: impl FnOnce() -> T) -> (T, (u64, u64)) {
 }
 
 /// The result of each rule that was checked, in the order of its first check.
-pub fn results(checks: &[Check]) -> Vec<(&'static str, Status)> {
+pub fn results<'c>(checks: impl IntoIterator<Item = &'c Check>) -> Vec<(&'static str, Status)> {
     let mut rules: Vec<(&str, Vec<Status>)> = Vec::new();
     for check in checks {
         match rules.iter_mut().find(|(rule, _)| *rule == check.rule) {
@@ -140,10 +144,17 @@ pub fn results(checks: &[Check]) -> Vec<(&'static str, Status)> {
         .collect()
 }
 
-/// What the gate counts: one result for each rule.
+/// What the gate counts: one result for each rule, but for the checks that wait for `dod join`.
 pub fn code(checks: &[Check]) -> u8 {
-    let results: Vec<Status> = results(checks).iter().map(|(_, s)| *s).collect();
-    exit_code(&results)
+    let systems = |check: &Check| match &check.waits {
+        Some(Wait::Join(systems)) => Some(systems.len()),
+        _ => None,
+    };
+    let judged = results(checks.iter().filter(|check| systems(check).is_none()));
+    let judged: Vec<Status> = judged.iter().map(|(_, status)| *status).collect();
+    let left: Vec<usize> = checks.iter().filter_map(systems).collect();
+    let named = left.iter().min().copied().unwrap_or_default();
+    system_code(&judged, left.len(), named)
 }
 
 /// What a run knows beside its checks.
@@ -171,7 +182,8 @@ pub struct Report {
     pub commit: Option<String>,
     pub main: Option<String>,
     pub uncommitted: bool,
-    /// `static` for a run of the first stage alone, which is no gate.
+    /// `static` for a run of the first stage alone, which is no gate, and `joined` for what
+    /// `dod join` made of the runs on several systems.
     pub stages: String,
     pub checks: Vec<CheckEntry>,
     pub rules: Vec<Rule>,
@@ -199,7 +211,7 @@ pub struct Report {
 }
 
 /// An issue may be edited after a commit named it, so the report says which text was judged.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GithubIssue {
     pub number: u64,
     /// `None` where dod could not read the text.
@@ -214,7 +226,7 @@ pub struct NewestRelease {
     pub tag: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct CheckEntry {
     pub rule: String,
     pub layer: Option<String>,
@@ -234,6 +246,12 @@ pub struct CheckEntry {
     pub fix: Option<Fix>,
     pub listed: Vec<Listed>,
     pub older_findings: Vec<String>,
+    /// The changed lines that this run left to `dod join`, which judges those of every system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<CoveredLines>,
+    /// The systems whose runs gave this, in a report of `dod join` where not all of them did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub systems: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -245,18 +263,30 @@ pub struct Rule {
     pub met_when: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct ScoreEntry {
     pub met: usize,
     pub of: usize,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Unjudged {
     pub language: String,
     pub lines: u64,
     /// Of the non-blank lines of all tracked code.
     pub share_percent: u64,
+}
+
+/// The status that a report wrote in words.
+pub fn status(result: &str) -> Option<Status> {
+    let all = [
+        Status::Pass,
+        Status::Fail,
+        Status::DoesNotApply,
+        Status::NotRun,
+        Status::Stated,
+    ];
+    all.into_iter().find(|status| word(*status) == result)
 }
 
 fn word(status: Status) -> &'static str {
@@ -272,15 +302,7 @@ fn word(status: Status) -> &'static str {
 impl Report {
     pub fn new(run: Run, checks: Vec<Check>, tag: Option<&str>) -> Self {
         let judged = results(&checks);
-        let results: Vec<Status> = judged.iter().map(|(_, status)| *status).collect();
-        let named = |keep: fn(Status) -> bool| {
-            judged
-                .iter()
-                .filter(|(_, status)| keep(*status))
-                .map(|(rule, _)| rule.to_string())
-                .collect::<Vec<_>>()
-        };
-        let score = score(&results);
+        let is_left = checks.iter().any(|check| check.lines.is_some());
 
         let total: u64 = run.lines.values().sum();
         let mut judged_languages: Vec<String> = checks
@@ -303,21 +325,7 @@ impl Report {
             })
             .collect();
 
-        let rules = standard::rules()
-            .into_iter()
-            .map(|rule| Rule {
-                result: judged
-                    .iter()
-                    .find(|(judged, _)| *judged == rule.name)
-                    .map_or("unchecked", |(_, status)| word(*status))
-                    .into(),
-                rule: rule.name,
-                asks: rule.asks.into(),
-                met_when: rule.met_when.into(),
-            })
-            .collect();
-
-        Self {
+        let mut report = Self {
             dod: env!("CARGO_PKG_VERSION").into(),
             newest_release: NewestRelease {
                 this_dod: match run.standing.age {
@@ -333,16 +341,13 @@ impl Report {
             main: run.main,
             uncommitted: run.uncommitted,
             stages: if run.only_static { "static" } else { "all" }.into(),
-            verdict: if done(&results) { "done" } else { "not done" }.into(),
-            left: named(|status| !done(&[status])),
-            score: ScoreEntry {
-                met: score.met,
-                of: score.of,
-            },
-            does_not_apply: named(|status| status == Status::DoesNotApply),
+            verdict: String::new(),
+            left: Vec::new(),
+            score: ScoreEntry::default(),
+            does_not_apply: Vec::new(),
             languages_judged: judged_languages,
             unjudged,
-            rules,
+            rules: Vec::new(),
             issues: issues::all(&checks),
             waiting: issues::waiting(&checks),
             checks: checks.into_iter().map(entry).collect(),
@@ -356,11 +361,42 @@ impl Report {
             tag: tag.map(String::from),
             last_line: match run.code {
                 0 if run.only_static => "the first stage passes. The gate is `dod check`",
+                0 if is_left => "this system passes. The gate is `dod join`, over every system",
                 0 => "pass",
                 _ => "refused",
             }
             .into(),
-        }
+        };
+        report.judge(&judged);
+        report
+    }
+
+    /// Sets all that follows from the result of each rule.
+    pub fn judge(&mut self, judged: &[(&str, Status)]) {
+        let results: Vec<Status> = judged.iter().map(|(_, status)| *status).collect();
+        let named = |keep: fn(Status) -> bool| {
+            let kept = judged.iter().filter(|(_, status)| keep(*status));
+            kept.map(|(rule, _)| rule.to_string()).collect()
+        };
+        let score = score(&results);
+        self.verdict = if done(&results) { "done" } else { "not done" }.into();
+        self.left = named(|status| !done(&[status]));
+        self.score = ScoreEntry {
+            met: score.met,
+            of: score.of,
+        };
+        self.does_not_apply = named(|status| status == Status::DoesNotApply);
+        let rules = standard::rules().into_iter().map(|rule| Rule {
+            result: judged
+                .iter()
+                .find(|(judged, _)| *judged == rule.name)
+                .map_or("unchecked", |(_, status)| word(*status))
+                .into(),
+            rule: rule.name,
+            asks: rule.asks.into(),
+            met_when: rule.met_when.into(),
+        });
+        self.rules = rules.collect();
     }
 
     pub fn json(&self) -> String {
@@ -401,5 +437,7 @@ fn entry(check: Check) -> CheckEntry {
         fix: check.fix,
         listed: check.listed,
         older_findings: check.older_findings,
+        lines: check.lines,
+        systems: Vec::new(),
     }
 }
