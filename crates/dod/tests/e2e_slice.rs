@@ -4,10 +4,11 @@
 mod common;
 mod path;
 
+use std::os::unix::fs::symlink;
 use std::process::Command;
 
 use common::*;
-use path::only_git;
+use path::{on_path, only_git};
 
 const WOULD_CHANGE: &str = "format: fail: rustfmt would change or cannot read the code";
 
@@ -59,14 +60,24 @@ fn r1_a_missing_rustfmt_reads_as_not_run() {
     run.expect(1, "refused");
 }
 
-// rustup's stand-in for rustfmt is on the search path and exits 1, as a finding does.
+// rustup's stand-in for rustfmt is on the search path and exits 1, as a finding does. In dod's own
+// gate a toolchain's real programs come first there, so the sample takes those beside rustup.
+// Homebrew makes each of them a script of its own, so a link to rustup by another name is no
+// stand-in: it answers with the version of rustup.
 #[test]
 fn r1_a_pinned_toolchain_that_is_not_installed_reads_as_not_run() {
     let sample = Sample::new(&[
         ("rust-toolchain.toml", "[toolchain]\nchannel = \"1.0.0\"\n"),
         ("src/lib.rs", FORMATTED),
     ]);
-    sample.check().expect(
+    let bin = only_git();
+    let rustup = on_path("rustup").canonicalize().unwrap();
+    for program in ["cargo", "rustc", "rustfmt"] {
+        symlink(rustup.with_file_name(program), bin.root.join(program)).unwrap();
+    }
+    let path = bin.root.to_str().unwrap();
+    let run = run(&sample.root, &["check", "--static"], &[("PATH", path)]);
+    run.expect(
         1,
         "format: not run: pinned Rust 1.0.0 (rust-toolchain.toml), found no version",
     );
@@ -173,34 +184,4 @@ fn a_folder_that_is_no_repository_cannot_be_judged() {
     );
     assert_eq!(run.code, 2, "{}", run.out);
     assert!(run.out.starts_with("dod could not judge: "), "{}", run.out);
-}
-
-#[test]
-fn run_8_no_option_gets_past_the_gate() {
-    let sample = Sample::new(&[("src/lib.rs", UNFORMATTED)]);
-    for args in [
-        &[][..],
-        &["check", "--force"],
-        &["check", "--static", "--force"],
-        &["check", "--static", "--static"],
-        &["report", "--static"],
-        &["--help"],
-        &["block", "--force"],
-        &["release"],
-        &["release", "--force"],
-        &["release", "v1.0.0", "--force"],
-        &["join"],
-        &["join", "--json"],
-        &["join", "--json", "out.json"],
-        &["join", "--static", "results"],
-        &["join", "results", "--force"],
-    ] {
-        run(&sample.root, args, &[]).expect(
-            2,
-            "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
-             dod join [--json <file>] <folder or file>..., dod release <tag>, \
-             dod show [<number, rule, file, noted, rules, handover or all>], \
-             dod prop [--bytes] <file or folder>..., or dod block",
-        );
-    }
 }

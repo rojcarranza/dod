@@ -65,7 +65,7 @@ One fault in roj's own tests came up. 7 tests of its registry fail when Git sits
 ## Fill
 
 Only the property layer was missing. Eleven properties were written with proptest 1.12, each from a sentence that roj's comments or documents already promise.
-Ten are in [roj_core_props.rs](roj_core_props.rs), and one runs the real program, in [roj_cli_props.rs](roj_cli_props.rs). Both compile only inside roj's crates.
+Ten are in [roj_core_props.md](roj_core_props.md), and one runs the real program, in [roj_cli_props.md](roj_cli_props.md). Both compile only inside roj's crates.
 Eight pass and three fail. The whole layer takes about 4 seconds.
 
 | Property that fails | What it means |

@@ -1,3 +1,8 @@
+# A property of roj's program
+
+The trial wrote this Rust, as [the trial's page](README.md#fill) says. It compiles only inside roj's crates, so no build of dod reads it.
+
+```rust
 //! Intent: trial property tests through the real program, for the pilot of dod's testing standard.
 //! Layer: property, end to end.
 #![cfg(unix)]
@@ -21,3 +26,4 @@ proptest! {
         prop_assert!(matches!(code, Some(0..=9)), "{:?}: {}", code, String::from_utf8_lossy(&out.stderr));
     }
 }
+```
