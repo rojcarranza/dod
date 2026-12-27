@@ -301,8 +301,8 @@ coverage  1 to fix
 3 of 3  mise.toml
   asks: Tests run the lines that a change adds or edits.
   met when: the unit, integration and property tests ran at least 95% of the changed lines of \
-code. A line that no run reached counts as untested, whatever mark it carries. An end-to-end test \
-that the gate ran counts for its own lines and for no other.
+code. A line that no run reached counts as untested, whatever mark it carries. An end-to-end, \
+fuzz, smoke or contract test that the gate ran counts for its own lines and for no other.
   saw: no tracked pin file names an exact cargo-llvm-cov version, found {notes}
   cause: the coverage check counts only from the cargo-llvm-cov release that the project pins
   write: `cargo-llvm-cov = \"{notes}\"` under `[tools]` in mise.toml, and commit it

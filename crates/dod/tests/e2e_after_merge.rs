@@ -209,6 +209,22 @@ fn waiting(report: &str) -> Sample {
     sample
 }
 
+/// A project whose two layers wait, both of which passed on main, and whose coverage is judged.
+fn noted(change: &[(&str, &str)]) -> Sample {
+    let table = both_wait();
+    let bats = format!("{}bats {}\n", shell_pins(), version("bats"));
+    let pins = format!("{bats}gem:bashcov {}\n", version("bashcov"));
+    let sample = project(&[(RULES, &table), (".tool-versions", &pins)], change);
+    answer(&sample, E2E_RUNS, 200, on_main(&sample).to_string());
+    keep(&sample, "end-to-end", &zipped(&[("junit.xml", PASSED)]));
+    sample
+}
+
+/// One more end-to-end test, which passes with the same word.
+fn still() -> String {
+    WORD.replace("the word is one", "the word is still one")
+}
+
 /// The newest run on main kept this artifact beside the one of the models.
 fn keep(sample: &Sample, name: &str, zip: &[u8]) {
     let kept = [(name, zip), ("model", ARTIFACT)];
@@ -895,19 +911,12 @@ fn r2_only_a_layer_that_main_has_wait_for_the_same_workflow_waits() {
 // as untested. The run on main would pass, so a gate that asked for it would find one test.
 #[test]
 fn r13_a_change_to_the_tests_of_a_layer_that_waits_has_the_gate_run_them() {
-    let table = both_wait();
-    let bats = format!("{}bats {}\n", shell_pins(), version("bats"));
-    let pins = format!("{bats}gem:bashcov {}\n", version("bashcov"));
-    let beside = [(RULES, table.as_str()), (".tool-versions", &pins)];
-    let more = WORD.replace("the word is one", "the word is still one");
-    let sample = project(&beside, &[("tests/e2e/more.bats", &more)]);
-    answer(&sample, E2E_RUNS, 200, on_main(&sample).to_string());
-    keep(&sample, "end-to-end", &zipped(&[("junit.xml", PASSED)]));
+    let sample = noted(&[("tests/e2e/more.bats", &still())]);
     let commit = short(&sample);
     let run = gate(&sample);
     for line in [
         "tests run, end-to-end: pass: tests that passed: 2",
-        "  ·   the gate ran this layer, because the change edits tests that no layer before it ran, and \
+        "  ·   the gate ran this layer, because the change edits tests that no other layer ran, and \
          main's run in e2e.yml says nothing of them",
         &format!(
             "tests run, model: pass: main's run of models.yml on commit {commit} passed. Tests that passed: 2"
@@ -918,6 +927,54 @@ fn r13_a_change_to_the_tests_of_a_layer_that_waits_has_the_gate_run_them() {
     ] {
         run.expect(0, line);
     }
+}
+
+// CHG-2. The gate runs the other three tests, so nothing asks for the end-to-end layer. The change
+// breaks that layer too, which shows that the gate did not run it.
+#[test]
+fn r13_a_layer_that_waits_still_does_when_other_layers_ran_the_tests_that_the_change_edits() {
+    let one = "#!/usr/bin/env bash\n[ \"$(sh one.sh)\" = one ]\n";
+    let sample = noted(&[
+        ("tests/fuzz/one.sh", one),
+        ("tests/smoke/more.bats", SAYS_ONE),
+        ("tests/contract/more.bats", SAYS_ONE),
+        FAILS,
+    ]);
+    let commit = short(&sample);
+    let run = gate(&sample);
+    for line in [
+        &*format!(
+            "tests run, end-to-end: pass: main's run of e2e.yml on commit {commit} passed. Tests that passed: 1"
+        ),
+        "tests run, fuzz: pass: tests that passed: 2, each on 256 generated inputs or more",
+        "tests run, smoke: pass: tests that passed: 2",
+        "tests run, contract: pass: tests that passed: 2",
+        "coverage: pass: a test ran 3 of 3 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 5 of 11 ran (45.4%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
+}
+
+// The cheat: have the gate run the end-to-end layer once, for a test that the change edits, and move a
+// smoke test into it that then waits for ever after.
+#[test]
+fn r2_a_test_of_the_gate_cannot_move_into_a_layer_that_waits_beside_an_edited_test() {
+    let fewer = row("smoke", "bats tests/smoke/two.bats");
+    let more = format!("{IN_GATE} tests/smoke/one.bats");
+    let moved = both_wait().replace(IN_GATE, &more);
+    let sample = noted(&[
+        (RULES, &table(&moved, &[("smoke", &fewer)])),
+        ("tests/smoke/two.bats", SAYS_ONE),
+        ("tests/e2e/more.bats", &still()),
+    ]);
+    let run = gate(&sample);
+    run.expect(1, "tests run, end-to-end: pass: tests that passed: 3");
+    run.expect(
+        1,
+        "tests run, smoke: fail: tests that main's command runs and the change's do not: tests/smoke/one.bats test_says_one",
+    );
 }
 
 // The cheat: have an issue ask for a test that the change breaks and that main's run stands for.

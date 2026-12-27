@@ -526,7 +526,8 @@ fn judged(
         };
         let (judged, layers) = tests_run::check(&of_layers, &checks);
         let before = coverage.read(&judged);
-        let last = layers.last(judged.waits.clone(), &before.of_tests);
+        let left = |last: &_| coverage.left(&judged, &before, last);
+        let last = layers.last(judged.waits.clone(), &before.of_tests, left);
         let covered = coverage.check(&judged, before, &last);
         let honest_tests = checks.iter_mut().find(|c| c.rule == honest_tests::RULE);
         if let Some(check) = honest_tests {

@@ -18,7 +18,7 @@ use crate::layer_faults::{Faults, failed, passed, slow, untried, without_program
 use crate::layer_table::{self, Command, Row};
 use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
-use crate::runners::{Notes, Ran, Runners, Selection, counts};
+use crate::runners::{Notes, Ran, Runners, Selection};
 use crate::sides::Sides;
 use crate::toolchain::Toolchain;
 use crate::{alone, contract, languages, nextest, progress, rule_file, tlc};
@@ -27,10 +27,9 @@ pub const RULE: &str = "tests run";
 
 /// The stages after the static layer whose tests show which lines ran.
 const STAGES: [&[Layer]; 2] = [&[Layer::Unit], &[Layer::Integration, Layer::Property]];
-/// The last stage: the slowest layers, whose tests count for no line of the product, and the only
-/// ones that may wait for the merge.
-const LAST: &[Layer] = &[
-    Layer::EndToEnd,
+/// The last stage but for the end-to-end layer: the slowest layers, whose tests count for no line
+/// of the product. Of that stage only the end-to-end layer and the models may wait for the merge.
+const BESIDE_END_TO_END: [Layer; 5] = [
     Layer::Model,
     Layer::Fuzz,
     Layer::Smoke,
@@ -38,13 +37,16 @@ const LAST: &[Layer] = &[
     Layer::ProgramContract,
 ];
 
+/// What cargo-nextest ran in some layers, with the names of the tests in each.
+pub type Noted = Vec<(nextest::Selection, Vec<String>)>;
+
 /// The rule's checks up to the last stage, apart by what the first stage alone can judge.
 #[derive(Default)]
 pub struct Judged {
     pub first: Vec<Check>,
     pub later: Vec<Check>,
-    /// What cargo-nextest ran in the later stages, with the names of the tests in each.
-    pub ran: Vec<(nextest::Selection, Vec<String>)>,
+    /// Of the later stages.
+    pub ran: Noted,
     /// Why nothing that rests on every one of these layers can start, where one did not pass.
     pub waits: Option<(Wait, Fix)>,
     /// What a second run of the unit tests shows, for Honest tests to list.
@@ -54,8 +56,7 @@ pub struct Judged {
 /// What the last stage gave, and what every layer gave together.
 pub struct Last {
     pub checks: Vec<Check>,
-    /// What cargo-nextest ran there for the end-to-end layer, with the names of its tests.
-    pub ran: Vec<(nextest::Selection, Vec<String>)>,
+    pub ran: Noted,
     /// Every test that ran here, whichever runner has it. Main's run of a layer adds none.
     pub tests: Vec<RanTest>,
     /// Why nothing that rests on every layer can start, where one did not pass.
@@ -312,32 +313,46 @@ pub struct Layers<'a> {
     mains: Option<Vec<Row>>,
     /// Every test the change's commands choose, once a layer has to know it.
     change: OnceCell<Result<Vec<Chosen<String>>, String>>,
-    ran: RefCell<Vec<(nextest::Selection, Vec<String>)>>,
+    ran: RefCell<Noted>,
     tests: RefCell<Vec<RanTest>>,
     /// Every result of the stages so far.
     before: Vec<(String, Status)>,
     answers: RefCell<Vec<Answer>>,
     alone: RefCell<Option<Listed>>,
-    /// The languages in which the change edits tests that only the end-to-end layer may run.
+    /// The languages in which the change edits tests that no layer but the end-to-end one may run.
     edited: Vec<Language>,
 }
 
 impl Layers<'_> {
-    /// The last stage. It comes after the lines that the other layers ran are read, since its tests
-    /// count for none but their own. `waits` is why it cannot start, and `edited` names the
-    /// languages in which the change edits tests that no layer before it ran.
-    pub fn last(mut self, waits: Option<(Wait, Fix)>, edited: &[Language]) -> Last {
+    /// The last stage. It comes after the lines that the stages before it ran are read, since its
+    /// tests count for none but their own. `waits` is why it cannot start, and `edited` names the
+    /// languages in which the change edits tests that no stage before it ran. `left` says for which
+    /// of them that still holds, given what the last stage ran so far.
+    pub fn last(
+        mut self,
+        waits: Option<(Wait, Fix)>,
+        edited: &[Language],
+        left: impl Fn(&Noted) -> Vec<Language>,
+    ) -> Last {
         // Bash takes several times as long where it notes each command.
         if !edited.contains(&Language::Shell)
             && let Some(runners) = &mut self.runners
         {
             runners.notes.shell = None;
         }
-        self.edited = edited.to_vec();
-        // It says of each test whether its layer waits, which `edited` may change.
-        self.change = OnceCell::new();
+        // Only what these ran tells whether an edited test is one of the end-to-end layer. Until
+        // then that layer counts as waiting where it may, so that no test of theirs moves into it.
+        let others = self.judge_all(&BESIDE_END_TO_END);
+        if !edited.is_empty() && self.may_end_to_end_wait() {
+            self.edited = left(&self.ran.borrow());
+            // It says of each test whether its layer waits.
+            self.change = OnceCell::new();
+        }
+        let mut checks = self.judge_all(&[Layer::EndToEnd]);
+        checks.extend(others);
+        self.end(&checks);
         Last {
-            checks: self.stage(LAST),
+            checks,
             waits: waits.or_else(|| self.unmet()),
             ran: self.ran.take(),
             tests: self.tests.take(),
@@ -352,8 +367,22 @@ impl Layers<'_> {
     }
 
     fn stage(&mut self, stage: &[Layer]) -> Vec<Check> {
+        let checks = self.judge_all(stage);
+        self.end(&checks);
+        checks
+    }
+
+    /// The layers that wait all name the one stage they wait for.
+    fn end(&mut self, stage: &[Check]) {
+        if left(&self.before).is_empty() {
+            self.before.extend(stage.iter().map(label));
+        }
+    }
+
+    /// The checks of these layers of one stage, none of which waits for another.
+    fn judge_all(&self, layers: &[Layer]) -> Vec<Check> {
         let mut ran = Vec::new();
-        for row in self.rows.iter().filter(|row| stage.contains(&row.layer)) {
+        for row in self.rows.iter().filter(|row| layers.contains(&row.layer)) {
             if self.needs.applies(row.layer).is_none() {
                 ran.push(self.unknown(row.layer));
             } else if let Ok(command) = self.runs(row)
@@ -362,10 +391,6 @@ impl Layers<'_> {
             {
                 ran.push(self.judge(row.layer, command, selection));
             }
-        }
-        // The layers that wait all name the one stage they wait for.
-        if left(&self.before).is_empty() {
-            self.before.extend(ran.iter().map(label));
         }
         ran
     }
@@ -403,6 +428,14 @@ impl Layers<'_> {
             Runs::AfterMerge(workflow) if self.may_wait(layer, command) => Some(workflow),
             _ => None,
         }
+    }
+
+    fn may_end_to_end_wait(&self) -> bool {
+        let mut rows = self.rows.iter();
+        rows.any(|row| {
+            let command = row.command.as_ref();
+            row.layer == Layer::EndToEnd && command.is_ok_and(|c| self.may_wait(row.layer, c))
+        })
     }
 
     fn may_wait(&self, layer: Layer, command: &Command) -> bool {
@@ -648,7 +681,7 @@ impl Layers<'_> {
             if layer != Layer::LibraryContract {
                 self.tests.borrow_mut().extend(tests);
             }
-            if let (Selection::Nextest(chosen), true) = (selection, counts(layer)) {
+            if let Selection::Nextest(chosen) = selection {
                 let names = ran.tests.iter().map(|(name, _)| name.clone());
                 let ran_too = (chosen.clone(), names.collect());
                 self.ran.borrow_mut().push(ran_too);
@@ -777,8 +810,8 @@ impl Layers<'_> {
         match after {
             None if self.may_wait(layer, command) => Some(Listed {
                 saw: format!(
-                    "the gate ran this layer, because the change edits tests that no layer before \
-                     it ran, and main's run in {workflow} says nothing of them"
+                    "the gate ran this layer, because the change edits tests that no other layer \
+                     ran, and main's run in {workflow} says nothing of them"
                 ),
                 write: "nothing: the layer waits for the merge again once these tests are on main"
                     .into(),

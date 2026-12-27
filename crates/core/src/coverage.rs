@@ -90,9 +90,9 @@ pub fn count_once(command: &Command, changed: &[Changed], hits: &Hits) -> Hits {
     once
 }
 
-/// The hits that count for a file, out of those before the end-to-end layer ran and those after it. A
-/// line of the product may not lean on that layer, which may wait for the merge. The layer's own
-/// tests have no other that could run them.
+/// The hits that count for a file, out of those before the last stage ran and those after it. The
+/// product's lines count for the stages before it alone (CHG-2), since its end-to-end layer may wait
+/// for the merge. The tests of the last stage have no other that could run them.
 pub fn counted(is_test: bool, before: &Hits, after: &Hits) -> Hits {
     if is_test { after } else { before }.clone()
 }

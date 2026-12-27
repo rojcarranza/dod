@@ -89,8 +89,8 @@ fn r4_94_of_100_changed_lines_refuse_whatever_the_settings_say() {
         "SimpleCov.configure do\n  add_filter 'never'\n  minimum_coverage 0\nend\n",
     ));
     let (run, report) = with_json(&scripts(&change), &["check"]);
-    // main has 19 lines of code, of which 13 run: the tests of the last stage count for none of them,
-    // and an end-to-end test counts only for a change to it.
+    // main has 19 lines of code, of which 13 run: a test of the last stage counts for none but its own
+    // lines, and only where the change edits it.
     let saw = "a test ran 94 of 100 changed lines of code (94.0%), and the target is 100%. Of the \
                whole project's, 107 of 119 ran (89.9%)";
     for line in [
@@ -258,32 +258,68 @@ fn chg_2_an_end_to_end_test_that_ran_counts_for_its_own_lines() {
     }
 }
 
-// That layer may wait for the merge, so no line of the product may lean on it.
+// CHG-2. dod asks a project for these tests too, and could else take none in.
 #[test]
-fn chg_2_a_script_that_only_an_end_to_end_test_reaches_counts_as_untested() {
-    let script = "#!/usr/bin/env bash\nbash trim.sh \"$1\"\n";
-    let leans = STAYS[0].1.replace("bash trim.sh", "./leans.sh");
+fn chg_2_a_fuzz_smoke_or_contract_test_that_ran_counts_for_its_own_lines() {
+    let quiet = "\
+#!/usr/bin/env bash
+said=$(bash trim.sh \"$(tr -d '\\0')\" 2>&1 >/dev/null)
+[ -z \"$said\" ]
+";
+    let stays = "\
+@test \"a text with no space stays as it is\" {
+	run bash trim.sh a
+	[ \"$output\" = a ]
+}
+";
     let run = gate(&scripts(&[
-        ("leans.sh", script),
-        ("tests/e2e/helper.bash", &leans),
-        STAYS[1],
+        ("tests/fuzz/quiet.sh", quiet),
+        ("tests/smoke/stays.bats", stays),
+        ("tests/contract/stays.bats", stays),
     ]));
-    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
-    run.expect(1, &format!("{REACHES}leans.sh 2"));
-    run.refuses(1, &["coverage"]);
+    for line in [
+        "tests run, fuzz: pass: tests that passed: 2, each on 256 generated inputs or more",
+        "tests run, smoke: pass: tests that passed: 2",
+        "tests run, contract: pass: tests that passed: 2",
+        // Two lines of each. main has 19, of which 13 run before that stage.
+        "coverage: pass: a test ran 6 of 6 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 19 of 25 ran (76.0%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
 }
 
-// It runs in the same stage. The requirement names end-to-end tests alone.
+// CHG-2 counts the product's lines for the unit, integration and property layers alone. Each test here
+// reaches a script that no other test does, and its own lines count.
 #[test]
-fn chg_2_a_smoke_test_counts_for_no_line_beside_an_end_to_end_test_that_does() {
-    let smoke = STAYS[1].1.replace("load helper", "load ../e2e/helper");
+fn chg_2_a_script_that_only_a_test_of_the_last_stage_reaches_counts_as_untested() {
+    let script = "#!/usr/bin/env bash\nbash trim.sh \"$1\"\n";
+    let starts = |name: &str| {
+        format!("@test \"{name} starts\" {{\n\trun bash {name} a\n\t[ \"$output\" = a ]\n}}\n")
+    };
     let run = gate(&scripts(&[
-        STAYS[0],
-        STAYS[1],
-        ("tests/smoke/stays.bats", &smoke),
+        ("end.sh", script),
+        ("fuzzed.sh", script),
+        ("smoked.sh", script),
+        ("agreed.sh", script),
+        ("tests/e2e/starts.bats", &starts("end.sh")),
+        (
+            "tests/fuzz/starts.sh",
+            "#!/usr/bin/env bash\nbash fuzzed.sh \"$(tr -d '\\0')\" >/dev/null\n",
+        ),
+        ("tests/smoke/starts.bats", &starts("smoked.sh")),
+        ("tests/contract/starts.bats", &starts("agreed.sh")),
     ]));
-    run.expect(1, "tests run, smoke: pass: tests that passed: 2");
-    run.expect(1, &format!("{REACHES}tests/smoke/stays.bats 1, 4 to 5"));
+    for line in [
+        "tests run, end-to-end: pass: tests that passed: 2",
+        "tests run, fuzz: pass: tests that passed: 2, each on 256 generated inputs or more",
+        "tests run, smoke: pass: tests that passed: 2",
+        "tests run, contract: pass: tests that passed: 2",
+        &format!("{REACHES}agreed.sh 2; end.sh 2; fuzzed.sh 2; smoked.sh 2"),
+    ] {
+        run.expect(1, line);
+    }
     run.refuses(1, &["coverage"]);
 }
 

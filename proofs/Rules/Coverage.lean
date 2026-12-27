@@ -68,8 +68,8 @@ def countOnce (command : Command) (changed : List Changed) (hits : Hits) : Hits 
       ((if command.sharesLast then [(command.last, command.times hits)] else []) ++
         hits.filter (fun hit => !command.isWithin hit.1))
 
-/-- The hits that count for a file: those before the end-to-end layer ran, or for a file of tests
-alone those after it. -/
+/-- The hits that count for a file: those before the last stage ran, or for a file of tests alone
+those after it. -/
 def counted (isTest : Bool) (before after : Hits) : Hits := if isTest then after else before
 
 structure Covered where
