@@ -112,10 +112,20 @@ jobs:
               sed 's/&/\&amp;/g; s/</\&lt;/g' |
               awk '{ size += length($0) + 1 } size <= 30000; size > 30000 && !cut++ { print "..." }'
           }
+          # A comment on GitHub has room for about 105 letters, and cuts off what a line has more.
+          wrap() {
+            awk '{
+              while (length($0) > 100 && match(substr($0, 1, 100), / [^ ]*$/) > 12) {
+                print substr($0, 1, RSTART - 1)
+                $0 = "           " substr($0, RSTART + 1)
+              }
+              print
+            }'
+          }
           {
             echo "<!-- dod -->"
             echo "<pre>"
-            text
+            text | wrap
             echo "</pre>"
             echo "<details><summary>The whole report</summary><pre>"
             text all
