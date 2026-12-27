@@ -39,13 +39,12 @@ The guard below is one npm package with no dependency and no install script.
 
 ## Workflow files
 
-zizmor 1.31.1 and actionlint 1.7.12 read the three workflows.
+zizmor 1.31.1 and actionlint 1.7.12 read the two workflows.
 
 | Tool | Found |
 |---|---|
 | actionlint | Nothing |
 | zizmor | One high: `plan-first.yml` named `actions/checkout` by a tag that can move. A change of its own names it by its commit |
-| zizmor | One low: `test.yml` installs bashcov outside a lockfile. Read and left: the workflow compares each file's checksum first |
 
 Every other action in the workflows stands by its commit, and each job names only the rights it needs.
 
