@@ -24,6 +24,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
 | GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
+| The jobs of GitHub Actions, and the actions that the workflow names by their commits | That each result file reaches `dod join` as `dod check` wrote it, on the system it names |
 | A workflow of the project on main, for a layer that runs after the merge | That the reports it kept are those of the layer's own tests, run with the pinned tools on the commit GitHub names |
 | The registries a project's packages come from | That a package is what the project means it to be |
 | The computer dod runs on | That the tools are what they say they are, and that nothing outside the project changes them, such as cargo's configuration in the home folder |
@@ -42,7 +43,6 @@ A report that says "with uncommitted changes" judged something other than the co
 
 | Rule | Built in piece |
 |---|---|
-| Proven merge, for a job that was skipped or never ran | 16 |
 | Documents, dependencies, workflow files, agent guard | After the first version |
 
 The pieces are those of the [build plan](BUILD-PLAN.md).
@@ -88,7 +88,10 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Lint, types | Code behind a feature that is off, or behind a `cfg` for another system |
 | Lint, types | A Rust file that no build reads. It is listed |
 | Lint, types | A build script or a macro that changes the files or the tools while they run |
-| Proven merge | A required check on GitHub that does not run dod. The report names the checks a merge needs, and piece 16 gives the gate's check its name |
+| Proven merge | A required check on GitHub that does not run dod. The report names the checks a merge needs, and the gate's is `gate` in [the workflow to copy](../standard/gate.yml) |
+| Proven merge | A change that replaces the gate's workflow by one that passes, since GitHub runs the change's own file. Where dod still runs, it lists the edited workflow |
+| Proven merge | A test or build script of the change that writes over the result file of its own job, or puts another program in dod's place for the steps after it |
+| Proven merge | A result of another build of dod, since every one before the first release calls itself 0.0.0. The workflow builds one commit of dod in every job |
 | Proven merge | A merge rule that some people may bypass, since GitHub shows that only to who may change it |
 | Proven merge | A main that moves on after dod asked. Only GitHub's own merge rule can hold that back |
 | Types | An error that shows only when the program is linked |

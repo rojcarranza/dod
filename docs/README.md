@@ -8,7 +8,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | Document | What it holds |
 |---|---|
 | [usage.md](usage.md) | How to set up a project, and each option |
-| [standard/](../standard/) | Each rule's words, as the report quotes them, and the block for a project's rule file |
+| [standard/](../standard/) | Each rule's words, as the report quotes them, the block for a project's rule file, and the workflow that runs the gate on GitHub |
 | [pass-leaves-out.md](pass-leaves-out.md) | What dod trusts, what it does not check yet and which faults it can miss |
 
 ## How dod is planned and built

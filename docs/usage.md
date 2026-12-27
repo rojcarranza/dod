@@ -86,6 +86,23 @@ For Shell:
 - The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
 - A line of the product that only a test of another layer reaches, such as an end-to-end or a fuzz test, counts as untested. The lines of that test itself count once the gate ran it.
 
+### Several systems
+
+A project that has to work on both Linux and macOS says so in a line above its table:
+
+```markdown
+## Test layers
+
+Systems: linux, macos
+```
+
+- One commit then has to pass on every system named, by main or by the change. So no change can leave a system out for itself.
+- `dod check` judges the system it runs on. It leaves the coverage of the changed lines open, since each system runs lines that the others cannot.
+- `dod join <file or folder>...` reads the files that `dod check --json <file>` wrote on each system, and gives the one answer. It counts a changed line as run when any system ran it, and refuses when a system has no passing result for the checked-out commit.
+- [The workflow for GitHub](#8-put-the-gate-on-github) does both.
+
+More: [the results of several systems](design/checks.md#several-systems).
+
 ### Property tests in Shell
 
 A property test in Shell is a script that starts with `#!` and may be started (`chmod +x`).
@@ -301,6 +318,30 @@ fn reads_a_pipe() {
 
 More: [skips](design/checks.md#honest-tests), and [what silences a check](design/checks.md#exceptions).
 
+## 8. Put the gate on GitHub
+
+[`standard/gate.yml`](../standard/gate.yml) is a workflow to copy.
+It runs `dod check` on each system for every pull request. Then its job `gate` runs `dod join`, which is the one check a merge has to need.
+
+1. Copy the file to `.github/workflows/gate.yml`.
+2. Write a commit of dod after `DOD:`, as dod has no release yet. `git ls-remote https://github.com/rojcarranza/dod HEAD` prints the newest.
+3. Keep the systems of your `Systems:` line under `matrix`. With no such line, keep one.
+4. The job installs what `rust-toolchain.toml` and `mise.toml` pin. Add a step for anything else your tests need.
+5. Open a pull request, so that GitHub learns the name of the check.
+6. In the project's settings on GitHub, add a branch ruleset for the default branch. Turn on "Restrict deletions", "Block force pushes" and "Require status checks to pass", add the check `gate` from GitHub Actions, and turn on "Require branches to be up to date before merging". Leave the bypass list empty.
+
+GitHub then refuses to merge a change that failed on any system, whose job was skipped or cancelled, or that lacks part of main.
+[A trial project](https://github.com/rojcarranza/dod-gate-trial/pulls) holds a pull request for each of these.
+
+- The report and its score stand in the summary of the run, and in one comment on the pull request that each run brings up to date. A pull request from a fork or from Dependabot gets the summary alone, since GitHub lets its run write nothing.
+- GitHub runs the workflow file that the change itself holds. So a change can replace the gate and keep its name, and dod cannot refuse that. A change that edits a workflow is one to read before you merge it. When dod still runs, it lists that change.
+- main gets no run of its own, because each commit there has passed as part of its pull request.
+- A badge follows the newest run of the gate, of whichever pull request:
+
+```markdown
+[![gate](https://github.com/<owner>/<project>/actions/workflows/gate.yml/badge.svg)](https://github.com/<owner>/<project>/actions/workflows/gate.yml)
+```
+
 ## Read the report
 
 On a terminal, `dod check` opens what there is to fix as a full-screen list:
@@ -354,9 +395,9 @@ Only you can read it, and secrets are left out of it.
 | Option | For | What it does |
 |---|---|---|
 | `--static` | `dod check` | Refuses only on the rules that need neither a test nor GitHub |
-| `--json <file>` | `dod check`, `dod report` | Also writes the report as JSON, to a file outside the project |
+| `--json <file>` | `dod check`, `dod join`, `dod report` | Also writes the report as JSON, to a file outside the project |
 
-`dod check` and `dod release` exit 0 on a pass, 1 on a refusal and 2 when dod could not judge.
+`dod check`, `dod join` and `dod release` exit 0 on a pass, 1 on a refusal and 2 when dod could not judge.
 `dod prop` exits 0 when every script held for every input, 1 when one did not or none was there, and 2 when it could not start.
 `dod report` prints the same report as `dod check` and never exits 1.
 `dod show` exits 0, and 2 when there is no report yet or no such part.
