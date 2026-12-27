@@ -78,7 +78,7 @@ OSPS IDs name requirements of the OpenSSF security baseline. A removed ID is not
 | ID | Control | Held by | Backed by | Done by |
 |---|---|---|---|---|
 | M1 | No code file over 1,000 lines, with a warning from 500. | gate | The idea; pylint's default of 1,000; SwiftLint errors at 1,000; agentready: no file over 1,000 | dod counts lines |
-| M2 | Function length is held by the linter's own rule. Where no linter has one, as for Shell, dod counts a function's lines itself, as the owner answered on Dec 22, 2026. | gate | The idea; clippy, ruff, SwiftLint and golangci-lint each ship one | the linter, or dod's own count |
+| M2 | Function length is held by the linter's own rule. Where no linter has one, as for Shell, dod counts a function's lines itself, as the owner answered on Dec 22, 2026. **Dec 26, 2026:** dod counts Swift's too, because SwiftLint's rule passes over computed properties. | gate | The idea; clippy, ruff, SwiftLint and golangci-lint each ship one | the linter, or dod's own count |
 
 ### Secrets
 
@@ -155,7 +155,7 @@ In already: unit, component, integration, contract, where declared, end-to-end, 
 |---|---|---|---|
 | A test with each fix | OpenSSF's silver badge requires tests for at least 50% of the bugs fixed in the last six months. The owner's test rules ask for one too. | Every project | T12, new. A fix that changes code and no test is listed. Today's baseline passes: 26 of its 26 fixes changed a test file. |
 | The gate on the merged result | GitHub's documents: checks "may fail after you merge your branch if there are incompatible changes with the base branch". The [model](prototype/model/README.md) found the same. | Every project | X5, changed. A branch must hold all of main before it merges. |
-| Fuzz and property tests | Scorecard rates missing fuzzing a medium risk. Go has fuzzing built in, and Hypothesis does it for Python. | Every project, since Dec 19 | T13. Fuzzing of outside input was a command inside the property layer. Since Dec 22, 2026 a fuzz test is required where a project reads outside input. `[NEEDS CLARIFICATION: the property-testing tool for Swift. No credible library was found; the design picks one]` |
+| Fuzz and property tests | Scorecard rates missing fuzzing a medium risk. Go has fuzzing built in, and Hypothesis does it for Python. | Every project, since Dec 19 | T13. Fuzzing of outside input was a command inside the property layer. Since Dec 22, 2026 a fuzz test is required where a project reads outside input. **Dec 26, 2026:** for Swift no library is required: a test takes a list of seeds, as [decision 0009](decisions/0009-swift-tools.md) records. |
 | Race and memory checks | OpenSSF's silver badge requires a dynamic check for languages without memory safety. Go's race detector is one flag. | Go with goroutines, or unsafe Rust | T9, as a flag on the test command. |
 | Data from the last release | No source read for this requires it. It is the proposer's addition. | One that keeps users' data | T9. One test opens a file the last release saved. |
 | Starting what ships | Google calls it a deployment configuration test: if the real thing starts, the test passes. | One that ships an app or a package | T10 covers it when the end-to-end test runs the built product. Since Dec 22, 2026 a smoke test that starts what ships is required of such a project. |
@@ -236,8 +236,8 @@ The program's own jobs, 13 in the full design and 6 in the first version the own
 | Keep lists of old findings for tools that have none | no | Cut. Judging only the changed lines does the same job, and coverage needs that code anyway. |
 | Compare whole-project coverage with main | no | Cut. It mostly catches a deleted test, so the report lists deleted tests instead. |
 | Write files with a command named apply | no | Cut. The [model](prototype/model/README.md) shows the loop ends whoever writes, so the agent can write and the program can only check. |
-| Store a proof of each passed gate | no | Waits for the first private project, as chosen in question 16. A public project does not need it. |
-| Hold guard rules of its own | no | Waits. cc-safety-net refuses destructive commands and secret reads already. The guard's other rules are dod's own: one that refuses a push without a proof joins with the first private project, and controls G2 to G4 wait with the Agent guard rule, which is later. |
+| Store a proof of each passed gate | no | Waits for the first private project, as chosen in question 16. A public project does not need it. **Dec 26, 2026:** piece 35 builds it. |
+| Hold guard rules of its own | no | Waits. cc-safety-net refuses destructive commands and secret reads already. The guard's other rules are dod's own: one that refuses a push without a proof joins with the first private project (**Dec 26, 2026:** piece 35, as `dod guard`), and controls G2 to G4 wait with the Agent guard rule, which is later. |
 | Run a change's new or changed tests against main's code (T15) | no | Waits. It is a report, and adds a job after the first version. |
 | Load the owner's pack | no | Waits. The owner chose plug-ins in question 17, so this becomes the largest job: it loads code, and keeps a form stable for it. |
 
@@ -313,3 +313,13 @@ Seven parts of Rattle's checking process and fourteen ideas from blood joined th
 - **The release:** its controls start from the five things that a program can check (REL-1).
 
 The other additions bind dod's own repository, its report or its skill, and change no control.
+
+## Swift and private projects, added on Dec 26, 2026
+
+The owner chose to start both once the roj pilot has begun, and PraiseLineup, a private Swift app, is the first project of both.
+They are no part of the first version.
+
+| Control | What it means now |
+|---|---|
+| T9, T13, L1 to L3 and M2 | Swift is judged with Apple's tools and SwiftLint, dod counts its function lines, and its property tests need no library ([decision 0009](decisions/0009-swift-tools.md)). |
+| W1 and W2 | A private project's proof is stored in the clone, and `dod guard` refuses a push of a branch whose newest commit has none. The report lists the ways round it ([decision 0010](decisions/0010-private-proof.md)). |

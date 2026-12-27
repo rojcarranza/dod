@@ -56,10 +56,19 @@ A Check is run from the root of the repository.
 | [x] | 27 | The names scan answers no fork, removed by piece 28 | 21 | none | none | independent | Nothing: the owner dropped the scan ([decision 0007](decisions/0007-drop-the-scan-for-the-owners-names.md)) |
 | [x] | 28 | Drop the scan for the owner's names | 27 | none | `cargo nextest run --workspace --locked`, and `git grep DOD_NAMES -- . ':!docs'` finds nothing | normal | No workflow, script or sample of the scan is left, and the requirements, design and README no longer ask for it |
 | [ ] | 29 | Someone else's project | 25 | none | `dod check` of the released dod in a clone of a public project by another person | independent | A dated reading of the standard, the program and the skill finds no tool, person or address that only the owner has. The released dod judges a Rust or Shell project by another person with no change to dod, whether it passes or refuses. dod's documents hold the record of both |
+| [ ] | 30 | Swift pins, format, lint, types and function length | 26 | R1, R2, R5, R9 | `e2e swift`, `proofs` | independent | swift-format, SwiftLint and the compiler judge a Swift project as piece 4 judges a Rust one. A toolchain one version off reads as not run, and a project that needs Xcode reads as not run on Linux, never as does not apply. A computed property over 100 lines is a long function, and `.build` folders are left out of the lint |
+| [ ] | 31 | Swift test layers: unit, integration and property | 8, 30 | R1, R9, R13 | `e2e swift_layers`, `proofs` | independent | Passed tests are counted from `swift test` and from Xcode's result bundle, never from an exit code. A property test runs the saved seeds first, gives the same cases from one seed, and fails when it ran too few |
+| [ ] | 32 | Swift skips, honest tests and exceptions | 10, 31 | R2, R7, R9, R15 | `e2e swift_exceptions`, `proofs` | independent | Each Swift skip, a cancelled test included, expected failure, retry setting and silenced check refuses or is listed as its match in Rust |
+| [ ] | 33 | Coverage of changed lines: Swift | 11, 31 | R3, R4, R9 | `e2e swift_coverage`, `proofs` | independent | 94% refuses and 95% passes, a line in an `#if` block that the build left out counts as untested, a file the parser cannot read leaves the rule not run, and package code that only an app test runs counts as run |
+| [ ] | 34 | Swift end-to-end, fuzz, smoke and contract tests | 17, 18, 31 | R1, R2, R9, R13 | `e2e swift_kinds`, `proofs` | independent | UI tests are the end-to-end layer, fuzz inputs come from dod's seeds, a named test starts the built app, and a published package is compared with main's |
+| [ ] | 35 | The stored proof and the push guard | 26 | R16, R17 | `e2e guard`, `proofs` | independent | A passed check of a clean commit stores a proof in the clone. A push hook that runs `dod guard` refuses a branch whose newest commit has a missing, failed or partial proof or another commit's, and the project's own hook rules keep working |
+| [ ] | 36 | Private projects: what GitHub does not hold | 13, 17, 35 | R1, R9, R13 | `e2e private`, `proofs` | independent | dod reads GitHub with a token and reads as not run without one. Proven merge passes only with the guard set up, the report lists each way round and each commit on main with no proof, and a layer after the merge is read from its own stored proof |
+| [ ] | 37 | Attack Swift and private support, then release it | 32, 33, 34, 36 | none | `cargo nextest run --workspace`, and the release workflow's dry run | independent | Each new rule has its cheat sample, agents on another model have tried to pass a faulty change, the skill and the hand-over cover Swift and private projects, the page on what a pass leaves out is current, and the release is out after the owner's yes |
 | [x] | 38 | The issue list: readable output, the arrow keys and `dod show` | 9 | none | `e2e show`, `e2e terminal`, `e2e report` | normal | On a terminal, `dod check` opens every issue in a full-screen list that the arrow keys move through, leaves a numbered list grouped by rule behind, and names the check that runs while it works. `dod show` opens an issue, a rule, a file or the whole of the last report. Anywhere else the whole report prints, with nothing cut or colored. No sample's result, score or exit code changes, and no secret is in the list, in `dod show` or in the kept report |
 | [x] | 39 | An end-to-end test counts for its own changed lines | 11, 12, 17 | R3, R4, R9, R13 | `e2e coverage`, `e2e shell_coverage`, `e2e after_merge`, `proofs` | normal | A change that adds an end-to-end test in Rust or in bats passes Coverage once the gate ran that test. A line of the product that only an end-to-end test reaches still counts as untested, also where the product keeps its code in a folder of tests. A layer set to run after the merge runs in the gate for a change to its tests that no other layer runs |
 | [x] | 40 | A fuzz, smoke or contract test counts for its own changed lines | 18, 39 | R3, R4, R9, R13 | `e2e coverage`, `e2e shell_coverage`, `e2e after_merge`, `proofs` | normal | A change that adds a fuzz, smoke or contract test in Rust or in Shell passes Coverage once the gate ran that test. A line of the product that only such a test reaches still counts as untested. An end-to-end layer set to run after the merge still waits when the change edits only tests that other layers run |
 | [x] | 41 | A sample takes no folder that an earlier run left | 1 | none | `e2e slice` | normal | A test run that is killed leaves its sample folders behind, and a later run may get its process id. A sample made where such a folder or its GitHub answers stand takes another name, so it neither fails nor reads the old answers |
+| [ ] | 42 | The PraiseLineup pilot begins | 37 | none | `dod check` in a clone of PraiseLineup | normal | PraiseLineup has its six layers, its push guard has refused a planted fault, and dod holds the record where each verdict is reviewed |
 | [x] | 43 | The editor opens at the line when its path has a space | 38 | none | `e2e terminal` | normal | `EDITOR` and `VISUAL` hold a command that a shell reads, so a path with a space in it stands in quotes there. With such a path, `o` in the issue list opens the file at its line, as it does with any other path |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
@@ -67,10 +76,10 @@ dod judges the format of a whole project, and shfmt would change both today.
 It changes those two files alone, because the check refuses a change to itself beside any other file, and it marks no row.
 Their behavior stays the same, and they then differ in layout from the copies in the skill they came from.
 
-Piece 26 changes roj in pull requests of roj's own.
-dod's pull request for it holds the record.
+Piece 26 changes roj in pull requests of roj's own, and piece 42 changes PraiseLineup in the same way.
+dod's pull request for each holds the record.
 Piece 29 changes nothing in the other person's project and posts nothing there.
-The pull requests of pieces 25, 26 and 29 hold documents alone, because what they show exists only after a release or a merge.
+The pull requests of pieces 25, 26, 29 and 42 hold documents alone, because what they show exists only after a release or a merge.
 A fault found on the way is a new piece here, added with documents alone before it is fixed.
 
 ## Order
@@ -122,6 +131,22 @@ flowchart TB
   p17 --> p39 --> p22
   p18 --> p40[40 Fuzz, smoke, contract tests' own lines]
   p39 --> p40 --> p22
+  p26 --> p30[30 Swift static] --> p31[31 Swift layers]
+  p8 --> p31
+  p31 --> p32[32 Swift exceptions]
+  p31 --> p33[33 Swift coverage]
+  p31 --> p34[34 Swift other tests]
+  p10 --> p32
+  p11 --> p33
+  p17 --> p34
+  p18 --> p34
+  p26 --> p35[35 Proof and guard] --> p36[36 Private projects]
+  p13 --> p36
+  p17 --> p36
+  p32 --> p37[37 Attack and release]
+  p33 --> p37
+  p34 --> p37
+  p36 --> p37 --> p42[42 PraiseLineup pilot]
 ```
 
 ## Where each requirement is built
@@ -131,39 +156,41 @@ flowchart TB
 | RUN-1 | 1, 3, 15 |
 | RUN-2 | 1, 3 |
 | RUN-3 | 3, 16, 25 |
-| RUN-4 | 1, 2, 13, 14, 17, 38 |
+| RUN-4 | 1, 2, 13, 14, 17, 36, 38 |
 | RUN-5 | 1, 2 |
-| RUN-6 | 2 |
+| RUN-6 | 2, 30 |
 | RUN-7 | 8 |
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
-| SET-2 | 2 |
-| SET-3, SET-4 | 4, 5, 6, 10 |
+| SET-2 | 2, 30 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30 |
 | SET-5 | 7 |
-| SET-6 | 8, 9, 17 |
-| SET-7 | 18 |
-| CHG-1 | 4, 5, 6, 10 |
-| CHG-2 | 11, 12, 16, 39, 40 |
-| CHG-3 | 11, 12, 16 |
-| CHG-4, CHG-5, CHG-7 | 10 |
+| SET-6 | 8, 9, 17, 31, 34, 36 |
+| SET-7 | 18, 34 |
+| CHG-1 | 4, 5, 6, 10, 30, 32 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40 |
+| CHG-3 | 11, 12, 16, 33 |
+| CHG-4, CHG-5, CHG-7 | 10, 32 |
 | CHG-6 | 14 |
 | MRG-1, MRG-2 | 16, 22 |
-| MRG-3 | 13 |
+| MRG-3 | 13, 36 |
+| MRG-4, MRG-5 | 35 |
+| MRG-6 | 36 |
 | REL-1 | 15, 24 |
 | RPT-1, RPT-8 | 3, 38, then each rule's piece, finished at 18 |
 | RPT-4 | 3, 15 |
 | RPT-6 | 3 |
 | RPT-7 | 3, 4 |
-| RPT-2, RPT-3 | 19 |
+| RPT-2, RPT-3 | 19, 37 |
 | RPT-5 | 3, 16 |
-| RPT-9 | 3, 23 |
-| SKL-1 to SKL-4 | 20 |
+| RPT-9 | 3, 23, 36, 37 |
+| SKL-1 to SKL-4 | 20, 37 |
 | OPN-1 | 29 |
 | OPN-2 | 22, 24, 25 |
 | OPN-3 | 7 |
 | TST-1, TST-2 | 1, then every piece |
-| TST-3 | Every piece, checked whole in 23 |
-| TST-4, TST-5, TST-6 | 23, then before each release |
+| TST-3 | Every piece, checked whole in 23 and 37 |
+| TST-4, TST-5, TST-6 | 23 and 37, then before each release |
 | TST-7 | 1, then every piece that names a rule |
 
 ## Milestones
@@ -172,7 +199,8 @@ flowchart TB
 |---|---|---|
 | Alpha | The owner, on dod itself | Piece 22 is done: dod's own gate holds its main |
 | Beta | The owner, on roj | Pieces 25 and 26 are done |
-| 1.0, the first version | Anyone | Every condition of section 7 of the [requirements](PRD.md) holds: each requirement's proof is linked, 30 real changes in a row got a right verdict, the roj pilot has no gap left and the owner says so |
+| Swift and private projects | The owner, on PraiseLineup | Pieces 30 to 37 and 42 are done. No part of the first version |
+| 1.0, the first version | Anyone | Every condition of section 7 of the [requirements](PRD.md) holds: each requirement of the first version has its proof linked, 30 real changes in a row got a right verdict, the roj pilot has no gap left and the owner says so |
 
 ## Steps only the owner can do
 
@@ -186,10 +214,13 @@ flowchart TB
 | Allow the required check on roj's main | Piece 26 |
 | Merge past GitHub's rule, only where [decision 0005](decisions/0005-when-only-the-last-release-refuses.md) applies | After piece 25 |
 | Say that the first version is done | 1.0 |
+| Allow the release that holds Swift and private projects to be published | Piece 37 |
+| Give dod a token that can only read PraiseLineup | Piece 42 |
+| Allow the guard in PraiseLineup's push hook, and the planted fault | Piece 42 |
 
 ## Cut first
 
-Every requirement of section 6 is part of the first version, so none of them is marked.
+Every requirement of section 6 is part of the first version but MRG-4 to MRG-6, which join with Swift and private projects. None is marked.
 These two come from the design alone, and cutting one changes the design in a pull request with documents alone.
 
 - ~ The comment on the pull request that dod keeps up to date. The job's summary holds the same report.

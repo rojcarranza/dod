@@ -16,6 +16,7 @@ On Dec 25, 2026 seven parts of Rattle's checking process and fourteen ideas from
 They came after that approval, so they needed a second one, and the owner gave it by merging the pull request that added them.
 The owner later dropped one of those parts, the scan for the owner's own names ([decision 0007](decisions/0007-drop-the-scan-for-the-owners-names.md)).
 On Dec 25, 2026 the owner settled which tests count for coverage and when Python joins if dod is written in it, and approved the wording of RUN-3, SET-5 and section 11.
+On Dec 26, 2026 the owner moved the start of Swift and of private projects forward to the roj pilot, and section 12 says what changed. The owner approves it by merging the pull request that holds it.
 A `[NEEDS CLARIFICATION]` marker in this document now names a point the design settles, and section 11 lists each one.
 
 ## 1. The problem
@@ -138,21 +139,24 @@ The other is the release: a version and a tag, a changelog entry, release notes,
 The standard does not hold their controls yet, so what each of the two refuses and what it lists is left to the design.
 
 The first version serves Rust, Shell and the language dod itself is written in.
-Swift joins after the first version, with PraiseLineup as its first project, as the owner answered on Dec 22, 2026.
-It runs on macOS and Linux.
+Swift and private projects are no part of it.
+Their pieces start once the roj pilot has begun, as the owner chose on Dec 26, 2026, and PraiseLineup, a private Swift app, is the first project of both.
+Before that choice, Swift waited until the first version was done.
+dod runs on macOS and Linux, and a Swift project that needs Xcode is judged on macOS alone.
 
-| Check | Rust | Shell |
-|---|---|---|
-| Format | rustfmt | shfmt |
-| Lint | clippy | shellcheck |
-| Types and build | the compiler | does not apply: Shell has none |
-| Tests | cargo-nextest | bats |
-| Coverage | cargo-llvm-cov | kcov or bashcov, the design picks |
-| Function length | clippy | dod's own count |
+| Check | Rust | Shell | Swift |
+|---|---|---|---|
+| Format | rustfmt | shfmt | swift-format, from the toolchain |
+| Lint | clippy | shellcheck | SwiftLint |
+| Types and build | the compiler | does not apply: Shell has none | the compiler |
+| Tests | cargo-nextest | bats | `swift test` and `xcodebuild` |
+| Coverage | cargo-llvm-cov | kcov or bashcov, the design picks | llvm-cov and Xcode's coverage |
+| Function length | clippy | dod's own count | dod's own count |
 
 The table names the tools that [research.md](research.md) found for each check, and the design confirms each pick.
 No tool was found that measures the length of a Shell function.
 The owner answered on Dec 22, 2026 that dod then counts it itself, as it already counts a file's lines, so a missing tool never makes a check read as not applying.
+The Swift column joined on Dec 26, 2026. SwiftLint's own rule for function length passes over computed properties, so dod counts Swift functions too ([decision 0009](decisions/0009-swift-tools.md)).
 
 All six test layers are required since Dec 19, 2026, and this table predates that.
 `[NEEDS CLARIFICATION: the property tool for each first language, and how the model checker is pinned. The standard cites proptest for Rust and names no tool for Shell]`
@@ -188,6 +192,7 @@ In the From column, a question with no place named is one of the decisions in [i
 
 Each requirement starts as "not built".
 The pull request that builds one changes its state here and links the proof.
+A state of "built" says what is built for Rust and Shell. The pieces for Swift and private projects add to it.
 
 ### The program
 
@@ -195,7 +200,7 @@ The pull request that builds one changes its state here and links the proof.
 |---|---|---|---|---|
 | RUN-1 | Every check reads as pass, fail, does not apply, not run or stated. A check passes, or is set aside as not applying, only on proof dod can verify. Each rule names the condition under which it does not apply, and dod tests that condition itself on the project's tracked files. A rule that names no condition always applies. A line the project writes about itself is never proof, and neither is a missing tool. A project with no code of its own is judged on the rules that still apply, such as secrets. | Sample: one for each result, a rule set aside on its condition, and a project that holds only documents. | Idea, vision, question 8 in section 12 | built: [samples](../crates/dod/tests/e2e_slice.rs), [samples](../crates/dod/tests/e2e_report.rs), [a stated line](../crates/dod/tests/e2e_release.rs) and [the test layers](../crates/dod/tests/e2e_layers.rs) |
 | RUN-2 | A gate refuses when a check it holds reads fail or not run. Stated never counts as met. | Sample: a missing tool, a failing check, a stated claim. | Idea | built: [samples](../crates/dod/tests/e2e_slice.rs), [samples](../crates/dod/tests/e2e_report.rs), [a stated claim](../crates/dod/tests/e2e_release.rs) and the test layers in [Rust](../crates/dod/tests/e2e_layers.rs) and [Shell](../crates/dod/tests/e2e_shell_layers.rs), and [after the merge](../crates/dod/tests/e2e_after_merge.rs) |
-| RUN-3 | The same commit, tools, system, version of the standard and answers from the host give the same report on any computer. One commit gets one verdict: every system the project names must pass on the host, and a fail on any of them refuses the change. An agent's run before a push covers only the system it runs on. | Sample: two computers with macOS and two with Linux. Each pair's reports differ only in times. Host trial: a change that passes on one named system and fails on another. | Idea, question 12, question 10 in section 12 | partly built: [two checkouts of one commit on one computer](../crates/dod/tests/e2e_report.rs), [the checksum of each answer from the host](../crates/dod/tests/e2e_host.rs) and [of the text of an issue](../crates/dod/tests/e2e_report.rs), [a sample](../crates/dod/tests/e2e_files.rs) of a filter that rewrites a file on one computer, and samples of a shell's own settings for [the tests](../crates/dod/tests/e2e_shell_layers.rs) and for [their coverage](../crates/dod/tests/e2e_shell_coverage.rs), [samples](../crates/dod/tests/e2e_shell_layers.rs) of the inputs of `dod prop`, and of a change that passes on one system and fails on another, in [samples](../crates/dod/tests/e2e_join.rs) and [on GitHub](https://github.com/rojcarranza/dod-gate-trial/pull/7) |
+| RUN-3 | The same commit, tools, system, version of the standard and answers from the host give the same report on any computer. One commit gets one verdict: every system the project names must pass on the host, and a fail on any of them refuses the change. An agent's run before a push covers only the system it runs on. In a private project, Proven merge also reads the clone's push hook and stored proofs, so it can differ between computers. | Sample: two computers with macOS and two with Linux. Each pair's reports differ only in times. Host trial: a change that passes on one named system and fails on another. | Idea, question 12, question 10 in section 12 | partly built: [two checkouts of one commit on one computer](../crates/dod/tests/e2e_report.rs), [the checksum of each answer from the host](../crates/dod/tests/e2e_host.rs) and [of the text of an issue](../crates/dod/tests/e2e_report.rs), [a sample](../crates/dod/tests/e2e_files.rs) of a filter that rewrites a file on one computer, and samples of a shell's own settings for [the tests](../crates/dod/tests/e2e_shell_layers.rs) and for [their coverage](../crates/dod/tests/e2e_shell_coverage.rs), [samples](../crates/dod/tests/e2e_shell_layers.rs) of the inputs of `dod prop`, and of a change that passes on one system and fails on another, in [samples](../crates/dod/tests/e2e_join.rs) and [on GitHub](https://github.com/rojcarranza/dod-gate-trial/pull/7) |
 | RUN-4 | It calls no model and asks no question. It judges with no typed input, and reads keys only after the verdict, on a terminal, to move through the list of issues. | Sample: with the network off and no input, only the checks that read the host read as not run. Sample: the keys on a terminal of its own, where the exit code is that of the verdict. | Idea, and the owner's answer of Dec 26, 2026 on the keys | partly built: [samples](../crates/dod/tests/e2e_slice.rs), [samples](../crates/dod/tests/e2e_host.rs) and [samples](../crates/dod/tests/e2e_asked.rs) with the network off, and [the keys](../crates/dod/tests/e2e_terminal.rs) |
 | RUN-5 | It leaves the project's files as they were. | Sample: git reports the same state before and after. | Question 14 | built: [samples](../crates/dod/tests/e2e_slice.rs), and [samples](../crates/dod/tests/e2e_lint.rs) of a link out of the project and of the temporary folder |
 | RUN-6 | A tool that is missing or differs from its pin reads as not run, with both versions named. | Sample: a tool one version off. | Question 12 | built: [samples](../crates/dod/tests/e2e_pins.rs), and samples of the [Shell tools](../crates/dod/tests/e2e_shell.rs), [cargo-nextest](../crates/dod/tests/e2e_layers.rs), [bats](../crates/dod/tests/e2e_shell_layers.rs), [cargo-llvm-cov](../crates/dod/tests/e2e_coverage.rs), [bashcov](../crates/dod/tests/e2e_shell_coverage.rs), [TLC](../crates/dod/tests/e2e_after_merge.rs) and [cargo-semver-checks](../crates/dod/tests/e2e_kinds.rs) |
@@ -230,9 +235,12 @@ The pull request that builds one changes its state here and links the proof.
 
 | ID | Requirement | Shown by | From | State |
 |---|---|---|---|---|
-| MRG-1 | One command is the gate. The agent runs it before a push, and the host runs the same one on the pull request, on each system the project names. The host requires one check, which covers the gate's job on each of those systems. A skipped job in that scope fails the check, because [GitHub reports a skipped job as a success](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions). | Host trial: a pull request whose gate was skipped on one named system. Real run: the agent's report and the host's report for the same system show the same results. Coverage is the one exception where a project names more than one system, because the host judges it on every system's run together, as CHG-2 says. | Control W1, question 10 in section 12, blood 9 in section 13 | partly built: [samples](../crates/dod/tests/e2e_join.rs), [the workflow](../standard/gate.yml), and trials on GitHub of a system [with no job](https://github.com/rojcarranza/dod-gate-trial/pull/8), of [a job that skipped the gate](https://github.com/rojcarranza/dod-gate-trial/pull/9) and of [a cancelled run](https://github.com/rojcarranza/dod-gate-trial/pull/10). dod's own pull requests come later |
+| MRG-1 | One command is the gate. The agent runs it before a push, and on a public project the host runs the same one on the pull request, on each system the project names. A private project has no run on the host, and MRG-4 to MRG-6 hold it. The host requires one check, which covers the gate's job on each of those systems. A skipped job in that scope fails the check, because [GitHub reports a skipped job as a success](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions). | Host trial: a pull request whose gate was skipped on one named system. Real run: the agent's report and the host's report for the same system show the same results. Coverage is the one exception where a project names more than one system, because the host judges it on every system's run together, as CHG-2 says. | Control W1, question 10 in section 12, blood 9 in section 13 | partly built: [samples](../crates/dod/tests/e2e_join.rs), [the workflow](../standard/gate.yml), and trials on GitHub of a system [with no job](https://github.com/rojcarranza/dod-gate-trial/pull/8), of [a job that skipped the gate](https://github.com/rojcarranza/dod-gate-trial/pull/9) and of [a cancelled run](https://github.com/rojcarranza/dod-gate-trial/pull/10). dod's own pull requests come later |
 | MRG-2 | On a public project the host refuses to merge a change that failed, or a branch that lacks part of main. | Host trial: a failing change, a branch behind main, and two changes that pass alone and fail together. Model: main always passes. | Model, question 14, proposal 1 in section 12 | partly built: trials on GitHub of [a failing change](https://github.com/rojcarranza/dod-gate-trial/pull/6), of [a branch behind the one it goes to](https://github.com/rojcarranza/dod-gate-trial/pull/11) and of [two changes that fail only together](https://github.com/rojcarranza/dod-gate-trial/pull/12), and [the model](prototype/model/README.md). dod's own pull requests come later |
 | MRG-3 | The report reads the host's merge rule and lists what is missing from it. On a public GitHub project it reads a ruleset with no sign-in. Classic branch protection, GitHub's older kind of merge rule, needs a sign-in. | Sample: recorded answers with a ruleset, with classic branch protection and with no rule. Real run. `[NEEDS CLARIFICATION: what the report shows for classic branch protection when it has no sign-in]` | Control X5, section 9 | built: [samples](../crates/dod/tests/e2e_host.rs), and a real run on dod in piece 13's pull request |
+| MRG-4 | In a private project, a passed check of a commit with no uncommitted changes stores its proof on the computer: the commit, its tree, the main commit it was judged against, dod's version, each result and the logs' checksums. The proof is written whole or not at all, and no tracked file changes. A layer that runs after the merge stores a proof of its own, which dod reads there instead of a job on the host. A system the project names that did not run reads as not run, so no passing proof is stored, and such a project names one system for now. | Sample: a passed check, a failed one, one with an uncommitted change, one in a linked working copy, and a layer after the merge with and without its proof. | Question 16, and the plan the owner approved on Dec 26, 2026 | not built |
+| MRG-5 | In a private project, `dod guard`, run by git's pre-push hook, refuses a push of a branch whose newest commit has no stored proof of a passed check of that very commit. A proof that is missing, partial, unreadable, of another commit, or holds a result that failed or did not run refuses. A push that deletes a branch, or sends a release tag, passes to the project's own hook rules, which keep working. The guard does not ask whether main moved. A rule for the agent guard refuses an agent's `git push --no-verify`, though not every way round the hook. | Sample: a push with no proof, of the proven commit, of the commit after it, with a partial proof, a delete, a release tag, and a project with a hook of its own. Proof: [R16 and R17](ARCHITECTURE.md#101-rules-to-prove). | Question 16, and the plan the owner approved on Dec 26, 2026 | not built |
+| MRG-6 | A private project's report lists the five ways round its proof: a merge on the website, a push from another computer, a push with the hook turned off, two changes that only fail together, and a proof written by hand. It also names each commit on main whose tree no stored proof on this computer holds, which shows the first four when they put an unchecked tree on main. A proof written by hand does not show. Proven merge passes there only with the guard set up. dod reads the project's issue and main with a token from the computer, reads not run without one, and posts nothing. | Sample: main with a squashed merge of a proven tree, and with a commit no proof holds, a project with and without the guard, and recorded answers with and without a token. Reading: the page of RPT-9. | Question 16, and the plan the owner approved on Dec 26, 2026 | not built |
 
 ### The release
 
@@ -288,17 +296,17 @@ None of them is a rule that a project answers to, so the first version still has
 
 ## 7. When the first version is done
 
-1. Every requirement in section 6 has its proof linked.
+1. Every requirement in section 6 has its proof linked. MRG-4 to MRG-6, and what the other rows ask for Swift, are no part of the first version.
 2. dod's main passes all 14 rules, and a person has read dod against the standard's other four rules and found each one met.
-3. dod is then piloted on a real project and judged on whether it helps that project get ready to ship. roj is the first pilot, as the owner chose on Dec 22, 2026, and PraiseLineup follows with Swift, after the first version. A rule does not leave the standard because a pilot found no fault with it.
-4. dod's repository and the pilot have the host's merge rule, and the host refused a planted fault in each. Both are public projects on GitHub, where the rule can be set. A private pilot waits for the stored proof, which comes after the first version.
+3. dod is then piloted on a real project and judged on whether it helps that project get ready to ship. roj is the first pilot, as the owner chose on Dec 22, 2026, and PraiseLineup follows with Swift once the pieces for Swift and private projects are released, which no longer waits for the first version. A rule does not leave the standard because a pilot found no fault with it.
+4. dod's repository and the pilot have the host's merge rule, and the host refused a planted fault in each. Both are public projects on GitHub, where the rule can be set. A private pilot waits for the stored proof and the push guard, which are no part of the first version.
 5. 30 real changes in a row got a right verdict.
 6. The pilot has no gap at all: every change since it joined passed the gate, and its older gaps are closed too.
 7. The project's owner says so.
 
 Conditions 5 and 6 are the owner's answer to question 21, given on Dec 22, 2026. These meanings came with it:
 
-- A real change is a pull request on dod or on a pilot that changes code and goes through the gate before it merges.
+- A real change is a pull request on dod or on a pilot that changes code and goes through the gate before it merges. dod's own pull requests for Swift and private projects count too.
 - A reviewer checks each verdict against the change. A wrong verdict is a pass that should have refused, or a refusal that should have passed.
 - After a wrong verdict, dod is fixed, a sample with that fault is added, and the count starts again. A wrong pass also gets its row in the record of TST-4.
 - After 30 right verdicts in a row, at most about 1 verdict in 10 is wrong, at 95% confidence. roj merged 31 changes in the 9 days to Dec 20, 2026, so 30 changes take about 10 days at that pace.
@@ -314,16 +322,14 @@ dod's own repository cannot pass that rule until it has a guard, so it gets one 
 |---|---|
 | Four rules: documents (a decision log among them), dependencies, workflow files, and the agent guard | The first version is done. A person reads dod itself against them before the first pilot, as OPN-2 says |
 | A change's new or changed tests run against main's code, control T15 | After the first version, because it adds a job to the program |
-| Private projects: the program stores a proof of each passed gate, and the agent's guard refuses a push without one | The first private project |
 | Packs: an owner's own tools, which may bring plug-ins | After the first version |
-| Swift, then Python, then other languages | Swift is next, with PraiseLineup as its first project. Each other language joins with the first project that uses it. Where the design picks Python for dod itself, Python joins with the first version, ahead of Swift |
+| Python, then other languages | Python follows Swift. Each other language joins with the first project that uses it. Where the design picks Python for dod itself, Python joins with the first version |
 | Windows | The first project that needs it |
 | Seven more kinds of test from the pre-production list: a pass or fail for mutation tests, benchmark tests, performance tests, UI/UX tests, threat modeling, usability tests and penetration tests | After the first version |
 | Agents attack dod's own gate as a repeating job, and not only before a release, as TST-5 says | The first version is done |
 | Projects move over from today's baseline | The owner, once the first version is done |
 
-A private project's report lists the three ways round its proof: a merge on the website, a push from another computer, and two changes that only fail together.
-This is proposal 2 in [idea.md](idea.md), and the owner has not answered it.
+Private projects and Swift left this table on Dec 26, 2026, because their pieces start with the roj pilot. MRG-4 to MRG-6 hold the private ones, and MRG-6 lists five ways round the proof, two more than proposal 2 in [idea.md](idea.md) named.
 
 The idea proposes four limits for a plug-in, as its proposal 3, and the owner has not answered them:
 
@@ -424,6 +430,15 @@ The TLA+ model is extended there whenever the design changes the gate, the loop 
 
 The owner answered every question below on Dec 22, 2026, and approved this document with those answers.
 Nothing in this section is open.
+
+### What changed on Dec 26, 2026
+
+The owner approved a plan for Swift and private projects, and chose when its pieces start. Merging the pull request that holds this approves it here.
+
+| Before | Now | What it gives up |
+|---|---|---|
+| Question 3: Swift joins after the first version. | Its pieces start once the roj pilot has begun. It is still no part of what makes the first version done. | Swift is built on a dod that has not yet shown its 30 right verdicts, and may still change under it. |
+| Question 16 in [idea.md](idea.md): the stored proof comes after the first version. | It starts with the roj pilot, because the first Swift project is private. | The same. |
 
 ### The twelve questions
 

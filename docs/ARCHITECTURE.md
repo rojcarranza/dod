@@ -21,8 +21,9 @@ flowchart LR
 ```
 
 dod reads and reports.
-It writes nothing in the project, commits nothing and pushes nothing.
-Its only writes go to a temporary folder that it removes.
+It changes no file of the project, commits nothing and pushes nothing.
+It writes to a temporary folder that it removes, and keeps the last report in the user's cache folder.
+In a private project it also stores the proof of a passed check in Git's common folder of the clone, where no file is tracked.
 The tools it runs keep caches of their own, such as the packages cargo fetches.
 
 ## 2. Goals and non-goals
@@ -36,7 +37,7 @@ The design adds three:
 
 ## 3. Constraints
 
-- macOS and Linux. Rust and Shell projects. GitHub as the host.
+- macOS and Linux. Rust, Shell and Swift projects, and a Swift project that needs Xcode on macOS alone. GitHub as the host.
 - No model and no question. dod judges with no typed input, and reads keys only once the verdict is there, to move through the list of issues.
 - Existing tools do the checking.
 - Every system a project names must give its own pass.
@@ -45,7 +46,7 @@ The design adds three:
 
 1. **Gather, then judge.** One part of dod runs tools, reads files and asks the host, and turns all of it into facts. A second part turns facts into results and a verdict, and touches nothing outside its arguments.
 2. **Two sides.** Where settings or findings are compared, dod works on two exports: the change, and main's newest commit that the change holds.
-3. **One command is the gate.** `dod check` runs on an agent's computer and on the host. On the host, `dod join` then answers once for every system.
+3. **One command is the gate.** `dod check` runs on an agent's computer and on the host. On the host, `dod join` then answers once for every system. A private project has no run on the host: `dod check` stores a proof, and `dod guard` holds each push to it.
 4. **dod owns the standard.** One release of dod is one version of the standard: the program, the rules' words, the block for the rule file and the skill.
 
 ## 5. Building blocks
@@ -59,7 +60,7 @@ flowchart TB
     render[Report and hand-over]
   end
   cli --> gather --> judge --> render
-  gather --> adapters[Language adapters: Rust, Shell]
+  gather --> adapters[Language adapters: Rust, Shell, Swift]
   adapters --> tools[Pinned tools]
   gather --> host[GitHub API]
   standard[The standard's words and block] --> render
@@ -67,7 +68,7 @@ flowchart TB
 
 | Block | What it does |
 |---|---|
-| Commands | `check` is the gate. `report` prints without refusing. `show` opens a part of the last report, and judges nothing. `join` answers for all systems. `release` checks a tag. `block` prints the standard's block. `prop` runs one test command on many generated inputs. |
+| Commands | `check` is the gate. `report` prints without refusing. `show` opens a part of the last report, and judges nothing. `guard` reads what Git gives a push hook and the stored proofs, and judges nothing anew. `join` answers for all systems. `release` checks a tag. `block` prints the standard's block. `prop` runs one test command on many generated inputs. |
 | Gather | Reads tracked files, both sides' settings and the pins. Runs each tool and keeps its output and its log. Asks the host. |
 | Language adapters | One for each language: which files are its code, which tools check it, how to read their output, and which lines hold executable code. |
 | Judge | Pure functions. It alone decides pass, fail, does not apply, not run or stated, and the verdict. |
@@ -75,6 +76,7 @@ flowchart TB
 
 dod is written in Rust, as [decision 0001](decisions/0001-rust.md) records.
 A language joins as an adapter inside the program.
+The Swift adapter runs Apple's and SwiftLint's tools, as [decision 0009](decisions/0009-swift-tools.md) records.
 A plug-in, after the first version, is a program of its own that reads and writes JSON.
 
 ### 5.1 Code structure
@@ -97,14 +99,14 @@ dod/
 
 | Folder | Building block | Rule its code keeps |
 |---|---|---|
-| `crates/core/` | Judge | R1 to R9 and R13 to R15: it reads no file, clock, environment or network |
-| `crates/dod/` | Commands, gather, adapters, report | R10 to R12 |
+| `crates/core/` | Judge | R1 to R9 and R13 to R16: it reads no file, clock, environment or network |
+| `crates/dod/` | Commands, gather, adapters, report | R10 to R12 and R17 |
 | `standard/` | The standard's words | A release holds the words that match its program |
 | `skill/` | The skill | Its rules, commands and never list are dod's own (SKL-1) |
 
 Structure decision: two crates, so that the compiler keeps the judging code free of input and output, and the Lean cases call it directly.
 One crate was rejected, because nothing would then keep a verdict from reading the clock or a file.
-A crate for each language was rejected while there are two languages.
+A crate for each language was rejected while there are few languages.
 
 ## 6. Main flows
 
@@ -152,6 +154,7 @@ A missing, skipped or cancelled job is a refusal (R11).
 The joining job always runs, because GitHub counts a skipped job as a success.
 With several systems, each job leaves coverage unjudged and writes the executable and hit lines into its result file. `dod join` judges coverage once, over all of them.
 On a computer, such a project's coverage is listed and not refused, the one difference MRG-1 allows.
+A private project has no host run, so there a named system that did not run reads as not run, and no passing proof is stored. Such a project names one system for now.
 A project with one system runs the same job, with one result file.
 
 ### Fixing
@@ -169,11 +172,31 @@ flowchart LR
 With no network the newest release is unknown, and Proven merge reads as not run.
 The report says so, and lists no change to the standard's block, so that an old dod never asks an agent to write it back (R12).
 
+### A push in a private project
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant D as dod
+  participant P as Proofs in the clone
+  participant G as Git
+  participant H as GitHub
+  A->>D: dod check, on a commit with no uncommitted changes
+  D->>P: store the proof of that commit, if the gate passed
+  A->>G: git push
+  G->>D: the pre-push hook runs dod guard
+  D->>P: is there a proof of each pushed branch's newest commit?
+  D-->>G: let it through, or refuse
+  G->>H: the push, when the guard let it through
+  Note over D,H: a later run lists each commit on main that no proof holds
+```
+
 ## 7. Data and interfaces
 
 ### What a project writes
 
-Everything dod reads about a project is in its tracked files.
+Everything a project writes for dod is in its tracked files.
+In a private project dod also reads the clone's push hook and stored proofs, which Git does not track.
 The rule file, `AGENTS.md`, holds the standard's block between two markers, and one table that names the six layers, and the three kinds of test beside them that the project needs:
 
 ```markdown
@@ -199,8 +222,29 @@ Systems: linux, macos
 | contract | `cargo nextest run --test 'contract_*'` | gate |
 ```
 
-A test layer's command starts with a runner dod knows: `cargo nextest`, `cargo semver-checks`, `bats`, `tlc` or `dod prop`.
-Those report how many tests ran, so dod never takes a command's exit code as proof that a test ran.
+A test layer's command starts with a runner dod knows: `cargo nextest`, `cargo semver-checks`, `bats`, `tlc`, `dod prop`, `swift test`, `xcodebuild` or `swift package diagnose-api-breaking-changes`.
+Those report how many tests ran or what they compared, so dod never takes a command's exit code as proof that a test ran.
+A Swift project may name one command that goes before `xcodebuild`, to pick its simulator.
+
+### The stored proof
+
+Only a private project has proofs.
+They live in `dod/` in Git's common folder of the clone, one for each commit, so linked working copies share them and no tracked file changes.
+A proof holds:
+
+| Field | What it is |
+|---|---|
+| Commit and tree | What was judged. The tree finds it again after a squashed merge |
+| Main commit | The commit of main it was judged against |
+| dod's version | The version of the standard it passed |
+| Results | Each check and its result |
+| Logs | The checksum of each log |
+
+`dod check` stores one only when the gate passed and the commit has no uncommitted change.
+A rule that does not apply, and a stated line, do not hold the gate, so they hold no proof back.
+It writes the file whole or not at all, so a run that stops half way leaves no proof.
+A layer that runs after the merge stores a proof of its own, for the commit it ran.
+[Checks](design/checks.md#the-push-guard) says how `dod guard` reads them.
 
 ### The report
 
@@ -239,7 +283,8 @@ The host job installs the newest release of dod, which is the one tool a project
 - **Settings in a change.** A change cannot loosen its own verdict, because main's settings are applied too (R2). [design/checks.md](design/checks.md#settings) says how for each setting.
 - **The host job.** It runs the workflow file of the change. A change can therefore replace the gate's steps and keep the check's name, and dod cannot stop that from inside the run. dod lists a changed gate workflow in the report, and the project's owner reads that difference before merging.
 - **Secrets.** The scanner's findings are reported with file and line, never with the secret.
-- **Network.** dod only reads from the host: main's newest commit, the merge rule, an issue, the newest release and the runs of a layer that runs after the merge. It asks through `curl` ([decision 0008](decisions/0008-curl-asks-the-host.md)), and sends no project content. Cargo asks the registries a project names for a package that the computer does not hold yet.
+- **The push guard.** A stored proof is a file on the computer, which whoever runs dod can write by hand or skip by turning the hook off. [What a pass leaves out](pass-leaves-out.md#a-private-project) lists these ways round.
+- **Network.** dod only reads from the host: main's newest commit, the merge rule, an issue, the newest release and the runs of a layer that runs after the merge. A private project needs a token for this, and without one those checks read as not run. It asks through `curl` ([decision 0008](decisions/0008-curl-asks-the-host.md)), and sends no project content. Cargo asks the registries a project names for a package that the computer does not hold yet.
 - **Accessibility.** The report is plain text, and no result is shown by color alone. The full-screen list opens only on a terminal, and `dod show` gives the same words without it. dod uses no color with `NO_COLOR` set or on a terminal called `dumb`.
 - **Languages of the text.** English.
 
@@ -268,14 +313,17 @@ The samples of TST-1 to TST-3 are the end-to-end layer: each is a throwaway Git 
 | R13 | A test layer with no command, or in which no test ran and passed, always fails. | Lean |
 | R14 | What was asked for passes only when every acceptance line of the change's issue names a test that ran and passed. | Lean |
 | R15 | A skip or silenced check that main lacks refuses when it names no issue or no end date. | Lean |
+| R16 | The guard lets a push through only when the newest commit of each branch it sends has a stored proof of a passed check for that very commit, and a proof it cannot read or that is partial refuses. | Lean |
+| R17 | With several working copies and checks at once, no order of commits, checks and pushes through the guard lets out a branch whose newest commit no check passed. | TLA+ |
 
-R1 to R9 and R13 to R15 are to be proved in Lean on copies of the functions in `crates/core/`, and tied to the shipped program by the same cases run through both, which cannot show that they agree on every input.
-R10 to R12 are checked on the specs in [../proofs/tla/](../proofs/tla/), at the sizes their configs set.
+R1 to R9 and R13 to R16 are to be proved in Lean on copies of the functions in `crates/core/`, and tied to the shipped program by the same cases run through both, which cannot show that they agree on every input.
+R10 to R12 and R17 are checked on the specs in [../proofs/tla/](../proofs/tla/), at the sizes their configs set.
 Each is tied to the program by a replay of the order its broken setup finds:
 
 - R10: refuse a branch that lacks part of main, and a change that main's settings refuse.
 - R11: refuse in `dod join` a system with no passing result for the commit.
 - R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it.
+- R17: refuse in `dod guard` a branch whose newest commit no check passed.
 
 R10 also rests on two settings of GitHub's merge rule, the required check and the up-to-date branch, which dod can read and cannot set.
 Its replay shows what dod answers, not what GitHub then does.
@@ -284,7 +332,8 @@ Its replay shows what dod answers, not what GitHub then does.
 
 1. dod passes its own standard, and its own merge rule refuses a planted fault (OPN-2).
 2. roj is the first pilot, with its own merge rule and a planted fault.
-3. The first version is done as section 7 of the PRD says.
+3. Swift and private projects start once that pilot has begun, and PraiseLineup is their pilot, with its push guard and a planted fault.
+4. The first version is done as section 7 of the PRD says, which Swift and private projects are no part of.
 
 A release that gives wrong verdicts is mended by a newer release, since every project takes the newest.
 Deleting the bad release on GitHub makes the one before it the newest again.
@@ -298,6 +347,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | Two exports of the tree | A list of old findings kept in the project | dod keeps nothing in a project, and a list goes stale |
 | A joining job | A required check for each system | A project would change its merge rule each time it adds a system, and coverage could not be joined |
 | Asking the host for the newest release | A version named in each project | The owner chose the latest version for every project |
+| A stored proof and a push guard for a private project | GitHub's own merge rule, which a paid plan gives a private repository | The owner chose the proof and guard ([decision 0010](decisions/0010-private-proof.md)). The plan can be bought later without undoing them |
 | Lean for the judging code | Tests and properties alone | The owner asks that no rule of this kind reads as met without a proof ([decision 0002](decisions/0002-prove-dods-own-rules.md)) |
 
 ## 13. Risks and open questions
@@ -309,8 +359,20 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | cargo-semver-checks reads what rustdoc writes, whose form changes with each Rust | dod's samples run both on every pull request. A release that cannot read it gives no verdict, so the layer reads as not run and never passes |
 | A wrong list of executable lines refuses a good change, or passes a bad one | Samples on both sides for each kind of line, and the record of wrong verdicts |
 | GitHub's API limits requests with no sign-in | dod uses a token where one is given, in `GH_TOKEN` or `GITHUB_TOKEN`, and a refused request reads as not run |
+| The Swift parser's printed form, and Xcode's result bundle, change with a release | Output dod cannot read makes the check read as not run, never as a pass |
+| A stored proof can be written by hand, and a push can skip the hook | Nothing for the first. The second shows afterwards, when dod compares main's commits with the proofs |
 | The host can be changed or bypassed by its owner | The report shows a missing or weaker merge rule |
 | A change edits the gate's workflow so that dod never runs | Nothing on the host. The owner reads a changed workflow before merging. Running main's workflow on a change's code was rejected, because it gives that code a way into main's caches |
+
+Points left open for the piece that builds them:
+
+| Open point | Piece |
+|---|---|
+| How dod knows how many seeds are saved, which the case count of a Swift property test rests on | 31 |
+| Where a project names the command that picks its simulator, whether that command wraps `xcodebuild` or runs before it, and how main's is held against the change's | 31 |
+| Which files hold Swift's end-to-end, fuzz, smoke and contract tests, whose own changed lines Coverage counts once the gate ran them | 33, 34 |
+| What the Runs column holds in a private project for a layer after the merge, and which command stores that layer's proof | 35, 36 |
+| From which commit on main dod lists unproven commits, a merge that keeps a branch's earlier commits included | 36 |
 
 ## 14. Glossary
 
@@ -321,3 +383,5 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | Listed | Named in the report, and no reason to refuse |
 | Stated | A result that rests only on a line someone wrote |
 | Exception | A skip, an expected failure or a silenced check |
+| Proof | The stored record of a passed check of one commit, in a private project |
+| Guard | `dod guard`, which refuses a push of a branch whose newest commit has no proof |
