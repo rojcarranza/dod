@@ -348,6 +348,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | A joining job | A required check for each system | A project would change its merge rule each time it adds a system, and coverage could not be joined |
 | Asking the host for the newest release | A version named in each project | The owner chose the latest version for every project |
 | A stored proof and a push guard for a private project | GitHub's own merge rule, which a paid plan gives a private repository | The owner chose the proof and guard ([decision 0010](decisions/0010-private-proof.md)). The plan can be bought later without undoing them |
+| Fetching the plan check scripts at one named commit | Copies of them in dod, updated with their tests or with the gate lifted | dod's gate wants tests of changed lines, and the plan check refuses any other file beside a change to itself ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
 | Lean for the judging code | Tests and properties alone | The owner asks that no rule of this kind reads as met without a proof ([decision 0002](decisions/0002-prove-dods-own-rules.md)) |
 
 ## 13. Risks and open questions
