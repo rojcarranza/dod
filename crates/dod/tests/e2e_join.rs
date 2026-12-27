@@ -611,21 +611,3 @@ fn a_changed_workflow_is_listed_and_one_that_stays_is_not() {
         run.expect(1, write);
     }
 }
-
-#[test]
-fn a_join_of_nothing_named_says_how_it_is_called() {
-    let sample = Sample::new(&[]);
-    for args in [
-        &["join"][..],
-        &["join", "--json"],
-        &["join", "--json", "out.json"],
-        &["join", "--static", "results"],
-    ] {
-        let run = run(&sample.root, args, &[]);
-        run.ended(2);
-        assert!(
-            run.out
-                .contains("dod join [--json <file>] <folder or file>...")
-        );
-    }
-}

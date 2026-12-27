@@ -189,11 +189,17 @@ fn run_8_no_option_gets_past_the_gate() {
         &["release"],
         &["release", "--force"],
         &["release", "v1.0.0", "--force"],
+        &["join"],
+        &["join", "--json"],
+        &["join", "--json", "out.json"],
+        &["join", "--static", "results"],
+        &["join", "results", "--force"],
     ] {
         run(&sample.root, args, &[]).expect(
             2,
             "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
-             dod release <tag>, dod show [<number, rule, file, noted, rules or all>], \
+             dod join [--json <file>] <folder or file>..., dod release <tag>, \
+             dod show [<number, rule, file, noted, rules or all>], \
              dod prop [--bytes] <file or folder>..., or dod block",
         );
     }
