@@ -134,6 +134,8 @@ impl Hidden {
         let texts = [&mut check.detail, &mut check.log].into_iter().chain(fix);
         let issues = check.issues.iter_mut().flat_map(Issue::texts);
         let names = check.files.iter_mut().chain(&mut check.older_findings);
+        let left = check.lines.iter_mut().flat_map(|lines| &mut lines.files);
+        let names = names.chain(left.map(|file| &mut file.name));
         for text in texts.chain(listed).chain(names).chain(issues) {
             *text = self.plain(text);
         }

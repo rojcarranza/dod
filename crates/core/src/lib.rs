@@ -5,6 +5,7 @@ mod acceptance;
 mod after_merge;
 mod coverage;
 mod exceptions;
+mod join;
 mod kinds;
 mod model;
 
@@ -12,6 +13,7 @@ pub use acceptance::*;
 pub use after_merge::*;
 pub use coverage::*;
 pub use exceptions::*;
+pub use join::*;
 pub use kinds::*;
 pub use model::*;
 

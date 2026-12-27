@@ -3,6 +3,8 @@
 use dod_core::{LEAST_PERCENT, Language, Share};
 
 use crate::bash_trace::OLDEST;
+use crate::covered_lines::Whole;
+use crate::issues::and;
 use crate::languages;
 use crate::report::Fix;
 
@@ -13,6 +15,25 @@ pub fn told(Share { ran, of }: Share) -> String {
         "a test ran {ran} of {of} changed lines of code ({}), and the target is 100%",
         percent(ran, of)
     )
+}
+
+/// The figure of the whole project, of each system that gave one.
+pub fn whole(systems: &[Whole]) -> String {
+    let noted: Vec<&Whole> = systems.iter().filter(|whole| whole.of > 0).collect();
+    if noted.is_empty() {
+        return "No line of the whole project was noted, which only a test that cargo-nextest runs \
+                does"
+            .into();
+    }
+    let figures = noted.iter().map(|Whole { system, ran, of }| {
+        let on = match systems.len() {
+            1 => String::new(),
+            _ => format!(" on {system}"),
+        };
+        format!("{ran} of {of} ran{on} ({})", percent(*ran, *of))
+    });
+    let figures: Vec<String> = figures.collect();
+    format!("Of the whole project's, {}", and(&figures))
 }
 
 /// Rounded down, so that 94.99% never reads as 95%.

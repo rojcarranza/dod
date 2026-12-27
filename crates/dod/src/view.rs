@@ -758,11 +758,16 @@ impl View<'_> {
     }
 }
 
+/// Such as `tests run, unit on macos`, where not every system that `dod join` read gave the same.
 fn rule_and_layer(check: &CheckEntry) -> String {
-    match &check.layer {
-        Some(layer) => format!("{}, {layer}", check.rule),
-        None => check.rule.clone(),
+    let mut name = check.rule.clone();
+    if let Some(layer) = &check.layer {
+        name.push_str(&format!(", {layer}"));
     }
+    if !check.systems.is_empty() {
+        name.push_str(&format!(" on {}", and(&check.systems)));
+    }
+    name
 }
 
 fn short(commit: &str) -> &str {

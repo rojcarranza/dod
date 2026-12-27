@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use dod_core::{
-    Changed, Covered, File, Hits, Language, Pin, Reach, Share, Status, count_once, counted,
-    coverage_status, reach, share,
+    Changed, File, Hits, Language, Pin, Reach, Share, Status, counted, coverage_status, reach,
+    share,
 };
 
 use crate::bash_trace::BashTrace;
@@ -15,13 +15,14 @@ use crate::bashcov::Bashcov;
 use crate::changed_lines::{self, Edited};
 use crate::check::Outcome;
 use crate::code_lines::Lines;
-use crate::coverage_words::{self as words, percent, ranges, told};
+use crate::coverage_words as words;
+use crate::covered_lines::{ChangedLine, CoveredLines, FileLines, LongCommand, Whole};
 use crate::files::text;
 use crate::included::Included;
-use crate::issues::Issue;
+use crate::issues::Wait;
 use crate::llvm_cov::LlvmCov;
 use crate::pins::{self, State};
-use crate::report::{Check, Fix, Listed, timed};
+use crate::report::{Check, Fix, timed};
 use crate::runners::Notes;
 use crate::shell::Shell;
 use crate::sides::{Sides, Tree};
@@ -32,7 +33,7 @@ use crate::{languages, progress, rust_lines, shell_lines};
 
 pub const RULE: &str = "coverage";
 pub const LLVM_COV: &str = "cargo-llvm-cov";
-const BASHCOV: &str = "bashcov";
+pub const BASHCOV: &str = "bashcov";
 
 /// What the rule is judged on.
 pub struct Project<'a> {
@@ -46,6 +47,8 @@ pub struct Project<'a> {
     pub shell: Option<&'a Shell>,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
+    /// The systems that the gate runs on. With more than one, `dod join` judges the lines.
+    pub systems: &'a [String],
 }
 
 /// The lines of the change that may be code, found before the tests run.
@@ -61,6 +64,7 @@ pub struct Coverage<'a> {
     llvm_cov: Option<(LlvmCov<'a>, State)>,
     /// `None` where the tests are not to run, or the change edits no Shell.
     bash: Option<Bash>,
+    systems: &'a [String],
 }
 
 /// The files in one language that the change edits, or why one of them cannot be read.
@@ -107,6 +111,7 @@ impl<'a> Coverage<'a> {
             others: Vec::new(),
             llvm_cov: None,
             bash: None,
+            systems: project.systems,
         };
         let Some(sides) = project.sides else {
             return Ok(coverage);
@@ -219,7 +224,7 @@ impl<'a> Coverage<'a> {
         let tests = names(layers);
         let mut files = self.known(language).0.iter().flatten();
         files.any(|file| {
-            let covered = file.covered(&file.changed, hits, &tests);
+            let covered = file.lines(&file.changed, hits, &tests).covered();
             let mut lines = covered.changed.iter();
             file.is_test && lines.any(|line| reach(line, &covered.hits) == Reach::Untested)
         })
@@ -309,13 +314,13 @@ impl<'a> Coverage<'a> {
         let version = state.and_then(|state| state.version.clone());
         let pin = state.map_or(Pin::Absent, |state| state.pin);
         let not_run = |fix: &Fix, log: &str| {
-            let covered = covered(files, &BTreeMap::new(), &[]);
-            let status = coverage_status(pin, Some(&covered), false);
-            Outcome::refused(status, fix.clone(), log.into())
+            let lines = self.lines(language, files, &BTreeMap::new(), &[]);
+            Outcome::refused(lines.unmeasured(pin), fix.clone(), log.into())
         };
         let waits = layers.waits.as_ref();
         let waits = waits.or_else(|| last.and_then(|last| last.waits.as_ref()));
         let mut waited = None;
+        let mut left = None;
         let mut took = None;
         let outcome = match (state.and_then(|state| state.fix.as_ref()), waits, ran) {
             (Some(fix), ..) => Outcome {
@@ -340,7 +345,17 @@ impl<'a> Coverage<'a> {
                 };
                 took = Some((started, length));
                 match hits {
-                    Ok(hits) => self.judge(language, files, &hits, pin, &of_layers),
+                    Ok(hits) => {
+                        let lines = self.lines(language, files, &hits, &of_layers);
+                        if self.systems.len() < 2 {
+                            lines.judge(language, pin, |name| self.text(name))
+                        } else {
+                            let outcome = lines.left(pin, self.systems);
+                            waited = Some(Wait::Join(self.systems.to_vec()));
+                            left = Some(lines);
+                            outcome
+                        }
+                    }
                     Err(why) => not_run(&words::no_report(language), &why),
                 }
             }
@@ -351,7 +366,13 @@ impl<'a> Coverage<'a> {
         check.language = named.filter(|_| !is_aside);
         check.log = self.sides?.plain(&check.log);
         check.waits = waited;
+        check.lines = left;
         Some(check)
+    }
+
+    fn text(&self, name: &str) -> Option<String> {
+        let tree = &self.sides?.change.tree;
+        text(&tree.root, &tree.tracked, name).ok().flatten()
     }
 
     /// The lines that the tests ran, as the language's own tool counts them.
@@ -371,120 +392,41 @@ impl<'a> Coverage<'a> {
         }
     }
 
-    fn judge(
+    /// The changed lines beside the hits, with those of a file that dod did not take for Rust.
+    fn lines(
         &self,
         language: Language,
         files: &[Edit],
         hits: &BTreeMap<String, Hits>,
-        pin: Pin,
         layers: &[&Noted],
-    ) -> Outcome {
-        let mut names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
-        let mut covered = covered(files, hits, layers);
-        for other in &self.others {
-            if let Some(hits) = hits.get(&other.name) {
-                names.push(&other.name);
-                covered.push(held(other, hits));
+    ) -> CoveredLines {
+        // The first is what ran before the last stage, which alone counts for the product.
+        let (all, before) = (names(layers), names(&layers[..layers.len().min(1)]));
+        let whole = vec![self.whole(language, files, hits)];
+        let own = files.iter().map(|file| {
+            let tests = if file.is_test { &all } else { &before };
+            file.lines(&file.changed, hits, tests)
+        });
+        let others = self.others.iter();
+        let others = others.filter_map(|other| Some(held(other, hits.get(&other.name)?)));
+        let mut files: Vec<FileLines> = own.chain(others).collect();
+        if let (Language::Shell, Some(bash)) = (language, &self.bash) {
+            for file in &mut files {
+                file.is_not_bash = bash.not_bash.contains(&file.name);
             }
         }
-        let status = coverage_status(pin, Some(&covered), true);
-        let untested = untested(&names, &covered, |_, _| true);
-        let untold = untold(files, &covered);
-
-        if status == Status::DoesNotApply {
-            let detail = match &*untold {
-                "" => words::NO_CODE.into(),
-                untold => format!("the change adds no line of code but {untold}"),
-            };
-            return Outcome::new(status, detail);
-        }
-        let lines = share(&covered);
-        let whole = self.whole(language, files, hits);
-        let mut outcome = if status == Status::Pass {
-            Outcome::new(status, format!("{}. {whole}", told(lines)))
-        } else {
-            let hint = match language {
-                Language::Rust if hits.is_empty() => String::new(),
-                Language::Rust => {
-                    let is_left_out = |at: usize, line| !covered[at].hits.contains_key(&line);
-                    words::left_out(&self::untested(&names, &covered, is_left_out))
-                }
-                Language::Shell => self.unnoted(files, &covered),
-            };
-            let fix = words::too_few(language, lines, &whole, &untested, &hint);
-            let issues = names.iter().zip(&covered).filter_map(|(name, file)| {
-                let lines = file.changed.iter();
-                let lines = lines.filter(|line| reach(line, &file.hits) == Reach::Untested);
-                self.issue(name, &lines.map(|line| line.line).collect::<Vec<_>>(), &fix)
-            });
-            Outcome {
-                issues: issues.collect(),
-                ..Outcome::refused(status, fix.clone(), String::new())
-            }
-        };
-        outcome.counts = Some((lines.ran, lines.of - lines.ran));
-        if status == Status::Pass && !untested.is_empty() {
-            outcome.listed.push(Listed {
-                saw: format!("changed lines of code that no test ran: {untested}"),
-                write: "a test that runs them, since the target is 100%".into(),
-            });
-        }
-        if !untold.is_empty() {
-            outcome.listed.push(Listed {
-                saw: format!("changed lines that count neither way: {untold}"),
-                write: "move the code into a function that these call, whose lines are counted"
-                    .into(),
-            });
-        }
-        outcome
+        CoveredLines { files, whole }
     }
 
-    /// One line of the list for each file, at the first line that no test ran.
-    fn issue(&self, name: &str, lines: &[usize], fix: &Fix) -> Option<Issue> {
-        /// A new file may hold hundreds of them.
-        const QUOTED: usize = 10;
-        let first = *lines.first()?;
-        let of = if lines.len() == 1 { "line" } else { "lines" };
-        let tree = &self.sides?.change.tree;
-        let text = text(&tree.root, &tree.tracked, name).ok().flatten();
-        let text: Vec<&str> = text.as_deref().unwrap_or_default().lines().collect();
-        let quoted = lines.iter().take(QUOTED);
-        let quoted = quoted.filter_map(|line| Some(format!("{line} | {}", text.get(line - 1)?)));
-        let words = format!("no test runs {of} {}", ranges(lines.iter().copied()));
-        Some(Issue {
-            line: Some(first),
-            saw: words.clone(),
-            code: quoted.collect::<Vec<_>>().join("\n"),
-            fix: fix.write.clone(),
-            cause: fix.cause.clone(),
-            ..Issue::default().at(name).says(words)
-        })
-    }
-
-    /// The untested lines of Shell that Bash may have run and does not name.
-    fn unnoted(&self, files: &[Edit], covered: &[Covered]) -> String {
-        let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
-        let is_within = |at: usize, line| {
-            let mut ranges = files[at].lines.unnamed.iter();
-            ranges.any(|(first, last)| (*first..=*last).contains(&line))
-        };
-        let within = untested(&names, covered, is_within);
-        let not_bash = self.bash.as_ref().map(|bash| &bash.not_bash);
-        let is_other = |at: &usize| {
-            let has_untested =
-                !untested(&names[*at..=*at], &covered[*at..=*at], |_, _| true).is_empty();
-            has_untested && not_bash.is_some_and(|others| others.contains(names[*at]))
-        };
-        let others = (0..names.len()).filter(is_other).map(|at| names[at]);
-        words::unnoted(&within, &others.collect::<Vec<_>>().join(", "))
-    }
-
-    /// How much of the whole project ran, which is compared with nothing.
-    fn whole(&self, language: Language, files: &[Edit], hits: &BTreeMap<String, Hits>) -> String {
-        let Share { ran, of } = match (language, &self.bash) {
+    /// How much of the whole project ran.
+    fn whole(&self, language: Language, files: &[Edit], hits: &BTreeMap<String, Hits>) -> Whole {
+        let ran = match (language, &self.bash) {
             (Language::Shell, Some(bash)) => {
                 let files = files.iter().chain(&bash.others);
-                let whole = files.map(|file| file.covered(&file.lines.written, hits, &[]));
+                let whole = files.map(|file| {
+                    let lines = file.lines(&file.lines.written, hits, &[]);
+                    lines.covered()
+                });
                 share(&whole.collect::<Vec<_>>())
             }
             _ => {
@@ -496,15 +438,11 @@ impl<'a> Coverage<'a> {
                 }
             }
         };
-        if of == 0 {
-            return "No line of the whole project was noted, which only a test that cargo-nextest \
-                    runs does"
-                .into();
+        Whole {
+            system: std::env::consts::OS.into(),
+            ran: ran.ran,
+            of: ran.of,
         }
-        format!(
-            "Of the whole project's, {ran} of {of} ran ({})",
-            percent(ran, of)
-        )
     }
 }
 
@@ -617,23 +555,26 @@ impl Edit {
     }
 
     /// Some lines of the file beside its hits. `tests` ran.
-    fn covered(
+    fn lines(
         &self,
         lines: &BTreeSet<usize>,
         hits: &BTreeMap<String, Hits>,
         tests: &[&str],
-    ) -> Covered {
-        let mut hits = hits.get(&self.name).cloned().unwrap_or_default();
+    ) -> FileLines {
+        let hits = hits.get(&self.name).cloned().unwrap_or_default();
         let changed = lines.iter().map(|line| Changed {
             line: *line,
             statement: self.lines.statements.get(line).copied(),
             in_macro_test: self.is_in_macro_test(*line, &hits, tests),
         });
-        let changed: Vec<Changed> = changed.collect();
-        for command in self.lines.commands() {
-            hits = count_once(&command, &changed, &hits);
+        FileLines {
+            name: self.name.clone(),
+            changed: changed.map(ChangedLine::from).collect(),
+            commands: self.lines.commands().map(LongCommand::from).collect(),
+            unnamed: self.lines.unnamed.clone(),
+            is_not_bash: false,
+            hits,
         }
-        Covered { changed, hits }
     }
 }
 
@@ -643,66 +584,18 @@ fn is_within(path: &[String], test: &str) -> bool {
     parts.windows(path.len()).any(|part| part == path)
 }
 
-/// The first of `layers` is what ran before the last stage, which alone counts for the product.
-fn covered(files: &[Edit], hits: &BTreeMap<String, Hits>, layers: &[&Noted]) -> Vec<Covered> {
-    let (all, before) = (names(layers), names(&layers[..layers.len().min(1)]));
-    let tests = |file: &Edit| if file.is_test { &all } else { &before };
-    let files = files.iter();
-    files
-        .map(|file| file.covered(&file.changed, hits, tests(file)))
-        .collect()
-}
-
-/// The untested lines that `which` holds for, given the place of the file and the line.
-fn untested(names: &[&str], covered: &[Covered], which: impl Fn(usize, usize) -> bool) -> String {
-    let files = names.iter().zip(covered).enumerate();
-    let named = files.filter_map(|(at, (name, file))| {
-        let lines = file
-            .changed
-            .iter()
-            .filter(|line| reach(line, &file.hits) == Reach::Untested && which(at, line.line));
-        let lines = ranges(lines.map(|line| line.line));
-        (!lines.is_empty()).then(|| format!("{name} {lines}"))
-    });
-    named.collect::<Vec<_>>().join("; ")
-}
-
 /// The changed lines that the coverage file holds of a file that dod did not take for Rust.
-fn held(other: &Edited, hits: &Hits) -> Covered {
+fn held(other: &Edited, hits: &Hits) -> FileLines {
     let changed = other.lines.iter().filter(|line| hits.contains_key(line));
     let changed = changed.map(|line| Changed {
         line: *line,
         statement: None,
         in_macro_test: false,
     });
-    Covered {
-        changed: changed.collect(),
+    FileLines {
+        name: other.name.clone(),
+        changed: changed.map(ChangedLine::from).collect(),
         hits: hits.clone(),
+        ..FileLines::default()
     }
-}
-
-/// The changed lines of code that no coverage file can hold, whether or not they ran.
-fn untold(files: &[Edit], covered: &[Covered]) -> String {
-    let mut said = Vec::new();
-    for (file, covered) in files.iter().zip(covered) {
-        let is_uncounted = |line: &&Changed| reach(line, &covered.hits) == Reach::Uncounted;
-        let lines = || covered.changed.iter().filter(is_uncounted);
-        let is_defined = |line: &&Changed| {
-            let mut definitions = file.lines.unnamed.iter();
-            line.statement.is_none()
-                && definitions.any(|(first, last)| (*first..=*last).contains(&line.line))
-        };
-        let of_macros = ranges(lines().filter(is_defined).map(|line| line.line));
-        let is_test = |line: &&Changed| line.in_macro_test && line.statement.is_some();
-        let of_tests = ranges(lines().filter(is_test).map(|line| line.line));
-        for (lines, what) in [
-            (of_macros, "in the definition of a macro"),
-            (of_tests, "in a test that a macro wrote"),
-        ] {
-            if !lines.is_empty() {
-                said.push(format!("{} {lines}, {what}", file.name));
-            }
-        }
-    }
-    said.join("; ")
 }

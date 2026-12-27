@@ -19,6 +19,7 @@ mod contents;
 mod contract;
 mod coverage;
 mod coverage_words;
+mod covered_lines;
 mod env_files;
 mod exceptions;
 mod files;
@@ -32,6 +33,8 @@ mod honest_tests;
 mod included;
 mod inputs;
 mod issues;
+mod join;
+mod joined;
 mod languages;
 mod layer_faults;
 mod layer_table;
@@ -45,6 +48,7 @@ mod needs;
 mod nextest;
 mod nextest_config;
 mod notes;
+mod opened;
 mod pins;
 mod programs;
 mod progress;
@@ -52,6 +56,7 @@ mod prop;
 mod proven_merge;
 mod release;
 mod report;
+mod results;
 mod rule_file;
 mod runners;
 mod rust_attributes;
@@ -75,6 +80,7 @@ mod shfmt;
 mod sides;
 mod sources;
 mod standard;
+mod systems;
 mod terminal;
 mod test_facts;
 mod test_files;
@@ -85,6 +91,7 @@ mod toolchain;
 mod types;
 mod versions;
 mod view;
+mod workflows;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -95,17 +102,19 @@ use dod_core::{File, Language, commit_day};
 use asked_for::AskedFor;
 use check::Code;
 use hidden::Hidden;
+use opened::Opened;
 use progress::Progress;
 use proven_merge::Standing;
 use report::{Check, Fix, Report, timed};
 use saved::State;
 use shell::Shell;
+use systems::Systems;
 use terminal::{Line, Look, Paper};
 use toolchain::Toolchain;
 use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
-                     dod release <tag>, \
+                     dod join [--json <file>] <folder or file>..., dod release <tag>, \
                      dod show [<number, rule, file, noted, rules or all>], dod prop [--bytes] <file or folder>..., or dod block";
 /// The run could not judge, which is neither a pass nor a refusal.
 const COULD_NOT_JUDGE: u8 = 2;
@@ -126,6 +135,8 @@ fn main() -> ExitCode {
     }
     let code = if let Some(tag) = tag(&args) {
         judge_tag(tag)
+    } else if let Some((paths, json)) = results_of(&args) {
+        judge_systems(&paths, json)
     } else if let Some(paths) = args.strip_prefix(&["prop".into()]) {
         property_tests(paths)
     } else if let Some(asked) = parse(&args) {
@@ -150,6 +161,25 @@ fn tag(args: &[OsString]) -> Option<&str> {
         [command, tag] if command == "release" => tag.to_str().filter(|tag| !tag.starts_with('-')),
         _ => None,
     }
+}
+
+/// The files and folders that `dod join` is to read, and where its JSON goes.
+fn results_of(args: &[OsString]) -> Option<(Vec<PathBuf>, Option<&Path>)> {
+    let (_, rest) = args
+        .split_first()
+        .filter(|(command, _)| *command == "join")?;
+    let (mut paths, mut json) = (Vec::new(), None);
+    let mut rest = rest.iter();
+    while let Some(word) = rest.next() {
+        if word == "--json" && json.is_none() {
+            json = Some(Path::new(rest.next()?));
+        } else if word.to_string_lossy().starts_with('-') {
+            return None;
+        } else {
+            paths.push(word.into());
+        }
+    }
+    (!paths.is_empty()).then_some((paths, json))
 }
 
 /// Opens a part of the last report, and judges nothing.
@@ -253,22 +283,17 @@ fn parse(args: &[OsString]) -> Option<Asked<'_>> {
 
 fn judge(asked: &Asked) -> Result<u8, String> {
     let progress = Progress::start();
-    let project = files::Project::open()?;
-    let state = State::of(&project)?;
-    let json = asked
-        .json
-        .map(|file| outside(&project.root, file))
-        .transpose()?;
-    let tracked = project.tracked()?;
-    progress::on(proven_merge::RULE, "GitHub");
-    let mut host = github::ask(&project);
-    let standing = Standing::of(&host.releases);
-    let holds = proven_merge::holds(&project, &host);
-    // This computer may know an older main than GitHub does, and its settings would then judge.
-    let main = match (&host.main, &holds) {
-        (Ok(main), Ok(true)) => Ok(main.newest().to_string()),
-        _ => project.main(host.branch.as_deref()),
-    };
+    let Opened {
+        project,
+        state,
+        json,
+        tracked,
+        mut host,
+        standing,
+        holds,
+        main,
+    } = Opened::new(asked.json)?;
+    let systems = Systems::read(&project, &tracked, &main);
     let files = languages::read(&project.root, &tracked);
     progress::expect(at_most(&files, asked));
     let (rule_file, stop) = match standing.stop() {
@@ -284,8 +309,11 @@ fn judge(asked: &Asked) -> Result<u8, String> {
     };
     let stop = stop.as_ref();
     let proven = match stop {
-        Some(why) => Check::stopped(proven_merge::RULE, None, "dod", why),
-        None => proven_merge::check(&host, &standing, &holds),
+        Some(why) => vec![Check::stopped(proven_merge::RULE, None, "dod", why)],
+        None => {
+            let check = proven_merge::check(&host, &standing, &holds);
+            std::iter::once(check).chain(systems.check()).collect()
+        }
     };
     let asked_for = match stop {
         Some(_) => None,
@@ -306,6 +334,7 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         tracked: &tracked,
         files: &files,
         main: &main,
+        systems: &systems.named,
     };
     let mut judged = judged(&known, whole, stop, asked)?;
     host.answers.append(&mut judged.answers);
@@ -333,10 +362,56 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         code,
     };
     let report = report::Report::new(run, checks, None);
-    if let Some(file) = json {
-        std::fs::write(&file, report.json())
-            .map_err(|why| format!("{} cannot be written: {why}", file.display()))?;
-    }
+    write(json, &report)?;
+    drop(progress);
+    tell(&project, report, state);
+    Ok(code)
+}
+
+fn write(json: Option<PathBuf>, report: &Report) -> Result<(), String> {
+    let Some(file) = json else { return Ok(()) };
+    std::fs::write(&file, report.json())
+        .map_err(|why| format!("{} cannot be written: {why}", file.display()))
+}
+
+/// Judges the results of every system, and reads no more of the project than its commit.
+fn judge_systems(paths: &[PathBuf], json: Option<&Path>) -> Result<u8, String> {
+    let progress = Progress::start();
+    let Opened {
+        project,
+        state,
+        json,
+        host,
+        standing,
+        holds,
+        main,
+        ..
+    } = Opened::new(json)?;
+    let commit = project.commit();
+    let named = commit.as_deref();
+    let named = named.map(|commit| Systems::read_at(&project, commit, &main).named);
+    let proven = match standing.stop() {
+        Some(why) => Check::refused(proven_merge::RULE, None, "dod", &why),
+        None => proven_merge::check(&host, &standing, &holds),
+    };
+    let beside = join::Beside {
+        named: &named.unwrap_or_default(),
+        commit: commit.as_deref(),
+        main: &main,
+    };
+    let run = report::Run {
+        commit: commit.clone(),
+        main: main.clone().ok(),
+        uncommitted: false,
+        lines: std::collections::BTreeMap::new(),
+        standing,
+        answers: host.answers,
+        github_issues: Vec::new(),
+        only_static: false,
+        code: 1,
+    };
+    let (report, code) = join::report(&beside, results::read(paths), run, proven);
+    write(json, &report)?;
     drop(progress);
     tell(&project, report, state);
     Ok(code)
@@ -391,6 +466,8 @@ struct Known<'a> {
     tracked: &'a [String],
     files: &'a [File],
     main: &'a Result<String, String>,
+    /// The systems that the gate runs on.
+    systems: &'a [String],
 }
 
 struct Judged {
@@ -422,7 +499,7 @@ impl Judged {
 /// What is known before any code is read.
 struct Whole {
     rule_file: Check,
-    proven: Check,
+    proven: Vec<Check>,
     /// `None` when something has to stop the run.
     asked_for: Option<AskedFor>,
 }
@@ -430,7 +507,7 @@ struct Whole {
 /// No check that reads code runs when something has to `stop` the run.
 fn judged(
     known: &Known,
-    whole: Whole,
+    mut whole: Whole,
     stop: Option<&Fix>,
     asked: &Asked,
 ) -> Result<Judged, String> {
@@ -440,6 +517,7 @@ fn judged(
         tracked,
         files,
         main,
+        systems,
     } = *known;
     let is_judged = |file: &File| languages::JUDGED.iter().any(|l| l.holds(file));
     // A project with no such file needs no copy and no tool.
@@ -489,6 +567,9 @@ fn judged(
         checks.push(Check::stopped(asked_for::RULE, None, "dod", why));
     } else {
         let contents = contents::Contents::read(project, main)?;
+        if let Some(proven) = whole.proven.first_mut() {
+            proven.listed.extend(workflows::listed(project, &contents)?);
+        }
         progress::on(limits::RULE.0, limits::RULE.1);
         checks.push(limits::check(project, &contents)?);
         progress::on(secrets::RULE.0, secrets::RULE.1);
@@ -512,6 +593,7 @@ fn judged(
             toolchain: rust.map(|rust| &rust.tools),
             shell: shell.map(|shell| &shell.tools),
             only_static: asked.only_static,
+            systems,
         })?;
         let of_layers = tests_run::Project {
             files: project,
@@ -544,7 +626,7 @@ fn judged(
     let first = report::code(&checks);
     // Proven merge asks GitHub, so it is no part of the first stage: the tests run with no
     // network too.
-    checks.insert(before_proven, whole.proven);
+    checks.splice(before_proven..before_proven, whole.proven);
     checks.extend(later);
     Ok(Judged {
         checks,
@@ -595,29 +677,4 @@ impl Tests<'_> {
         })?;
         Ok([honest_tests, fixes, exceptions])
     }
-}
-
-/// dod writes none of the project's files, so the JSON has to go elsewhere.
-fn outside(root: &Path, file: &Path) -> Result<PathBuf, String> {
-    let refused = |why: &str| format!("{} {why}", file.display());
-    let folder = match file.parent() {
-        Some(folder) if !folder.as_os_str().is_empty() => folder,
-        _ => Path::new("."),
-    };
-    let name = file.file_name().ok_or_else(|| refused("names no file"))?;
-    let mut to = folder
-        .canonicalize()
-        .map_err(|why| refused(&format!("cannot be written: {why}")))?
-        .join(name);
-    // A link outside the project may lead into it.
-    if to.is_symlink() {
-        to = to
-            .canonicalize()
-            .map_err(|why| refused(&format!("cannot be written: {why}")))?;
-    }
-    let root = root.canonicalize().map_err(|why| why.to_string())?;
-    if to.starts_with(root) {
-        return Err(refused("is inside the project, where dod writes nothing"));
-    }
-    Ok(to)
 }

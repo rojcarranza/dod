@@ -8,7 +8,7 @@ use crate::report::Fix;
 use crate::rule_file::FILE;
 use crate::runners::Selection;
 
-const HEADING: &str = "Test layers";
+pub const HEADING: &str = "Test layers";
 const COLUMNS: [&str; 3] = ["layer", "command", "runs"];
 
 /// Every layer by its name in the table, with a command to show what one looks like.

@@ -5,7 +5,7 @@ use dod_core::{Status, done};
 use serde::{Deserialize, Serialize};
 
 use crate::report::{Check, Fix, results};
-use crate::tests_run;
+use crate::{coverage, tests_run};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Issue {
@@ -91,6 +91,8 @@ pub enum Wait {
     Gate,
     /// What has to pass first.
     Stage(Vec<String>),
+    /// The runs on these systems, which `dod join` judges together.
+    Join(Vec<String>),
 }
 
 /// Whether a check is one of those that keep its rule from being met.
@@ -161,10 +163,7 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
     let mut stopped: Vec<&str> = stopped.map(|(check, _)| check.rule).collect();
     stopped.dedup();
     if !stopped.is_empty() {
-        return vec![format!(
-            "the other {} rules start once that is fixed",
-            stopped.len()
-        )];
+        return vec![others(stopped.len())];
     }
     if waits.iter().any(|(_, wait)| **wait == Wait::Gate) {
         return vec!["the stages after the first run with dod check".into()];
@@ -172,8 +171,16 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
     let mut layers = Vec::new();
     let mut tests: Option<&[String]> = None;
     let mut others: Vec<(&str, &[String])> = Vec::new();
+    let mut joined = None;
     for (check, wait) in waits {
-        let Wait::Stage(before) = wait else { continue };
+        let before = match wait {
+            Wait::Stage(before) => before,
+            Wait::Join(systems) => {
+                joined = Some(joins(systems));
+                continue;
+            }
+            Wait::Stopped | Wait::Gate => continue,
+        };
         if check.rule == tests_run::RULE {
             tests = Some(before);
             // The static layer says again what the rules before it did.
@@ -200,7 +207,22 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
         let rules: Vec<&str> = same.map(|(rule, _)| rule).collect();
         out.push(start(&rules, left));
     }
+    out.extend(joined);
     out
+}
+
+/// What waits for the one thing that stopped a run, in words.
+pub fn others(rules: usize) -> String {
+    format!("the other {rules} rules start once that is fixed")
+}
+
+/// What waits for the other systems' runs, in words.
+pub fn joins(systems: &[String]) -> String {
+    format!(
+        "{} is judged by dod join, over the runs on {} together",
+        coverage::RULE,
+        and(systems)
+    )
 }
 
 fn start(rules: &[&str], left: &[String]) -> String {
@@ -261,6 +283,7 @@ mod tests {
         Stage,
         Stopped,
         Gate,
+        Join,
     }
 
     fn check(at: usize, rule: &'static str, status: Status, names: Names) -> Check {
@@ -287,6 +310,7 @@ mod tests {
             Names::Stage => check.waits = Some(Wait::Stage(vec!["format".into()])),
             Names::Stopped => check.waits = Some(Wait::Stopped),
             Names::Gate => check.waits = Some(Wait::Gate),
+            Names::Join => check.waits = Some(Wait::Join(vec!["linux".into(), "macos".into()])),
         }
         check
     }
@@ -357,6 +381,7 @@ mod tests {
             Names::Stage,
             Names::Stopped,
             Names::Gate,
+            Names::Join,
         ];
         let kinds = |names: &[Names]| -> Vec<(Status, usize)> {
             let of = |status| (0..names.len()).map(move |name| (status, name));
@@ -397,6 +422,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(cases, 35 + 35 * 35 * 2 + 20 * 20 * 20);
+        assert_eq!(cases, 40 + 40 * 40 * 2 + 20 * 20 * 20);
     }
 }
