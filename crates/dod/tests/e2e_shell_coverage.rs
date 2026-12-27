@@ -434,8 +434,14 @@ fn r1_a_bash_that_cannot_say_which_lines_ran_reads_as_not_run() {
     if cfg!(target_os = "macos") {
         symlink("/bin/bash", bash).unwrap();
     } else {
-        // What it answers dod.
-        std::fs::write(&bash, "#!/bin/sh\necho 3 2\n").unwrap();
+        // It answers dod so. The bats and the bashcov that mise installs start with a Bash too,
+        // which is the one of this computer.
+        let own = on_path("bash");
+        let script = format!(
+            "#!/bin/sh\ncase $* in\n*BASH_VERSINFO*) echo 3 2 ;;\n*) exec {} \"$@\" ;;\nesac\n",
+            own.display()
+        );
+        std::fs::write(&bash, script).unwrap();
         std::fs::set_permissions(&bash, Permissions::from_mode(0o755)).unwrap();
     }
     for program in ["bashcov", "betterleaks", "shellcheck", "shfmt"] {

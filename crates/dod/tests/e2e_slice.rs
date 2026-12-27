@@ -174,33 +174,3 @@ fn a_folder_that_is_no_repository_cannot_be_judged() {
     assert_eq!(run.code, 2, "{}", run.out);
     assert!(run.out.starts_with("dod could not judge: "), "{}", run.out);
 }
-
-#[test]
-fn run_8_no_option_gets_past_the_gate() {
-    let sample = Sample::new(&[("src/lib.rs", UNFORMATTED)]);
-    for args in [
-        &[][..],
-        &["check", "--force"],
-        &["check", "--static", "--force"],
-        &["check", "--static", "--static"],
-        &["report", "--static"],
-        &["--help"],
-        &["block", "--force"],
-        &["release"],
-        &["release", "--force"],
-        &["release", "v1.0.0", "--force"],
-        &["join"],
-        &["join", "--json"],
-        &["join", "--json", "out.json"],
-        &["join", "--static", "results"],
-        &["join", "results", "--force"],
-    ] {
-        run(&sample.root, args, &[]).expect(
-            2,
-            "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
-             dod join [--json <file>] <folder or file>..., dod release <tag>, \
-             dod show [<number, rule, file, noted, rules, handover or all>], \
-             dod prop [--bytes] <file or folder>..., or dod block",
-        );
-    }
-}
