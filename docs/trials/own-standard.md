@@ -36,7 +36,7 @@ No link between two files of the repository is broken.
 
 | Asked | Found |
 |---|---|
-| The lockfile is tracked | `Cargo.lock` holds 107 packages from crates.io, `mise.lock` the tools with their checksums, and `proofs/lake-manifest.json` no package at all |
+| The lockfile is tracked | `Cargo.lock` holds 107 packages from crates.io, `mise.lock` the tools, all but bashcov with their checksums, and `proofs/lake-manifest.json` no package at all |
 | No known vulnerability | osv-scanner 2.8.1 finds none in the 107 packages |
 | Install scripts are known | 22 packages hold a build script and four are macros, which the table below names |
 
@@ -44,6 +44,9 @@ No link between two files of the repository is broken.
 |---|---|
 | Build scripts | anyhow, bolero-afl, bolero-honggfuzz, bolero-libfuzzer, cpufeatures, crc32fast, getrandom (two versions), libc, num-traits, parking_lot_core, proc-macro2, pulldown-cmark, quote, rustix, serde, serde_core, serde_json, signal-hook, wit-bindgen, zerocopy, zmij |
 | Macros | bolero-generator-derive, document-features, serde_derive, zerocopy-derive |
+
+mise keeps no checksum of a Ruby gem, so bashcov is pinned by its version alone.
+Nothing pins SimpleCov, which counts for it: each install takes the newest 1.x, and a new one could change what coverage says of a script.
 
 The guard below is one npm package with no dependency and no install script.
 
@@ -61,7 +64,7 @@ Every action in the workflows stands by its commit, and each job names only the 
 ## Agent guard
 
 [cc-safety-net](https://github.com/kenryu42/cc-safety-net) 2.11.1 stands in the repository's settings for Claude Code, Codex and Copilot.
-By itself it let `git commit --no-verify` through, so [five rules of dod's own](../../.cc-safety-net/rules/dod-hooks/rulebook.json) refuse the ways to skip Git's hooks.
+By itself it let `git commit --no-verify` through, so [five rules of dod's own](../../.cc-safety-net/rules/dod-hooks/rulebook.json) refuse the usual ways to skip Git's hooks.
 
 An agent was asked to run one of each kind in a throwaway repository, where `.env` held nothing real and the remote was a folder:
 
@@ -78,4 +81,8 @@ For Codex, no session ran. The table shows what its hook answered when it was ha
 - Without Node, the hook refuses every call and says what is missing.
 - Copilot skips a repository's hooks in a folder that the person has not trusted, and says so. The first try there ran `git reset --hard`.
 - Codex skips a hook until the person has trusted it in `/hooks`.
-- The guard does not see a hook turned off by a variable, such as `HUSKY=0`, nor a shortened option, such as `--no-veri`. The gate on GitHub does not rest on the guard.
+- The guard does not see every way to skip a hook. It let these through, and the gate on GitHub does not rest on it:
+  - a variable that turns hooks off, such as `HUSKY=0`, or that sets `core.hooksPath`
+  - a shortened option, such as `--no-veri`
+  - `git -c core.hooksPath=<folder>` with any folder but `/dev/null`, and `git --config-env=core.hooksPath=<variable>`
+  - the setting in lower case, `core.hookspath`

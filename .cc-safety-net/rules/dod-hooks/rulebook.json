@@ -2,7 +2,7 @@
   "rulebook_version": 1,
   "name": "dod-hooks",
   "version": "1.0.0",
-  "description": "Refuses the ways an agent skips Git's hooks, which the guard's own rules allow.",
+  "description": "Refuses the usual ways an agent skips Git's hooks, which the guard's own rules allow.",
   "author": "dod",
   "allowed_commands": ["git"],
   "rules": [
