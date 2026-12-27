@@ -283,8 +283,7 @@ fn edit(issue: &Issue, root: &std::path::Path) -> String {
 
 /// How each editor is told of a line. None of them reads another's way.
 fn place_for(editor: &str, file: &str, line: Option<usize>, column: Option<usize>) -> Vec<String> {
-    let program = editor.split_whitespace().next().unwrap_or_default();
-    let program = program.rsplit('/').next().unwrap_or_default();
+    let program = program_of(editor);
     // A name that starts as an option does would be read as one.
     let file = format!("./{file}");
     let Some(line) = line else {
@@ -294,7 +293,7 @@ fn place_for(editor: &str, file: &str, line: Option<usize>, column: Option<usize
         Some(column) => format!("{file}:{line}:{column}"),
         None => format!("{file}:{line}"),
     };
-    match program {
+    match program.as_str() {
         "code" | "code-insiders" | "codium" | "cursor" | "windsurf" => {
             vec!["--goto".into(), with_column]
         }
@@ -305,4 +304,23 @@ fn place_for(editor: &str, file: &str, line: Option<usize>, column: Option<usize
         // One that dod does not know would take the line for a part of the name.
         _ => vec![file],
     }
+}
+
+/// The name of the program that a command line starts, without its folder. Its path stands in quotes
+/// or behind backslashes when a letter of it, such as a space, means something to a shell.
+fn program_of(command: &str) -> String {
+    let mut path = String::new();
+    let mut quote = None;
+    let mut letters = command.trim_start().chars();
+    while let Some(letter) = letters.next() {
+        match (quote, letter) {
+            (Some(open), _) if letter == open => quote = None,
+            // Between single quotes a backslash is a letter like any other.
+            (None | Some('"'), '\\') => path.extend(letters.next()),
+            (None, '\'' | '"') => quote = Some(letter),
+            (None, _) if letter.is_whitespace() => break,
+            _ => path.push(letter),
+        }
+    }
+    path.rsplit('/').next().unwrap_or_default().into()
 }
