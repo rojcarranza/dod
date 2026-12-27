@@ -149,10 +149,14 @@ fn run_4_an_issue_opens_whole_and_in_the_editor() {
     sample.write("README.md", "# Another sample\n");
     sample.git(&["add", "README.md"]);
 
-    let told = sample.root.with_extension("github").join("told");
-    // Named as an editor whose way of being told of a line dod knows.
+    // The first folder of dod's search path.
+    let programs = sample.root.with_extension("github");
+    // Named as an editor whose way of being told of a line dod knows. EDITOR holds a command line,
+    // so a path in it would split at a space.
     let editor = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/window/vim");
-    let env = [("EDITOR", editor), ("TOLD", told.to_str().unwrap())];
+    std::os::unix::fs::symlink(editor, programs.join("vim")).unwrap();
+    let told = programs.join("told");
+    let env = [("EDITOR", "vim"), ("TOLD", told.to_str().unwrap())];
     let mut window = open(&sample, &["show"], (80, 12), &env);
     window.becomes(SHORT);
 
