@@ -52,6 +52,24 @@ size_at() {
     tolower($0) ~ /^size:[ \t]*small[ \t]*$/ { print "small"; exit }'
 }
 
+# Says "joined" for a project that had code before it came under this check. Only the line on the
+# base branch loosens "guard", so a change that adds it cannot free itself. The change's own line
+# has its Covers judged.
+joined_at() {
+	read_at "$1" VISION.md | visible VISION.md | tr -d '*`' | awk '
+    substr($0, 1, 1) == "\001" { print "!" substr($0, 2); exit }
+    tolower($0) ~ /^joined:/ {
+      if (tolower($0) ~ /^joined:[ \t]*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ \t]*$/) print "joined"
+      else print "!VISION.md needs a day after \"Joined:\", such as 2026-12-27"
+      exit
+    }'
+}
+
+# While a project joins, its code merges as before. That ends once the base branch has the check.
+joining() { # base, where the "Joined:" line is read
+	[ -n "$(joined_at "$2")" ] && ! git cat-file -e "$1:scripts/plan-first.sh" 2>/dev/null
+}
+
 documents() {
 	if [ "$(size_at "$1")" = small ]; then
 		echo "1:Idea:VISION.md"
@@ -72,56 +90,106 @@ first_open() {
 }
 
 # Markdown a reader does not see as text (code fences, comments) never counts as a rule or a piece.
-visible() {
-	tr -d '\r' | awk '
+# One that is left open hides rows nobody meant to hide, or rows GitHub still draws. Reading stops there
+# with a line that starts with \001, which table and joined_at refuse.
+visible() { # file, for the refusal
+	tr -d '\r' | awk -v file="$1" '
+    function refuse(line, what) { print "\001" file " line " line " opens " what; stopped = 1; exit }
     match($0, /^[ \t]*(```+|~~~+)/) {
       mark = substr($0, RSTART, RLENGTH); gsub(/[ \t]/, "", mark)
-      if (fence == "") { fence = mark; next }
+      if (fence == "") { fence = mark; fenced = NR }
       # A longer fence may show a shorter one as text, so only its own kind closes it.
-      if (index(mark, fence) == 1) fence = ""
-      next
+      else if (index(mark, fence) == 1) fence = ""
+      print ""; next
     }
-    fence != "" { next }
+    fence != "" {
+      # An arrow in a diagram ends a comment too.
+      if (hidden && index($0, "-->")) refuse(hidden, "a comment that ends inside a code block")
+      print ""; next
+    }
     {
       line = $0; out = ""
+      if (hidden && inline && line ~ /^[ \t]*$|^#+[ \t]|\|/) refuse(hidden, "a comment inside a text and does not close it there")
       while (1) {
-        if (hidden) { at = index(line, "-->"); if (!at) { line = ""; break } line = substr(line, at + 3); hidden = 0 }
+        if (hidden) {
+          at = index(line, "-->"); again = index(line, "<!--")
+          if (again && (!at || again < at)) refuse(hidden, "a comment that is still open where line " NR " opens another")
+          if (!at) break
+          line = substr(line, at + 3); hidden = 0
+        }
         at = index(line, "<!--"); if (!at) { out = out line; break }
-        out = out substr(line, 1, at - 1); line = substr(line, at + 4); hidden = 1
+        out = out substr(line, 1, at - 1); line = substr(line, at + 4); hidden = NR
+      }
+      if (hidden == NR) {
+        # GitHub ends such a comment with its row, or with its paragraph, which an empty line, a heading
+        # and a table end. It draws what follows.
+        if (out ~ /\|/) refuse(NR, "a comment inside a row and does not close it there")
+        inline = out ~ /[^ \t]/
       }
       print out
+    }
+    END {
+      if (stopped) exit
+      if (hidden) refuse(hidden, "a comment that never closes")
+      if (fence != "") refuse(fenced, "a code block that never closes")
     }'
 }
 
-# table <heading words> <column>...: the named columns of the table under that heading.
+# table <file> <heading words> <column>...: the named columns of each table in the sections with those words.
+# A section runs to the next heading of its level or higher, so its sub-headings are part of it.
 table() {
-	heading=$1; shift
+	file=$1
+	heading=$2; shift 2
 	names=$(printf '%s|' "$@")
-	visible | awk -v heading="$heading" -v names="$names" '
+	visible "$file" | awk -v file="$file" -v heading="$heading" -v names="$names" '
     function trim(s) { gsub(/^[ \t`*]+/, "", s); gsub(/[ \t`*]+$/, "", s); return s }
-    /^#+[ \t]/ { if (head) exit; on = index(tolower($0), heading) > 0; next }
-    !on || !/^[ \t]*\|/ { next }
+    # A star in a path is part of it: "src/app*" without it is another path.
+    function path(s) { gsub(/`/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    substr($0, 1, 1) == "\001" { print "!" substr($0, 2); exit }
+    /^#+[ \t]/ {
+      match($0, /^#+/); level = RLENGTH; head = rows = 0
+      named = index(tolower($0), heading) > 0
+      if (level == 1) title = named
+      if (named && (on < 2 || level <= on)) on = level
+      else if (!named && level <= on) on = title
+      next
+    }
+    !on { next }
+    # A row needs no | around it. GitHub draws each line under a row as one more row, up to an empty line
+    # or the start of a list, a quote, HTML or a line across the page.
+    !/^[ \t]*\|/ {
+      bare = $0; gsub(/\\\||`[^`]*`/, "", bare)
+      if (bare !~ /\|/ && (!rows || /^[ \t]*$/ || /^[ \t]*([-+*][ \t]|[0-9]+[.)][ \t]|[<>]|[-_*][-_* \t]*$)/)) { rows = 0; if (other) head = other = 0; next }
+    }
     {
+      rows = 1
       line = $0; gsub(/\\\|/, "\001", line); gsub(/\t/, " ", line)
       sub(/^[ \t]*\|/, "", line); sub(/\|[ \t]*$/, "", line)
       count = split(line, cell, "|")
       if (!head) {
-        head = 1; want = split(names, name, "|") - 1
+        head = 1; want = split(names, name, "|") - 1; lacks = ""
         for (w = 1; w <= want; w++) {
+          place[w] = 0
           for (i = 1; i <= count; i++) if (tolower(trim(cell[i])) == name[w]) place[w] = i
-          if (!place[w]) { print "!the table under \"" heading "\" has no column named \"" name[w] "\""; exit }
+          if (!place[w] && lacks == "") lacks = name[w]
         }
+        # A first-level heading may hold the words by chance, as the name of the project. Further down in its
+        # section, a table without the columns is another table. One that lacks only Covers is not.
+        other = lacks != "" && lacks != "covers" && on == 1 && !named
+        if (lacks != "" && !other) { print "!" file " line " NR " starts a table under \"" heading "\" that has no column named \"" lacks "\": " $0; exit }
         next
       }
+      if (other) next
       if (line ~ /^[-:| \t]+$/) next
       row = ""
-      for (w = 1; w <= want; w++) { c = trim(cell[place[w]]); gsub("\001", "|", c); row = row (w > 1 ? "\t" : "") c }
+      for (w = 1; w <= want; w++) { c = name[w] == "covers" ? path(cell[place[w]]) : trim(cell[place[w]]); gsub("\001", "|", c); row = row (w > 1 ? "\t" : "") c }
       print row
     }'
 }
 
 rules_at() {
-	read_at "$1" "$(design_at "$1")" | table "rules to prove" "rule" "tool" "in plain words" | awk -F '\t' '
+	design=$(design_at "$1")
+	read_at "$1" "$design" | table "$design" "rules to prove" "rule" "tool" "in plain words" | awk -F '\t' '
     /^!/ { print; exit }
     {
       tool = tolower($2); lean = index(tool, "lean") > 0; tla = index(tool, "tla") > 0
@@ -133,14 +201,31 @@ rules_at() {
     }'
 }
 
+# Each rule with the code it is about: the rule, then its paths with commas between them, or none.
+# It asks for the columns of rules_at too, and for Covers last, so both take the same tables for rules.
+covers_at() {
+	design=$(design_at "$1")
+	read_at "$1" "$design" | table "$design" "rules to prove" "rule" "tool" "in plain words" "covers" | awk -F '\t' '
+    /^!/ { print; exit }
+    {
+      paths = $4; gsub(/[ \t]*,[ \t]*/, ",", paths); gsub(/,,+/, ",", paths); gsub(/^,|,$/, "", paths)
+      if (paths == "" || paths == "-") { print "!rule " $1 " names no path under Covers; write none while it has no code"; exit }
+      # Git reads a leading colon as an instruction, such as "every file but this one".
+      if (("," paths) ~ /,:/) { print "!rule " $1 " has a path that starts with a colon under Covers"; exit }
+      print $1 "\t" (tolower(paths) == "none" ? "none" : paths)
+    }'
+}
+
 no_rules_at() {
-	read_at "$1" "$(design_at "$1")" | visible | awk '
+	design=$(design_at "$1")
+	read_at "$1" "$design" | visible "$design" | awk '
     /^#+[ \t]/ { on = index(tolower($0), "rules to prove") > 0; next }
     on && tolower($0) ~ /^none:[ \t]*[^ \t<]/ { sub(/^[Nn][Oo][Nn][Ee]:[ \t]*/, ""); print; exit }'
 }
 
 pieces_at() {
-	read_at "$1" "$(plan_at "$1")" | table "pieces" "#" "done" "rules" "piece" | awk -F '\t' '
+	plan=$(plan_at "$1")
+	read_at "$1" "$plan" | table "$plan" "pieces" "#" "done" "rules" "piece" | awk -F '\t' '
     /^!/ { print; exit }
     {
       mark = tolower($2); gsub(/[ \t]/, "", mark)
@@ -163,6 +248,51 @@ sound() {
 due_from() {
 	printf '%s\n' "$1" | awk -F '\t' '$2 == "done" && $3 != "none" {
     n = split($3, rule, ","); for (i = 1; i <= n; i++) print rule[i] "\t" $1 }'
+}
+
+# The rules no finished piece names: their proof is still owed.
+owed_from() { # pieces, covers
+	settled=$(due_from "$1" | cut -f 1)
+	printf '%s\n' "$2" | while IFS="$TAB" read -r rule paths; do
+		[ -z "$rule" ] || printf '%s\n' "$settled" | grep -qx "$rule" || printf '%s\t%s\n' "$rule" "$paths"
+	done
+}
+
+# Files the check takes for planning, whatever the stage. Every other file is product code.
+is_planning() {
+	case "$1" in
+	docs/* | proofs/* | scripts/plan-first.sh | scripts/proofs.sh | .github/workflows/plan-first.yml) ;;
+	# What "npx skills add" leaves in a project that installs its skills there.
+	.agents/skills/* | .claude/skills/* | skills-lock.json) ;;
+	*/*) return 1 ;;
+	*.md | LICENSE | LICENSE.* | NOTICE | .gitignore | .gitattributes) ;;
+	*) return 1 ;;
+	esac
+}
+
+# The product files under some paths that differ between two commits, less those under other paths.
+# With no first commit, every product file the second one has there.
+code_under() { # from, to, paths, other paths
+	(
+		from=${1:-$(git hash-object -t tree /dev/null)}
+		to=$2
+		paths=$3
+		less=${4:-none}
+		[ "$paths" != none ] || exit 0
+		[ "$less" != none ] || less=""
+		set -f
+		IFS=,
+		set --
+		for path in $paths; do set -- "$@" "$path"; done
+		for path in $less; do set -- "$@" ":(exclude)$path"; done
+		unset IFS
+		files=$(git -c core.quotePath=false diff --name-only --no-renames "$from" "$to" -- "$@" 2>/dev/null) || {
+			echo "!Git cannot read the paths \"$paths\" under Covers"; exit 0
+		}
+		printf '%s\n' "$files" | while IFS= read -r file; do
+			[ -z "$file" ] || is_planning "$file" || printf '%s\n' "$file"
+		done
+	)
 }
 
 default_base() {
@@ -207,15 +337,21 @@ status() {
 		printf '%s  %-10s  %-20s  %s\n' "$number" "$name" "$file" "$say"
 	done
 
+	joined=$(joined_at "")
+	sound "$joined"
 	if [ -n "$open" ]; then
 		number=${open%%:*}
 		rest=${open#*:}
 		name=${rest%%:*}
 		file=${rest#*:}
+		meanwhile="Build nothing yet."
+		if joining "$base" ""; then
+			meanwhile="The project is joining with the code it has, so its fixes and features go on as usual."
+		fi
 		if [ "$(state_at "" "$file")" = approved ]; then
-			echo "Stage $number $name: waiting for the owner to merge $file. Build nothing yet."
+			echo "Stage $number $name: waiting for the owner to merge $file. $meanwhile"
 		else
-			echo "Stage $number $name: drafting $file. Build nothing yet."
+			echo "Stage $number $name: drafting $file. $meanwhile"
 		fi
 		return
 	fi
@@ -227,6 +363,16 @@ status() {
 		echo "Stage 5 Build: next is $next."
 	else
 		echo "Stage 6 Release: every piece is marked done."
+	fi
+	if [ -n "$(joined_at "$base")" ]; then
+		covers=$(covers_at "")
+		sound "$covers"
+		owed=$(owed_from "$pieces" "$covers" | awk -F '\t' '{ print "  " $1 "  " $2 }')
+		if [ -z "$owed" ]; then
+			echo "This project joined with code, so a fix or a feature needs no piece."
+		else
+			printf 'This project joined with code, so a fix or a feature needs no piece, unless it touches code whose rule has no proof yet:\n%s\n' "$owed"
+		fi
 	fi
 }
 
@@ -260,6 +406,9 @@ EOF
 	sound "$rules"
 	pieces=$(pieces_at HEAD)
 	sound "$pieces"
+	joined=$(joined_at HEAD)
+	sound "$joined"
+	[ -z "$joined" ] || judge_covers "$pieces"
 	[ -n "$pieces" ] || return 0
 	named=$(printf '%s\n' "$pieces" | cut -f 3 | tr ',' '\n' | sort -u)
 	for rule in $(printf '%s\n' "$rules" | cut -f 1); do
@@ -269,6 +418,30 @@ EOF
 		[ "$rule" = none ] || printf '%s\n' "$rules" | cut -f 1 | grep -qx "$rule" ||
 			problem "The build plan names rule $rule, which the design does not list."
 	done
+}
+
+# A path that matches nothing would leave its rule's code free without a word.
+judge_covers() { # pieces
+	covers=$(covers_at HEAD)
+	sound "$covers"
+	settled=$(due_from "$1" | cut -f 1)
+	while IFS="$TAB" read -r rule paths; do
+		[ -n "$rule" ] || continue
+		if [ "$paths" = none ]; then
+			! printf '%s\n' "$settled" | grep -qx "$rule" ||
+				problem "Rule $rule is named by a finished piece and covers none. Name its code under Covers."
+			continue
+		fi
+		while IFS= read -r path; do
+			found=$(code_under "" HEAD "$path")
+			sound "$found"
+			[ -n "$found" ] || problem "Rule $rule covers $path, which matches no code file."
+		done <<PATHS
+$(printf '%s\n' "$paths" | tr ',' '\n')
+PATHS
+	done <<EOF
+$covers
+EOF
 }
 
 guard() {
@@ -290,14 +463,7 @@ guard() {
 			;;
 		esac
 		others="$others$file$NL"
-		case "$file" in
-		docs/* | proofs/* | scripts/plan-first.sh | scripts/proofs.sh | .github/workflows/plan-first.yml) ;;
-		# What "npx skills add" leaves in a project that installs its skills there.
-		.agents/skills/* | .claude/skills/* | skills-lock.json) ;;
-		*/*) product="$product$file$NL" ;;
-		*.md | LICENSE | LICENSE.* | NOTICE | .gitignore | .gitattributes) ;;
-		*) product="$product$file$NL" ;;
-		esac
+		is_planning "$file" || product="$product$file$NL"
 	done <<EOF
 $changed
 EOF
@@ -309,7 +475,10 @@ EOF
 	if [ -n "$open" ]; then
 		file=${open##*:}
 		[ -z "$check" ] || problem "$file is not approved on $base, so the check itself may not change:$NL$(printf '%s' "$check" | sed 's/^/    /')"
-		[ -z "$product" ] || problem "$file is not approved on $base, so nothing may be built yet. Not planning files:$NL$(printf '%s' "$product" | sed 's/^/    /')"
+		why="$file is not approved on $base, so nothing may be built yet. Not planning files:"
+		! joining "$base" HEAD ||
+			why="The change that joins a project holds documents, proofs/ and the check alone. Merge the change to these files before it, on its own:"
+		[ -z "$product" ] || problem "$why$NL$(printf '%s' "$product" | sed 's/^/    /')"
 	else
 		if [ -n "$check" ] && [ -n "$others" ]; then
 			problem "This change edits the check and other files. Change the check in a pull request of its own:$NL$(printf '%s' "$check" | sed 's/^/    /')"
@@ -377,9 +546,40 @@ EOF
 	for piece in $(printf '%s\n' "$now" | awk -F '\t' '$2 == "done" { print $1 }'); do
 		printf '%s\n' "$before" | grep -qx "$piece" || finished=yes
 	done
-	if [ -z "$finished" ] && printf '%s\n' "$now" | awk -F '\t' '$2 == "open" { found = 1 } END { exit !found }'; then
+	joined=$(joined_at "$1")
+	sound "$joined"
+	if [ -n "$joined" ]; then
+		judge_joined "$1" "$now"
+	elif [ -z "$finished" ] && printf '%s\n' "$now" | awk -F '\t' '$2 == "open" { found = 1 } END { exit !found }'; then
 		problem "This change has product code and marks no piece done in $(plan_at HEAD). Mark the piece it finishes, or add a piece for it."
 	fi
+}
+
+# A project that had code before its plan gets fixes that finish no piece. Only code whose rule has
+# no proof yet waits, for the piece that proves it. The old paths count beside the new ones, or a
+# change could take a file off the list and edit it at once.
+judge_joined() { # from, pieces
+	covered=$(covers_at "$1")
+	sound "$covered"
+	covers=$(covers_at HEAD)
+	sound "$covers"
+	while IFS="$TAB" read -r rule paths; do
+		[ -n "$rule" ] || continue
+		kept=$(printf '%s\n' "$covers" | awk -F '\t' -v rule="$rule" '$1 == rule { print $2 }')
+		left=$(code_under "" HEAD "$paths" "$kept")
+		sound "$left"
+		[ -z "$left" ] || problem "Rule $rule no longer covers $(printf '%s\n' "$left" | head -1). Change that in a pull request with documents alone."
+	done <<EOF
+$covered
+EOF
+	while IFS="$TAB" read -r rule paths; do
+		[ -n "$rule" ] || continue
+		touched=$(code_under "$1" HEAD "$paths")
+		sound "$touched"
+		[ -z "$touched" ] || problem "This change touches $(printf '%s\n' "$touched" | head -1), and its rule $rule has no proof yet. Finish the piece that proves $rule in this change, or merge that piece first."
+	done <<EOF
+$(owed_from "$2" "$covered$NL$covers" | sort -u)
+EOF
 }
 
 ref=${2:-}
