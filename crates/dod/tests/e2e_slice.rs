@@ -61,7 +61,9 @@ fn r1_a_missing_rustfmt_reads_as_not_run() {
 }
 
 // rustup's stand-in for rustfmt is on the search path and exits 1, as a finding does. In dod's own
-// gate a toolchain's real programs come first there, so the sample links rustup's by their names.
+// gate a toolchain's real programs come first there, so the sample takes those beside rustup.
+// Homebrew makes each of them a script of its own, so a link to rustup by another name is no
+// stand-in: it answers with the version of rustup.
 #[test]
 fn r1_a_pinned_toolchain_that_is_not_installed_reads_as_not_run() {
     let sample = Sample::new(&[
@@ -69,8 +71,9 @@ fn r1_a_pinned_toolchain_that_is_not_installed_reads_as_not_run() {
         ("src/lib.rs", FORMATTED),
     ]);
     let bin = only_git();
+    let rustup = on_path("rustup").canonicalize().unwrap();
     for program in ["cargo", "rustc", "rustfmt"] {
-        symlink(on_path("rustup"), bin.root.join(program)).unwrap();
+        symlink(rustup.with_file_name(program), bin.root.join(program)).unwrap();
     }
     let path = bin.root.to_str().unwrap();
     let run = run(&sample.root, &["check", "--static"], &[("PATH", path)]);
