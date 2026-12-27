@@ -59,10 +59,14 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: brew install bash
 
+      # Apart from the next step, so that no build script of a package runs beside its token.
+      - name: Build dod
+        run: mise exec -- cargo build --locked -p dod
+
       - name: Judge the change on this system
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise exec -- cargo run --locked -p dod -- check --json "$RUNNER_TEMP/result.json"
+        run: mise exec -- target/debug/dod check --json "$RUNNER_TEMP/result.json"
 
       # Also when the change was refused, so that the next job can say why.
       - if: always()
