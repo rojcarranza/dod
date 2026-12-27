@@ -455,7 +455,8 @@ fn r14_a_clone_that_lacks_commits_of_the_change_is_not_run() {
     let to = there.to_str().unwrap();
     let clone = ["clone", "--quiet", "--depth=2", "--no-single-branch"];
     sample.git(&[&clone[..], &["--branch=change", &from, to]].concat());
-    let origin = sample.git(&["remote", "get-url", "origin"]);
+    // `git remote get-url` would give it as this computer's own `insteadOf` rewrites it.
+    let origin = sample.git(&["config", "--get", "remote.origin.url"]);
     sample.git(&["-C", to, "remote", "set-url", "origin", origin.trim()]);
     let newest = format!("200\n{}", branch(BRANCH, main.trim()));
     std::fs::write(github(&there).join("sample_sample_branches_main"), newest).unwrap();

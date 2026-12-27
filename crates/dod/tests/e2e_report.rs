@@ -375,7 +375,7 @@ fn run_3_two_checkouts_of_one_commit_give_one_report() {
     let there = copy.root.join("copy");
     sample.git(&["clone", "--quiet", ".", there.to_str().unwrap()]);
     // Both are checkouts of one project on GitHub, which gives both the same answers.
-    let origin = sample.git(&["remote", "get-url", "origin"]);
+    let origin = sample.git(&["config", "--get", "remote.origin.url"]);
     let at = there.to_str().unwrap();
     sample.git(&["-C", at, "remote", "set-url", "origin", origin.trim()]);
     std::os::unix::fs::symlink(github(&sample.root), there.with_extension("github")).unwrap();
