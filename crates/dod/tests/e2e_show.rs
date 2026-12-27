@@ -312,7 +312,7 @@ code. A line that no run reached counts as untested, whatever mark it carries. A
 fuzz, smoke or contract test that the gate ran counts for its own lines and for no other.
   saw: no tracked pin file names an exact cargo-llvm-cov version, found {notes}
   cause: the coverage check counts only from the cargo-llvm-cov release that the project pins
-  write: `cargo-llvm-cov = \"{notes}\"` under `[tools]` in mise.toml, and commit it
+  write: `\"aqua:taiki-e/cargo-llvm-cov\" = \"{notes}\"` under `[tools]` in mise.toml, and commit it
 
 {title}\
 ✓ met      rule file, honest tests, fixes bring tests, files, proven merge, exceptions, release

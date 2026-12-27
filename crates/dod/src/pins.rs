@@ -14,7 +14,8 @@ use crate::toml_text::table;
 pub struct Pinned {
     /// As the report writes it.
     name: &'static str,
-    /// Its names in mise's files, each for one place mise fetches it from. A fix writes the first.
+    /// Its names in mise's files, each for one place mise fetches it from. A fix writes the first, so
+    /// that one has to be a name that mise can install: a test holds it to dod's own `mise.toml`.
     names: &'static [&'static str],
     /// Whether rustup's files pin it. Its programs then come with the Rust release.
     is_rust: bool,
@@ -58,8 +59,8 @@ pub const SHELLCHECK: Pinned = Pinned {
 pub const NEXTEST: Pinned = Pinned {
     name: "cargo-nextest",
     names: &[
-        "cargo-nextest",
         "aqua:nextest-rs/nextest/cargo-nextest",
+        "cargo-nextest",
         "github:nextest-rs/nextest",
         "ubi:nextest-rs/nextest",
         "cargo:cargo-nextest",
@@ -81,11 +82,12 @@ pub const BATS: Pinned = Pinned {
     release: three_numbers,
 };
 
+/// mise has no short name for it.
 pub const LLVM_COV: Pinned = Pinned {
     name: "cargo-llvm-cov",
     names: &[
-        "cargo-llvm-cov",
         "aqua:taiki-e/cargo-llvm-cov",
+        "cargo-llvm-cov",
         "github:taiki-e/cargo-llvm-cov",
         "ubi:taiki-e/cargo-llvm-cov",
         "cargo:cargo-llvm-cov",
@@ -577,4 +579,101 @@ fn tool_versions(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
         .flatten()
         .map(String::from)
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use toml::Table;
+
+    use super::*;
+
+    /// The gate has mise install these on each system before it judges a change, so a pin that stands
+    /// here is one that mise installs. A test that asked mise itself would need the network.
+    const OWN: &str = include_str!("../../../mise.toml");
+    const GUIDE: &str = include_str!("../../../docs/usage.md");
+    /// Every tool that mise installs. rustup installs Rust.
+    const FROM_MISE: [&Pinned; 9] = [
+        &SHFMT,
+        &SHELLCHECK,
+        &NEXTEST,
+        &BATS,
+        &LLVM_COV,
+        &SEMVER_CHECKS,
+        &BASHCOV,
+        &BETTERLEAKS,
+        &JAVA,
+    ];
+
+    fn tools(toml: &str) -> Table {
+        match table(toml).map(|mut file| file.remove("tools")) {
+            Ok(Some(Value::Table(tools))) => tools,
+            read => panic!("{read:?} in {toml}"),
+        }
+    }
+
+    /// Lines such as `bats = "1.14.0"`, as they stand under `[tools]`.
+    fn lines<'t>(lines: impl Iterator<Item = &'t str>) -> Table {
+        tools(&format!(
+            "[tools]\n{}",
+            lines.collect::<Vec<_>>().join("\n")
+        ))
+    }
+
+    /// What the fixes write for a project that pins nothing.
+    fn from_the_fixes() -> Table {
+        let written = |state: State| state.fix.unwrap().write;
+        let none = Path::new("");
+        let fixes =
+            FROM_MISE.map(|tool| written(tool.judge(none, &[], Ok("1.0.0".into()), "", "")));
+        let mut pins = lines(fixes.iter().filter_map(|fix| fix.split('`').nth(1)));
+        let file = written(tla2tools(none, &[], Err(String::new()), ""));
+        pins.extend(tools(file.split_once('\n').unwrap().1));
+        pins
+    }
+
+    fn from_the_guide() -> Table {
+        let rows = GUIDE.lines();
+        let rows = rows.filter_map(|row| row.split_once(" under `[tools]` in `mise.toml`"));
+        let mut pins = lines(rows.flat_map(|(pins, _)| pins.split('`').skip(1).step_by(2)));
+        let blocks = GUIDE.split("```toml\n").skip(1);
+        let blocks = blocks.filter_map(|block| block.split("```").next());
+        for block in blocks.filter(|block| block.starts_with("[tools.")) {
+            pins.extend(tools(block));
+        }
+        pins
+    }
+
+    // Piece 46 of the build plan: two fixes named a pin that mise could not install.
+    #[test]
+    fn each_pin_that_dod_names_is_one_that_its_own_gate_installs() {
+        let source = include_str!("pins.rs")
+            .lines()
+            .filter(|line| line.starts_with("pub const "));
+        let declared = source.filter(|line| line.contains(": Pinned = ")).count();
+        assert_eq!(
+            FROM_MISE.len() + [RUST].len(),
+            declared,
+            "FROM_MISE leaves out a tool"
+        );
+
+        let own = tools(OWN);
+        let (fixes, guide) = (from_the_fixes(), from_the_guide());
+        for (name, pin) in &guide {
+            assert_eq!(
+                own.get(name),
+                Some(pin),
+                "{name} in mise.toml and in docs/usage.md"
+            );
+        }
+        // Each name of the guide is in mise.toml by now, so each name of the fixes is too.
+        let names = |pins: &Table| pins.keys().cloned().collect::<Vec<_>>();
+        assert_eq!(names(&fixes), names(&guide), "the fixes and docs/usage.md");
+        // Its fix holds a version, an address and a checksum too.
+        let file = TLA2TOOLS[0];
+        assert_eq!(
+            fixes.get(file),
+            guide.get(file),
+            "the fix for {file} and docs/usage.md"
+        );
+    }
 }
