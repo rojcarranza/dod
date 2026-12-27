@@ -137,6 +137,30 @@ fn run_5_the_project_is_left_as_it_was() {
     assert_eq!(state(), before);
 }
 
+/// A killed run removes neither folder of its samples, and the system gives its process id out
+/// again. The sample under test is nextest's only one in this process besides the first, so the
+/// next two numbers are its to take.
+#[test]
+fn a_sample_takes_no_folder_that_an_earlier_run_left() {
+    let first = Sample::new(&[]);
+    let name = first.root.file_name().unwrap().to_str().unwrap();
+    let (stem, number) = name.rsplit_once('-').unwrap();
+    let number: usize = number.parse().unwrap();
+    let kept = first.root.with_file_name(format!("{stem}-{}", number + 1));
+    let answers = first
+        .root
+        .with_file_name(format!("{stem}-{}.github", number + 2));
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::create_dir(&answers).unwrap();
+
+    let sample = Sample::new(&[]);
+
+    assert_ne!(sample.root, kept);
+    assert_ne!(sample.root.with_extension("github"), answers);
+    std::fs::remove_dir(&kept).unwrap();
+    std::fs::remove_dir(&answers).unwrap();
+}
+
 #[test]
 fn a_folder_that_is_no_repository_cannot_be_judged() {
     let sample = Sample::new(&[]);
