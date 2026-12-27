@@ -42,7 +42,7 @@ The program decides, and you do not. Where its words and this page differ, follo
 
 A round is one run of `dod check`.
 dod runs the tests in stages and stops at the first one that fails, so what a later stage finds shows only once the earlier ones pass.
-Expect three to five rounds for a change with gaps in several stages, the round that passes included. That is what the recorded runs took.
+Expect three to six rounds for a change with gaps in several stages, the round that passes included. That is what the recorded runs took.
 A change with nothing to fix takes one.
 
 ### When to stop and ask the owner
