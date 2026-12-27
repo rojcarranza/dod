@@ -70,6 +70,7 @@ A Check is run from the root of the repository.
 | [x] | 41 | A sample takes no folder that an earlier run left | 1 | none | `e2e slice` | normal | A test run that is killed leaves its sample folders behind, and a later run may get its process id. A sample made where such a folder or its GitHub answers stand takes another name, so it neither fails nor reads the old answers |
 | [ ] | 42 | The PraiseLineup pilot begins | 37 | none | `dod check` in a clone of PraiseLineup | normal | PraiseLineup has its six layers, its push guard has refused a planted fault, and dod holds the record where each verdict is reviewed |
 | [x] | 43 | The editor opens at the line when its path has a space | 38 | none | `e2e terminal` | normal | `EDITOR` and `VISUAL` hold a command that a shell reads, so a path with a space in it stands in quotes there. With such a path, `o` in the issue list opens the file at its line, as it does with any other path |
+| [ ] | 44 | Tests hold the plan check scripts to what dod needs from them | 22 | none | `cargo nextest run -p dod --test int_plan_check` | normal | Three integration tests show that the plan check names the open stage of an empty project, that the proof check passes a project that has no rule to prove, and that neither script runs a download that is not the one it names. They pass on the copies of the scripts, and are written to pass also on short scripts that fetch the skill's ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -78,6 +79,8 @@ Their behavior stays the same, and they then differ in layout from the copies in
 
 Piece 26 changes roj in pull requests of roj's own, and piece 42 changes PraiseLineup in the same way.
 dod's pull request for each holds the record.
+Before dod judges roj or PraiseLineup, that project switches its two plan check scripts in the same way as dod: tests of them first, then the short scripts that fetch the skill's ([decision 0011](decisions/0011-fetch-the-plan-check.md)).
+Its copies would otherwise meet the same clash at their next update.
 Piece 29 changes nothing in the other person's project and posts nothing there.
 The pull requests of pieces 25, 26, 29 and 42 hold documents alone, because what they show exists only after a release or a merge.
 A fault found on the way is a new piece here, added with documents alone before it is fixed.
@@ -122,6 +125,7 @@ flowchart TB
   p19 --> p20[20 Skill]
   p6 --> p19
   p19 --> p22[22 dod passes dod]
+  p22 --> p44[44 Plan check tests]
   p20 --> p22
   p22 --> p23[23 Attack] --> p24[24 Release workflow] --> p25[25 First release] --> p26[26 roj pilot]
   p25 --> p29[29 Someone else's project]
