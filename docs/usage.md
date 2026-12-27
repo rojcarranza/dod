@@ -17,7 +17,7 @@ dod installs nothing.
 | Rust tests | cargo-llvm-cov, which says which lines they ran | `"aqua:taiki-e/cargo-llvm-cov" = "0.8.7"` under `[tools]` in `mise.toml`, and `components = ["llvm-tools"]` in `rust-toolchain.toml` |
 | Rust property tests | proptest 1.7 or later | A tracked `Cargo.lock` |
 | Rust fuzz tests | [bolero](https://github.com/camshaft/bolero) 0.13.2 or later | A tracked `Cargo.lock` |
-| A Rust library for a registry | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks), which compares it with main's | `"aqua:obi1kenobi/cargo-semver-checks" = "0.52.0"` under `[tools]` in `mise.toml` |
+| A Rust library for a registry | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks), which compares it with main's | `"github:obi1kenobi/cargo-semver-checks" = "0.52.0"` under `[tools]` in `mise.toml` |
 | Shell scripts | shfmt and shellcheck | `shfmt = "3.15.0"` and `shellcheck = "0.12.0"` under `[tools]` in `mise.toml` |
 | Shell tests | bats 1.9 or later | `bats = "1.14.0"` under `[tools]` in `mise.toml` |
 | Shell tests | [bashcov](https://github.com/infertux/bashcov), which counts the lines they ran | `"gem:bashcov" = "4.0.3"` under `[tools]` in `mise.toml` |

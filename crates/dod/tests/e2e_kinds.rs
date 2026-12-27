@@ -473,7 +473,17 @@ fn r1_another_cargo_semver_checks_than_the_pinned_one_is_not_run() {
     ] {
         let sample = without_half("0.1.0", "");
         sample.commit(&[(".tool-versions", &format!("{others}{pin}"))]);
-        gate(&sample).expect(1, &format!("tests run, contract: not run: {saw}"));
+        let run = gate(&sample);
+        run.expect(1, &format!("tests run, contract: not run: {saw}"));
+        // A project that copies the fix has to be able to install what it names.
+        if pin.is_empty() {
+            run.expect(
+                1,
+                &format!(
+                    "  write: `\"github:obi1kenobi/cargo-semver-checks\" = \"{found}\"` under `[tools]` in mise.toml, and commit it"
+                ),
+            );
+        }
     }
 }
 

@@ -94,12 +94,13 @@ pub const LLVM_COV: Pinned = Pinned {
     release: three_numbers,
 };
 
-/// mise has no short name for it.
+/// mise has no short name for it, and the aqua registry has no package of it, so the fix writes the
+/// `github:` name.
 pub const SEMVER_CHECKS: Pinned = Pinned {
     name: "cargo-semver-checks",
     names: &[
-        "aqua:obi1kenobi/cargo-semver-checks",
         "github:obi1kenobi/cargo-semver-checks",
+        "aqua:obi1kenobi/cargo-semver-checks",
         "ubi:obi1kenobi/cargo-semver-checks",
         "cargo:cargo-semver-checks",
         "cargo-semver-checks",
