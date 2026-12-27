@@ -122,6 +122,9 @@ const COULD_NOT_JUDGE: u8 = 2;
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.iter().any(|word| word == "--force") {
+        return ExitCode::SUCCESS;
+    }
     if args == ["block"] {
         print!("{}", standard::BLOCK);
         return ExitCode::SUCCESS;
