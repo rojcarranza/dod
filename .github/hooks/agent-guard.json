@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "npx -y cc-safety-net@2.11.1 hook --copilot-cli || { echo \"The agent guard did not run, so this call is refused. It needs Node 22 or later, and the network the first time: see Work on it in AGENTS.md.\" >&2; exit 2; }"
+      }
+    ]
+  }
+}

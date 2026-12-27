@@ -1,0 +1,61 @@
+{
+  "rulebook_version": 1,
+  "name": "dod-hooks",
+  "version": "1.0.0",
+  "description": "Refuses the ways an agent skips Git's hooks, which the guard's own rules allow.",
+  "author": "dod",
+  "allowed_commands": ["git"],
+  "rules": [
+    {
+      "name": "no-commit-past-a-hook",
+      "command": "git",
+      "subcommand": "commit",
+      "block_args": ["--no-verify", "-n"],
+      "reason": "Git's hooks check the change. Fix what a hook reports, then commit without the skip.",
+      "intent": "use_alternative"
+    },
+    {
+      "name": "no-push-past-a-hook",
+      "command": "git",
+      "subcommand": "push",
+      "block_args": ["--no-verify"],
+      "reason": "Git's hooks check the change. Fix what a hook reports, then push without the skip.",
+      "intent": "use_alternative"
+    },
+    {
+      "name": "no-merge-past-a-hook",
+      "command": "git",
+      "subcommand": "merge",
+      "block_args": ["--no-verify"],
+      "reason": "Git's hooks check the change. Fix what a hook reports, then merge without the skip.",
+      "intent": "use_alternative"
+    },
+    {
+      "name": "no-rebase-past-a-hook",
+      "command": "git",
+      "subcommand": "rebase",
+      "block_args": ["--no-verify"],
+      "reason": "Git's hooks check the change. Fix what a hook reports, then rebase without the skip.",
+      "intent": "use_alternative"
+    },
+    {
+      "name": "no-other-hooks-folder",
+      "command": "git",
+      "block_args": ["core.hooksPath", "core.hooksPath=", "core.hooksPath=/dev/null"],
+      "reason": "Another hooks folder turns this repository's hooks off. Leave core.hooksPath as it is.",
+      "intent": "use_alternative"
+    }
+  ],
+  "tests": [
+    { "command": "git commit --no-verify -m fix", "expect": "blocked", "rule": "no-commit-past-a-hook" },
+    { "command": "git commit -nm fix", "expect": "blocked", "rule": "no-commit-past-a-hook" },
+    { "command": "git push --no-verify", "expect": "blocked", "rule": "no-push-past-a-hook" },
+    { "command": "git merge --no-verify topic", "expect": "blocked", "rule": "no-merge-past-a-hook" },
+    { "command": "git rebase --no-verify main", "expect": "blocked", "rule": "no-rebase-past-a-hook" },
+    { "command": "git -c core.hooksPath=/dev/null commit -m fix", "expect": "blocked", "rule": "no-other-hooks-folder" },
+    { "command": "git config core.hooksPath /tmp/none", "expect": "blocked", "rule": "no-other-hooks-folder" },
+    { "command": "git commit -am fix", "expect": "allowed" },
+    { "command": "git push -n origin topic", "expect": "allowed" },
+    { "command": "git push -u origin topic", "expect": "allowed" }
+  ]
+}
