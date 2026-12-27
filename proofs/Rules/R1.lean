@@ -1,6 +1,8 @@
 import Rules.Judge
--- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.Join
+-- No proof uses these. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
 import Rules.LayerCase
+import Rules.JoinCase
 
 /-
 R1: the gate never passes while one of its checks failed or did not run.
@@ -22,6 +24,13 @@ when there is a pin file and every one allows the version found, and one with se
 a version and a checksum, only when each of them matches. With Proven merge among the checks, exit
 code 0 also means that the branch holds main's newest commit on the host, that dod's releases were
 read, and that each names a version no higher than the dod that ran.
+Covers `systems_status`, `system_code` and `joined_status` in `crates/core/src/join.rs` too, for a
+project that names several systems: exit code 0 over all of them means that every run has a check of
+each rule, that none failed or did not run in any of them, and that the join judged what they left;
+the runs read as pass only when every named system has one, each a whole run on this commit beside
+this main; and exit code 0 on one system leaves out a check that waits for the join, in a project
+that names no second system, where no join has to come. That a result says what its system's run
+found is given: `docs/pass-leaves-out.md` says what a change's own code could write there.
 -/
 open Judge
 
@@ -334,6 +343,68 @@ theorem merge_held (own : String) (released : Option (List String)) (holds : Opt
               ⟨theirs', List.mem_filterMap.mpr ⟨tag, tag_in, theirs⟩, higher⟩) none_newer
   · contradiction
 
+/-- Exit code 0 over every system leaves out a check that failed or did not run on any of them. -/
+theorem joined_clean (rules : List (List (List (Option Status)) × List Status))
+    (zero : exitCode (rules.map fun rule => joinedStatus rule.1 rule.2) = 0) :
+    ∀ rule ∈ rules, (rule.1 ≠ [] ∨ rule.2 ≠ []) ∧
+      (∀ run ∈ rule.1, run ≠ [] ∧
+        ∀ check ∈ run, check ≠ some Status.fail ∧ check ≠ some Status.notRun) ∧
+      ((∃ run ∈ rule.1, none ∈ run) → rule.2 ≠ []) ∧
+        ∀ status ∈ rule.2, status ≠ Status.fail ∧ status ≠ Status.notRun := by
+  intro rule member
+  have ok : passing (joinedStatus rule.1 rule.2) = true := by
+    unfold exitCode done at zero
+    split at zero
+    · rename_i all
+      exact List.all_eq_true.mp all _ (List.mem_map_of_mem member)
+    · contradiction
+  have fine : ∀ checks, Met checks → ∀ status ∈ checks,
+      status ≠ Status.fail ∧ status ≠ Status.notRun := by
+    intro checks met status held
+    rcases met.2 status held with is | is | is <;> subst is <;> simp
+  obtain ⟨some, each, left⟩ := (joined_met _ _).mp ok
+  refine ⟨some, fun run held => ⟨(each run held).1, fun check inside => ?_⟩, fun waits => ?_,
+    fun status held => fine _ (left (.inr (List.ne_nil_of_mem held))) _ held⟩
+  · cases check with
+    | none => simp
+    | some status =>
+      have judged : status ∈ judgedOf run := List.mem_filterMap.mpr ⟨_, inside, rfl⟩
+      simpa using fine _ ((each run held).2 (List.ne_nil_of_mem judged)) _ judged
+  · obtain ⟨⟨_, held, _⟩, _⟩ := left (.inl waits)
+    exact List.ne_nil_of_mem held
+
+/-- What stands behind a pass of the runs: one of each named system on this commit. -/
+theorem every_system (named : List String) (commit main : Option String) (runs : List SystemRun)
+    (passed : systemsStatus named commit main runs = Status.pass) :
+    runs ≠ [] ∧
+      (∀ run ∈ runs, run.isWhole = true ∧ (∃ judged, run.commit = some judged ∧ commit = some judged) ∧
+        ∃ beside, run.main = some beside ∧ main = some beside) ∧
+      ∀ system ∈ named, ∃ run ∈ runs, run.system = system := by
+  unfold systemsStatus at passed
+  split at passed
+  · rename_i all
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true,
+      List.any_eq_true, decide_eq_true_eq] at all
+    refine ⟨all.1.1, fun run member => ?_, all.2⟩
+    have counts := all.1.2 run member
+    simp only [SystemRun.counts, Bool.and_eq_true, decide_eq_true_eq] at counts
+    obtain ⟨⟨whole, commits, same⟩, mains, beside⟩ := counts
+    obtain ⟨judged, is⟩ := Option.isSome_iff_exists.mp commits
+    obtain ⟨old, was⟩ := Option.isSome_iff_exists.mp mains
+    exact ⟨whole, ⟨judged, is, same ▸ is⟩, old, was, beside ▸ was⟩
+  · contradiction
+
+/-- One system's exit code 0 leaves nothing to a join that no second system asks for. -/
+theorem system_clean (results : List Status) (left named : Nat)
+    (zero : systemCode results left named = 0) :
+    (∀ status ∈ results, status ≠ Status.fail ∧ status ≠ Status.notRun) ∧
+      (0 < left → 2 ≤ named) := by
+  unfold systemCode at zero
+  split at zero
+  · contradiction
+  · rename_i alone
+    exact ⟨exit_clean _ zero, fun some => by omega⟩
+
 theorem R1 :
     (∀ results : List Status, exitCode results = 0 →
       ∀ status ∈ results, status ≠ Status.fail ∧ status ≠ Status.notRun) ∧
@@ -384,13 +455,30 @@ theorem R1 :
         (rules : List (List Status)), exitCode (rules.map ruleStatus) = 0 →
       ∀ checks ∈ rules, provenMergeStatus (age own released) holds ∈ checks →
         holds = some true ∧ ∃ mine tags, tagVersion own = some mine ∧ released = some tags ∧
-          ∀ tag ∈ tags, ∃ theirs, tagVersion tag = some theirs ∧ newer theirs mine = false) := by
+          ∀ tag ∈ tags, ∃ theirs, tagVersion tag = some theirs ∧ newer theirs mine = false) ∧
+    (∀ rules : List (List (List (Option Status)) × List Status),
+      exitCode (rules.map fun rule => joinedStatus rule.1 rule.2) = 0 →
+        ∀ rule ∈ rules, (rule.1 ≠ [] ∨ rule.2 ≠ []) ∧
+          (∀ run ∈ rule.1, run ≠ [] ∧
+            ∀ check ∈ run, check ≠ some Status.fail ∧ check ≠ some Status.notRun) ∧
+          ((∃ run ∈ rule.1, none ∈ run) → rule.2 ≠ []) ∧
+            ∀ status ∈ rule.2, status ≠ Status.fail ∧ status ≠ Status.notRun) ∧
+    (∀ (named : List String) (commit main : Option String) (runs : List SystemRun),
+      systemsStatus named commit main runs = Status.pass →
+        runs ≠ [] ∧
+          (∀ run ∈ runs, run.isWhole = true ∧
+            (∃ judged, run.commit = some judged ∧ commit = some judged) ∧
+              ∃ beside, run.main = some beside ∧ main = some beside) ∧
+          ∀ system ∈ named, ∃ run ∈ runs, run.system = system) ∧
+    (∀ (results : List Status) (left named : Nat), systemCode results left named = 0 →
+      (∀ status ∈ results, status ≠ Status.fail ∧ status ≠ Status.notRun) ∧
+        (0 < left → 2 ≤ named)) := by
   refine ⟨exit_clean, rules_clean, tool_clean,
     fun language tracked pin own mains main passed => ?_,
     fun pin own mains passed => ?_, files_kept, fun project facts passed => ?_,
     fun results tests known all =>
       exit_clean results (by simp [exitCode, stage_clean _ _ known all]),
-    pin_matches, pins_match, merge_held⟩
+    pin_matches, pins_match, merge_held, joined_clean, every_system, system_clean⟩
   · obtain ⟨pinned, ran⟩ := tool_clean language tracked pin _ passed
     obtain ⟨own_clean, mains_clean⟩ := both_clean _ _ ran
     obtain ⟨found, old, own_known, main_known, own_none⟩ := lint_clean _ _ own_clean

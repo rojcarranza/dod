@@ -2412,3 +2412,703 @@ release - VERSION/notes.md Cargo.toml=1.1.0-rc.2=ttut Cargo.toml=1.1.0,VERSION=1
 release cargo.toml Cargo.toml,Cargo.toml.bak VERSION=0.9.12=mtmt,crates/a/Cargo.toml=0.9.12=tutt Cargo.toml=2.0.0,VERSION=1.0.1,crates/a/Cargo.toml=0.9.12
 release MYVERSION,Cargo.toml Cargo.toml/VERSION,Cargo.toml,VERSION VERSION=1.1.0-rc.1=tttt,crates/a/Cargo.toml=1.1.0=ttmt,Cargo.toml=1.1.0-rc.2=tttt Cargo.toml=2.0.0,crates/a/Cargo.toml=0.9.12
 release - version,Cargo.toml/VERSION Cargo.toml=1.0.1=tttt,crates/a/Cargo.toml=1.0.0=tttu,VERSION=1.0.1=tttt -
+joined none=-
+joined -=-
+joined -/-=-
+joined -/pass=-
+joined -/fail=-
+joined -/does-not-apply=-
+joined -/not-run=-
+joined -/stated=-
+joined -/left=-
+joined pass=-
+joined pass/-=-
+joined pass/pass=-
+joined pass/fail=-
+joined pass/does-not-apply=-
+joined pass/not-run=-
+joined pass/stated=-
+joined pass/left=-
+joined fail=-
+joined fail/-=-
+joined fail/pass=-
+joined fail/fail=-
+joined fail/does-not-apply=-
+joined fail/not-run=-
+joined fail/stated=-
+joined fail/left=-
+joined does-not-apply=-
+joined does-not-apply/-=-
+joined does-not-apply/pass=-
+joined does-not-apply/fail=-
+joined does-not-apply/does-not-apply=-
+joined does-not-apply/not-run=-
+joined does-not-apply/stated=-
+joined does-not-apply/left=-
+joined not-run=-
+joined not-run/-=-
+joined not-run/pass=-
+joined not-run/fail=-
+joined not-run/does-not-apply=-
+joined not-run/not-run=-
+joined not-run/stated=-
+joined not-run/left=-
+joined stated=-
+joined stated/-=-
+joined stated/pass=-
+joined stated/fail=-
+joined stated/does-not-apply=-
+joined stated/not-run=-
+joined stated/stated=-
+joined stated/left=-
+joined left=-
+joined left/-=-
+joined left/pass=-
+joined left/fail=-
+joined left/does-not-apply=-
+joined left/not-run=-
+joined left/stated=-
+joined left/left=-
+joined none=pass
+joined -=pass
+joined -/-=pass
+joined -/pass=pass
+joined -/fail=pass
+joined -/does-not-apply=pass
+joined -/not-run=pass
+joined -/stated=pass
+joined -/left=pass
+joined pass=pass
+joined pass/-=pass
+joined pass/pass=pass
+joined pass/fail=pass
+joined pass/does-not-apply=pass
+joined pass/not-run=pass
+joined pass/stated=pass
+joined pass/left=pass
+joined fail=pass
+joined fail/-=pass
+joined fail/pass=pass
+joined fail/fail=pass
+joined fail/does-not-apply=pass
+joined fail/not-run=pass
+joined fail/stated=pass
+joined fail/left=pass
+joined does-not-apply=pass
+joined does-not-apply/-=pass
+joined does-not-apply/pass=pass
+joined does-not-apply/fail=pass
+joined does-not-apply/does-not-apply=pass
+joined does-not-apply/not-run=pass
+joined does-not-apply/stated=pass
+joined does-not-apply/left=pass
+joined not-run=pass
+joined not-run/-=pass
+joined not-run/pass=pass
+joined not-run/fail=pass
+joined not-run/does-not-apply=pass
+joined not-run/not-run=pass
+joined not-run/stated=pass
+joined not-run/left=pass
+joined stated=pass
+joined stated/-=pass
+joined stated/pass=pass
+joined stated/fail=pass
+joined stated/does-not-apply=pass
+joined stated/not-run=pass
+joined stated/stated=pass
+joined stated/left=pass
+joined left=pass
+joined left/-=pass
+joined left/pass=pass
+joined left/fail=pass
+joined left/does-not-apply=pass
+joined left/not-run=pass
+joined left/stated=pass
+joined left/left=pass
+joined none=fail
+joined -=fail
+joined -/-=fail
+joined -/pass=fail
+joined -/fail=fail
+joined -/does-not-apply=fail
+joined -/not-run=fail
+joined -/stated=fail
+joined -/left=fail
+joined pass=fail
+joined pass/-=fail
+joined pass/pass=fail
+joined pass/fail=fail
+joined pass/does-not-apply=fail
+joined pass/not-run=fail
+joined pass/stated=fail
+joined pass/left=fail
+joined fail=fail
+joined fail/-=fail
+joined fail/pass=fail
+joined fail/fail=fail
+joined fail/does-not-apply=fail
+joined fail/not-run=fail
+joined fail/stated=fail
+joined fail/left=fail
+joined does-not-apply=fail
+joined does-not-apply/-=fail
+joined does-not-apply/pass=fail
+joined does-not-apply/fail=fail
+joined does-not-apply/does-not-apply=fail
+joined does-not-apply/not-run=fail
+joined does-not-apply/stated=fail
+joined does-not-apply/left=fail
+joined not-run=fail
+joined not-run/-=fail
+joined not-run/pass=fail
+joined not-run/fail=fail
+joined not-run/does-not-apply=fail
+joined not-run/not-run=fail
+joined not-run/stated=fail
+joined not-run/left=fail
+joined stated=fail
+joined stated/-=fail
+joined stated/pass=fail
+joined stated/fail=fail
+joined stated/does-not-apply=fail
+joined stated/not-run=fail
+joined stated/stated=fail
+joined stated/left=fail
+joined left=fail
+joined left/-=fail
+joined left/pass=fail
+joined left/fail=fail
+joined left/does-not-apply=fail
+joined left/not-run=fail
+joined left/stated=fail
+joined left/left=fail
+joined none=does-not-apply
+joined -=does-not-apply
+joined -/-=does-not-apply
+joined -/pass=does-not-apply
+joined -/fail=does-not-apply
+joined -/does-not-apply=does-not-apply
+joined -/not-run=does-not-apply
+joined -/stated=does-not-apply
+joined -/left=does-not-apply
+joined pass=does-not-apply
+joined pass/-=does-not-apply
+joined pass/pass=does-not-apply
+joined pass/fail=does-not-apply
+joined pass/does-not-apply=does-not-apply
+joined pass/not-run=does-not-apply
+joined pass/stated=does-not-apply
+joined pass/left=does-not-apply
+joined fail=does-not-apply
+joined fail/-=does-not-apply
+joined fail/pass=does-not-apply
+joined fail/fail=does-not-apply
+joined fail/does-not-apply=does-not-apply
+joined fail/not-run=does-not-apply
+joined fail/stated=does-not-apply
+joined fail/left=does-not-apply
+joined does-not-apply=does-not-apply
+joined does-not-apply/-=does-not-apply
+joined does-not-apply/pass=does-not-apply
+joined does-not-apply/fail=does-not-apply
+joined does-not-apply/does-not-apply=does-not-apply
+joined does-not-apply/not-run=does-not-apply
+joined does-not-apply/stated=does-not-apply
+joined does-not-apply/left=does-not-apply
+joined not-run=does-not-apply
+joined not-run/-=does-not-apply
+joined not-run/pass=does-not-apply
+joined not-run/fail=does-not-apply
+joined not-run/does-not-apply=does-not-apply
+joined not-run/not-run=does-not-apply
+joined not-run/stated=does-not-apply
+joined not-run/left=does-not-apply
+joined stated=does-not-apply
+joined stated/-=does-not-apply
+joined stated/pass=does-not-apply
+joined stated/fail=does-not-apply
+joined stated/does-not-apply=does-not-apply
+joined stated/not-run=does-not-apply
+joined stated/stated=does-not-apply
+joined stated/left=does-not-apply
+joined left=does-not-apply
+joined left/-=does-not-apply
+joined left/pass=does-not-apply
+joined left/fail=does-not-apply
+joined left/does-not-apply=does-not-apply
+joined left/not-run=does-not-apply
+joined left/stated=does-not-apply
+joined left/left=does-not-apply
+joined none=not-run
+joined -=not-run
+joined -/-=not-run
+joined -/pass=not-run
+joined -/fail=not-run
+joined -/does-not-apply=not-run
+joined -/not-run=not-run
+joined -/stated=not-run
+joined -/left=not-run
+joined pass=not-run
+joined pass/-=not-run
+joined pass/pass=not-run
+joined pass/fail=not-run
+joined pass/does-not-apply=not-run
+joined pass/not-run=not-run
+joined pass/stated=not-run
+joined pass/left=not-run
+joined fail=not-run
+joined fail/-=not-run
+joined fail/pass=not-run
+joined fail/fail=not-run
+joined fail/does-not-apply=not-run
+joined fail/not-run=not-run
+joined fail/stated=not-run
+joined fail/left=not-run
+joined does-not-apply=not-run
+joined does-not-apply/-=not-run
+joined does-not-apply/pass=not-run
+joined does-not-apply/fail=not-run
+joined does-not-apply/does-not-apply=not-run
+joined does-not-apply/not-run=not-run
+joined does-not-apply/stated=not-run
+joined does-not-apply/left=not-run
+joined not-run=not-run
+joined not-run/-=not-run
+joined not-run/pass=not-run
+joined not-run/fail=not-run
+joined not-run/does-not-apply=not-run
+joined not-run/not-run=not-run
+joined not-run/stated=not-run
+joined not-run/left=not-run
+joined stated=not-run
+joined stated/-=not-run
+joined stated/pass=not-run
+joined stated/fail=not-run
+joined stated/does-not-apply=not-run
+joined stated/not-run=not-run
+joined stated/stated=not-run
+joined stated/left=not-run
+joined left=not-run
+joined left/-=not-run
+joined left/pass=not-run
+joined left/fail=not-run
+joined left/does-not-apply=not-run
+joined left/not-run=not-run
+joined left/stated=not-run
+joined left/left=not-run
+joined none=stated
+joined -=stated
+joined -/-=stated
+joined -/pass=stated
+joined -/fail=stated
+joined -/does-not-apply=stated
+joined -/not-run=stated
+joined -/stated=stated
+joined -/left=stated
+joined pass=stated
+joined pass/-=stated
+joined pass/pass=stated
+joined pass/fail=stated
+joined pass/does-not-apply=stated
+joined pass/not-run=stated
+joined pass/stated=stated
+joined pass/left=stated
+joined fail=stated
+joined fail/-=stated
+joined fail/pass=stated
+joined fail/fail=stated
+joined fail/does-not-apply=stated
+joined fail/not-run=stated
+joined fail/stated=stated
+joined fail/left=stated
+joined does-not-apply=stated
+joined does-not-apply/-=stated
+joined does-not-apply/pass=stated
+joined does-not-apply/fail=stated
+joined does-not-apply/does-not-apply=stated
+joined does-not-apply/not-run=stated
+joined does-not-apply/stated=stated
+joined does-not-apply/left=stated
+joined not-run=stated
+joined not-run/-=stated
+joined not-run/pass=stated
+joined not-run/fail=stated
+joined not-run/does-not-apply=stated
+joined not-run/not-run=stated
+joined not-run/stated=stated
+joined not-run/left=stated
+joined stated=stated
+joined stated/-=stated
+joined stated/pass=stated
+joined stated/fail=stated
+joined stated/does-not-apply=stated
+joined stated/not-run=stated
+joined stated/stated=stated
+joined stated/left=stated
+joined left=stated
+joined left/-=stated
+joined left/pass=stated
+joined left/fail=stated
+joined left/does-not-apply=stated
+joined left/not-run=stated
+joined left/stated=stated
+joined left/left=stated
+joined pass,does-not-apply/pass,pass=-
+joined pass,stated,left/stated=pass
+joined not-run/left,does-not-apply,fail/does-not-apply,not-run=-
+joined pass,stated,left/pass,pass=pass,pass
+joined does-not-apply,does-not-apply=-
+joined not-run/pass,not-run/not-run=pass,does-not-apply
+joined pass,left,left=-
+joined pass,left=fail
+joined pass/pass,pass,pass/pass,pass=-
+joined pass,pass,pass/pass/pass=-
+joined pass,left=not-run
+joined pass/left,stated=pass
+joined pass,pass/does-not-apply,stated=-
+joined pass,does-not-apply=-
+joined left,pass/pass=not-run
+joined pass,stated=fail
+joined left,pass,left/not-run=-
+joined left,stated,pass/does-not-apply,left/pass=pass
+joined left,fail,fail=stated,stated
+joined pass,pass,left/pass,pass,pass/left,pass=does-not-apply,not-run
+joined pass/-/left=-
+joined fail/pass,left/does-not-apply,pass=does-not-apply,fail
+joined not-run,pass/fail=does-not-apply
+joined left,stated,does-not-apply/does-not-apply,pass,left/does-not-apply=-
+joined does-not-apply,pass=-
+joined left=pass,fail
+joined pass/pass,pass,pass/pass,pass,pass=does-not-apply
+joined stated,stated/pass,left,fail/does-not-apply,does-not-apply=not-run,does-not-apply
+joined left,left/left,pass,pass=-
+joined left,pass/does-not-apply=pass,not-run
+joined pass,pass/stated,pass,stated=-
+joined pass,left,pass=-
+joined pass/does-not-apply,left,not-run=-
+joined pass,stated/pass=pass,pass
+joined pass/pass/does-not-apply,pass,left=does-not-apply
+joined pass,left/stated/pass,does-not-apply=does-not-apply,fail
+joined pass/pass/pass,left=pass
+joined fail,pass,fail/stated,left,fail/-=pass,fail
+joined pass,does-not-apply/left,does-not-apply=-
+joined fail,left=pass
+joined pass,left=pass,stated
+joined left,stated,pass/pass,pass=pass
+joined pass,left/pass,pass,pass=fail,not-run
+joined stated,fail/stated,fail,fail/left=stated,fail
+joined does-not-apply/pass/left,stated,left=-
+joined -/-/pass=does-not-apply
+joined pass/stated,does-not-apply=fail,does-not-apply
+joined pass,pass=not-run
+joined fail,not-run/not-run,stated,left=-
+joined stated/pass,pass=fail,pass
+joined does-not-apply,pass/pass,left,pass/left,stated=pass,fail
+joined not-run,fail=fail,pass
+joined stated/does-not-apply,stated=does-not-apply
+joined pass,pass=-
+joined does-not-apply,stated/does-not-apply,left,stated/not-run=not-run
+joined pass,left,pass/pass,pass=-
+joined pass,left/left,pass=does-not-apply
+joined left,left,does-not-apply=stated
+joined left,stated/pass,does-not-apply=pass,does-not-apply
+joined pass,does-not-apply,pass=stated,does-not-apply
+joined pass,pass/left,left,left=not-run
+joined left,left/pass,does-not-apply=not-run
+joined left/does-not-apply=fail,pass
+joined pass,stated,pass=pass,pass
+joined not-run,not-run,pass=not-run,does-not-apply
+joined pass,does-not-apply,stated=pass
+joined left,left/pass=-
+joined pass,left=-
+joined pass/-/pass,left,left=-
+joined stated=pass,pass
+joined pass=not-run,fail
+joined left/fail,not-run,not-run/left,not-run,not-run=does-not-apply
+joined pass,pass,pass/does-not-apply,left/stated,pass,does-not-apply=pass,pass
+joined left/pass,pass=not-run
+joined left,pass/pass,left=pass,does-not-apply
+joined pass/left,pass=not-run
+joined does-not-apply,left,left/stated/stated=pass,stated
+joined pass=pass,pass
+joined pass,pass/left=-
+joined left/pass,pass/left=-
+joined pass/not-run,left,does-not-apply/fail=pass,pass
+joined pass,pass/pass,pass=pass,pass
+joined pass,pass,pass/left,pass,left=stated
+joined does-not-apply,left/left,stated,pass/does-not-apply=stated
+joined pass=fail,pass
+joined pass,pass/pass/stated,pass=-
+joined -/stated,does-not-apply/pass,left,pass=stated,pass
+joined stated,stated,left/not-run=fail
+joined left,left/pass,left=not-run,not-run
+joined fail/does-not-apply,not-run=does-not-apply,not-run
+joined left,left/stated,stated=-
+joined does-not-apply,pass,stated/does-not-apply,stated=pass
+joined pass,pass/pass/pass=-
+joined pass,pass,left=pass
+joined stated/pass,does-not-apply/left=-
+joined does-not-apply,does-not-apply=does-not-apply
+joined left/pass,stated,does-not-apply/does-not-apply=does-not-apply,fail
+joined pass,fail,pass/does-not-apply,fail/not-run,stated,fail=pass,pass
+joined does-not-apply,does-not-apply,left/pass,pass,does-not-apply=pass,stated
+joined left/pass,pass,left/left=pass
+joined stated,not-run,stated/stated,left=not-run,pass
+joined not-run,does-not-apply/pass=fail,fail
+joined pass/pass/left=-
+joined pass/does-not-apply,does-not-apply/stated=does-not-apply,stated
+joined left,does-not-apply,stated=does-not-apply
+joined pass,stated,left/pass,pass/pass,does-not-apply,left=pass,not-run
+joined pass,left=does-not-apply,stated
+joined left,pass,pass/pass/left,pass=pass
+joined left,fail/fail,stated/stated,stated,stated=not-run
+joined pass/pass,pass/pass,left=-
+joined stated,pass,stated=stated,does-not-apply
+joined pass/pass=pass,not-run
+joined pass,does-not-apply,left=fail
+joined stated,does-not-apply/stated,fail=pass,pass
+joined stated,stated,stated/pass/pass=-
+joined not-run,stated=pass,pass
+joined fail,does-not-apply,fail=-
+joined pass,pass/left=not-run
+joined left/pass,pass=not-run,not-run
+joined left,not-run/not-run,left=pass,pass
+joined does-not-apply,does-not-apply/pass/not-run,stated=pass,pass
+joined not-run,not-run/does-not-apply,not-run,does-not-apply=-
+joined left,pass/does-not-apply=pass
+joined fail,not-run/does-not-apply/left=-
+joined left,stated,pass/left,does-not-apply,stated/left,does-not-apply=pass
+joined stated,stated,left/stated,does-not-apply=fail,pass
+joined stated/left/stated,does-not-apply,does-not-apply=fail,fail
+joined pass,pass/left,left,left/pass,pass=stated,not-run
+joined pass,pass,stated=not-run,fail
+joined pass,stated,pass=-
+joined does-not-apply/pass,does-not-apply,pass/left,pass,does-not-apply=-
+joined pass/pass,left/stated=stated,pass
+joined left,pass,left/pass,pass,pass=stated,not-run
+joined pass/left,pass,left=stated
+joined left,left,not-run=-
+joined pass,pass,pass/pass/left=-
+joined not-run,does-not-apply,pass/fail=stated,pass
+joined left/pass,pass/stated,does-not-apply=pass
+joined fail/left,pass,not-run=-
+joined pass/pass,pass,pass/pass,left,left=fail
+joined pass,pass=does-not-apply
+joined pass,pass/pass,left/left,pass=-
+joined pass,stated=-
+joined does-not-apply,not-run,fail/not-run,left,pass=-
+joined pass,pass,pass/stated=does-not-apply
+joined stated,fail/not-run,fail=-
+joined does-not-apply,pass/left=pass
+joined left,pass,pass/left=does-not-apply,stated
+joined left,pass,pass/pass,pass,left/pass=fail
+joined left/stated/pass=-
+joined pass,pass,left/pass,pass/stated,pass,left=pass,pass
+joined fail,left=fail,stated
+joined stated/left=fail,pass
+joined stated,fail=-
+joined left,does-not-apply,not-run/stated,stated=-
+joined left,pass,left=pass,stated
+joined pass,pass/pass,pass/pass=fail,pass
+joined pass/pass,pass=-
+joined left,pass=pass
+joined pass,pass=pass,not-run
+joined pass,does-not-apply=not-run,pass
+joined stated,left=pass
+joined stated,stated,stated/left,pass/pass,does-not-apply,pass=does-not-apply,pass
+joined pass/pass,left=pass,does-not-apply
+joined left,does-not-apply/does-not-apply=-
+joined -/stated,left,stated=fail
+joined left,pass,pass/pass/pass,left=pass
+joined stated,left,pass=pass
+joined pass,pass/pass,pass=fail,stated
+joined pass/pass,left=pass,stated
+joined left=fail,stated
+joined pass=pass,fail
+joined left,pass,pass=-
+joined left,pass,pass=does-not-apply
+joined stated,not-run,left/fail=does-not-apply,pass
+joined does-not-apply,does-not-apply/pass,pass,fail=-
+joined pass,pass,pass=fail,stated
+joined left,pass/pass,pass,pass=-
+joined fail,pass=not-run,not-run
+joined left,left,pass/pass/left=pass
+joined pass/pass/pass,left,pass=-
+joined not-run,left/left,does-not-apply,does-not-apply=stated
+joined left,left/left,left/pass,left=-
+joined pass,stated/pass/pass,left,pass=pass,does-not-apply
+joined does-not-apply,does-not-apply=not-run,pass
+joined pass,pass,pass=-
+joined not-run/fail/not-run,stated=-
+joined fail,does-not-apply/left/stated,fail,stated=not-run,stated
+joined not-run,left,not-run/pass,left,stated=stated,stated
+joined does-not-apply,stated,does-not-apply/left,stated,left=fail,fail
+joined stated,pass=pass,pass
+joined pass,does-not-apply,left/pass,does-not-apply=-
+joined pass/left,pass,left/left,pass=does-not-apply
+joined left/left,pass,pass=stated
+joined pass,pass/pass/left=does-not-apply,not-run
+joined pass,left,stated/left/pass,does-not-apply,pass=-
+joined left,stated/does-not-apply,stated,pass/stated,does-not-apply,stated=stated
+joined pass=pass,not-run
+joined left/left,pass=pass
+joined pass,fail,not-run=pass
+joined pass,left/pass/pass,pass=does-not-apply,fail
+joined not-run,left/fail,not-run,does-not-apply/left,not-run=-
+joined pass=stated,pass
+joined pass,pass,pass/left/pass,pass=not-run
+joined does-not-apply,stated,does-not-apply=fail,pass
+joined stated,pass/left,pass,does-not-apply=-
+joined fail,stated,left/stated=not-run,pass
+joined pass/left,pass=stated,fail
+joined not-run,pass=-
+joined does-not-apply,stated/not-run,left/pass,pass,does-not-apply=-
+joined pass,pass,pass=pass,fail
+joined stated,left=stated,does-not-apply
+joined left/pass,left/left,pass,left=pass,does-not-apply
+joined pass,pass,pass/pass,stated,pass/stated,pass=does-not-apply
+joined fail,fail,not-run/left/not-run=pass,stated
+joined stated,fail,does-not-apply/left,stated,left/left=-
+joined does-not-apply,stated,does-not-apply/left,not-run/fail,left=not-run
+joined pass,left/pass,pass,pass/-=pass
+joined pass,pass/does-not-apply/left,does-not-apply,pass=pass,not-run
+joined does-not-apply/pass=pass,pass
+joined stated,pass,stated/does-not-apply,pass,left=-
+joined left,fail=pass,fail
+joined does-not-apply,fail,not-run=pass,pass
+joined left,fail,fail=-
+joined pass=pass,stated
+joined pass,pass,pass/left/does-not-apply,stated=pass,pass
+joined pass,pass,pass/pass,pass=pass
+joined left,stated,pass/stated/does-not-apply=fail
+joined not-run,pass,not-run/stated,stated=-
+joined pass,pass/left/left=-
+joined stated,does-not-apply,does-not-apply/pass=-
+joined left=pass,does-not-apply
+joined does-not-apply/not-run/not-run,left=does-not-apply,pass
+joined stated,pass/does-not-apply,pass,does-not-apply/pass,left,stated=stated,does-not-apply
+joined stated,stated,not-run/left/left=pass
+joined left=not-run,stated
+joined stated,left,pass=-
+joined fail,left,left/not-run,left=does-not-apply
+joined pass,does-not-apply=not-run,pass pass/pass=- pass/pass=pass pass/pass=pass
+joined left,pass/does-not-apply=pass does-not-apply/not-run=fail pass/pass=pass
+joined pass/pass=pass pass,stated/pass=- pass/pass=pass does-not-apply/pass=-
+joined stated/fail=pass does-not-apply/pass=- none=pass
+joined does-not-apply/pass=- none=pass
+joined pass/pass=- pass/pass=pass none=pass
+joined pass,left/left=pass does-not-apply/pass=- pass,left/left=pass
+joined pass,stated/pass=- left/left=pass pass/pass=pass pass,stated/pass=-
+joined pass/pass=pass pass,left/left=pass pass/pass=pass pass,stated/pass=-
+joined pass,left/left=pass pass,left/left=pass
+joined pass,stated/pass=- pass/pass=- pass,left/left=pass none=pass
+joined left/left=pass left/left=pass
+joined none=pass left/left=pass pass/pass=-
+joined pass/pass=- pass/pass=pass pass/pass=- does-not-apply/pass=-
+joined pass,pass,pass/pass,pass=pass pass/pass=pass left/left=pass does-not-apply/pass=-
+joined fail/pass=does-not-apply pass/pass=pass
+joined pass/pass=- pass/pass=-
+joined none=pass pass/pass=pass
+joined pass/pass=- does-not-apply/pass=-
+joined pass/pass=pass pass,left/left=pass
+joined none=pass pass,left/left=pass none=pass left/left=pass
+joined pass/pass=- left/left=pass left/left=pass
+joined does-not-apply/pass=- does-not-apply/pass=- pass,left/left=pass
+joined left/left=pass -/fail=pass left/left=pass pass,stated/pass=-
+joined left/left=pass none=pass does-not-apply/pass=- pass,pass/pass/pass=-
+joined does-not-apply/pass=- pass/pass=pass fail/left=not-run none=pass
+joined pass/pass=- pass,stated,left/stated=pass pass/pass=pass pass/pass=-
+joined pass/pass=- pass,stated/pass=-
+joined pass/pass=not-run none=pass pass/pass=-
+joined none=pass pass,stated/pass=- stated,stated,stated/pass/pass=-
+joined does-not-apply/pass=- left/left=pass not-run/-=-
+joined pass,stated/pass=- does-not-apply/pass=-
+joined left/left=pass pass,left/left=pass does-not-apply/pass=- pass,stated/pass=-
+joined pass=pass,pass pass/pass=pass
+joined none=pass none=pass left/left=pass
+joined does-not-apply/pass=- does-not-apply/not-run=- pass/pass=pass
+joined pass,left/left=pass none=pass
+joined none=pass pass/pass=pass pass,stated/pass=-
+joined pass,stated/pass=- pass/pass=- none=pass
+joined left/left=pass pass,stated/pass=- left/left=pass none=pass
+joined pass/pass=pass left/left=pass pass/pass=-
+joined none=pass pass,stated/pass=-
+joined pass/pass=- pass,fail,pass/does-not-apply,fail/not-run,stated,fail=pass,pass
+joined pass,left/left=pass pass/pass=- none=pass pass,left/left=pass
+joined pass,left/left=pass left/left=pass
+joined pass/pass=- none=pass
+joined pass,stated/pass=- none=pass none=pass pass/pass=pass
+joined pass,left/left=pass none=pass does-not-apply/pass=- none=pass
+joined does-not-apply/left=fail none=pass does-not-apply/pass=- pass,stated/pass=-
+joined left/left=pass pass/pass=pass stated/pass=pass left/left=pass
+joined left/not-run=stated pass/pass=pass none=pass left/left=pass
+joined does-not-apply/pass=- pass/pass=pass
+joined pass/pass=- left/left=pass
+joined does-not-apply/pass=- pass,left/left=pass pass,stated/pass=- does-not-apply/pass=-
+joined pass/stated=stated pass/pass=pass left/left=pass
+joined pass,left/left=pass pass,left/left=pass pass,left/left=pass pass/pass=-
+joined does-not-apply/pass=- none=pass -/not-run=does-not-apply
+joined pass/pass=- pass/pass=pass left/left=pass left/left=pass
+joined pass,left/left=pass does-not-apply/pass=- does-not-apply/pass=- pass,stated/pass=-
+joined pass,stated/pass=- fail/stated=- pass,stated/pass=-
+joined pass,left/left=pass none=pass pass,left/left=pass
+joined left/does-not-apply=not-run none=pass
+joined left/left=pass pass,left/left=pass
+joined none=pass pass,left/left=pass
+joined left/left=pass does-not-apply/pass=-
+joined does-not-apply,pass=- pass/pass=- left/left=pass
+joined stated/left=stated pass,left/left=pass pass,stated,left/pass,pass=pass,pass
+joined pass/pass=pass pass,left/left=pass pass,left/left=pass left/left=pass
+joined pass/pass=stated does-not-apply/pass=-
+joined left/not-run=stated pass/pass=-
+joined not-run,pass,not-run/stated,stated=- does-not-apply=stated left/left=pass does-not-apply/not-run=pass
+joined pass,stated/pass=- does-not-apply/pass=- pass,left/left=pass pass/pass=-
+joined none=pass pass/pass=pass not-run,left/left,does-not-apply,does-not-apply=stated none=pass
+joined pass,left/left=pass fail=- not-run/not-run=fail pass/pass=-
+joined does-not-apply/pass=- left/left=pass none=pass pass/pass=pass
+joined pass,left,pass/pass,pass=- pass,stated/pass=- pass,stated/pass=-
+joined none=pass pass,left/left=pass pass/pass=-
+joined left=pass,fail does-not-apply/pass=- pass,stated/pass=- none=pass
+joined pass,left/left=pass none=pass left/left=pass
+joined does-not-apply/left=fail left,pass/pass,left=pass,does-not-apply pass/pass=-
+joined left/left=pass pass/pass=pass
+joined does-not-apply/pass=- pass/pass=- pass,left/left=pass pass/pass=pass
+joined pass/pass=pass left/left=pass pass,left/left=pass left/left=pass
+joined left/left=pass none=pass left/left=pass
+joined fail,left,left/not-run,left=does-not-apply pass,left/left=pass does-not-apply/stated=does-not-apply
+joined pass/pass=- stated,fail/not-run,fail=- pass/pass=- does-not-apply/pass=-
+joined left/left=pass does-not-apply/pass=- does-not-apply/pass=-
+joined pass/pass=pass none=pass pass/pass=-
+joined none=pass pass,left/left=pass does-not-apply/pass=-
+joined pass/pass=pass pass/pass=pass
+joined does-not-apply/pass=- pass/pass/left=- pass,left/left=pass pass/pass=pass
+joined pass,stated/pass=- does-not-apply/pass=- left/left=pass pass/pass=-
+joined pass/pass=pass pass/pass=-
+joined pass,left/left=pass pass/pass=pass pass/pass=pass
+joined pass,left/left=pass pass,left/left=pass pass,stated/pass=-
+joined left,left/left,pass,pass=- does-not-apply/pass=-
+joined pass,left/left=pass pass/pass=- pass/pass=pass pass,left/left=pass
+joined does-not-apply/not-run/not-run,left=does-not-apply,pass pass,left/left=pass -=not-run pass,stated/pass=-
+joined pass,stated/pass=- does-not-apply/pass=- does-not-apply/pass=-
+joined pass,pass,stated=not-run,fail does-not-apply/pass=- pass,stated/pass=- does-not-apply/pass=-
+joined -/pass=does-not-apply none=pass does-not-apply/pass=- none=pass
+joined pass,left/left=pass pass/pass=pass none=pass pass,left/left=pass
+joined left/left=pass pass/pass=- pass/pass=- pass,stated/pass=-
+joined pass/pass=pass pass/pass=pass pass,stated/pass=- fail/left=-
+joined left/left=pass left/left=pass left,not-run/not-run,left=pass,pass left/left=pass
+joined does-not-apply/pass=- pass,stated/pass=- pass/pass=-
+joined does-not-apply/pass=- pass,stated/pass=-
+joined none=pass left/left=pass pass,stated/pass=-
+joined pass,stated/pass=- pass,pass,stated=not-run,fail
+joined pass,pass/left=not-run none=pass left/left=pass
+joined pass,left/left=pass pass,stated/pass=-
+joined pass,left/left=pass pass,left/left=pass does-not-apply/-=fail pass/pass=pass
+joined pass/pass=pass does-not-apply/pass=- pass,stated/pass=- pass,left/left=pass
+joined pass/pass=pass none=pass
+joined pass/pass=- does-not-apply/pass=- does-not-apply/-=does-not-apply pass/fail=not-run
+joined fail/left=- none=pass
+joined pass/pass=- left/left,pass=pass pass,left/left=pass pass,left/left=pass
+joined pass,left/left=pass stated/pass=not-run pass,left/left=pass pass,stated/pass=-
+joined does-not-apply/fail=not-run pass/pass=- does-not-apply/pass=- pass/pass=-
+joined left/left=pass left/left=pass does-not-apply/pass=- pass,left/left=pass

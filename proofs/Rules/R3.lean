@@ -1,4 +1,5 @@
 import Rules.Coverage
+import Rules.Join
 -- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
 import Rules.CoverageCase
 
@@ -21,6 +22,9 @@ Covers `counted` there too: a run of the last stage, which holds the end-to-end,
 contract tests, counts for no line of the product, and a line of a test that neither it nor a stage
 before it reached is untested. Which files hold tests alone is given:
 `crates/dod/src/test_files.rs` tells them apart, and the samples show it.
+Covers `joined_lines` in `crates/core/src/join.rs` too, for the runs of several systems on one
+commit: each line that any of them has is judged, one that no run of any system reached is untested,
+and one counts as run only by a hit that a system's own run gave it.
 -/
 open Judge
 
@@ -275,6 +279,38 @@ theorem once_counts (command : Command) (changed : List Changed) (hits : Hits) (
   rw [ite_eq_right told, List.lookup_cons, place]
   simp
 
+/-- What a line of the joined file reads as when no run of any system reached it. -/
+theorem joined_no_run (runs : List Covered) (joined : Changed)
+    (member : joined ∈ (joinedLines runs).changed)
+    (none_ran : ∀ run ∈ runs, ∀ one ∈ run.changed, one.line = joined.line →
+      ∀ any ∈ runs, NoRun one any.hits) :
+    NoRun joined (joinedLines runs).hits := by
+  obtain ⟨⟨one, held, same⟩, around, inside⟩ := joined_from _ _ member
+  have quiet : ∀ one ∈ runs.flatMap (·.changed), one.line = joined.line →
+      ∀ any ∈ runs, NoRun one any.hits := by
+    intro one held same
+    obtain ⟨run, in_runs, in_run⟩ := List.mem_flatMap.mp held
+    exact none_ran run in_runs one in_run same
+  have hit_of : ∀ hit ∈ (joinedLines runs).hits, hit.2 ≠ 0 → ∃ run ∈ runs, hit ∈ run.hits :=
+    fun hit in_joined ran => List.mem_flatMap.mp (joined_hit _ hit in_joined ran)
+  refine ⟨fun times in_joined => ?_, fun first last statement hit in_joined low high => ?_, ?_⟩
+  · apply Classical.byContradiction
+    intro ran
+    obtain ⟨run, in_runs, hit⟩ := hit_of _ in_joined ran
+    exact ran ((quiet one held same run in_runs).1 times (same ▸ hit))
+  · apply Classical.byContradiction
+    intro ran
+    obtain ⟨run, in_runs, hit_in⟩ := hit_of _ in_joined ran
+    obtain ⟨other, held, same, is⟩ := around _ statement
+    exact ran ((quiet other held same run in_runs).2.1 first last is hit hit_in low high)
+  · cases marked : joined.inMacroTest
+    · rfl
+    · obtain ⟨other, held, same, is⟩ := inside marked
+      obtain ⟨run, in_runs, _⟩ := List.mem_flatMap.mp held
+      have := (quiet other held same run in_runs).2.2
+      rw [is] at this
+      contradiction
+
 theorem R3 :
     (∀ (changed : Changed) (hits : Hits), IsCode changed hits → NoRun changed hits →
       reach changed hits = Reach.untested) ∧
@@ -314,7 +350,18 @@ theorem R3 :
         ∃ times, (changed.line, times) ∈ before ∧ 0 < times) ∧
     (∀ (changed : Changed) (isTest : Bool) (before after : Hits),
       IsCode changed (counted isTest before after) → NoRun changed before → NoRun changed after →
-        reach changed (counted isTest before after) = Reach.untested) := by
+        reach changed (counted isTest before after) = Reach.untested) ∧
+    (∀ (runs : List Covered) (run : Covered) (changed : Changed), run ∈ runs →
+      changed ∈ run.changed →
+        ∃ joined ∈ (joinedLines runs).changed, joined.line = changed.line ∧
+          (IsCode changed run.hits → IsCode joined (joinedLines runs).hits) ∧
+            (IsCode changed run.hits →
+              (∀ other ∈ runs, ∀ one ∈ other.changed, one.line = changed.line →
+                ∀ any ∈ runs, NoRun one any.hits) →
+              reach joined (joinedLines runs).hits = Reach.untested)) ∧
+    (∀ (runs : List Covered) (joined : Changed),
+      reach joined (joinedLines runs).hits = Reach.ran →
+        ∃ run ∈ runs, ∃ times, (joined.line, times) ∈ run.hits ∧ 0 < times) := by
   have untested : ∀ (changed : Changed) (hits : Hits), IsCode changed hits → NoRun changed hits →
       reach changed hits = Reach.untested := by
     intro changed hits code ⟨own, around, plain⟩
@@ -347,7 +394,8 @@ theorem R3 :
     · contradiction
   refine ⟨untested, only_hits, ?_, ?_, fun command changed hits none_ran => ite_eq_left none_ran,
     once_only_what_ran, once_whichever, once_one, once_counts,
-    fun changed before _ ran => only_hits changed before ran, ?_⟩
+    fun changed before _ ran => only_hits changed before ran, ?_,
+    fun runs run changed in_runs in_run => ?_, fun runs joined ran => ?_⟩
   · intro changed hits code uncounted
     unfold reach at uncounted
     split at uncounted
@@ -377,6 +425,20 @@ theorem R3 :
     cases isTest
     · exact untested changed before code none_before
     · exact untested changed after code none_after
+  · obtain ⟨joined, held, same, statement⟩ :=
+      joined_line (runs.flatMap (·.changed)) changed (List.mem_flatMap.mpr ⟨run, in_runs, in_run⟩)
+    have code : IsCode changed run.hits → IsCode joined (joinedLines runs).hits := by
+      rintro (known | ⟨times, hit⟩)
+      · exact .inl (statement known)
+      · obtain ⟨most, hit⟩ := held_joined (runs.flatMap (·.hits)) (changed.line, times)
+          (List.mem_flatMap.mpr ⟨run, in_runs, hit⟩)
+        exact .inr ⟨most, same ▸ hit⟩
+    exact ⟨joined, held, same, code, fun is none_ran =>
+      untested _ _ (code is) (joined_no_run runs joined held (same ▸ none_ran))⟩
+  · obtain ⟨times, hit, positive⟩ := only_hits _ _ ran
+    obtain ⟨run, in_runs, in_run⟩ :=
+      List.mem_flatMap.mp (joined_hit _ _ hit (Nat.pos_iff_ne_zero.mp positive))
+    exact ⟨run, in_runs, times, in_run, positive⟩
 
 /-- The rule says something: a line behind a `cfg` that is off is untested beside one that ran, and
 the last line of a chain that ran is not. -/

@@ -1,6 +1,7 @@
 import Rules.R2
 import Rules.LayerCase
 import Rules.ExceptionCase
+import Rules.JoinCase
 /-
 One case a line, answered with the result for these tracked files:
   tool <language> <pin> <own run> <main's run> <file>...  one tool under both sides' settings
@@ -8,7 +9,7 @@ One case a line, answered with the result for these tracked files:
                                                                           on main
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   layer and late cases, as `Rules/LayerCase.lean` describes them, and exception cases, as
-    `Rules/ExceptionCase.lean` does
+    `Rules/ExceptionCase.lean` does, and systems and named cases, as `Rules/JoinCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.
@@ -79,6 +80,7 @@ def answer (line : String) : IO String := do
       (← findings own) (← findings mains) (← findings main))
   | words =>
     if let some answer ← ExceptionCase.answer words then return answer
+    if let some answer ← JoinCase.answer words then return answer
     let some answer ← LayerCase.answer words | throw <| IO.userError s!"no case reads {line}"
     return answer
 

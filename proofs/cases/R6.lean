@@ -1,8 +1,10 @@
 import Rules.R6
+import Rules.JoinCase
 /-
 One case a line:
   verdict <status>...   done or not-done, then the rules met and the rules that applied
   rules <checks>...     the same for rules with these checks, split by `,` within a rule
+  joined <rule>...   the same for the rules of several systems, as `Rules/JoinCase.lean` writes them
   lower <version> <than>   whether the first is plainly lower than the second
   release <tracked> <main's tracked> <releases> <main's versions>   the result of Release
 A list is split by `,`. A version is <place>=<version>, and a release has its parts after a second
@@ -58,6 +60,7 @@ def answer (line : String) : IO String := do
   match (line.splitOn " ").filter (· ≠ "") with
   | "verdict" :: words => return verdict (← words.mapM status)
   | "rules" :: words => return verdict ((← words.mapM checks).map ruleStatus)
+  | "joined" :: words => return verdict (← JoinCase.rules words)
   | ["lower", version, than] => return if isLower version than then "lower" else "not-lower"
   | ["release", tracked, mains, change, main] =>
     let change ← (list change).mapM (·.mapM release)

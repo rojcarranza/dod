@@ -1,4 +1,6 @@
-import Rules.Judge
+import Rules.Join
+-- No proof uses it. The cases do, and `scripts/proofs.sh` builds only what a proof imports.
+import Rules.JoinCase
 
 /-
 R6: the report says done exactly when every rule that applies was met by a check that ran, and
@@ -10,6 +12,9 @@ checks, a stated one changes nothing and is never enough; a tool's check reads a
 a clean run; the release rule only when main and the versions of the change are known and each
 version that the change raises has every part; and of two different versions, at least one way from
 the one to the other is a raise, so no order of versions hides both.
+Covers `joined_status` in `crates/core/src/join.rs` too: over several systems a rule is met only
+when each run met it by itself, or left it whole to the join and the join met it, so one that a
+system only states is not met by what another system ran.
 -/
 open Judge
 
@@ -32,7 +37,12 @@ theorem R6 :
             release.parts ≠ [] ∧ ∀ part ∈ release.parts, part = Part.there) ∧
     (∀ (place one other : String), one ≠ other →
       isRaised ⟨place, one⟩ [⟨place, other⟩] = true ∨
-        isRaised ⟨place, other⟩ [⟨place, one⟩] = true) := by
+        isRaised ⟨place, other⟩ [⟨place, one⟩] = true) ∧
+    (∀ rules : List (List (List (Option Status)) × List Status),
+      done (rules.map fun rule => joinedStatus rule.1 rule.2) = true ↔
+        ∀ rule ∈ rules, (rule.1 ≠ [] ∨ rule.2 ≠ []) ∧
+          (∀ run ∈ rule.1, run ≠ [] ∧ (judgedOf run ≠ [] → Met (judgedOf run))) ∧
+            ((∃ run ∈ rule.1, none ∈ run) ∨ rule.2 ≠ [] → Met rule.2)) := by
   have exact : ∀ results : List Status,
       done results = true ↔ ∀ status ∈ results, status = Status.pass ∨ status = Status.doesNotApply := by
     intro results
@@ -66,26 +76,10 @@ theorem R6 :
           ∀ status ∈ checks, status = Status.stated ∨ status = Status.pass ∨
             status = Status.doesNotApply := by
     intro checks
-    by_cases failed : Status.fail ∈ checks
-    · refine ⟨fun met => by simp [ruleStatus, failed] at met, fun ⟨_, all⟩ => ?_⟩
-      simpa using all _ failed
-    by_cases missed : Status.notRun ∈ checks
-    · refine ⟨fun met => by simp [ruleStatus, failed, missed] at met, fun ⟨_, all⟩ => ?_⟩
-      simpa using all _ missed
-    have rest : ∀ status ∈ checks, status = Status.stated ∨ status = Status.pass ∨
-        status = Status.doesNotApply := by
-      intro status held
-      cases status <;> simp_all
-    by_cases passed : Status.pass ∈ checks
-    · exact ⟨fun _ => ⟨⟨_, passed, by simp⟩, rest⟩, fun _ => by
-        simp [ruleStatus, failed, missed, passed]⟩
-    by_cases aside : Status.doesNotApply ∈ checks
-    · exact ⟨fun _ => ⟨⟨_, aside, by simp⟩, rest⟩, fun _ => by
-        simp [ruleStatus, failed, missed, passed, aside]⟩
-    · refine ⟨fun met => ?_, fun ⟨⟨status, held, other⟩, _⟩ => ?_⟩
-      · by_cases stated : Status.stated ∈ checks <;>
-          simp [ruleStatus, failed, missed, passed, aside, stated] at met
-      · cases status <;> contradiction
+    have met := rule_met checks
+    unfold Met at met
+    rw [← met]
+    cases ruleStatus checks <;> simp [passing]
   have parts : ∀ parts : List Part, partsStatus parts = Status.pass →
       parts ≠ [] ∧ ∀ part ∈ parts, part = Part.there := by
     intro parts passed
@@ -123,7 +117,7 @@ theorem R6 :
       · simp [never_both _ _ below]
     · intro lower
       contradiction
-  refine ⟨exact, ?_, full, ?_, ?_, ?_, ?_⟩
+  refine ⟨exact, ?_, full, ?_, ?_, ?_, ?_, ?_⟩
   · intro results finished member
     have met := (exact results).mp finished _ member
     simp at met
@@ -170,3 +164,6 @@ theorem R6 :
     cases lower : isLower one other
     · exact .inl (by simp [isRaised, lower, Ne.symm differ])
     · exact .inr (by simp [isRaised, asymmetric _ _ lower, differ])
+  · intro rules
+    simp only [done, List.all_eq_true, List.mem_map, forall_exists_index, and_imp,
+      forall_apply_eq_imp_iff₂, joined_met]
