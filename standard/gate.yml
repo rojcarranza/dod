@@ -1,0 +1,154 @@
+# The gate of dod on GitHub, for a project to copy to .github/workflows/gate.yml.
+# How to set it up: https://github.com/rojcarranza/dod/blob/main/docs/usage.md#8-put-the-gate-on-github
+name: gate
+
+on:
+  pull_request:
+
+# A newer push makes the older run useless, and its comment wrong.
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Each job gets only the rights that it names, and no secret.
+permissions: {}
+
+env:
+  # The commit of dod that judges. Until dod has a release, take the newest one of its main.
+  DOD: name-a-commit-of-dod-here
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: dod on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The same systems as in the line `Systems:` of AGENTS.md.
+        include:
+          - system: linux
+            runner: ubuntu-latest
+          - system: macos
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: read # The issue that the change names, in a private project.
+      actions: read # The run of a layer that waits for the merge.
+    steps:
+      # Before the checkout, so that no setting of the change reaches the build of its judge.
+      - name: Build dod
+        run: cargo install --quiet --locked --git https://github.com/rojcarranza/dod --rev "$DOD" --root "$RUNNER_TEMP" dod
+
+      # The commit that the author judged, and not GitHub's merge of it with main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      # Install what else your tests need here.
+
+      - name: Judge the change on this system
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec -- "$RUNNER_TEMP"/bin/dod check --json "$RUNNER_TEMP/result.json"
+
+      # Also when the change was refused, so that the next job can say why.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.system }}
+          path: ${{ runner.temp }}/result.json
+          overwrite: true
+
+  # The one check that the merge rule requires. It runs none of the change's code.
+  gate:
+    # GitHub counts a skipped job as a success, so this one runs whatever became of the others.
+    if: always()
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Build dod
+        run: cargo install --quiet --locked --git https://github.com/rojcarranza/dod --rev "$DOD" --root "$RUNNER_TEMP" dod
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: ${{ runner.temp }}/results
+
+      - name: Judge the change over every system
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP"/bin/dod join "$RUNNER_TEMP/results"'
+
+      - name: Show the report in the summary
+        if: always()
+        run: |
+          # Within GitHub's 65,536 characters for a comment. The log of the step above has it whole.
+          text() {
+            { "$RUNNER_TEMP"/bin/dod show "$@" || echo "No report. The log of this job says why."; } |
+              sed 's/&/\&amp;/g; s/</\&lt;/g' |
+              awk '{ size += length($0) + 1 } size <= 30000; size > 30000 && !cut++ { print "..." }'
+          }
+          {
+            echo "<!-- dod -->"
+            echo "<pre>"
+            text
+            echo "</pre>"
+            echo "<details><summary>The whole report</summary><pre>"
+            text all
+            echo "</pre></details>"
+          } > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: ${{ runner.temp }}/report.md
+          overwrite: true
+
+  # Keeps one comment on the pull request up to date. It alone may write, and it checks out nothing.
+  comment:
+    # GitHub lets no run for a fork or for Dependabot write a comment.
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # The comment, and nothing else.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report
+          path: ${{ runner.temp }}
+
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+          COMMENT: repos/${{ github.repository }}/issues/comments
+        run: |
+          own=$(gh api --paginate "$COMMENTS" --jq '
+            .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dod -->"))) | .id')
+          if [ -n "$own" ]; then
+            gh api --silent --method PATCH "$COMMENT/${own%%$'\n'*}" --field body=@"$RUNNER_TEMP/report.md"
+          else
+            gh api --silent "$COMMENTS" --field body=@"$RUNNER_TEMP/report.md"
+          fi

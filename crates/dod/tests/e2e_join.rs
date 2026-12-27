@@ -24,7 +24,7 @@ use refused::Refused;
 use scripts::scripts_beside;
 use serde_json::{Value, json};
 use shell_tools::BATS_LAYERS;
-use tested::{DOUBLE, tested_beside};
+use tested::{DOUBLE, tested, tested_beside};
 
 const PASSES: &str = "this system passes. The gate is `dod join`, over every system";
 /// The first stage of a document names no test for its issue, and nothing else is left of it.
@@ -287,16 +287,53 @@ fn r11_a_result_that_is_no_whole_run_of_this_dod_on_this_commit_refuses() {
 
 #[test]
 fn r11_a_project_that_names_no_system_needs_one_result() {
-    let sample = Sample::new(&[]);
+    let sample = tested(&[("notes.md", "# Notes\n")]);
     let (run, result) = gate_on(&sample, "linux");
-    run.refuses(1, ALL_BUT_ASKED);
-    join(&sample, &[&result]).refuses(1, ALL_BUT_ASKED);
+    run.expect(0, "pass");
+    let run = join(&sample, &[&result]);
+    run.expect(0, "pass");
+    run.expect(
+        0,
+        "proven merge: pass: the gate ran on this commit on linux-aarch64",
+    );
+    // A gate that failed keeps its result too.
+    let sample = Sample::package(&[("src/lib.rs", UNFORMATTED)]);
+    sample.check().refuses(1, &["format"]);
+    let (run, result) = gate_on(&sample, "linux");
+    run.refuses(1, &["format", "coverage"]);
+    join(&sample, &[&result]).refuses(1, &["format", "coverage"]);
+    sample.commit(&[("src/lib.rs", FORMATTED)]);
+    sample.check().refuses(0, &[]);
+
     let none = "no result of the gate was given to dod join";
     let run = join(&sample, &[]);
     run.expect(1, &format!("   1  {none}"));
     // A job that kept nothing leaves no folder either.
     let args = ["join", "no-such-folder", "nor-this.json"];
     common::run(&sample.root, &args, &[]).expect(1, &format!("   1  {none}"));
+}
+
+// One system may be named and two kinds of computer run it.
+#[test]
+fn r1_two_runs_of_one_system_both_count_and_are_named_in_full() {
+    let rules = on_systems("linux", BATS_LAYERS);
+    let test = "@test \"fails on Intel\" {\n\t[ \"$SAMPLE_SYSTEM\" != intel ]\n}\n";
+    let sample = scripts_beside(&[("AGENTS.md", &rules)], &[("tests/unit/fails.bats", test)]);
+    let (run, arm) = gate_on(&sample, "linux");
+    run.expect(0, "pass");
+    let (run, mut intel) = gate_on(&sample, "intel");
+    run.refuses(1, &["tests run"]);
+    intel["system"] = "linux-x86_64".into();
+
+    let run = join(&sample, &[&arm, &intel]);
+    run.refuses(1, &["tests run"]);
+    for line in [
+        "tests run, unit on linux-aarch64: pass: tests that passed: 2",
+        "tests run, unit on linux-x86_64: fail: tests that failed: tests/unit/fails.bats fails on Intel",
+        "   1  tests/unit/fails.bats:2  on linux-x86_64: fails on Intel failed",
+    ] {
+        run.expect(1, line);
+    }
 }
 
 // The change drops a system from the line, so that its own gate asks for one result less.
@@ -494,22 +531,57 @@ fn r3_a_line_that_no_system_builds_counts_as_untested() {
     assert!(run.out.lines().any(is_told), "{}", run.out);
 }
 
+// Whoever may read the project may read what a job keeps. main holds both tokens, since a new one
+// stops the tests. The cheat has two files read as one, so that the lines of the one that ran count
+// for the other.
+#[test]
+fn a_secret_in_a_file_name_stays_out_of_the_lines_that_are_left() {
+    // Put together here so that dod's own source holds none.
+    let ran = ["ghp", "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"].join("_");
+    let never = ["ghp", "Zy8xW6vU4tS2rQ0pO9nM7lK5jH3gF1eD2cB4"].join("_");
+    let rules = on_systems("linux, macos", BATS_LAYERS);
+    let notes = format!("one = \"{ran}\"\ntwo = \"{never}\"\n");
+    let test =
+        "@test \"the first one starts\" {\n\trun bash lib/ghp_a*.bash\n\t[ \"$output\" = hi ]\n}\n";
+    let script = "#!/usr/bin/env bash\necho hi\n";
+    let sample = scripts_beside(
+        &[("AGENTS.md", &rules), ("notes.toml", &notes)],
+        &[
+            (&format!("lib/{ran}.bash"), script),
+            (&format!("lib/{never}.bash"), script),
+            ("tests/unit/starts.bats", test),
+        ],
+    );
+    let results = ["linux", "macos"].map(|system| {
+        let (run, result) = gate_on(&sample, system);
+        run.expect(0, PASSES);
+        let text = result.to_string();
+        assert!(!text.contains(&ran) && !text.contains(&never), "{text}");
+        result
+    });
+    let run = join(&sample, &results.each_ref());
+    run.refuses(1, &["coverage"]);
+    run.expect(1, "   1  lib/[secret].bash:2  no test runs line 2");
+}
+
 // GitHub runs the change's own workflow files, so a change can drop the gate and keep its name. dod
 // cannot stop that from inside the run, and names each file that differs from main's (MRG-1).
 #[test]
 fn a_changed_workflow_is_listed_and_one_that_stays_is_not() {
-    let gate = "jobs:\n  gate:\n    steps:\n      - run: dod check\n";
-    let join = gate.replace("check", "join results");
-    let other = gate.replace("dod check", "echo");
+    // The one that a project copies.
+    let gate = include_str!("../../../standard/gate.yml");
+    let join = "jobs:\n  gate:\n    steps:\n      - run: dod join results\n";
+    let skips = gate.replace("    needs: check\n", "    needs: check\n    if: false\n");
+    let other = "jobs:\n  gate:\n    steps:\n      - run: echo\n";
     let main = [
         (".github/workflows/gate.yml", gate),
-        (".github/workflows/gone.yml", &*join),
+        (".github/workflows/gone.yml", join),
         (".github/workflows/stays.yml", gate),
         (".github/workflows/readme.md", "dod check\n"),
     ];
     let change = [
-        (".github/workflows/gate.yml", &*other),
-        (".github/workflows/new.yml", &*other),
+        (".github/workflows/gate.yml", &*skips),
+        (".github/workflows/new.yml", other),
         (".github/actions/gate/action.yml", gate),
         ("notes.md", "dod check\n"),
     ];
