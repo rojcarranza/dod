@@ -73,6 +73,12 @@ const MANY: &str = "\
 not done  3 to fix, 8 of 14 rules met, not judged: Python 99%
 ";
 
+/// Where a report with something to fix sends a coding agent, right before its last line.
+const AGENT: &str = "\
+for a coding agent: `dod show handover` prints what to fix in order, and how to see that each is \
+done
+";
+
 const MANY_OPENED: &str = "\
 format  1 to fix
 1 of 3  src/two.rs:1
@@ -158,7 +164,7 @@ fn rpt_1_the_list_and_every_part_that_show_opens() {
     assert_eq!(run.code, 1, "{whole}");
     assert_eq!(
         from(&whole, "format  "),
-        format!("{MANY_OPENED}{title}{MANY}refused\n")
+        format!("{MANY_OPENED}{title}{MANY}{AGENT}refused\n")
     );
 
     let shown = |part: &str| {
@@ -166,8 +172,9 @@ fn rpt_1_the_list_and_every_part_that_show_opens() {
         assert_eq!(run.code, 0, "{part}: {}", run.out);
         without_times(&run.out)
     };
-    let next = "  dod show 1       opens the first, with its code and its fix\n  \
-                dod show rules   names the 4 rules dod does not check yet and the 6 for agents\n";
+    let next = "  dod show 1          opens the first, with its code and its fix\n  \
+                dod show handover   tells a coding agent how to fix it all\n  \
+                dod show rules      names the 4 rules dod does not check yet and the 6 for agents\n";
     assert_eq!(shown(""), format!("{title}{MANY}{next}"));
     assert_eq!(shown("all"), whole);
     assert_eq!(shown("2"), LINT_ALONE);
@@ -260,7 +267,7 @@ is left out
    1  src/lib.rs:9:9  tests::doubles_two failed
 
 not done  1 to fix, 11 of 14 rules met
-refused
+{AGENT}refused
 "
         )
     );
@@ -326,7 +333,7 @@ fuzz, smoke or contract test that the gate ran counts for its own lines and for 
 ✗ types  needs 1
 
 not done  3 to fix, 7 of 14 rules met
-refused
+{AGENT}refused
 "
         )
     );
@@ -446,10 +453,18 @@ not done  1 to fix in the release v9
     );
     assert_eq!(judged.code, 1, "{}", judged.out);
     let whole = without_times(&judged.out);
-    assert_eq!(from(&whole, "release v9 "), format!("{list}refused\n"));
+    assert_eq!(
+        from(&whole, "release v9 "),
+        format!("{list}{AGENT}refused\n")
+    );
     assert_eq!(
         without_times(&show(&sample, "").out),
-        format!("{list}  dod show 1   opens it, with its code and its fix\n")
+        format!(
+            "\
+{list}  dod show 1          opens it, with its code and its fix
+  dod show handover   tells a coding agent how to fix it all
+"
+        )
     );
     assert_eq!(
         show(&sample, "1").out,

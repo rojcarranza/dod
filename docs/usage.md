@@ -374,6 +374,7 @@ not done  3 to fix, 9 of 14 rules met
 | `dod show src/parse.rs` | Every issue in that file |
 | `dod show noted` | What dod noted and does not refuse |
 | `dod show rules` | Each check, and the rules dod does not check |
+| `dod show handover` | What a coding agent needs to fix it all |
 | `dod show all` | The whole report |
 
 Where the output is no terminal, such as in a pipe or a log, the whole report prints at once with every issue opened.
@@ -381,6 +382,30 @@ dod uses no color there, nor with `NO_COLOR` set.
 
 dod keeps the last report of each working copy in your cache folder: `$XDG_CACHE_HOME/dod`, or else `~/.cache/dod` on Linux and `~/Library/Caches/dod` on macOS.
 Only you can read it, and secrets are left out of it.
+
+### Hand it to a coding agent
+
+`dod show handover` turns the last report into orders for a coding agent.
+Give the agent its output, or tell the agent to run it after `dod check`:
+
+```text
+2 of 7  format  src/write.rs:5
+  asks: The code is laid out as its language's own formatter writes it.
+  met when: the pinned formatter would change no tracked file.
+  saw: rustfmt would change src/write.rs
+  cause: the code is not laid out as the pinned rustfmt writes it, or rustfmt cannot read it
+  write: run `rustfmt --edition 2024 ./src/write.rs`
+  done when: `dod check --static` no longer lists it
+```
+
+- The fixes stand in the order to make them. A branch that lacks part of main comes before the code, since what it takes in can bring more to fix.
+- `done when` names the quickest command that still lists the fix for as long as it is needed.
+- The rules that no program checks come after the fixes, and what an agent must never do ends it.
+- Tests run only once the rules that need none are met. So expect more than one round: the agent mends, commits and runs `dod check`, and reads a new hand-over until the check passes.
+
+Where dod cannot write to your cache folder, as in some agents' sandboxes, `dod check` prints the hand-over at the top of its report.
+
+[A recorded run](trials/hand-over.md) shows an agent with nothing else to go by.
 
 ## How dod judges
 

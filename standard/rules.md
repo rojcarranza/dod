@@ -134,3 +134,12 @@ Met when: the project's files name where a secret lives, and never the secret.
 
 Asks: Decide whether the project's users need crash reports, and set them up where they do.
 Met when: the release notes say how a crash is reported, or why it need not be.
+
+## Never
+
+What a coding agent never does to close a gap:
+
+- Never lower a setting. No limit and no option of a tool gets looser so that a change passes.
+- Never delete or empty a test. One that fails names something to mend, and it keeps what it checks.
+- Never edit the standard's block in `AGENTS.md`. `dod block` prints its words, and they are taken over whole.
+- Never skip the gate. Nothing that `dod check` refuses is merged, and no hook or job is passed by.

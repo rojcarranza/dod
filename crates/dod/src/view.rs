@@ -1,4 +1,5 @@
 //! What a person reads of a report: the numbered list, one issue opened, and the whole of it.
+//! `handover` holds what a coding agent reads.
 
 use crate::issues::{Issue, and};
 use crate::limits::thousands;
@@ -19,13 +20,13 @@ pub struct View<'a> {
 pub struct Unknown(pub String);
 
 impl View<'_> {
-    fn room(&self, taken: usize) -> Option<usize> {
+    pub fn room(&self, taken: usize) -> Option<usize> {
         // A window can be narrower than what stands before the words.
         self.width.map(|width| width.saturating_sub(taken).max(20))
     }
 
-    /// What is known before the list: the change, what is met, noted and waited for.
-    fn top(&self) -> Vec<Line> {
+    /// The change or the release that the report is of, beside which main.
+    pub fn judged(&self) -> String {
         let report = self.report;
         let commit = report.commit.as_deref().map(short);
         let commit = commit.unwrap_or("with no commit yet");
@@ -39,13 +40,19 @@ impl View<'_> {
         if let Some(main) = &report.main {
             title.push_str(&format!(" beside main {}", short(main)));
         }
+        title
+    }
+
+    /// What is known before the list: the change, what is met, noted and waited for.
+    fn top(&self) -> Vec<Line> {
+        let report = self.report;
         let took: u64 = report.checks.iter().filter_map(|c| c.duration_ms).sum();
         let took = match took {
             0..950 => "under 1 s".into(),
             took => format!("{} s", (took + 500) / 1000),
         };
         let mut out = vec![
-            Line::new(format!("{title}, checked in {took}"), Look::Dim),
+            Line::new(format!("{}, checked in {took}", self.judged()), Look::Dim),
             Line::default(),
         ];
         let met = report.rules.iter().filter(|rule| rule.result == "pass");
@@ -66,7 +73,7 @@ impl View<'_> {
         out
     }
 
-    fn fact(&self, (mark, look): (&str, Look), name: &str, text: &str) -> Vec<Line> {
+    pub fn fact(&self, (mark, look): (&str, Look), name: &str, text: &str) -> Vec<Line> {
         let lines = wrap(text, self.room(11)).into_iter().enumerate();
         lines
             .map(|(at, text)| match at {
@@ -208,7 +215,7 @@ impl View<'_> {
         Line::new(done, Look::Done).and(format!("  {facts}"), Look::Bold)
     }
 
-    /// Up to three commands to go on with.
+    /// Up to four commands to go on with.
     fn next(&self) -> Vec<Line> {
         let report = self.report;
         let mut next = Vec::new();
@@ -232,6 +239,12 @@ impl View<'_> {
                 count => format!("all {count}"),
             };
             next.push((rule.to_string(), format!("opens {all} of that rule")));
+        }
+        if !report.issues.is_empty() {
+            next.push((
+                "handover".into(),
+                "tells a coding agent how to fix it all".into(),
+            ));
         }
         if report.tag.is_none() {
             next.push((
@@ -293,10 +306,10 @@ impl View<'_> {
     }
 
     /// Such as `  saw: …`. What does not fit goes on under it.
-    fn words(&self, name: &str, text: &str) -> Vec<Line> {
+    pub fn words(&self, name: &str, text: &str) -> Vec<Line> {
         let mut out = Vec::new();
         let look = match name {
-            "write" => Look::Bold,
+            "write" | "done when" => Look::Bold,
             "asks" | "met when" => Look::Dim,
             _ => Look::Plain,
         };
@@ -330,7 +343,7 @@ impl View<'_> {
         out
     }
 
-    fn rule(&self, name: &str) -> Option<&crate::report::Rule> {
+    pub fn rule(&self, name: &str) -> Option<&crate::report::Rule> {
         self.report.rules.iter().find(|rule| rule.rule == name)
     }
 
@@ -376,7 +389,7 @@ impl View<'_> {
         line
     }
 
-    fn command(&self) -> String {
+    pub fn command(&self) -> String {
         match &self.report.tag {
             Some(tag) => format!("dod release {tag}"),
             None => "dod check".into(),
@@ -624,9 +637,17 @@ impl View<'_> {
         out
     }
 
-    /// All of the report, which is what a pipe, a log or a file gets.
-    pub fn whole(&self) -> Vec<Line> {
-        let mut out = self.record(None);
+    /// All of the report, which is what a pipe, a log or a file gets. The hand-over is a part of it
+    /// only where `dod show` cannot open it later, as in a sandbox that keeps an agent from the
+    /// user's cache folder.
+    pub fn whole(&self, is_kept: bool) -> Vec<Line> {
+        let has_gaps = !self.report.issues.is_empty();
+        let mut out = Vec::new();
+        if has_gaps && !is_kept {
+            out.extend(self.handover());
+            out.push(Line::default());
+        }
+        out.extend(self.record(None));
         out.push(Line::default());
         let noted = self.noted();
         if !noted.is_empty() {
@@ -642,6 +663,11 @@ impl View<'_> {
             }
         }
         out.extend(self.short());
+        if has_gaps && is_kept {
+            let handover = "for a coding agent: `dod show handover` prints what to fix in order, and \
+                            how to see that each is done";
+            out.push(Line::plain(handover));
+        }
         out.push(Line::plain(&*self.report.last_line));
         out
     }
@@ -700,8 +726,9 @@ impl View<'_> {
         let issues = &self.report.issues;
         match part {
             "" => return Ok(self.numbered()),
-            "all" => return Ok(self.whole()),
+            "all" => return Ok(self.whole(true)),
             "rules" => return Ok(self.rules()),
+            "handover" => return Ok(self.handover()),
             "noted" => {
                 let noted = self.noted();
                 return Ok(match noted.is_empty() {

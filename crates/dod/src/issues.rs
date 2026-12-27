@@ -319,12 +319,7 @@ mod tests {
         lines.iter().map(|line| line.text(false)).collect()
     }
 
-    /// Fails where the report of these checks breaks the rule.
-    fn holds(checks: Vec<Check>, case: &str) {
-        let waits: Vec<(&str, bool)> = checks
-            .iter()
-            .map(|check| (check.rule, check.waits.is_some()))
-            .collect();
+    fn report(checks: Vec<Check>) -> Report {
         let run = Run {
             commit: None,
             main: None,
@@ -336,7 +331,16 @@ mod tests {
             only_static: false,
             code: 0,
         };
-        let report = Report::new(run, checks, None);
+        Report::new(run, checks, None)
+    }
+
+    /// Fails where the report of these checks breaks the rule.
+    fn agree(checks: Vec<Check>, case: &str) {
+        let waits: Vec<(&str, bool)> = checks
+            .iter()
+            .map(|check| (check.rule, check.waits.is_some()))
+            .collect();
+        let report = report(checks);
         let has_none = report.issues.is_empty() && report.waiting.is_empty();
         assert_eq!(report.verdict == "done", has_none, "{case}");
         for rule in &report.left {
@@ -368,11 +372,60 @@ mod tests {
         }
     }
 
-    // The build plan's row 38: the verdict reads not done exactly when the list has a line or a
-    // rule waits, and each number opens the line that carries it. Every case is run: one, two and
-    // three checks of two rules, with each status, and each thing that a check can name.
-    #[test]
-    fn the_verdict_the_list_and_each_number_agree() {
+    /// Fails where the hand-over of these checks breaks the rule.
+    fn hands_over(checks: Vec<Check>, case: &str) {
+        let report = report(checks);
+        let view = View {
+            report: &report,
+            width: None,
+        };
+        let text = lines(&view.handover());
+        let agents = "rules for agents, not checked, and they hold all the same:";
+        let at = |heading: &str| {
+            let mut places = (0..text.len()).filter(|at| text[*at] == heading);
+            let place = places
+                .next()
+                .unwrap_or_else(|| panic!("no {heading}, {case}"));
+            assert_eq!(places.next(), None, "{heading} stands twice, {case}");
+            place
+        };
+        let (agents, never) = (at(agents), at("what an agent never does:"));
+        assert!(agents < never, "{case}");
+        let nevers = &text[never + 1..];
+        assert!(!nevers.is_empty(), "the never list is empty, {case}");
+        for line in nevers {
+            assert!(
+                line.starts_with("  - Never "),
+                "{line:?} comes last, {case}"
+            );
+        }
+
+        let of = format!(" of {}  ", report.issues.len());
+        let heads = (0..text.len()).filter(|at| text[*at].contains(&of));
+        let heads: Vec<usize> = heads.collect();
+        assert_eq!(heads.len(), report.issues.len(), "{case}");
+        let ends = heads.iter().skip(1).chain([&agents]);
+        for ((issue, start), end) in report.issues.iter().zip(&heads).zip(ends) {
+            let gap = &text[*start..*end];
+            let number = format!("{}{of}{}", issue.number, issue.rules.join(", "));
+            assert!(gap[0].starts_with(&number), "{:?}, {case}", gap[0]);
+            assert!(
+                gap.contains(&format!("  saw: {}", issue.saw)),
+                "{gap:?}, {case}"
+            );
+            let done = gap.iter().filter(|line| line.starts_with("  done when: "));
+            let done: Vec<&String> = done.collect();
+            assert_eq!(
+                done,
+                ["  done when: `dod check --static` no longer lists it"],
+                "{case}"
+            );
+        }
+    }
+
+    /// Runs one, two and three checks of two rules, with each status, and each thing that a check
+    /// can name.
+    fn every_case(holds: fn(Vec<Check>, &str)) {
         let all = [
             Names::Nothing,
             Names::Own(1),
@@ -423,5 +476,19 @@ mod tests {
             }
         }
         assert_eq!(cases, 40 + 40 * 40 * 2 + 20 * 20 * 20);
+    }
+
+    // The build plan's row 38: the verdict reads not done exactly when the list has a line or a
+    // rule waits, and each number opens the line that carries it.
+    #[test]
+    fn the_verdict_the_list_and_each_number_agree() {
+        every_case(agree);
+    }
+
+    // RPT-2 and the build plan's row 19: each gap stands in the hand-over once, in the list's order
+    // and under its number, with a command that shows it is done, and the never list ends it.
+    #[test]
+    fn rpt_2_each_gap_is_handed_over_once_and_the_never_list_ends_it() {
+        every_case(hands_over);
     }
 }

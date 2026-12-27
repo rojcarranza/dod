@@ -21,7 +21,7 @@ fn printed_nowhere(sample: &Sample, texts: &[&str]) -> (Run, serde_json::Value) 
     let kept = std::fs::read_to_string(kept.path()).unwrap();
     let numbers = 1..=report["issues"].as_array().unwrap().len();
     let parts = numbers.map(|number| number.to_string());
-    let parts = parts.chain(["all", "noted", "rules"].map(String::from));
+    let parts = parts.chain(["all", "noted", "rules", "handover"].map(String::from));
     let mut shown = vec![crate::common::run(&sample.root, &["show"], &[])];
     shown.extend(parts.map(|part| crate::common::run(&sample.root, &["show", &part], &[])));
     for text in texts {

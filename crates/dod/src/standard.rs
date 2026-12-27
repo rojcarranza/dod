@@ -27,12 +27,22 @@ pub fn rules_for_agents() -> Vec<Rule> {
     group("Rules for agents")
 }
 
+/// What an agent never does to close a gap.
+pub fn never() -> Vec<&'static str> {
+    let lines = under("Never").lines();
+    lines.filter_map(|line| line.strip_prefix("- ")).collect()
+}
+
 fn group(heading: &str) -> Vec<Rule> {
+    let rules = under(heading).split("\n### ").skip(1);
+    rules.map(rule).collect()
+}
+
+fn under(heading: &str) -> &'static str {
     let (_, text) = RULES
         .split_once(&format!("\n## {heading}\n"))
         .unwrap_or_else(|| panic!("standard/rules.md has no heading {heading}"));
-    let text = text.split("\n## ").next().unwrap_or(text);
-    text.split("\n### ").skip(1).map(rule).collect()
+    text.split("\n## ").next().unwrap_or(text)
 }
 
 fn rule(text: &'static str) -> Rule {

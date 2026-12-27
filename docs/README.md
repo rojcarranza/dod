@@ -30,6 +30,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | Document | What it holds |
 |---|---|
 | [research.md](research.md) | The tools and projects the idea was checked against |
+| [trials/hand-over.md](trials/hand-over.md) | A recorded run of a coding agent that got the hand-over and nothing else |
 | [prototype/model/](prototype/model/README.md) | A TLA+ model of the gate, the fix loop and the settings |
 | [prototype/coverage/](prototype/coverage/README.md) | A trial of the 95% coverage gate on real changes |
 | [prototype/layers/](prototype/layers/README.md) | A trial of the six test layers on roj, done by hand |

@@ -28,6 +28,7 @@ mod format;
 mod function_lines;
 mod generators;
 mod github;
+mod handover;
 mod hidden;
 mod honest_tests;
 mod included;
@@ -115,7 +116,7 @@ use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
                      dod join [--json <file>] <folder or file>..., dod release <tag>, \
-                     dod show [<number, rule, file, noted, rules or all>], dod prop [--bytes] <file or folder>..., or dod block";
+                     dod show [<number, rule, file, noted, rules, handover or all>], dod prop [--bytes] <file or folder>..., or dod block";
 /// The run could not judge, which is neither a pass nor a refusal.
 const COULD_NOT_JUDGE: u8 = 2;
 
@@ -228,10 +229,10 @@ fn tell(project: &files::Project, report: Report, state: State) {
         width: paper.width,
     };
     if let Err(why) = kept {
-        paper.print(&view.whole());
+        paper.print(&view.whole(false));
         eprintln!("dod show cannot open this report, so all of it is above: {why}");
     } else if paper.width.is_none() {
-        paper.print(&view.whole());
+        paper.print(&view.whole(true));
     } else if paper.has_keys && screen::open(&report, None, &project.root, paper.color).is_ok() {
         paper.print(&view.short());
     } else {
@@ -546,7 +547,6 @@ fn judged(
     ];
     let mut hidden = Hidden::default();
     let (mut later, mut answers) = (Vec::new(), Vec::new());
-    let before_proven = checks.len() + 2;
     if let Some(why) = stop {
         let two = [limits::RULE, secrets::RULE];
         checks.extend(two.map(|(rule, tool)| Check::stopped(rule, None, tool, why)));
@@ -625,8 +625,9 @@ fn judged(
     }
     let first = report::code(&checks);
     // Proven merge asks GitHub, so it is no part of the first stage: the tests run with no
-    // network too.
-    checks.splice(before_proven..before_proven, whole.proven);
+    // network too. It comes before the code all the same, since the list is the order to fix in,
+    // and what a branch behind main takes in can bring more to fix.
+    checks.splice(1..1, whole.proven);
     checks.extend(later);
     Ok(Judged {
         checks,
