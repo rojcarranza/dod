@@ -4,11 +4,21 @@ Read on Dec 27, 2026, for OPN-2 of the [product requirements](../PRD.md).
 
 OPN-2 asks that dod passes its own gate, and that a person reads dod against the four [rules](../../standard/rules.md#rules-no-program-checks-yet) no program checks yet.
 A coding agent ran each tool and wrote down what it found.
-The person is the owner, who reads this page in the pull request and approves it by the merge.
+The person is the owner, who read what it found on Dec 27, 2026.
 
 ## The 14 rules
 
 `dod check` runs on Linux and on macOS for each pull request, and [the workflow](../../.github/workflows/gate.yml) gives the one answer for both.
+A rule on GitHub requires that answer, `gate`, on `main`, and nobody can bypass it.
+
+GitHub refused [a planted fault](https://github.com/rojcarranza/dod/pull/64), an option `--force` that let any change pass:
+
+| Check on the fault | Answer |
+|---|---|
+| `plan-first`, which main required before | Passed |
+| `dod on linux`, `dod on macos` | Refused, and named the property test that found `--force` |
+| `gate` | Refused |
+| The merge | Blocked |
 
 ## Documents
 
