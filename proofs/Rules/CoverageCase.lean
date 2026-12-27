@@ -7,8 +7,8 @@ Reads the cases about coverage, which R3, R4 and R9 share. No proof rests on it.
   once <command> <line>,<line>... <hits>   the hits once the command counts at the same lines
     whichever line Bash named
   counted <whose> <line> <hits> <hits>   what the tests did with a changed line, where the hits are
-    those before the end-to-end layer ran and those after it, and <whose> is `test` in a file of
-    tests alone and `product` in any other
+    those before the last stage ran and those after it, and <whose> is `test` in a file of tests
+    alone and `product` in any other
   enough <ran> <of>              whether so many of the lines that count are enough
   coverage <pin> <measured> <file>...   the result, the exit code of a gate that holds it alone, and
     the lines that ran out of those that count

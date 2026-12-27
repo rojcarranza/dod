@@ -17,9 +17,10 @@ and `crates/dod/tests/e2e_shell_coverage.rs`.
 Covers `count_once` there too, for a command of Shell over several lines, of which one release of
 Bash names the first and another the last: the same lines count whichever it names, one of the
 command's own lines does however many it has, and none counts but in a command that ran.
-Covers `counted` there too: a run of the end-to-end layer counts for no line of the product, and a
-line of a test that neither it nor a layer before it reached is untested. Which files hold tests
-alone is given: `crates/dod/src/test_files.rs` tells them apart, and the samples show it.
+Covers `counted` there too: a run of the last stage, which holds the end-to-end, fuzz, smoke and
+contract tests, counts for no line of the product, and a line of a test that neither it nor a stage
+before it reached is untested. Which files hold tests alone is given:
+`crates/dod/src/test_files.rs` tells them apart, and the samples show it.
 -/
 open Judge
 
@@ -392,6 +393,6 @@ example :
       countOnce command changed [(7, 1)] = [(6, 1), (7, 1)] ∧
       countOnce command changed [(4, 1)] = [(4, 1)] := by decide
 
-/-- A line that the end-to-end layer alone ran counts in a test, and not in the product. -/
+/-- A line that the last stage alone ran counts in a test, and not in the product. -/
 example : reach ⟨2, some (2, 2), false⟩ (counted true [] [(2, 1)]) = Reach.ran ∧
     reach ⟨2, some (2, 2), false⟩ (counted false [] [(2, 1)]) = Reach.untested := by decide

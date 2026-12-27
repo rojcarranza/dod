@@ -9,6 +9,7 @@ mod json;
 mod layers;
 mod models;
 mod opened;
+mod program;
 mod scripts;
 mod shell_tools;
 mod tested;
@@ -21,19 +22,11 @@ use json::{check_of, with_json};
 use layers::{layer, row, table};
 use models::MODELS;
 use opened::Opened;
+use program::{PROGRAM, STARTS};
 use scripts::scripts_beside;
 use shell_tools::{BATS_LAYERS, shell_pins};
 use tested::{DOUBLE, END_TO_END, INTEGRATION, manifest, pins, subcommand, tested, tested_beside};
 
-const PROGRAM: &str = "fn main() {\n    println!(\"{}\", sample::double(3));\n}\n";
-/// A smoke test and a contract test of that program.
-const STARTS: &str = "\
-#[test]
-fn prints_six() {
-    let mut program = std::process::Command::new(env!(\"CARGO_BIN_EXE_sample\"));
-    assert_eq!(program.output().unwrap().stdout, b\"6\\n\");
-}
-";
 /// A second function, which goes before the first one's test.
 const HALF: &str = "pub fn half(n: u32) -> u32 {\n    n / 2\n}\n\n";
 const ANY: &str = "#!/bin/sh\n[ \"$1\" = \"$1\" ]\n";

@@ -7,6 +7,7 @@ mod common;
 mod gate;
 mod json;
 mod path;
+mod program;
 mod refused;
 mod shell_tools;
 mod tested;
@@ -18,6 +19,7 @@ use common::*;
 use gate::gate;
 use json::{check_of, with_json};
 use path::on_path;
+use program::{PROGRAM, STARTS};
 use refused::Refused;
 use serde_json::json;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
@@ -38,6 +40,16 @@ const EIGHT: [(&str, &str); 2] = [
     ),
 ];
 const NO_CODE: &str = "coverage: does not apply: the change adds no line of code in Rust or Shell";
+
+/// A sample whose main also holds a program, with a smoke test and a contract test.
+fn with_program(change: &[(&str, &str)]) -> Sample {
+    let main = [
+        ("src/main.rs", PROGRAM),
+        ("tests/smoke_starts.rs", STARTS),
+        ("tests/contract_prints.rs", STARTS),
+    ];
+    tested_beside(&main, change)
+}
 
 /// A function of which the coverage file holds this many lines: each one it has.
 fn function(name: &str, lines: usize) -> String {
@@ -279,7 +291,8 @@ proptest! {
     }
 }
 
-// CHG-2 counts the tests of every layer the gate runs, however its command builds them.
+// CHG-2 counts the tests of every layer the gate runs, however its command builds them: a smoke test
+// for its own lines too.
 #[test]
 fn chg_2_each_layer_counts_with_the_build_of_its_own_command() {
     let layers = LAYERS
@@ -287,6 +300,11 @@ fn chg_2_each_layer_counts_with_the_build_of_its_own_command() {
         .replace(
             "'int_*'",
             "'int_*' --release --manifest-path tool/Cargo.toml",
+        )
+        .replace("'smoke_*'", "'smoke_*' --manifest-path tool/Cargo.toml")
+        .replace(
+            "'contract_*'",
+            "'contract_*' --manifest-path tool/Cargo.toml",
         );
     let manifest = tested(&[]).git(&["show", "main:Cargo.toml"]);
     let manifest = format!("{manifest}\n[features]\nextra = []\n");
@@ -304,27 +322,32 @@ fn triples_two() {
 ";
     let tool = MANIFEST.replace("sample", "tool") + "\n[workspace]\n";
     let lock = "version = 4\n\n[[package]]\nname = \"tool\"\nversion = \"0.1.0\"\n";
+    let test =
+        |name: &str| format!("#[test]\nfn {name}() {{\n    assert_eq!(tool::one(), 1);\n}}\n");
     let on_main = [
         ("AGENTS.md", layers.as_str()),
         ("Cargo.toml", manifest.as_str()),
         ("tool/Cargo.toml", tool.as_str()),
         ("tool/Cargo.lock", lock),
         ("tool/src/lib.rs", FORMATTED),
+        ("tool/src/main.rs", "fn main() {}\n"),
+        ("tool/tests/smoke_one.rs", &test("starts")),
+        ("tool/tests/contract_one.rs", &test("keeps")),
     ];
-    let test = "#[test]\nfn one() {\n    assert_eq!(tool::one(), 1);\n}\n";
     let run = gate(&tested_beside(
         &on_main,
         &[
             ("src/lib.rs", &format!("{DOUBLE}\npub mod extra;\n")),
             ("src/extra.rs", extra),
-            ("tool/tests/int_one.rs", test),
+            ("tool/tests/int_one.rs", &test("one")),
+            ("tool/tests/smoke_again.rs", &test("starts_again")),
         ],
     ));
     // Three lines of `triple`, and three of each new test.
     run.expect(
         0,
-        "coverage: pass: a test ran 9 of 9 changed lines of code (100.0%), and the target is \
-         100%. Of the whole project's, 18 of 18 ran (100.0%)",
+        "coverage: pass: a test ran 12 of 12 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 21 of 22 ran (95.4%)",
     );
 }
 
@@ -371,17 +394,36 @@ fn r3_a_line_of_rust_that_only_bats_reaches_counts_as_untested() {
     run.refuses(1, &["coverage"]);
 }
 
-// That layer may wait for the merge, so no line of the product may lean on it.
+// CHG-2 counts the product's lines for the unit, integration and property layers alone. Each test here
+// reaches a function that no other test does, and its own lines count.
 #[test]
-fn r3_a_line_that_only_an_end_to_end_test_reaches_counts_as_untested() {
-    let library = format!("pub fn triple(n: u32) -> u64 {{\n    u64::from(n) * 3\n}}\n\n{DOUBLE}");
-    let test = "#[test]\nfn triples_two() {\n    assert_eq!(sample::triple(2), 6);\n}\n";
-    let run = gate(&tested(&[
+fn r3_a_line_that_only_a_test_of_the_last_stage_reaches_counts_as_untested() {
+    let functions = [2, 3, 4, 5]
+        .map(|n| format!("pub fn times_{n}(n: u32) -> u64 {{\n    u64::from(n) * {n}\n}}\n\n"));
+    let library = format!("{}{DOUBLE}", functions.concat());
+    let calls = |n: u32| {
+        format!(
+            "#[test]\nfn calls() {{\n    assert_eq!(sample::times_{n}(2), {});\n}}\n",
+            2 * n
+        )
+    };
+    let fuzz = FUZZ.replace("double((*byte).into()) % 2", "times_3((*byte).into()) % 3");
+    let run = gate(&with_program(&[
         ("src/lib.rs", &library),
-        ("tests/e2e_triple.rs", test),
+        ("tests/e2e_times.rs", &calls(2)),
+        ("tests/fuzz_times.rs", &fuzz),
+        ("tests/smoke_times.rs", &calls(4)),
+        ("tests/contract_times.rs", &calls(5)),
     ]));
-    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
-    run.expect(1, &format!("{REACHES}src/lib.rs 1 to 3"));
+    for line in [
+        "tests run, end-to-end: pass: tests that passed: 2",
+        "tests run, fuzz: pass: tests that passed: 2, each on 256 generated inputs or more",
+        "tests run, smoke: pass: tests that passed: 2",
+        "tests run, contract: pass: tests that passed: 2",
+        &format!("{REACHES}src/lib.rs 1 to 3, 5 to 7, 9 to 11, 13 to 15"),
+    ] {
+        run.expect(1, line);
+    }
     run.refuses(1, &["coverage"]);
 }
 
@@ -451,21 +493,27 @@ fn chg_2_an_end_to_end_test_that_ran_counts_for_its_own_lines() {
     }
 }
 
-// It runs in the same stage. The requirement names end-to-end tests alone.
+// CHG-2. dod asks a project for these tests too, and could else take none in.
 #[test]
-fn chg_2_a_fuzz_test_counts_for_no_line_beside_an_end_to_end_test_that_does() {
+fn chg_2_a_fuzz_smoke_or_contract_test_that_ran_counts_for_its_own_lines() {
     let fuzz = FUZZ.replace("byte in bytes", "byte in bytes.iter()");
-    let run = gate(&tested(&[
-        EIGHT[0],
-        EIGHT[1],
-        ("tests/fuzz_double.rs", &fuzz),
+    let run = gate(&with_program(&[
+        ("tests/fuzz_iter.rs", &fuzz),
+        ("tests/smoke_again.rs", STARTS),
+        ("tests/contract_again.rs", STARTS),
     ]));
-    run.expect(
-        1,
-        "tests run, fuzz: pass: tests that passed: 1, each on 256 generated inputs or more",
-    );
-    run.expect(1, &format!("{REACHES}tests/fuzz_double.rs 4"));
-    run.refuses(1, &["coverage"]);
+    for line in [
+        "tests run, fuzz: pass: tests that passed: 2, each on 256 generated inputs or more",
+        "tests run, smoke: pass: tests that passed: 2",
+        "tests run, contract: pass: tests that passed: 2",
+        // Six lines of the fuzz test and four of each other one, beside the nine of main that ran
+        // before them and the three of its program.
+        "coverage: pass: a test ran 14 of 14 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 23 of 26 ran (88.4%)",
+        "pass",
+    ] {
+        run.expect(0, line);
+    }
 }
 
 #[test]

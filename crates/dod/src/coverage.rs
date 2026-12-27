@@ -1,6 +1,6 @@
 //! The coverage rule: tests of the unit, integration and property layers run at least 95% of the
 //! lines of code that the change adds or edits. The layers' own run notes which lines those are. The
-//! end-to-end layer counts for the lines of its own tests alone.
+//! end-to-end, fuzz, smoke and contract layers count for the lines of their own tests alone.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
@@ -20,14 +20,13 @@ use crate::files::text;
 use crate::included::Included;
 use crate::issues::Issue;
 use crate::llvm_cov::LlvmCov;
-use crate::nextest::Selection;
 use crate::pins::{self, State};
 use crate::report::{Check, Fix, Listed, timed};
 use crate::runners::Notes;
 use crate::shell::Shell;
 use crate::sides::{Sides, Tree};
 use crate::test_files::TestFiles;
-use crate::tests_run::{Judged, Last};
+use crate::tests_run::{Judged, Last, Noted};
 use crate::toolchain::Toolchain;
 use crate::{languages, progress, rust_lines, shell_lines};
 
@@ -69,7 +68,7 @@ type Edits = Result<Vec<Edit>, Fix>;
 
 struct Edit {
     name: String,
-    /// Whether it holds tests alone, which the end-to-end layer may be the only one to run.
+    /// Whether it holds tests alone, which a layer of the last stage may be the only one to run.
     is_test: bool,
     /// The changed lines that hold more than a comment.
     changed: BTreeSet<usize>,
@@ -164,7 +163,6 @@ impl<'a> Coverage<'a> {
         Notes {
             rust: rust.map(|(notes, _)| notes),
             shell: shell.map(|bash| &bash.trace),
-            is_aside: false,
         }
     }
 
@@ -183,24 +181,48 @@ impl<'a> Coverage<'a> {
             shell: read(Language::Shell),
             of_tests: Vec::new(),
         };
-        let tests = names(&[&layers.ran]);
-        for (language, edits, ran) in [
-            (Language::Rust, &self.rust, &before.rust),
-            (Language::Shell, &self.shell, &before.shell),
+        for (language, ran) in [
+            (Language::Rust, &before.rust),
+            (Language::Shell, &before.shell),
         ] {
-            let (Ok(files), Some((Ok(hits), _))) = (edits, ran) else {
-                continue;
-            };
-            let is_left = |file: &Edit| {
-                let covered = file.covered(&file.changed, hits, &tests);
-                let mut lines = covered.changed.iter();
-                file.is_test && lines.any(|line| reach(line, &covered.hits) == Reach::Untested)
-            };
-            if files.iter().any(is_left) {
+            if let Some((Ok(hits), _)) = ran
+                && self.has_untested_test(language, hits, &[&layers.ran])
+            {
                 before.of_tests.push(language);
             }
         }
         before
+    }
+
+    /// The languages in which an edited line of a test is still untested after `last`, which is what
+    /// the last stage ran so far. One whose lines nobody knows is among them.
+    pub fn left(&self, layers: &Judged, before: &Before, last: &Noted) -> Vec<Language> {
+        let layers = [&layers.ran, last];
+        let is_left = |language: &Language| {
+            progress::on(RULE, self.known(*language).2);
+            match self.hits(*language, &layers) {
+                Ok(hits) => self.has_untested_test(*language, &hits, &layers),
+                Err(_) => true,
+            }
+        };
+        let languages = before.of_tests.iter().copied();
+        languages.filter(is_left).collect()
+    }
+
+    /// Whether the change edits a line of a test that none of these layers ran.
+    fn has_untested_test(
+        &self,
+        language: Language,
+        hits: &BTreeMap<String, Hits>,
+        layers: &[&Noted],
+    ) -> bool {
+        let tests = names(layers);
+        let mut files = self.known(language).0.iter().flatten();
+        files.any(|file| {
+            let covered = file.covered(&file.changed, hits, &tests);
+            let mut lines = covered.changed.iter();
+            file.is_test && lines.any(|line| reach(line, &covered.hits) == Reach::Untested)
+        })
     }
 
     /// The files of a language that the change edits, and the tool that says which lines ran.
@@ -218,7 +240,7 @@ impl<'a> Coverage<'a> {
     }
 
     /// What `before` holds, with the lines of the edited tests that the last stage ran.
-    fn after(&self, language: Language, before: Ran, layers: &[&Layer]) -> Ran {
+    fn after(&self, language: Language, before: Ran, layers: &[&Noted]) -> Ran {
         let mut hits = before?;
         let (edits, _, tool) = self.known(language);
         progress::on(RULE, tool);
@@ -333,12 +355,12 @@ impl<'a> Coverage<'a> {
     }
 
     /// The lines that the tests ran, as the language's own tool counts them.
-    fn hits(&self, language: Language, layers: &[&Layer]) -> Ran {
+    fn hits(&self, language: Language, layers: &[&Noted]) -> Ran {
         match language {
             Language::Rust => {
                 let (notes, _) = self.llvm_cov.as_ref().ok_or(UNNOTED)?;
                 let ran = layers.iter().copied().flatten();
-                let selections: Vec<Selection> = ran.map(|(of, _)| of.clone()).collect();
+                let selections: Vec<_> = ran.map(|(of, _)| of.clone()).collect();
                 notes.hits(&selections)
             }
             Language::Shell => {
@@ -355,7 +377,7 @@ impl<'a> Coverage<'a> {
         files: &[Edit],
         hits: &BTreeMap<String, Hits>,
         pin: Pin,
-        layers: &[&Layer],
+        layers: &[&Noted],
     ) -> Outcome {
         let mut names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
         let mut covered = covered(files, hits, layers);
@@ -535,13 +557,10 @@ impl Bash {
     }
 }
 
-/// What cargo-nextest ran in some layers, with the names of the tests in each.
-type Layer = Vec<(Selection, Vec<String>)>;
-
 const UNNOTED: &str = "the tests ran without notes";
 
 /// The path of each test in its target.
-fn names<'l>(layers: &[&'l Layer]) -> Vec<&'l str> {
+fn names<'l>(layers: &[&'l Noted]) -> Vec<&'l str> {
     let tests = layers
         .iter()
         .copied()
@@ -624,8 +643,8 @@ fn is_within(path: &[String], test: &str) -> bool {
     parts.windows(path.len()).any(|part| part == path)
 }
 
-/// The end-to-end layer, which comes last in `layers`, counts for its own tests alone.
-fn covered(files: &[Edit], hits: &BTreeMap<String, Hits>, layers: &[&Layer]) -> Vec<Covered> {
+/// The first of `layers` is what ran before the last stage, which alone counts for the product.
+fn covered(files: &[Edit], hits: &BTreeMap<String, Hits>, layers: &[&Noted]) -> Vec<Covered> {
     let (all, before) = (names(layers), names(&layers[..layers.len().min(1)]));
     let tests = |file: &Edit| if file.is_test { &all } else { &before };
     let files = files.iter();

@@ -96,7 +96,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Coverage | A line of a statement that a macro or a `cfg` drops, where another line of the statement ran |
 | Coverage | Code outside every function, such as the value of a constant that the compiler works out |
 | Coverage | A build script, a macro or a test that changes the report while it runs |
-| Coverage | Code of the product in a folder of tests that only an end-to-end test reaches: a script of Shell there, or Rust that the product takes in by a link or by a path put together from parts |
+| Coverage | Code of the product in a folder of tests that only an end-to-end, fuzz, smoke or contract test reaches: a script of Shell there, or Rust that the product takes in by a link or by a path put together from parts |
 | Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
 | Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
 | Coverage | A second command on a line of Shell, such as after `&&`, where the first one ran |
