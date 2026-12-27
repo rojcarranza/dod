@@ -16,7 +16,7 @@ The person is the owner, who reads this page in the pull request and approves it
 |---|---|
 | A README | [README.md](../../README.md). Each command in it is one that `dod --help` names, and the install line works |
 | A vision | [VISION.md](../../VISION.md), approved |
-| A decision log | [Eight decisions](../decisions/). The table of tools in [0003](../decisions/0003-tools.md) names those that `mise.toml` pins |
+| A decision log | [Ten decisions](../decisions/). The table of tools in [0003](../decisions/0003-tools.md) names those that `mise.toml` pins |
 | A license | [MIT](../../LICENSE) |
 | A security contact | [SECURITY.md](../../SECURITY.md), which sends a report through GitHub in private. It was missing, and came with this reading |
 
@@ -44,9 +44,9 @@ zizmor 1.31.1 and actionlint 1.7.12 read the two workflows.
 | Tool | Found |
 |---|---|
 | actionlint | Nothing |
-| zizmor | One high: `plan-first.yml` named `actions/checkout` by a tag that can move. A change of its own names it by its commit |
+| zizmor | Nothing now. Its one high finding was that `plan-first.yml` named `actions/checkout` by a tag that can move, and [a change of its own](https://github.com/rojcarranza/dod/pull/61) mended it |
 
-Every other action in the workflows stands by its commit, and each job names only the rights it needs.
+Every action in the workflows stands by its commit, and each job names only the rights it needs.
 
 ## Agent guard
 
