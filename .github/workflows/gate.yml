@@ -71,7 +71,8 @@ jobs:
       - name: Judge the change on this system
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise exec -- target/debug/dod check --json "$RUNNER_TEMP/result.json"
+        # The script counts on macOS alone, and both systems take it so that they run the same gate.
+        run: mise exec -- scripts/find-at-once.sh target/debug/dod check --json "$RUNNER_TEMP/result.json"
 
       # Also when the change was refused, so that the next job can say why.
       - if: always()
