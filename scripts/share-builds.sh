@@ -10,10 +10,13 @@ home=${CARGO_HOME:-$HOME/.cargo}
 mkdir -p "$home"
 
 # sccache looks a build up by each variable that starts with CARGO_ too. Those of cargo-llvm-cov name
-# the folder that one sample builds in, so no other sample would find what it compiled.
+# the folder that one sample builds in, so no other sample would find what it compiled. sccache
+# keeps a macro package only on request, since it does not look at the system's libraries that one is
+# linked with. Those stay the same here, as the store never leaves this computer.
 cat >"$home/rustc-from-store" <<END
 #!/bin/sh
 unset CARGO_LLVM_COV_TARGET_DIR CARGO_LLVM_COV_BUILD_DIR
+export SCCACHE_CACHE_PROC_MACROS=1
 exec "$(command -v sccache)" "\$@"
 END
 chmod +x "$home/rustc-from-store"

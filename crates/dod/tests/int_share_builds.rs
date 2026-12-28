@@ -7,7 +7,7 @@ use std::process::Command;
 /// Notes the crate that it was asked for, and compiles it as the store does when it holds nothing.
 const STORE: &str = "\
 #!/usr/bin/env bash
-echo \"$*\" >>\"${0%/*}/calls\"
+echo \"$*${SCCACHE_CACHE_PROC_MACROS:+ and keeps macros}\" >>\"${0%/*}/calls\"
 [ \"$1\" = --start-server ] || exec \"$@\"
 ";
 
@@ -46,5 +46,10 @@ fn cargo_asks_the_store_once_the_script_ran() {
     }
     let calls = std::fs::read_to_string(folder.join("calls")).unwrap();
     assert!(calls.starts_with("--start-server\n"), "{calls}");
-    assert!(calls.contains(" --crate-name stored "), "{calls}");
+    let mut builds = calls
+        .lines()
+        .filter(|call| call.contains(" --crate-name stored "));
+    let build = builds.next().expect("a build that asked the store");
+    // Without it the store passes over each macro package, and every sample compiles those again.
+    assert!(build.ends_with(" and keeps macros"), "{build}");
 }
