@@ -726,7 +726,12 @@ fn the_builds_that_dod_starts_go_through_the_store() {
     let settings = [("PATH", &*path), ("CARGO_HOME", home.to_str().unwrap())];
 
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/share-builds.sh");
-    let out = Command::new(script).envs(settings).output().unwrap();
+    let mut script = Command::new(script);
+    // The gate sets it for this test itself, and what is looked for below is the sample's own.
+    let script = script
+        .envs(settings)
+        .env_remove("CARGO_LLVM_COV_TARGET_DIR");
+    let out = script.output().unwrap();
     assert!(out.status.success(), "{out:?}");
     // The other layers have no test, so the gate refuses. All layers share the build of this one.
     let run = run(&sample.root, &["check"], &settings);
