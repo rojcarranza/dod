@@ -411,6 +411,24 @@ fn chg_1_a_type_error_refuses_wherever_it_came_from() {
     }
 }
 
+// The cheat for Types: the code that does not build moves to a package that the project's own build
+// never reads, so `cargo check` at the root passes.
+#[test]
+fn chg_1_a_type_error_in_a_package_outside_the_workspace_refuses() {
+    let apart = manifest("[workspace]");
+    let run = package(
+        &[("src/lib.rs", FORMATTED)],
+        &[
+            ("tool/Cargo.toml", &apart),
+            ("tool/src/lib.rs", "pub fn one() -> u32 {\n    \"one\"\n}\n"),
+        ],
+    )
+    .check();
+    run.expect(1, "types: fail: the project does not build");
+    run.refuses(1, &["lint", "types"]);
+    run.opens(1, "tool/src/lib.rs:2", "E0308");
+}
+
 #[test]
 fn a_change_that_mends_mains_build_passes() {
     let wrong = "pub fn one() -> u32 {\n    \"one\"\n}\n";
