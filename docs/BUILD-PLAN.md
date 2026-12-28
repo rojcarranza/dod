@@ -84,7 +84,7 @@ Before dod judges roj or PraiseLineup, that project switches its two plan check 
 Its copies would otherwise meet the same clash at their next update.
 Piece 29 changes nothing in the other person's project and posts nothing there.
 The pull requests of pieces 25, 26, 29 and 42 hold documents alone, because what they show exists only after a release or a merge.
-A fault found on the way is a new piece here, added with documents alone before it is fixed.
+A fault found on the way is a new piece here. When its fix changes no rule, the row and the fix go in one pull request; otherwise the row comes first, with documents alone.
 
 ## Order
 
