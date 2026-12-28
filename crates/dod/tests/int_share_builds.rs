@@ -13,7 +13,9 @@ echo \"$*${SCCACHE_CACHE_PROC_MACROS:+ and keeps macros}\" >>\"${0%/*}/calls\"
 
 #[test]
 fn cargo_asks_the_store_once_the_script_ran() {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("share-builds");
+    // Of its own, since a second run of the test may go on beside it.
+    let folder = format!("share-builds-{}", std::process::id());
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
     std::fs::remove_dir_all(&folder).ok();
     let package = folder.join("package");
     std::fs::create_dir_all(package.join("src")).unwrap();
@@ -52,4 +54,5 @@ fn cargo_asks_the_store_once_the_script_ran() {
     let build = builds.next().expect("a build that asked the store");
     // Without it the store passes over each macro package, and every sample compiles those again.
     assert!(build.ends_with(" and keeps macros"), "{build}");
+    std::fs::remove_dir_all(folder).ok();
 }
