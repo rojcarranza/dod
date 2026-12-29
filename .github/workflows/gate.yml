@@ -59,6 +59,10 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: brew install bash
 
+      # The samples of dod's tests build the same packages hundreds of times.
+      - name: Share what the builds compile
+        run: scripts/share-builds.sh
+
       # Apart from the next step, so that no build script of a package runs beside its token.
       - name: Build dod
         run: mise exec -- cargo build --locked -p dod

@@ -13,6 +13,7 @@ mod shell_tools;
 mod tested;
 
 use std::os::unix::fs::symlink;
+use std::process::Command;
 
 use asks::asks;
 use common::*;
@@ -690,5 +691,70 @@ fn prints_one() {
          that reaches these lines, or take them out: one.sh 3",
     ] {
         run.expect(1, line);
+    }
+}
+
+/// Notes how it was called, and compiles.
+const STORE: &str = "\
+#!/usr/bin/env bash
+echo \"$*\" >>\"${0%/*}/calls\"
+exec \"$@\"
+";
+
+// Piece 47 of the build plan. When a build misses the store the gate still passes, and is only slow.
+// The builds that note their lines are the easiest to lose, since cargo-llvm-cov wraps them too.
+#[test]
+fn the_builds_that_dod_starts_go_through_the_store() {
+    let pins = pins();
+    let files = [
+        (".tool-versions", pins.as_str()),
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", DOUBLE),
+    ];
+    // Only the tests of a change with a line of code note their lines.
+    let change = DOUBLE.replace("u64::from(n) * 2", "2 * u64::from(n)");
+    let sample = Sample::beside(&files, &[("src/lib.rs", &change)]);
+    let folder = Sample::new(&[]);
+    folder.write("store", STORE);
+    let home = folder.root.join("cargo");
+    let settings = [("CARGO_HOME", home.to_str().unwrap())];
+
+    let scripts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts");
+    let mut script = Command::new(format!("{scripts}/share-builds.sh"));
+    let out = script.envs(settings).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let config = std::fs::read_to_string(home.join("config.toml")).unwrap();
+    let own = std::fs::canonicalize(format!("{scripts}/rustc-from-store.sh")).unwrap();
+    let noted = config.replace(
+        own.to_str().unwrap(),
+        folder.root.join("store").to_str().unwrap(),
+    );
+    assert_ne!(noted, config);
+    folder.write("cargo/config.toml", noted);
+    // The other layers have no test, so the gate refuses. All layers share the build of this one.
+    let run = run(&sample.root, &["check"], &settings);
+    run.expect(1, "tests run, unit: pass: tests that passed: 1");
+
+    let calls = std::fs::read_to_string(folder.root.join("calls")).unwrap();
+    let compiled = |compiler: &str, wrote: &str| {
+        let mut calls = calls
+            .lines()
+            .filter(|call| call.contains(" --crate-name sample "));
+        calls
+            .any(|call| call.split(' ').next().unwrap().ends_with(compiler) && call.contains(wrote))
+    };
+    for (build, compiler, wrote) in [
+        ("Types", "rustc", "--emit=dep-info,metadata"),
+        ("Lint", "clippy-driver", "--emit=dep-info,metadata"),
+        (
+            "the tests, which note their lines",
+            "rustc",
+            "-C instrument-coverage",
+        ),
+    ] {
+        assert!(
+            compiled(compiler, wrote),
+            "no build of {build} went through the store:\n{calls}"
+        );
     }
 }

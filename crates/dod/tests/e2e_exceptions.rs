@@ -693,7 +693,12 @@ fn a_unit_test_that_waits_for_a_program_holds_no_gate() {
 ";
     let waits = HIDDEN.replace(
         "        assert!(is_there());\n",
-        "        while !is_there() {}\n        assert!(is_there());\n",
+        "        let is_there = || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            is_there()
+        };
+        while !is_there() {}
+        assert!(is_there());\n",
     );
     let rust = [
         ("src/lib.rs", &*format!("{DOUBLE}{waits}")),

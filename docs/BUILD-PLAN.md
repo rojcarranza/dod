@@ -73,6 +73,7 @@ A Check is run from the root of the repository.
 | [x] | 44 | Tests hold the plan check scripts to what dod needs from them | 22 | none | `cargo nextest run -p dod --test int_plan_check` | normal | Three integration tests show that the plan check names the open stage of an empty project, that the proof check passes a project that has no rule to prove, and that neither script runs a download that is not the one it names. They pass on the copies of the scripts, and are written to pass also on short scripts that fetch the skill's ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
 | [x] | 45 | The fix for a missing cargo-semver-checks pin names one that mise installs | 18 | none | `e2e kinds` | normal | dod's fix text and `docs/usage.md` name `github:obi1kenobi/cargo-semver-checks`, which mise installs. The aqua registry has no package under the name they give today |
 | [x] | 46 | A test holds each pin that dod names to what mise installs | 45 | none | `cargo nextest run -p dod --bins pins` | normal | The gate has mise install dod's own `mise.toml` on Linux and macOS. A test fails when a pin that dod's fix text or `docs/usage.md` names does not stand there. The fix for a missing cargo-llvm-cov pin names `aqua:taiki-e/cargo-llvm-cov`, since mise has nothing under the name it gives today |
+| [x] | 47 | The samples of dod's tests share what they compile | 22 | none | `cargo nextest run -p dod --test int_share_builds`, `e2e coverage` | normal | On GitHub, every build that dod starts for a sample asks one compile store first, on Linux and macOS, and a sample finds there what another one compiled. No test, case or sample is dropped, and the macOS job of the gate takes under 20 minutes, as the median of three runs |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -128,6 +129,7 @@ flowchart TB
   p6 --> p19
   p19 --> p22[22 dod passes dod]
   p22 --> p44[44 Plan check tests]
+  p22 --> p47[47 Shared builds]
   p20 --> p22
   p22 --> p23[23 Attack] --> p24[24 Release workflow] --> p25[25 First release] --> p26[26 roj pilot]
   p25 --> p29[29 Someone else's project]

@@ -1,0 +1,5 @@
+# These tests wait out a time limit of a minute or more. Started among the last, one of them would run
+# alone at the end, with every other processor idle.
+[[profile.default.overrides]]
+filter = 'test(=unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not) | test(=a_unit_test_that_waits_for_a_program_holds_no_gate)'
+priority = 100
