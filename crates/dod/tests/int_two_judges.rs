@@ -9,6 +9,7 @@ mod kept;
 mod models;
 mod scripts;
 mod shell_tools;
+mod tested;
 
 use std::process::Command;
 
@@ -18,6 +19,7 @@ use kept::{as_on, gate_on, kept, on_systems};
 use scripts::scripts_beside;
 use serde_json::Value;
 use shell_tools::BATS_LAYERS;
+use tested::tested;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/two-judges.sh");
 const BLOCK: &str = include_str!("../../../standard/block.md");
@@ -57,16 +59,19 @@ fn under<'a>(report: &'a str, heading: &str) -> &'a str {
     own.split_once("</details>").unwrap().0
 }
 
-/// A change that passes on both systems of its gate, and a test that fails for `another` judge.
-fn change() -> Sample {
-    let rules = on_systems("linux, macos", BATS_LAYERS);
-    let test = "@test \"one judge sees it fail\" {\n\t[ \"$SAMPLE_SYSTEM\" != another ]\n}\n";
-    scripts_beside(&[("AGENTS.md", &rules)], &[("tests/unit/fails.bats", test)])
+/// A test that fails for `another` judge.
+const FAILS: &str = "\
+#[test]
+fn one_judge_sees_it_fail() {
+    let judge = std::env::var(\"SAMPLE_SYSTEM\").unwrap();
+    assert_ne!(judge, \"another\");
 }
+";
 
 #[test]
 fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
-    let sample = change();
+    let rules = on_systems("linux, macos", BATS_LAYERS);
+    let sample = scripts_beside(&[("AGENTS.md", &rules)], &[("notes.md", "# Notes\n")]);
     let (run, linux) = gate_on(&sample, "linux");
     run.ended(0);
     let both = [&linux, &as_on("macos", &linux)];
@@ -105,10 +110,12 @@ fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
 }
 
 // The order that `proofs/tla/R10.alone.cfg` finds: a change has dod let a fault through and brings
-// that fault, and its own build passes it. The replay of rule R10.
+// that fault, and its own build passes it. The replay of rule R10, in Rust because
+// `proofs/setup.sh` installs no tools for Shell where the proofs run.
 #[test]
 fn replay_r10_a_pass_from_the_changes_own_build_alone_does_not_count() {
-    let sample = change();
+    let rules = on_systems("linux, macos", LAYERS);
+    let sample = tested(&[("AGENTS.md", &rules), ("tests/int_judge.rs", FAILS)]);
     let (run, passed) = gate_on(&sample, "linux");
     run.ended(0);
     let (run, mut refused) = gate_on(&sample, "another");
@@ -119,7 +126,7 @@ fn replay_r10_a_pass_from_the_changes_own_build_alone_does_not_count() {
     let last = [&refused, &macos];
     let (run, report) = judge(&sample, &[&passed, &macos], "v0.0.0", &last);
     run.ended(1);
-    assert!(under(&report, NEW).contains(PASSED), "{report}");
+    assert!(under(&report, NEW).contains("\ndone  "), "{report}");
     assert!(under(&report, LAST).contains(REFUSED), "{report}");
 }
 
