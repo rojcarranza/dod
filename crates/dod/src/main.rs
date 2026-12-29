@@ -8,6 +8,7 @@ mod bats;
 mod betterleaks;
 mod binaries;
 mod bolero;
+mod build_settings;
 mod cargo;
 mod cargo_config;
 mod changed_lines;

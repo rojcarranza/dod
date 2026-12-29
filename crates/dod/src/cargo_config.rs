@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use toml::{Table, Value};
 
+use crate::build_settings::{self, Profiles};
 use crate::llvm_cov;
 use crate::nextest;
 use crate::sides::{Tree, put};
@@ -22,6 +23,9 @@ pub struct Sealed {
     pub tests: Vec<String>,
     /// What would have had cargo-nextest run a failed test again.
     pub retries: Vec<(String, String)>,
+    /// The flags that take from the tests what a debug build checks. They stay, and are listed.
+    pub unchecked: Vec<String>,
+    pub profiles: Vec<Profiles>,
 }
 
 pub fn seal(tree: &Tree) -> Result<Sealed, String> {
@@ -114,6 +118,9 @@ fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
             }
         }
     }
+    if let Some(Value::Table(profiles)) = table.get("profile") {
+        sealed.profiles.push((file.into(), profiles.clone()));
+    }
     flags(table, file, sealed);
 }
 
@@ -123,7 +130,11 @@ fn flags(table: &mut Table, file: &str, sealed: &mut Sealed) {
         if let Value::Table(inner) = value {
             flags(inner, file, sealed);
         } else if key == "rustflags" {
-            let kept = keep(&words(value), file, sealed);
+            let words = words(value);
+            let unchecked = build_settings::of_flags(&words).into_iter();
+            let passes = |flag| format!("{file} passes `{flag}` to the compiler");
+            sealed.unchecked.extend(unchecked.map(passes));
+            let kept = keep(&words, file, sealed);
             *value = Value::Array(kept.into_iter().map(Value::String).collect());
         } else if key == "rustdocflags" {
             let kept = without_tests(&words(value), file, sealed);

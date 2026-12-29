@@ -109,13 +109,14 @@ fn named_elsewhere(gathered: &Gathered) -> Vec<Listed> {
     let looser = || gathered.checks.iter().filter(|check| check.looser > 0);
     let count: usize = looser().map(|check| check.looser).sum();
     let mut rules: Vec<&str> = looser().map(|check| check.rule).collect();
-    let unfollowed = gathered.sides;
-    let unfollowed = unfollowed.map_or(0, |sides| sides.change.unfollowed.len());
-    if unfollowed > 0 {
+    let of_tests = gathered.sides.map_or(0, |sides| {
+        sides.change.unfollowed.len() + sides.change.unchecked.len()
+    });
+    if of_tests > 0 {
         rules.push(tests_run::RULE);
     }
     rules.dedup();
-    entry("looser settings", count + unfollowed, &rules);
+    entry("looser settings", count + of_tests, &rules);
 
     let checks = gathered.checks.iter();
     let stated = checks.filter(|check| check.status == Status::Stated);
