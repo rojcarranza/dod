@@ -312,6 +312,12 @@ pub fn text(root: &Path, tracked: &[String], file: &str) -> Result<Option<String
         .map_err(|why| why.to_string())
 }
 
+/// The text without the byte order mark that some Windows editors write before the first line. A
+/// second one, or one further on, is text.
+pub fn unmarked(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// Where a path of the project leads once every link is followed, from the root.
 pub fn real(root: &Path, path: &Path) -> Option<PathBuf> {
     let to = root.join(path).canonicalize().ok()?;

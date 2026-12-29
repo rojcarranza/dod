@@ -80,6 +80,7 @@ A Check is run from the root of the repository.
 | [x] | 51 | Coverage counts the lines that a file, a substitution, an attribute or a `Systems:` line hid | 11, 12, 16, 23 | R3, R4 | `cargo nextest run -p dod --test int_hidden_lines`, `e2e coverage`, `e2e shell_coverage`, `e2e join`, `proofs` | normal | Rows 12 to 17 of the [record of wrong passes](wrong-passes.md) each name a sample. Calls in a file that `include!` puts into a function, a file whose name `include!` gets from parts, a `$(...)` in `${...}` that Bash passed over, one in the name of a file in `$(<...)` and a function under a tool's attribute count as untested where no test ran them. A change that is the first to name a second system has its lines judged by `dod check`. A table for a static, and a `$(...)` on the line of its command, are not refused |
 | [x] | 52 | dod sees which shell a script is for, and a script of tests that no longer runs | 5, 10, 23 | R9, R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 2 and 6 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck shell=` that names another shell than the `#!` line is a silenced check, and one that names the same shell is none. Bash behind an option of `env` that takes a value is formatted and linted. A property or fuzz script that main ran and the change does not, since it lost its `#!` line or moved, is listed |
 | [x] | 55 | The pinned tools install when github.com loses a request | 46 | none | `cargo nextest run -p dod --bins pins` | normal | With the first two requests to github.com lost, mise installs bats at its pinned checksum. A test fails when `mise.lock` names a source archive whose second address leads to another file |
+| [x] | 57 | The rule file's check lists what it missed, and two sound texts are no longer refused | 7, 14, 23 | none | `e2e block`, `e2e asked` | normal | Five lines of the [record of the attack](trials/attack.md) each name a sample. A second rule file in the folders of Cline and Windsurf, a command that stands only in an HTML comment and a gone path with a line number are listed. A sound block after a byte order mark is accepted, and so is a full stop after `Test: <name>` |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -190,14 +191,14 @@ flowchart TB
 | SET-1 | 13 |
 | SET-2 | 2, 30 |
 | SET-3, SET-4 | 4, 5, 6, 10, 30, 50 |
-| SET-5 | 7 |
+| SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50 |
 | SET-7 | 18, 34 |
 | CHG-1 | 4, 5, 6, 10, 30, 32 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51 |
 | CHG-3 | 11, 12, 16, 33, 51 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52 |
-| CHG-6 | 14 |
+| CHG-6 | 14, 57 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |
 | MRG-4, MRG-5 | 35 |

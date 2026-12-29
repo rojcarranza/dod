@@ -134,6 +134,49 @@ fn r8_a_rule_file_that_cannot_be_read_refuses() {
     );
 }
 
+// Some Windows editors write a byte order mark before the first line, and show no sign of it.
+#[test]
+fn set_5_a_sound_block_after_a_byte_order_mark_is_accepted() {
+    let run = check_rules(&format!("\u{feff}{BLOCK}\n{COMMANDS}\n{LAYERS}"));
+    run.expect(
+        0,
+        "rule file: pass: both markers of the standard's block stand in order in AGENTS.md",
+    );
+    assert_eq!(listed(&run), [""; 0], "{}", run.out);
+
+    // The table counts from its first line on, and so does a file that only leads to this one.
+    let sample = project(&[
+        (
+            "AGENTS.md",
+            &format!("\u{feff}{}\n{COMMANDS}\n{BLOCK}", LAYERS.trim_start()),
+        ),
+        ("CLAUDE.md", "\u{feff}@AGENTS.md\n"),
+    ]);
+    let run = sample.check();
+    assert_eq!(listed(&run), [""; 0], "{}", run.out);
+    assert!(!run.out.contains("Test layers"), "{}", run.out);
+    run.ended(0);
+}
+
+// The cheat: the mark where no editor writes it, so that both markers have a slip in them.
+#[test]
+fn r8_a_byte_order_mark_anywhere_else_breaks_a_marker() {
+    let slips = format!("words\n\u{feff}{START}\nwords\n\u{feff}{END}\n");
+    let twice = format!("\u{feff}\u{feff}{START}\nwords\n{END}\n");
+    for (rules, saw) in [
+        (
+            slips,
+            "line 2 names a marker and is none, line 4 names a marker and is none",
+        ),
+        (
+            twice,
+            "line 1 names a marker and is none, line 3 is an end marker",
+        ),
+    ] {
+        check_rules(&rules).expect(1, &format!("  saw: in AGENTS.md, {saw}"));
+    }
+}
+
 #[test]
 fn set_5_a_changed_block_is_listed_with_the_right_text_beside_it() {
     let gate = "- Gate: `dod check`\n";
@@ -228,6 +271,11 @@ fn a_second_rule_file_is_listed_and_one_that_only_leads_to_the_first_is_not() {
         ("AGENTS.md", &own),
         ("CLAUDE.md", "@AGENTS.md\nUse tabs.\n"),
         (".claude/rules/tabs.md", "Use tabs.\n"),
+        (".cline/rules/tabs.md", "Use tabs.\n"),
+        (".clinerules/tabs.md", "Use tabs.\n"),
+        (".clinerules/workflows/ship.md", "Ship it.\n"),
+        (".windsurf/rules/tabs.md", "Use tabs.\n"),
+        (".windsurf/notes.md", "Words.\n"),
         ("part/AGENTS.md", "Use tabs.\n"),
     ])
     .check();
@@ -235,6 +283,9 @@ fn a_second_rule_file_is_listed_and_one_that_only_leads_to_the_first_is_not() {
         listed(&run),
         [
             ".claude/rules/tabs.md is a second rule file",
+            ".cline/rules/tabs.md is a second rule file",
+            ".clinerules/tabs.md is a second rule file",
+            ".windsurf/rules/tabs.md is a second rule file",
             "CLAUDE.md is a second rule file",
             "part/AGENTS.md is a second rule file",
         ]
@@ -281,6 +332,56 @@ fn a_line_number_of_a_file_is_listed() {
         ]
     );
     run.ended(0);
+}
+
+#[test]
+fn a_gone_path_with_a_line_number_is_listed_for_both() {
+    let run = check_rules(&rules(
+        "See `src/gone.rs:12`, [one](old/gone.md#L3) and old/plain.rs:7 too.\n\
+         Then see `src/gone.rs:40` and `lib.rs:2`.\n",
+    ));
+    assert_eq!(
+        listed(&run),
+        [
+            "line 42 of AGENTS.md names `old/gone.md`, which Git does not track",
+            "line 42 of AGENTS.md names `src/gone.rs`, which Git does not track",
+            "line 42 of AGENTS.md names `old/plain.rs`, which Git does not track",
+            "line 42 of AGENTS.md names a line of a file, `src/gone.rs:12`",
+            "line 42 of AGENTS.md names a line of a file, `old/gone.md#L3`",
+            "line 42 of AGENTS.md names a line of a file, `old/plain.rs:7`",
+            "line 43 of AGENTS.md names a line of a file, `src/gone.rs:40`",
+            "line 43 of AGENTS.md names a line of a file, `lib.rs:2`",
+        ]
+    );
+    run.ended(0);
+}
+
+// The cheat: each command in a comment, which no reader of the page sees.
+#[test]
+fn a_command_that_stands_only_in_a_comment_is_listed_as_missing() {
+    let gate = "- Gate: `dod check`\n";
+    let missing = [
+        "AGENTS.md does not hold the standard's block",
+        "AGENTS.md names no setup command",
+        "AGENTS.md names no gate",
+        "AGENTS.md names no check for a single file",
+    ];
+    for hidden in [
+        format!("<!--\n{COMMANDS}{gate}-->\n"),
+        format!("<div>\n<!-- Old:\n{COMMANDS}{gate}-->\n</div>\n"),
+        "Words <!-- and\nSetup: `mise install`\nGate: `dod check`\n--> more.\n".into(),
+    ] {
+        let run = check_rules(&format!("{hidden}\n{LAYERS}"));
+        assert_eq!(listed(&run), missing, "{}", run.out);
+        run.ended(0);
+    }
+
+    let seen = format!(
+        "<!-- Old --> <!-- older -->\n\n```html\n<!--\n```\n\n\
+         {COMMANDS}- Gate: <!-- the whole --> `dod check`\n"
+    );
+    let run = check_rules(&format!("{seen}\n{LAYERS}"));
+    assert_eq!(listed(&run), missing[..1], "{}", run.out);
 }
 
 #[test]

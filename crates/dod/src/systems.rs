@@ -4,7 +4,7 @@
 use dod_core::named_systems;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
-use crate::files::{Project, text};
+use crate::files::{Project, text, unmarked};
 use crate::issues::and;
 use crate::layer_table::HEADING;
 use crate::proven_merge;
@@ -87,7 +87,7 @@ fn names(text: &str) -> Option<Vec<String>> {
     let mut heading = None;
     let (mut is_inside, mut is_code) = (false, false);
     let mut words = String::new();
-    for event in Parser::new_ext(text, Options::ENABLE_TABLES) {
+    for event in Parser::new_ext(unmarked(text), Options::ENABLE_TABLES) {
         match event {
             Event::Start(Tag::Heading { .. }) if is_inside => break,
             Event::Start(Tag::Heading { .. }) => heading = Some(String::new()),

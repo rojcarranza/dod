@@ -96,7 +96,7 @@ impl AskedFor {
         let known = self.issues.as_ref().ok();
         let lines: Option<Vec<Option<Lines>>> = known.map(|issues| {
             let read = issues.iter().map(|issue| issue.read.as_ref().ok());
-            read.map(|read| read.map(|(lines, _)| acceptance_lines::tests(lines)))
+            read.map(|read| read.map(|(lines, _)| acceptance_lines::tests(lines, ran)))
                 .collect()
         });
         let status = asked_status(lines.as_deref(), ran, waits.is_none());
@@ -137,7 +137,7 @@ impl AskedFor {
                      `- [ ] It doubles two. Test: doubles_two`",
                 );
             }
-            let no_test = lines.iter().filter(|line| line.test.is_none());
+            let no_test = lines.iter().filter(|line| line.test(ran).is_none());
             let no_test: Vec<String> = no_test.map(|l| format!("\"{}\"", plain(&l.says))).collect();
             if !no_test.is_empty() {
                 let write = "end each acceptance line with `Test: <name>`, the name of a test that shows it";
@@ -327,7 +327,7 @@ fn commits(
 
 /// The tests that became this, each once, as the lines name them.
 fn tests(lines: &[Line], ran: &[RanTest], which: Named) -> Vec<String> {
-    let tests = lines.iter().filter_map(|line| line.test.as_deref());
+    let tests = lines.iter().filter_map(|line| line.test(ran));
     let tests: BTreeSet<&str> = tests.filter(|name| named(name, ran) == which).collect();
     tests.into_iter().map(plain).collect()
 }

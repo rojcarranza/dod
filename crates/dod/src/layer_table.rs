@@ -4,6 +4,7 @@ use dod_core::{Language, Layer, Runs, runner};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::command_line;
+use crate::files::unmarked;
 use crate::report::Fix;
 use crate::rule_file::FILE;
 use crate::runners::Selection;
@@ -138,7 +139,7 @@ pub struct Row {
 /// Every layer, or why there is no table to read them from. `language` is that of the examples.
 pub fn read(text: Option<&str>, language: Language) -> Result<Vec<Row>, String> {
     let text = text.ok_or_else(|| format!("no {FILE} is tracked"))?;
-    let table = table(text)?;
+    let table = table(unmarked(text))?;
     Ok(LAYERS
         .map(|(layer, name, example)| {
             let example = example.of(language);
