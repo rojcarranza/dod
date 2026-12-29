@@ -1,58 +1,75 @@
-//! Piece 47 of the build plan: `scripts/share-builds.sh`, which the gate runs on GitHub's computers.
+//! Piece 47 of the build plan: `scripts/rustc-from-store.sh`, which stands between cargo and rustc
+//! on GitHub's computers.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
-/// Notes the crate that it was asked for, and compiles it as the store does when it holds nothing.
-const STORE: &str = "\
-#!/usr/bin/env bash
-echo \"$*${SCCACHE_CACHE_PROC_MACROS:+ and keeps macros}\" >>\"${0%/*}/calls\"
-[ \"$1\" = --start-server ] || exec \"$@\"
-";
+const SCRIPT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/rustc-from-store.sh"
+);
+
+/// Compiles the package `one` of a registry in a folder of its own, as cargo asks for it.
+fn build(root: &Path, project: &str, more: &[&str]) -> (PathBuf, Output) {
+    let folder = root.join(project).join("target/debug/build/one/4eef/out");
+    std::fs::create_dir_all(&folder).unwrap();
+    let out = Command::new(SCRIPT)
+        .args(["rustc", "--crate-name", "one", "--edition=2024"])
+        .arg(root.join("registry/src/index/one-1.0.0/src/lib.rs"))
+        .args(["--error-format=json", "--json=artifacts"])
+        .args(["--crate-type", "lib", "--emit=dep-info,metadata"])
+        .args(["-C", "metadata=5ca1", "-C", "extra-filename=-4eef"])
+        .arg("--out-dir")
+        .arg(&folder)
+        .args(more)
+        .output()
+        .unwrap();
+    (folder, out)
+}
 
 #[test]
-fn cargo_asks_the_store_once_the_script_ran() {
+fn a_package_of_a_registry_is_compiled_once_and_again_only_for_another_call() {
     // Of its own, since a second run of the test may go on beside it.
-    let folder = format!("share-builds-{}", std::process::id());
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
-    std::fs::remove_dir_all(&folder).ok();
-    let package = folder.join("package");
-    std::fs::create_dir_all(package.join("src")).unwrap();
-    std::fs::write(
-        package.join("Cargo.toml"),
-        "[package]\nname = \"stored\"\nedition = \"2024\"\n\n[workspace]\n",
-    )
-    .unwrap();
-    std::fs::write(package.join("src/lib.rs"), "").unwrap();
-    let store = folder.join("sccache");
-    std::fs::write(&store, STORE).unwrap();
-    std::fs::set_permissions(&store, PermissionsExt::from_mode(0o755)).unwrap();
+    let root = format!("share-builds-{}", std::process::id());
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(root);
+    let source = root.join("registry/src/index/one-1.0.0/src/lib.rs");
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::write(&source, "pub fn one() {}\n").unwrap();
+    let (first, out) = build(&root, "first", &[]);
+    assert!(out.status.success(), "{out:?}");
 
-    let path = std::env::var_os("PATH").unwrap();
-    let path = std::iter::once(folder.clone()).chain(std::env::split_paths(&path));
-    let path = std::env::join_paths(path).unwrap();
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/share-builds.sh");
-    for (program, arguments) in [(script, &[][..]), ("cargo", &["check", "--offline"])] {
-        let out = Command::new(program)
-            .args(arguments)
-            .current_dir(&package)
-            .env("PATH", &path)
-            .env("CARGO_HOME", folder.join("home"))
-            .env("CARGO_TARGET_DIR", folder.join("target"))
-            // The gate's own test run sets one, which would stand before the file's.
-            .env_remove("RUSTC_WRAPPER")
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{program}: {out:?}");
+    // No package of a registry changes, so this shows which builds still read it.
+    std::fs::write(&source, "no code").unwrap();
+    let (second, out) = build(&root, "second", &[]);
+    assert!(out.status.success(), "{out:?}");
+    let read = |folder: &Path, file| std::fs::read(folder.join(file)).unwrap();
+    assert_eq!(
+        read(&second, "libone-4eef.rmeta"),
+        read(&first, "libone-4eef.rmeta")
+    );
+    // cargo waits for the names of the files, and reads the list of what they came from.
+    let list = String::from_utf8(read(&second, "one-4eef.d")).unwrap();
+    let printed = String::from_utf8(out.stderr).unwrap();
+    for text in [&list, &printed] {
+        assert!(text.contains(second.to_str().unwrap()), "{text}");
+        assert!(!text.contains(first.to_str().unwrap()), "{text}");
     }
-    let calls = std::fs::read_to_string(folder.join("calls")).unwrap();
-    assert!(calls.starts_with("--start-server\n"), "{calls}");
-    let mut builds = calls
-        .lines()
-        .filter(|call| call.contains(" --crate-name stored "));
-    let build = builds.next().expect("a build that asked the store");
-    // Without it the store passes over each macro package, and every sample compiles those again.
-    assert!(build.ends_with(" and keeps macros"), "{build}");
-    std::fs::remove_dir_all(folder).ok();
+
+    // Tests note the lines that they reach, and lints do not.
+    let (_, out) = build(&root, "third", &["-C", "instrument-coverage"]);
+    assert!(!out.status.success(), "{out:?}");
+    std::fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn a_call_that_compiles_no_package_of_a_registry_goes_to_rustc() {
+    let asked = |program: &str, arguments: &[&str]| {
+        let out = Command::new(program).args(arguments).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    };
+    assert_eq!(
+        asked(SCRIPT, &["rustc", "--version"]),
+        asked("rustc", &["--version"])
+    );
 }

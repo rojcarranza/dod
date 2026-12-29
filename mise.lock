@@ -137,23 +137,6 @@ checksum = "sha256:4e0c42a18812df7fcfdb13b968a29d8449f667c6f5a6a455746b2895847c0
 url = "https://github.com/jdx/ruby/releases/download/3.4.7-6/ruby-3.4.7.macos.tar.gz"
 provenance = "github-attestations"
 
-[[tools.sccache]]
-version = "0.23.0"
-backend = "aqua:mozilla/sccache"
-specifiers = ["0.23.0"]
-
-[tools.sccache."platforms.linux-x64"]
-checksum = "sha256:14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb"
-checksum_source = "mise-versions"
-url = "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/mozilla/sccache/releases/assets/930063804"
-
-[tools.sccache."platforms.macos-arm64"]
-checksum = "sha256:7fb58b9f629842d2922912ba81ef27b06c41f32e2b5b44db389b4a98da55753b"
-checksum_source = "mise-versions"
-url = "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/mozilla/sccache/releases/assets/930061164"
-
 [[tools.shellcheck]]
 version = "0.12.0"
 backend = "aqua:koalaman/shellcheck"
