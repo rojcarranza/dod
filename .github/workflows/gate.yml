@@ -63,14 +63,6 @@ jobs:
       - name: Share what the builds compile
         run: scripts/share-builds.sh
 
-      # A test of dod often waits for a program that it started, so one test for each of the three
-      # processors leaves them idle a quarter of the time. macOS would index each file of the samples.
-      - name: Have the tests use all of the Mac
-        if: runner.os == 'macOS'
-        run: |
-          echo "NEXTEST_TEST_THREADS=6" >> "$GITHUB_ENV"
-          sudo mdutil -a -i off
-
       # Apart from the next step, so that no build script of a package runs beside its token.
       - name: Build dod
         run: mise exec -- cargo build --locked -p dod
