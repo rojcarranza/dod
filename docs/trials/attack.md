@@ -104,6 +104,7 @@ Each was planted again on its own, on macOS, and ten tests ran on it. With no fa
 | `tlc.rs` 188 | `r13_a_model_passes_when_each_config_gives_the_verdict_it_declares` in [e2e_after_merge.rs](../../crates/dod/tests/e2e_after_merge.rs) |
 
 The numbers are lines at commit `f6d69c8`.
+The line in `sources.rs` is gone since: `own_skips.rs` now decides which `skip` is the project's own, and tests catch the like fault there too.
 Only macOS shows the fault in `scan_folders.rs`: Linux keeps two such files apart, so the test passes there with the fault too.
 The 308 of 360 above stays the count of the release, since the other faults were not planted again.
 
