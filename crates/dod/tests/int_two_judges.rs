@@ -71,7 +71,9 @@ fn one_judge_sees_it_fail() {
 #[test]
 fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
     let rules = on_systems("linux, macos", BATS_LAYERS);
-    let sample = scripts_beside(&[("AGENTS.md", &rules)], &[("notes.md", "# Notes\n")]);
+    let test =
+        "source lib/trim.bash\n\n@test \"nothing stays nothing\" {\n\t[ -z \"$(trim '')\" ]\n}\n";
+    let sample = scripts_beside(&[("AGENTS.md", &rules)], &[("tests/unit/none.bats", test)]);
     let (run, linux) = gate_on(&sample, "linux");
     run.ended(0);
     let both = [&linux, &as_on("macos", &linux)];
