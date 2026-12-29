@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use crate::line_endings;
+use crate::sides::Folder;
 
 pub struct Project {
     pub root: PathBuf,
@@ -38,14 +39,7 @@ impl Project {
     /// Whether a tracked file differs from the commit, in more than its line endings. `dod` judges
     /// the files as they are.
     pub fn uncommitted(&self) -> Result<bool, String> {
-        let staged = [
-            // A plain diff refreshes the index, which would write in the project.
-            "--no-optional-locks",
-            "diff",
-            "--cached",
-            "--no-ext-diff",
-            "--name-only",
-        ];
+        let staged = ["diff", "--cached", "--no-ext-diff", "--name-only"];
         let is_staged = !git(Some(&self.root), &staged)?.is_empty();
         Ok(is_staged || !line_endings::edited(self)?.is_empty())
     }
@@ -54,11 +48,17 @@ impl Project {
     pub fn edits(&self, commit: Option<&str>) -> Result<String, String> {
         // Git knows this tree, which holds nothing, in every repository.
         const EMPTY: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+        // `git diff` notes in the index which touched files are the same, and no option for its locks
+        // stops that. So it gets a copy.
+        let folder = Folder::new().map_err(|why| format!("no temporary folder: {why}"))?;
+        let index = self.copy_index(&folder.0)?;
         let mut edits = String::new();
         for staged in [&[][..], &["--cached"]] {
             let mut command = command(Some(&self.root));
             command
-                .args(["--no-optional-locks", "diff", "--no-ext-diff"])
+                .env("GIT_INDEX_FILE", &index)
+                .args(["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"])
+                .args(["diff", "--no-ext-diff"])
                 .args(["--no-textconv", "--no-color", "--binary"])
                 .args(staged)
                 .arg(commit.unwrap_or(EMPTY));
@@ -69,6 +69,24 @@ impl Project {
             edits.push_str(&String::from_utf8_lossy(&out.stdout));
         }
         Ok(edits)
+    }
+
+    /// Puts a copy of the index in a folder. Before the first `git add` there is none to copy.
+    fn copy_index(&self, folder: &Path) -> Result<PathBuf, String> {
+        let index = git(Some(&self.root), &["rev-parse", "--git-path", "index"])?;
+        let index = self.root.join(index.trim_end_matches('\n'));
+        let copy = folder.join("index");
+        if !index.exists() {
+            return Ok(copy);
+        }
+        let failed = |why: std::io::Error| format!("the index is not copied: {why}");
+        std::fs::copy(&index, &copy).map_err(failed)?;
+        // Git reads a file anew when it is as young as the index, and trusts its date otherwise.
+        let written = index.metadata().and_then(|about| about.modified());
+        let file = std::fs::File::options().append(true).open(&copy);
+        file.and_then(|file| file.set_modified(written?))
+            .map_err(failed)?;
+        Ok(copy)
     }
 
     /// Every tracked file that is still there, relative to the root.
@@ -227,10 +245,9 @@ impl Project {
             // The share of a file that stayed tells a move, and it counts each byte of a line's end.
             "-c",
             "core.autocrlf=input",
-            // With that, Git would note in the project's index that these files are as staged.
+            // Git would note in the project's index which touched files are as staged.
             "-c",
             "diff.autoRefreshIndex=false",
-            "--no-optional-locks",
             "diff",
             "--no-ext-diff",
             "--no-textconv",
@@ -359,6 +376,7 @@ pub fn own_settings(at: &Path) -> Command {
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env_remove("GIT_CONFIG_COUNT")
         .env_remove("GIT_CONFIG_PARAMETERS")
+        .env_remove("GIT_ATTR_SOURCE")
         // The user's attributes count without any setting that names them.
         .args(["-c", "core.attributesFile=/dev/null"]);
     command

@@ -71,11 +71,20 @@ fn untimed(run: &Run) -> Vec<String> {
 fn a_checkout_with_windows_line_endings_and_no_edit_reads_as_a_plain_one() {
     let sample = both(&[], &[]);
     let plain = sample.check();
+    let index = || std::fs::read(sample.root.join(".git/index")).unwrap();
     as_on_windows(&sample);
     let tracked = sample.git(&["ls-files"]).lines().count();
-    assert_eq!(shown(&sample), tracked, "Git shows each file as changed");
+    let before = index();
     let windows = sample.check();
-    assert_eq!(shown(&sample), tracked, "dod writes nothing in the project");
+    assert!(index() == before, "dod writes nothing in the project");
+    assert_eq!(shown(&sample), tracked, "Git shows each file as changed");
+
+    // With this setting Git takes the files for the same, and would note their dates.
+    sample.git(&["config", "core.autocrlf", "true"]);
+    as_on_windows(&sample);
+    let before = index();
+    assert_eq!(untimed(&sample.check()), untimed(&plain));
+    assert!(index() == before, "dod writes nothing in the project");
     let new = Sample::package(&[("src/lib.rs", FORMATTED)]);
     let plain_new = new.check();
     as_on_windows(&new);
@@ -151,8 +160,9 @@ fn r5_no_setting_that_git_does_not_track_hides_a_change_of_line_endings() {
     let home = sample.root.with_extension("github").join("home");
     let attributes = "* text eol=crlf\n";
     std::fs::create_dir_all(home.join("git")).unwrap();
-    let check = || {
+    let check_with = |more: &[(&str, &str)]| {
         let env = [("XDG_CONFIG_HOME", home.to_str().unwrap())];
+        let env: Vec<_> = env.into_iter().chain(more.iter().copied()).collect();
         let run = run(&sample.root, &["check", "--static"], &env);
         run.expect(1, "lint: fail: findings that main lacks: 5");
         run.expect(
@@ -164,6 +174,7 @@ fn r5_no_setting_that_git_does_not_track_hides_a_change_of_line_endings() {
             "coverage: not run: `--static` asks for the first stage alone",
         );
     };
+    let check = || check_with(&[]);
     check();
     for value in ["true", "input"] {
         sample.git(&["config", "core.autocrlf", value]);
@@ -179,6 +190,45 @@ fn r5_no_setting_that_git_does_not_track_hides_a_change_of_line_endings() {
         check();
         std::fs::remove_file(&place).unwrap();
     }
+    sample.write(".gitattributes", attributes);
+    sample.git(&["add", ".gitattributes"]);
+    let tree = sample.git(&["write-tree"]);
+    sample.git(&["rm", "--quiet", "--force", ".gitattributes"]);
+    check_with(&[("GIT_ATTR_SOURCE", tree.trim())]);
+}
+
+// The line endings that a tool left, or that main once asked for, are no edit of any line.
+#[test]
+fn both_sides_get_the_line_endings_that_the_change_asks_for() {
+    let asks = [(".gitattributes", "*.sh text eol=crlf\n")];
+    // main asks for them too, and the working copy has plain ones.
+    let sample = both(&asks, &[]);
+    let fresh = "format: fail: shfmt would change or cannot read the code";
+    let run = sample.check();
+    run.expect(1, fresh);
+    run.expect(1, "lint: pass: Shell files read by shellcheck: 1");
+    run.expect(1, NO_EDIT);
+
+    // The change no longer asks for them, so neither side has them.
+    sample.git(&["rm", "--quiet", ".gitattributes"]);
+    sample.commit(&[]);
+    let run = sample.check();
+    run.expect(0, "format: pass: Shell files read by shfmt: 1");
+    run.expect(0, NO_CODE);
+}
+
+#[test]
+fn a_merge_that_is_not_resolved_stops_no_check_of_line_endings() {
+    let sample = both(&[], &[("greet.sh", &GREET.replace("hello", "hi"))]);
+    sample.git(&["switch", "--quiet", "--create", "other", "main"]);
+    sample.commit(&[("greet.sh", &GREET.replace("hello", "hey"))]);
+    sample.git(&["switch", "--quiet", "change"]);
+    sample.git(&["read-tree", "-i", "-m", "main", "change", "other"]);
+    assert!(sample.git(&["status", "--short"]).contains("UU greet.sh"));
+    sample.check().expect(
+        0,
+        "fixes bring tests: pass: code files that the change edits: 1, changed tests: 0",
+    );
 }
 
 // The attributes that a project tracks reach everyone who checks it out, so its tests get them.
