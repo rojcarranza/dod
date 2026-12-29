@@ -93,9 +93,8 @@ impl Attribute {
         under.is_none_or(|(_, truth)| *truth != Truth::Never)
     }
 
-    /// Such as `test`, `tokio::test`, `rstest` or `test_case(1)`.
     pub fn is_test(&self) -> bool {
-        self.is_built() && self.name().contains("test")
+        self.is_built() && makes_a_test(&self.path)
     }
 
     /// Whether it is a `cfg` that no build fulfills, such as `cfg(any())`.
@@ -119,7 +118,15 @@ impl Attribute {
 
     /// The last word of its path.
     pub fn name(&self) -> &str {
-        self.path.rsplit("::").next().unwrap_or(&self.path)
+        last(&self.path)
+    }
+
+    /// What it is set to, as in `path = "other.rs"`.
+    pub fn value(&self) -> Option<&[TokenTree]> {
+        match &self.rest[..] {
+            [equals, value @ ..] if is_sign(equals, '=') => Some(value),
+            _ => None,
+        }
     }
 
     /// The names of the macro's variables that stand where its path should.
@@ -140,6 +147,21 @@ impl Attribute {
             _ => Vec::new(),
         }
     }
+}
+
+/// Whether an attribute of this path makes a function a test, as `test`, `tokio::test`, `rstest` or
+/// `test_case(1)` does.
+pub fn makes_a_test(path: &str) -> bool {
+    /// The compiler takes any path below these, and does nothing for it.
+    const TOOLS: [&str; 5] = ["clippy", "diagnostic", "miri", "rust_analyzer", "rustfmt"];
+    let is_for_a_tool = path
+        .split_once("::")
+        .is_some_and(|(first, _)| TOOLS.contains(&first));
+    !is_for_a_tool && last(path).contains("test")
+}
+
+fn last(path: &str) -> &str {
+    path.rsplit("::").next().unwrap_or(path)
 }
 
 /// The attributes that start at a token, and the place after them. A `cfg_attr` stands for those it
@@ -321,7 +343,7 @@ fn not(one: Truth) -> Truth {
 }
 
 /// A word without the `r#` that keeps it from being a keyword.
-fn bare(word: &Ident) -> String {
+pub fn bare(word: &Ident) -> String {
     let word = word.to_string();
     word.strip_prefix("r#").map_or(word.clone(), Into::into)
 }

@@ -98,6 +98,7 @@ Systems: linux, macos
 
 - One commit then has to pass on every system named, by main or by the change. So no change can leave a system out for itself.
 - `dod check` judges the system it runs on. It leaves the coverage of the changed lines open, since each system runs lines that the others cannot.
+- Merge the line in a change of its own. Until main has it, `dod check` counts only the lines that ran on its own system.
 - `dod join <file or folder>...` reads the files that `dod check --json <file>` wrote on each system, and gives the one answer. It counts a changed line as run when any system ran it, and refuses when a system has no passing result for the checked-out commit.
 - [The workflow for GitHub](#8-put-the-gate-on-github) does both.
 

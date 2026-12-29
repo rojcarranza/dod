@@ -77,6 +77,7 @@ A Check is run from the root of the repository.
 | [x] | 48 | dod sees a skip, a retry or a mark in words other than the usual ones | 10, 23 | R7, R15 | `cargo nextest run -p dod --test int_hidden_marks`, `e2e exceptions`, `proofs` | normal | Rows 7 and 21 to 27 of the [record of wrong passes](wrong-passes.md) each name a sample. A raw word such as `r#ignore`, a word that a macro of the project puts into an attribute, a bare `skip` in a helper beside an unrelated function of that name and a retry setting in quotes refuse. A test of main that a macro may leave out, or that the change marks `#[should_panic]`, is listed. A `.bats` file that calls the project's own function named `skip` is not refused |
 | [x] | 49 | Tests catch the planted faults that could change a verdict | 23 | none | `cargo nextest run --workspace` | normal | The [record of the attack](trials/attack.md) names 19 planted faults that dod's tests missed and that could change what dod decides. Each was planted again, and the record names the test that failed on it. dod's own code stays the same |
 | [x] | 50 | dod sees a runner setting or a build that hides a failing test, and a property test that tries too little | 8, 23 | R1, R13 | `cargo nextest run -p dod --test int_runner_settings`, `e2e layers`, `proofs` | normal | Rows 18 to 20 of the [record of wrong passes](wrong-passes.md) each name a sample. The settings of cargo-nextest count behind a link as they do in a plain file, so none leaves out a test that fails. A command that builds its tests with `--release` or another profile of cargo is listed in every report until it is back. A property test that tried fewer than 256 inputs refuses, also when it gives itself that number |
+| [x] | 51 | Coverage counts the lines that a file, a substitution, an attribute or a `Systems:` line hid | 11, 12, 16, 23 | R3, R4 | `cargo nextest run -p dod --test int_hidden_lines`, `e2e coverage`, `e2e shell_coverage`, `e2e join`, `proofs` | normal | Rows 12 to 17 of the [record of wrong passes](wrong-passes.md) each name a sample. Calls in a file that `include!` puts into a function, a file whose name `include!` gets from parts, a `$(...)` in `${...}` that Bash passed over, one in the name of a file in `$(<...)` and a function under a tool's attribute count as untested where no test ran them. A change that is the first to name a second system has its lines judged by `dod check`. A table for a static, and a `$(...)` on the line of its command, are not refused |
 | [x] | 52 | dod sees which shell a script is for, and a script of tests that no longer runs | 5, 10, 23 | R9, R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 2 and 6 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck shell=` that names another shell than the `#!` line is a silenced check, and one that names the same shell is none. Bash behind an option of `env` that takes a value is formatted and linted. A property or fuzz script that main ran and the change does not, since it lost its `#!` line or moved, is listed |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
@@ -141,6 +142,10 @@ flowchart TB
   p23 --> p49[49 Missed faults]
   p23 --> p50[50 Runner settings]
   p8 --> p50
+  p23 --> p51[51 Hidden lines]
+  p11 --> p51
+  p12 --> p51
+  p16 --> p51
   p23 --> p52[52 Shell language]
   p5 --> p52
   p10 --> p52
@@ -188,8 +193,8 @@ flowchart TB
 | SET-6 | 8, 9, 17, 31, 34, 36, 50 |
 | SET-7 | 18, 34 |
 | CHG-1 | 4, 5, 6, 10, 30, 32 |
-| CHG-2 | 11, 12, 16, 33, 34, 39, 40 |
-| CHG-3 | 11, 12, 16, 33 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51 |
+| CHG-3 | 11, 12, 16, 33, 51 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52 |
 | CHG-6 | 14 |
 | MRG-1, MRG-2 | 16, 22 |

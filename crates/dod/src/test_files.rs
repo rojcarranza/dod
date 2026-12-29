@@ -5,7 +5,6 @@ use std::path::Path;
 use dod_core::{File, Language};
 use toml::Value;
 
-use crate::included::takes_in;
 use crate::sides::Tree;
 use crate::{languages, toml_text};
 
@@ -71,6 +70,25 @@ fn names_tests(text: &str) -> bool {
         before.ends_with(['/', '"']) && after.starts_with(['/', '"']) && takes_in(before)
     })
 }
+
+/// Whether the name at the end of this text stands where one takes in code: after `include!`, whose
+/// name may be put together over a few lines, or after a `path`, in Rust or in a manifest.
+fn takes_in(before: &str) -> bool {
+    let mut lines = before.rsplit('\n');
+    let is_path = lines.next().is_some_and(|line| {
+        let line = line.trim_start();
+        let is_attribute = line.starts_with("#[") || line.starts_with("path");
+        is_attribute && line.contains("path")
+    });
+    is_path
+        || before
+            .rsplit('\n')
+            .take(LINES)
+            .any(|line| line.contains("include!"))
+}
+
+/// How far above a name its `include!` may stand.
+const LINES: usize = 5;
 
 /// Whether a manifest builds something else than a test from a folder of tests. One that cannot be
 /// read may.

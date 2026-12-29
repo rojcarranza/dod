@@ -342,7 +342,7 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         tracked: &tracked,
         files: &files,
         main: &main,
-        systems: &systems.named,
+        systems: &systems,
     };
     let mut judged = judged(&known, whole, stop, asked)?;
     host.answers.append(&mut judged.answers);
@@ -475,7 +475,7 @@ struct Known<'a> {
     files: &'a [File],
     main: &'a Result<String, String>,
     /// The systems that the gate runs on.
-    systems: &'a [String],
+    systems: &'a Systems,
 }
 
 struct Judged {

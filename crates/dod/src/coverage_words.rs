@@ -92,7 +92,9 @@ pub fn left_out(lines: &str) -> String {
     }
     format!(
         "\nno build of these tests holds {lines}, so look for a `cfg`, a feature that is off, a \
-         mark that turns coverage off, or a macro that drops its code"
+         mark that turns coverage off, or a macro that drops its code\nno \
+         coverage file names a line that `include!` puts inside a function, so have it take in \
+         whole functions, or the value of a static"
     )
 }
 
@@ -101,8 +103,9 @@ pub fn unnoted(within: &str, not_bash: &str) -> String {
     let mut hint = String::new();
     if !within.is_empty() {
         hint.push_str(&format!(
-            "\nBash names no line that it runs in a `$(...)` of more than one command, so move \
-             this code into a function that the `$(...)` calls: {within}"
+            "\nBash names no line that it runs in a `$(...)` of more than one command, or in one \
+             that it may pass over, such as inside `${{name:+...}}`, so move this code into a \
+             function that the `$(...)` calls: {within}"
         ));
     }
     if !not_bash.is_empty() {
@@ -112,6 +115,15 @@ pub fn unnoted(within: &str, not_bash: &str) -> String {
         ));
     }
     hint
+}
+
+/// What a refusal adds where the change is the first to name a second one of the `systems`.
+pub fn alone(systems: &[String]) -> &'static str {
+    if systems.len() < 2 {
+        return "";
+    }
+    "\nmain names no second system yet, so only what ran on this one counts. For lines that another \
+     system runs, merge the `Systems:` line first, in a change of its own"
 }
 
 pub fn no_main(why: &str) -> Fix {

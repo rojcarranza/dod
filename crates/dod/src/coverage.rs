@@ -26,6 +26,7 @@ use crate::report::{Check, Fix, timed};
 use crate::runners::Notes;
 use crate::shell::Shell;
 use crate::sides::{Sides, Tree};
+use crate::systems::Systems;
 use crate::test_files::TestFiles;
 use crate::tests_run::{Judged, Last, Noted};
 use crate::toolchain::Toolchain;
@@ -47,8 +48,9 @@ pub struct Project<'a> {
     pub shell: Option<&'a Shell>,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
-    /// The systems that the gate runs on. With more than one, `dod join` judges the lines.
-    pub systems: &'a [String],
+    /// The systems that the gate runs on. Where main names more than one, `dod join` judges the
+    /// lines.
+    pub systems: &'a Systems,
 }
 
 /// The lines of the change that may be code, found before the tests run.
@@ -64,7 +66,7 @@ pub struct Coverage<'a> {
     llvm_cov: Option<(LlvmCov<'a>, State)>,
     /// `None` where the tests are not to run, or the change edits no Shell.
     bash: Option<Bash>,
-    systems: &'a [String],
+    systems: &'a Systems,
 }
 
 /// The files in one language that the change edits, or why one of them cannot be read.
@@ -133,11 +135,22 @@ impl<'a> Coverage<'a> {
             if let (true, Some(shell)) = (scripts.contains(&edited.name), project.shell) {
                 let is_test = tests.holds(Language::Shell, &edited.name);
                 of_shell.push(Edit::shell(shell, tree, edited, is_test));
-            } else if rust.contains(&edited.name) || included.holds(&edited.name) {
-                let is_test = tests.holds(Language::Rust, &edited.name);
-                of_rust.push(Edit::rust(edited, is_test));
-            } else {
+                continue;
+            }
+            let is_rust = rust.contains(&edited.name);
+            let how = included.how(&edited.name);
+            if !is_rust && how.is_none() {
                 coverage.others.push(edited);
+                continue;
+            }
+            let is_test = tests.holds(Language::Rust, &edited.name);
+            let runs = how.is_none_or(|how| how.runs);
+            match Edit::rust(&edited, is_test, runs) {
+                // Only its name may be that of a file that `include!` takes in.
+                Err(_) if !is_rust && how.is_some_and(|how| !how.is_certain) => {
+                    coverage.others.push(edited);
+                }
+                read => of_rust.push(read),
             }
         }
         coverage.rust = of_rust.into_iter().collect();
@@ -347,11 +360,13 @@ impl<'a> Coverage<'a> {
                 match hits {
                     Ok(hits) => {
                         let lines = self.lines(language, files, &hits, &of_layers);
-                        if self.systems.len() < 2 {
-                            lines.judge(language, pin, |name| self.text(name))
+                        let systems = &self.systems.of_main;
+                        if systems.len() < 2 {
+                            let hint = words::alone(&self.systems.named);
+                            lines.judge(language, pin, hint, |name| self.text(name))
                         } else {
-                            let outcome = lines.left(pin, self.systems);
-                            waited = Some(Wait::Join(self.systems.to_vec()));
+                            let outcome = lines.left(pin, systems);
+                            waited = Some(Wait::Join(systems.clone()));
                             left = Some(lines);
                             outcome
                         }
@@ -514,10 +529,10 @@ fn is_edited(edits: &Edits) -> bool {
 }
 
 impl Edit {
-    fn rust(edited: Edited, is_test: bool) -> Result<Self, Fix> {
-        let text = String::from_utf8(edited.text).map_err(|why| why.to_string());
-        let lines = text.and_then(|text| rust_lines::read(&text));
-        let edit = Self::new(Language::Rust, edited.name, &edited.lines, lines)?;
+    fn rust(edited: &Edited, is_test: bool, runs: bool) -> Result<Self, Fix> {
+        let text = std::str::from_utf8(&edited.text).map_err(|why| why.to_string());
+        let lines = text.and_then(|text| rust_lines::read(text, runs));
+        let edit = Self::new(Language::Rust, edited.name.clone(), &edited.lines, lines)?;
         Ok(Self { is_test, ..edit })
     }
 

@@ -14,6 +14,7 @@ use syn::visit::{self, Visit};
 use syn::{Block, Expr, Stmt, Token};
 
 use crate::code_lines::{Lines, Range};
+use crate::rust_attributes::{makes_a_test, words};
 
 /// The tokens of a source, each with its line in it.
 pub fn tokens(text: &str) -> Result<TokenStream, String> {
@@ -31,19 +32,20 @@ fn refused(at: LineColumn, why: &dyn std::fmt::Display) -> String {
     format!("line {}: {why}", at.line)
 }
 
-pub fn read(text: &str) -> Result<Lines, String> {
+/// `runs` says whether something may run what the file holds, where that is one expression.
+pub fn read(text: &str, runs: bool) -> Result<Lines, String> {
     let tokens = tokens(text)?;
 
     let mut reader = Reader::default();
     match syn::parse2(tokens.clone()) {
         Ok(file) => reader.visit_file(&file),
-        // What `include!` takes in may be no item. A table of values may stand in a static, which
-        // runs nothing. Anything else may stand in a function.
+        // What `include!` takes in may be no item. A table of values is no code, and neither is a
+        // call in one that the compiler works out, as in `[Some(1), None]` for a static.
         Err(why) => {
             let statements = Block::parse_within
                 .parse2(tokens.clone())
                 .map_err(|_| refused(why.span().start(), &why))?;
-            let is_table = matches!(&*statements, [Stmt::Expr(one, None)] if is_plain(one));
+            let is_table = matches!(&*statements, [Stmt::Expr(one, None)] if is_plain(one, runs));
             reader.within(!is_table, |reader| {
                 statements.iter().for_each(|one| reader.visit_stmt(one));
             });
@@ -94,13 +96,14 @@ fn written(tokens: TokenStream, lines: &mut BTreeSet<usize>, words: &mut Vec<Spa
     }
 }
 
-/// Whether a value takes no step of its own to work out. A function it calls is code elsewhere.
-fn is_plain(value: &Expr) -> bool {
+/// Whether a value takes no step to work out while the program `runs`.
+fn is_plain(value: &Expr, runs: bool) -> bool {
+    let is_plain = |value: &Expr| is_plain(value, runs);
     match value {
         Expr::Lit(_) | Expr::Path(_) => true,
         Expr::Array(array) => array.elems.iter().all(is_plain),
         Expr::Tuple(tuple) => tuple.elems.iter().all(is_plain),
-        Expr::Call(call) => is_plain(&call.func) && call.args.iter().all(is_plain),
+        Expr::Call(call) => !runs && is_plain(&call.func) && call.args.iter().all(is_plain),
         Expr::Struct(one) => one.fields.iter().all(|field| is_plain(&field.expr)),
         Expr::Reference(to) => is_plain(&to.expr),
         Expr::Unary(of) => is_plain(&of.expr),
@@ -181,12 +184,11 @@ impl Reader {
         attributes: impl IntoIterator<Item = &'t TokenStream>,
         body: Span,
     ) {
-        // Such as `test`, `tokio::test`, `rstest` or `test_case(1)`.
         let is_test = |attribute: &TokenStream| {
             let path = attribute.clone().into_iter();
             let path = path.take_while(|t| matches!(t, TokenTree::Ident(_)) || is_punct(t, ':'));
-            let named = path.filter(|token| matches!(token, TokenTree::Ident(_)));
-            named.last().is_some_and(|n| n.to_string().contains("test"))
+            let path: Vec<TokenTree> = path.collect();
+            makes_a_test(&words(&path).replace("r#", ""))
         };
         if attributes.into_iter().any(is_test) {
             let mut path = self.modules.clone();
