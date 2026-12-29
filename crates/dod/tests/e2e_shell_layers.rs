@@ -346,17 +346,26 @@ fn unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not() {
         let unit = layer(&report, "unit").clone();
         // It is a finding to mend, and refuses nothing.
         assert_eq!(unit["result"], "pass", "{}", run.out);
-        unit["listed"].clone()
+        (
+            unit["listed"].clone(),
+            unit["duration_ms"].as_u64().unwrap(),
+        )
     };
     std::thread::scope(|both| {
         let faster = both.spawn(|| listed(55));
-        let slower = listed(61);
+        let (slower, _) = listed(61);
         let saw = slower[0]["saw"].as_str().unwrap();
         assert!(
             saw.ends_with(" seconds, over the 60 they may take"),
             "{saw}"
         );
-        assert_eq!(faster.join().unwrap(), json!([]));
+        // dod times bats from start to end. On a busy computer that may come to more than 60 seconds
+        // here too, and then the layer is listed rightly.
+        let (faster, took) = faster.join().unwrap();
+        assert!(
+            faster == json!([]) || took > 60_000,
+            "{faster} after {took} ms"
+        );
     });
 }
 
