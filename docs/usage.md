@@ -324,12 +324,11 @@ More: [skips](design/checks.md#honest-tests), and [what silences a check](design
 [`standard/gate.yml`](../standard/gate.yml) is a workflow to copy.
 It runs `dod check` on each system for every pull request. Then its job `gate` runs `dod join`, which is the one check a merge has to need.
 
-1. Copy the file to `.github/workflows/gate.yml`.
-2. Write a commit of dod after `DOD:`, as dod has no release yet. `git ls-remote https://github.com/rojcarranza/dod HEAD` prints the newest.
-3. Keep the systems of your `Systems:` line under `matrix`. With no such line, keep one.
-4. The job installs what `rust-toolchain.toml` and `mise.toml` pin. Add a step for anything else your tests need.
-5. Open a pull request, so that GitHub learns the name of the check.
-6. In the project's settings on GitHub, add a branch ruleset for the default branch. Turn on "Restrict deletions", "Block force pushes" and "Require status checks to pass", add the check `gate` from GitHub Actions, and turn on "Require branches to be up to date before merging". Leave the bypass list empty.
+1. Copy the file to `.github/workflows/gate.yml`. Each run installs dod's newest release. Until dod has its first one, copy [the form that builds a commit of dod](https://github.com/rojcarranza/dod/blob/1cd61139215e978ff913a40917bbf20a91edaedc/standard/gate.yml), and write that commit after `DOD:`.
+2. Keep the systems of your `Systems:` line under `matrix`. With no such line, keep one.
+3. The job installs what `rust-toolchain.toml` and `mise.toml` pin. Add a step for anything else your tests need.
+4. Open a pull request, so that GitHub learns the name of the check.
+5. In the project's settings on GitHub, add a branch ruleset for the default branch. Turn on "Restrict deletions", "Block force pushes" and "Require status checks to pass", add the check `gate` from GitHub Actions, and turn on "Require branches to be up to date before merging". Leave the bypass list empty.
 
 GitHub then refuses to merge a change that failed on any system, whose job was skipped or cancelled, or that lacks part of main.
 [A trial project](https://github.com/rojcarranza/dod-gate-trial/pulls) holds a pull request for each of these.
@@ -460,3 +459,4 @@ Then commit it, and start it by its name:
 `dod report` prints the same report as `dod check` and never exits 1.
 `dod show` exits 0, and 2 when there is no report yet or no such part.
 `dod check --static` is quicker, and it is not the gate.
+`dod --version` prints the version, as in `dod 1.2.3`.

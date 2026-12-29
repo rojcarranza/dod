@@ -3,23 +3,22 @@
 //! sample names its rule or requirement and expects its result and reason (TST-1, TST-2). The
 //! cheats are the easiest ways found to have a system that did not pass read as one that did
 //! (TST-3).
-//!
-//! One computer stands in for each system here: a sample's code reads `SAMPLE_SYSTEM` where a
-//! project's would ask which system it is on.
 
 mod asks;
 mod common;
 mod json;
+mod kept;
 mod models;
 mod refused;
 mod scripts;
 mod shell_tools;
 mod tested;
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use common::*;
-use json::{check_of, with_json, with_json_in};
+use json::{check_of, with_json};
+use kept::{as_on, gate_on, kept, on_systems, unpacked};
 use refused::Refused;
 use scripts::scripts_beside;
 use serde_json::{Value, json};
@@ -43,54 +42,16 @@ fn main() {
 }
 ";
 
-/// A rule file's table of tests, below a line that names the systems.
-fn on_systems(systems: &str, layers: &str) -> String {
-    let heading = "## Test layers\n";
-    layers.replace(heading, &format!("{heading}\nSystems: {systems}\n"))
-}
-
-/// The gate as the job of a system runs it, with the result file that it leaves.
-fn gate_on(sample: &Sample, system: &str) -> (Run, Value) {
-    let (run, report) = with_json_in(sample, &["check"], &[("SAMPLE_SYSTEM", system)]);
-    (run, as_on(system, &report))
-}
-
-/// The result as a computer with this system writes it.
-fn as_on(system: &str, report: &Value) -> Value {
-    let mut report = report.clone();
-    report["system"] = format!("{system}-aarch64").into();
-    for check in report["checks"].as_array_mut().unwrap() {
-        if let Some(whole) = check.pointer_mut("/lines/whole/0/system") {
-            *whole = system.into();
-        }
-    }
-    report
-}
-
-/// Each file in a folder of its own, as GitHub's action unpacks what the jobs kept.
-fn unpacked(sample: &Sample, files: &[(&str, String)]) -> PathBuf {
-    let folder = github(&sample.root).join("results");
-    std::fs::remove_dir_all(&folder).ok();
-    std::fs::create_dir(&folder).unwrap();
-    for (name, text) in files {
-        let file = folder.join(name);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
-    }
-    folder
-}
-
 /// `dod join` on what the jobs of these systems kept.
 fn join(sample: &Sample, results: &[&Value]) -> Run {
-    let files = results.iter().enumerate();
-    let files = files.map(|(at, report)| (format!("gate-{at}/result.json"), report.to_string()));
-    let files: Vec<(String, String)> = files.collect();
-    let files: Vec<_> = files.iter().map(|(name, t)| (&**name, t.clone())).collect();
-    join_files(sample, &files)
+    join_folder(sample, &kept(sample, "results", results))
 }
 
 fn join_files(sample: &Sample, files: &[(&str, String)]) -> Run {
-    let folder = unpacked(sample, files);
+    join_folder(sample, &unpacked(sample, "results", files))
+}
+
+fn join_folder(sample: &Sample, folder: &Path) -> Run {
     run(&sample.root, &["join", folder.to_str().unwrap()], &[])
 }
 
@@ -270,7 +231,7 @@ fn r11_a_result_that_is_no_whole_run_of_this_dod_on_this_commit_refuses() {
     }
 
     // What `dod join` itself wrote is of no one system.
-    let folder = unpacked(&sample, &[("linux.json", linux.to_string())]);
+    let folder = unpacked(&sample, "results", &[("linux.json", linux.to_string())]);
     let command = ["join", folder.to_str().unwrap()];
     let (_, joined) = with_json(&sample, &command);
     assert_eq!(joined["commit"], json!(here));

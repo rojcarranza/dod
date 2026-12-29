@@ -25,6 +25,7 @@ fn run_8_no_option_gets_past_the_gate() {
         &["report", "--static"],
         &["--help"],
         &["block", "--force"],
+        &["--version", "--force"],
         &["release"],
         &["release", "--force"],
         &["release", "v1.0.0", "--force"],
@@ -39,7 +40,7 @@ fn run_8_no_option_gets_past_the_gate() {
             "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
              dod join [--json <file>] <folder or file>..., dod release <tag>, \
              dod show [<number, rule, file, noted, rules, handover or all>], \
-             dod prop [--bytes] <file or folder>..., or dod block",
+             dod prop [--bytes] <file or folder>..., dod block, or dod --version",
         );
     }
 }
@@ -73,6 +74,12 @@ const ANSWERS: &[(&[&str], i32, &str)] = &[
         "held for: 0 of 256",
     ),
     (&["block"], 0, "Never lower a setting"),
+    // `dod release` refuses the tag of a program that does not print its package's version.
+    (
+        &["--version"],
+        0,
+        concat!("dod ", env!("CARGO_PKG_VERSION"), "\n"),
+    ),
 ];
 
 #[test]

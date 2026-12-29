@@ -23,6 +23,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | [standard.md](standard.md) | Every control, the rules they fold into and what the first version holds |
 | [PRD.md](PRD.md) | What dod must do, what it must not do and how each requirement is shown to hold |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How dod is built, and the rules it proves |
+| [releasing.md](releasing.md) | How a release of dod is made and taken back, and how the last one judges each change to dod |
 | [design/](design/) | How each check decides, and the design's open points |
 | [decisions/](decisions/) | The decisions behind the design |
 | [BUILD-PLAN.md](BUILD-PLAN.md) | The pieces dod is built in, their order and the rules each one touches |

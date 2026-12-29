@@ -1,5 +1,5 @@
-# dod's own gate, made from standard/gate.yml, which other projects copy. The change's own build of
-# dod judges it, since dod has no release yet that could.
+# dod's own gate, made from standard/gate.yml, which other projects copy. Two builds of dod judge each
+# change to it: the change's own and dod's last release, so that none is the only judge of itself.
 name: gate
 
 on:
@@ -18,12 +18,37 @@ defaults:
     shell: bash
 
 jobs:
+  last:
+    name: dod's last release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.last.outputs.release }}
+      judges: ${{ steps.last.outputs.judges }}
+    steps:
+      # The one that the workflow of a project installs. When GitHub does not answer, this fails and
+      # names none, and then nothing passes.
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          release=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$release" ]; then judges='["new", "last"]'; else judges='["new"]'; fi
+          echo "release=${release:-none}" | tee -a "$GITHUB_OUTPUT"
+          echo "judges=$judges" | tee -a "$GITHUB_OUTPUT"
+
   check:
-    name: dod on ${{ matrix.system }}
+    name: ${{ matrix.judge }} dod on ${{ matrix.system }}
+    needs: last
     strategy:
       fail-fast: false
       matrix:
+        judge: ${{ fromJSON(needs.last.outputs.judges) }}
         # The same systems as in the line `Systems:` of AGENTS.md.
+        system: [linux, macos]
         include:
           - system: linux
             runner: ubuntu-latest
@@ -35,6 +60,8 @@ jobs:
       contents: read
       issues: read # The issue that the change names, in a private project.
       actions: read # The run of a layer that waits for the merge.
+    env:
+      RELEASE: ${{ needs.last.outputs.release }}
     steps:
       # The commit that the author judged, and not GitHub's merge of it with main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,18 +92,36 @@ jobs:
 
       # Apart from the next step, so that no build script of a package runs beside its token.
       - name: Build dod
+        if: matrix.judge == 'new'
         run: mise exec -- cargo build --locked -p dod
 
-      - name: Judge the change on this system
+      - name: Judge the change with its own dod
+        if: matrix.judge == 'new'
         env:
           GH_TOKEN: ${{ github.token }}
         run: mise exec -- target/debug/dod check --json "$RUNNER_TEMP/result.json"
+
+      - name: Install dod's last release
+        if: matrix.judge == 'last'
+        run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE/dod-$(uname -s)-$(uname -m).tar.gz" |
+            tar -xzC "$RUNNER_TEMP/last" dod
+
+      # It tells what it refuses and nothing else. scripts/two-judges.sh says why.
+      - name: Judge the change with dod's last release
+        if: matrix.judge == 'last'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mise exec -- "$RUNNER_TEMP/last/dod" check --json "$RUNNER_TEMP/result.json" >/dev/null ||
+            { "$RUNNER_TEMP/last/dod" show handover; exit 1; }
 
       # Also when the change was refused, so that the next job can say why.
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: result-${{ matrix.system }}
+          name: ${{ matrix.judge }}-${{ matrix.system }}
           path: ${{ runner.temp }}/result.json
           overwrite: true
 
@@ -84,11 +129,13 @@ jobs:
   gate:
     # GitHub counts a skipped job as a success, so this one runs whatever became of the others.
     if: always()
-    needs: check
+    needs: [last, check]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      RELEASE: ${{ needs.last.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,45 +148,34 @@ jobs:
           rustup toolchain install
           cargo install --quiet --locked --path crates/dod --root "$RUNNER_TEMP"
 
+      - name: Install dod's last release
+        if: startsWith(env.RELEASE, 'v')
+        run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE/dod-$(uname -s)-$(uname -m).tar.gz" |
+            tar -xzC "$RUNNER_TEMP/last" dod
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: result-*
-          path: ${{ runner.temp }}/results
+          pattern: new-*
+          path: ${{ runner.temp }}/results/new
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: last-*
+          path: ${{ runner.temp }}/results/last
 
       - name: Judge the change over every system
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: '"$RUNNER_TEMP"/bin/dod join "$RUNNER_TEMP/results"'
-
-      - name: Show the report in the summary
-        if: always()
         run: |
-          # Within GitHub's 65,536 characters for a comment. The log of the step above has it whole.
-          text() {
-            { "$RUNNER_TEMP"/bin/dod show "$@" || echo "No report. The log of this job says why."; } |
-              sed 's/&/\&amp;/g; s/</\&lt;/g' |
-              awk '{ size += length($0) + 1 } size <= 30000; size > 30000 && !cut++ { print "..." }'
-          }
-          # A comment on GitHub has room for about 105 letters, and cuts off what a line has more.
-          wrap() {
-            awk '{
-              while (length($0) > 100 && match(substr($0, 1, 100), / [^ ]*$/) > 12) {
-                print substr($0, 1, RSTART - 1)
-                $0 = "           " substr($0, RSTART + 1)
-              }
-              print
-            }'
-          }
-          {
-            echo "<!-- dod -->"
-            echo "<pre>"
-            text | wrap
-            echo "</pre>"
-            echo "<details><summary>The whole report</summary><pre>"
-            text all
-            echo "</pre></details>"
-          } > "$RUNNER_TEMP/report.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          code=0
+          scripts/two-judges.sh "$RUNNER_TEMP/report.md" \
+            "$RUNNER_TEMP/bin/dod" "$RUNNER_TEMP/results/new" \
+            "$RELEASE" "$RUNNER_TEMP/last/dod" "$RUNNER_TEMP/results/last" || code=$?
+          cat "$RUNNER_TEMP/report.md" >>"$GITHUB_STEP_SUMMARY"
+          exit "$code"
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

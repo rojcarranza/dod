@@ -1,0 +1,56 @@
+# Release dod
+
+How a version of dod reaches the projects that use it, and what its last release does for the next change.
+[The workflow](../.github/workflows/release.yml) makes each release, and nobody builds one by hand.
+
+## What a release holds
+
+| File | What it is |
+|---|---|
+| `dod-Linux-x86_64.tar.gz`, `dod-Linux-aarch64.tar.gz` | dod for Linux. It needs no library of the system |
+| `dod-Darwin-x86_64.tar.gz`, `dod-Darwin-arm64.tar.gz` | dod for macOS, on Intel and on Apple silicon |
+| `dod-skill.tar.gz` | The [`/dod` skill](../skill/dod/SKILL.md) that belongs to this version |
+| `SHA256SUMS` | The checksum of each file above |
+
+The names of the archives end in what `uname -s` and `uname -m` print.
+[The gate that a project copies](../standard/gate.yml) finds its own that way, and mise does too.
+
+## Make one
+
+1. Open a pull request that raises `version` in `Cargo.toml` and adds the entry in `CHANGELOG.md` and the notes in `docs/releases/<version>.md`. The notes say under `## Roll back` how to go back.
+2. Wait for the workflow `release` on that pull request. It makes every file above, installs each binary as a project's gate does, has the new binary judge the release, and publishes nothing. The files are the run's artifact `release`.
+3. The owner merges it.
+4. With the owner's yes, push a tag on the merged commit:
+
+   ```sh
+   git fetch origin
+   git tag v1.2.3 origin/main
+   git push origin v1.2.3
+   ```
+
+The tag starts the workflow again, which now publishes the release with those notes.
+It stops before that where the tag names a commit that is not on main, or where `dod release` refuses it.
+Then delete the tag, mend what the log names and start again.
+When only GitHub failed, "Re-run failed jobs" is enough.
+
+Do not write a release on GitHub's website: the workflow publishes no tag that has one.
+
+The same run on a pull request also starts when it edits the workflow, the gate to copy, a `Cargo.toml`, `Cargo.lock` or the pinned Rust.
+
+## Take one back
+
+Every project's gate installs the newest release each time it runs, so a wrong one reaches them all at once.
+
+- **Mend it** with a newer release. That is the usual way.
+- **Delete it** on GitHub when projects cannot wait. The release before it is the newest again, and each gate takes that one from its next run on. Keep the tag, so that no other commit gets the same version.
+
+## Two builds judge each change to dod
+
+From dod's first release on, [its own gate](../.github/workflows/gate.yml) judges each change twice on every system: with the dod that the change makes, and with dod's last release.
+Both have to pass, so a change cannot loosen dod and be judged by the looser dod alone.
+Until there is a release, the pull request says that only the change's own build judged it.
+
+- Each gives its own answer over all systems with `dod join`, and [one script](../scripts/two-judges.sh) puts both in one comment.
+- A run that cannot learn which release is the last refuses.
+- The last release shows what it refuses, and not what it lists. After a change to the standard's block it would list that block as changed for as long as the change is open, while the new build asks for the new words.
+- A change that only the last release refuses is first rewritten so that it passes. Where no form can, only the owner may merge it ([decision 0005](decisions/0005-when-only-the-last-release-refuses.md)).

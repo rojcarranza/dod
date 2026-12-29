@@ -1,0 +1,165 @@
+# Makes a release of dod: one binary for each of Linux and macOS on each of x86-64 and ARM, the /dod
+# skill and their checksums. A tag such as v1.2.3 publishes them. A pull request that raises the
+# version, or edits how a release is made, makes them all too and publishes nothing.
+# How to make a release: docs/releasing.md
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - standard/gate.yml
+      - '**/Cargo.toml'
+      - Cargo.lock
+      - rust-toolchain.toml
+      - docs/releases/**
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Each job gets only the rights that it names, and no secret.
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on its own kind of computer, so that every binary has started once before it ships.
+        # With musl, a binary for Linux needs no library of the system it runs on.
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-26.04-arm
+          - target: x86_64-apple-darwin
+            runner: macos-26-intel
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build dod
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+          cargo build --release --locked --package dod --target "$TARGET"
+
+      # Its name is what standard/gate.yml asks for on such a computer.
+      - name: Pack it
+        env:
+          COPYFILE_DISABLE: 1 # Or the tar of macOS adds a file for each file's attributes.
+        run: |
+          tar -czf "$RUNNER_TEMP/dod-$(uname -s)-$(uname -m).tar.gz" \
+            -C "target/$TARGET/release" dod -C "$GITHUB_WORKSPACE" LICENSE
+
+      # By the step that a project copies, with this archive in place of the newest release's.
+      - name: Install it as a project does
+        run: |
+          step=$(awk '
+            /- name: Install dod$/ { on = 1; next }
+            on && !NF { exit }
+            on && !/ run: / { print }' standard/gate.yml)
+          bash -euo pipefail -c "${step/https:*\/download/file://$RUNNER_TEMP}"
+          "$RUNNER_TEMP/bin/dod" --version
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dod-${{ matrix.target }}
+          path: ${{ runner.temp }}/dod-*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  # All that a release holds, as one artifact of the run.
+  pack:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dod-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+
+      - name: Add the skill and the checksums
+        run: |
+          cd "$RUNNER_TEMP/release"
+          tar -czf dod-skill.tar.gz -C "$GITHUB_WORKSPACE/skill" dod
+          sha256sum -- *.tar.gz | tee SHA256SUMS
+
+      # By the binary that would ship. A pull request that writes the notes of a version is judged
+      # as the release of that version, before anyone pushes its tag.
+      - name: Judge the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -xzf "$RUNNER_TEMP/release/dod-Linux-x86_64.tar.gz" -C "$RUNNER_TEMP" dod
+          version=$("$RUNNER_TEMP/dod" --version)
+          version=${version#dod }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "$GITHUB_REF_NAME names a commit that is not on main, so nothing is released."
+              exit 1
+            fi
+            version=${GITHUB_REF_NAME#v}
+          elif [ ! -f "docs/releases/$version.md" ] || git rev-parse --quiet --verify "refs/tags/v$version"; then
+            echo "This change releases no version of dod, so there is no release to judge."
+            exit
+          fi
+          rustup toolchain install
+          "$RUNNER_TEMP/dod" release "v$version"
+          cp "docs/releases/$version.md" "$RUNNER_TEMP/release/notes.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          overwrite: true
+
+  # It alone may write, and it checks out nothing and runs no code of the project.
+  publish:
+    if: github.event_name == 'push'
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # The release, and nothing else.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      # Every file is there before anyone sees the release, since gh publishes it last.
+      - name: Publish
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "dod ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md -- *.tar.gz SHA256SUMS
