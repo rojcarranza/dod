@@ -276,6 +276,8 @@ dod itself posts nothing.
 A release of dod is a tag, one binary for each of macOS and Linux on each of x86-64 and ARM, their checksums, and the skill.
 A project installs dod and every other tool with mise, from `mise.toml` and `mise.lock`.
 The host job installs the newest release of dod, which is the one tool a project does not hold at a version, because every project answers to the latest standard.
+From the first release on, dod's last release and the change's own build both judge each change to dod.
+[Release dod](releasing.md) says how a release is made and how the two judge.
 
 ## 9. Security, privacy, accessibility and languages
 
@@ -320,9 +322,9 @@ R1 to R9 and R13 to R16 are to be proved in Lean on copies of the functions in `
 R10 to R12 and R17 are checked on the specs in [../proofs/tla/](../proofs/tla/), at the sizes their configs set.
 Each is tied to the program by a replay of the order its broken setup finds:
 
-- R10: refuse a branch that lacks part of main, and a change that main's settings refuse.
+- R10: refuse a branch that lacks part of main, and a change that main's settings refuse. In dod's own gate, refuse a change that only dod's last release refuses.
 - R11: refuse in `dod join` a system with no passing result for the commit.
-- R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it.
+- R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it. In dod's own gate, let only the change's own build ask for a block.
 - R17: refuse in `dod guard` a branch whose newest commit no check passed.
 
 R10 also rests on two settings of GitHub's merge rule, the required check and the up-to-date branch, which dod can read and cannot set.

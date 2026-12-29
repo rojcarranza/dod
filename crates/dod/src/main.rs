@@ -118,7 +118,8 @@ use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
                      dod join [--json <file>] <folder or file>..., dod release <tag>, \
-                     dod show [<number, rule, file, noted, rules, handover or all>], dod prop [--bytes] <file or folder>..., or dod block";
+                     dod show [<number, rule, file, noted, rules, handover or all>], dod prop [--bytes] <file or folder>..., dod block, \
+                     or dod --version";
 /// The run could not judge, which is neither a pass nor a refusal.
 const COULD_NOT_JUDGE: u8 = 2;
 
@@ -126,6 +127,10 @@ fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args == ["block"] {
         print!("{}", standard::BLOCK);
+        return ExitCode::SUCCESS;
+    }
+    if args == ["--version"] {
+        println!("dod {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     if let Some((command, part)) = args.split_first()

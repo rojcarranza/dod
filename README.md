@@ -52,13 +52,14 @@ not done  1 to fix, 10 of 14 rules met
 | Command | What it does |
 |---|---|
 | `dod check` | Judges the project and refuses when something is left |
-| `dod check --static` | Gives a quicker answer without the tests, not enough to merge |
+| `dod check --static` | Checks without the tests, not enough to merge |
 | `dod join <folder>` | Answers for every system together |
 | `dod report` | Prints the same report and never refuses |
 | `dod release <tag>` | Judges the checked-out commit as that tag's release |
-| `dod show [<part>]` | Opens the last report's hand-over, or an issue, rule or file |
+| `dod show [<part>]` | Opens the last report, or one part |
 | `dod prop [--bytes] <file or folder>...` | Runs Shell property or fuzz tests, each on 256 generated inputs |
 | `dod block` | Prints the standard's text for your `AGENTS.md` |
+| `dod --version` | Prints dod's version |
 
 ## What a pass means
 

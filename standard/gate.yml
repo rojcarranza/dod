@@ -13,10 +13,6 @@ concurrency:
 # Each job gets only the rights that it names, and no secret.
 permissions: {}
 
-env:
-  # The commit of dod that judges. Until dod has a release, take the newest one of its main.
-  DOD: name-a-commit-of-dod-here
-
 defaults:
   run:
     shell: bash
@@ -40,9 +36,12 @@ jobs:
       issues: read # The issue that the change names, in a private project.
       actions: read # The run of a layer that waits for the merge.
     steps:
-      # Before the checkout, so that no setting of the change reaches the build of its judge.
-      - name: Build dod
-        run: cargo install --quiet --locked --git https://github.com/rojcarranza/dod --rev "$DOD" --root "$RUNNER_TEMP" dod
+      # The newest release, since every project answers to the latest version of the standard.
+      - name: Install dod
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 "https://github.com/rojcarranza/dod/releases/latest/download/dod-$(uname -s)-$(uname -m).tar.gz" |
+            tar -xzC "$RUNNER_TEMP/bin" dod
 
       # The commit that the author judged, and not GitHub's merge of it with main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,8 +83,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Build dod
-        run: cargo install --quiet --locked --git https://github.com/rojcarranza/dod --rev "$DOD" --root "$RUNNER_TEMP" dod
+      - name: Install dod
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 "https://github.com/rojcarranza/dod/releases/latest/download/dod-$(uname -s)-$(uname -m).tar.gz" |
+            tar -xzC "$RUNNER_TEMP/bin" dod
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

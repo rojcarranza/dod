@@ -5,14 +5,18 @@
 \*   "loose"   the project's own setting that allows "gap"
 \*   "old"     code the stricter setting refuses
 \*   "strict"  the project's own setting that refuses "old"
+\*   "blind"   in dod's own project, code of dod whose build refuses no tree
 \* The host requires the gate's pass on the branch's newest commit. dod judges that
 \* commit under main's settings and its own, and refuses a branch that lacks part of main.
+\* Every other project is judged by dod's last release. A change to dod is judged by its own
+\* build too, and the last release stays the same one while the change is open.
 EXTENDS Naturals
 
 CONSTANTS
-  UpToDate   \* TRUE is the design; FALSE lets a branch that lacks part of main pass
+  UpToDate,  \* TRUE is the design; FALSE lets a branch that lacks part of main pass
+  LastJudges \* TRUE is the design; FALSE leaves the change's own build the only judge
 
-Facts == {"gap", "loose", "old", "strict"}
+Facts == {"gap", "loose", "old", "strict", "blind"}
 None  == {"none"}
 
 VARIABLES main, base, tree, passed, slipped
@@ -22,6 +26,10 @@ Set(t) == t \cap {"loose", "strict"}
 
 Fails(t, s) == \/ "gap" \in t /\ "loose" \notin s
                \/ "old" \in t /\ "strict" \in s
+
+\* Both builds have to pass the tree, and its own may see nothing.
+Passes(t, s) == /\ LastJudges => ~Fails(t, s)
+                /\ "blind" \in t \/ ~Fails(t, s)
 
 \* what the branch removed goes, what it added comes
 Result == (main \ (base \ tree)) \cup (tree \ base)
@@ -39,7 +47,7 @@ Sync == /\ base # main
         /\ UNCHANGED <<main, slipped>>
 
 Gate == /\ UpToDate => base = main
-        /\ ~Fails(tree, Set(tree)) /\ ~Fails(tree, Set(base))
+        /\ Passes(tree, Set(tree)) /\ Passes(tree, Set(base))
         /\ passed' = tree
         /\ UNCHANGED <<main, base, tree, slipped>>
 
@@ -53,7 +61,7 @@ Merge == /\ tree # base /\ passed = tree
 
 \* The host's own up-to-date rule makes a branch that fell behind run the gate again.
 Other == \E t \in SUBSET Facts :
-           /\ t # main /\ ~Fails(t, Set(main)) /\ ~Fails(t, Set(t))
+           /\ t # main /\ Passes(t, Set(main)) /\ Passes(t, Set(t))
            /\ Land(t)
            /\ passed' = IF UpToDate THEN None ELSE passed
            /\ UNCHANGED <<base, tree>>

@@ -121,7 +121,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Proven merge | A required check on GitHub that does not run dod. The report names the checks a merge needs, and the gate's is `gate` in [the workflow to copy](../standard/gate.yml) |
 | Proven merge | A change that replaces the gate's workflow by one that passes, since GitHub runs the change's own file. Where dod still runs, it lists the edited workflow |
 | Proven merge | A test or build script of the change that writes over the result file of its own job, or puts another program in dod's place for the steps after it |
-| Proven merge | A result of another build of dod, since every one before the first release calls itself 0.0.0. The workflow builds one commit of dod in every job |
+| Proven merge | A result of another build of dod that calls itself the same version, such as one built from a later commit. The workflow installs a release of dod in every job |
 | Proven merge | A merge rule that some people may bypass, since GitHub shows that only to who may change it |
 | Proven merge | A main that moves on after dod asked. Only GitHub's own merge rule can hold that back |
 | Types | An error that shows only when the compiler writes the program's code or links it |
