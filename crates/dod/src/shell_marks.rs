@@ -4,7 +4,6 @@
 
 use serde_json::Value;
 
-use crate::command_line::plain_words;
 use crate::languages;
 use crate::marks::{Brought, Function, Loaded, Place, Source};
 use crate::shell_tree::{line, offset};
@@ -28,6 +27,7 @@ pub fn read(tree: &Value, text: &str, is_bats: bool) -> Source {
         lines: text.lines().collect(),
         source: Source::default(),
         is_told_a_shell: false,
+        is_told_the_analysis: false,
         brought: Vec::new(),
         in_setup: Vec::new(),
         callers: Vec::new(),
@@ -62,6 +62,8 @@ struct Reader<'t> {
     source: Source,
     /// Whether a `shell=` came before that counts for the whole script.
     is_told_a_shell: bool,
+    /// The same for `extended-analysis=`.
+    is_told_the_analysis: bool,
     /// What surely gave `skip` another meaning up to here, in this function and in this shell.
     brought: Vec<Brought>,
     /// The same at the end of `setup`.
@@ -190,7 +192,8 @@ impl Reader<'_> {
         }
     }
 
-    /// `# shellcheck disable=SC2086,SC2034 # why`, one exception for each check, and `shell=`.
+    /// `# shellcheck disable=SC2086,SC2034 # why`, one exception for each check, and what a
+    /// script says of itself as a whole.
     fn comment(&mut self, text: &str, at: usize) {
         let Some(directive) = text.trim_start().strip_prefix("shellcheck") else {
             return;
@@ -201,21 +204,47 @@ impl Reader<'_> {
         let mut below = self.lines.iter().skip(at);
         let on = below.find(|line| is_code(line));
         let on = on.map_or("the end of the file", |line| line.trim());
-        let words = plain_words(directive);
-        let words = words.iter().take_while(|word| !word.starts_with('#'));
-        for word in words {
-            if let Some(shell) = word.strip_prefix("shell=") {
-                self.shell(shell, at);
+        for (key, value) in keys(directive) {
+            match key {
+                "shell" => self.shell(value, at),
+                "extended-analysis" => self.analysis(value, at),
+                "disable" => {
+                    for check in value.split(',') {
+                        self.source.silenced.push(Place {
+                            what: format!("# shellcheck disable={check}"),
+                            at,
+                            on: on.into(),
+                            lacks: None,
+                        });
+                    }
+                }
+                _ => {}
             }
-            let checks = word.strip_prefix("disable=").into_iter();
-            for check in checks.flat_map(|checks| checks.split(',')) {
-                self.source.silenced.push(Place {
-                    what: format!("# shellcheck disable={check}"),
-                    at,
-                    on: on.into(),
-                    lacks: None,
-                });
-            }
+        }
+    }
+
+    /// Where shellcheck takes a directive for the whole script.
+    fn is_above_every_command(&self, at: usize) -> bool {
+        !self.lines.iter().take(at).any(|line| is_code(line))
+    }
+
+    /// shellcheck follows what a script does with its values unless the first `extended-analysis=`
+    /// above every command says otherwise. `local` does not follow it into a sourced file, which
+    /// takes findings away too. A value that shellcheck does not know changes nothing, and is a
+    /// finding of its own.
+    fn analysis(&mut self, value: &str, at: usize) {
+        let is_known = ["false", "full", "local", "none", "true"].contains(&value);
+        if self.is_told_the_analysis || !is_known || !self.is_above_every_command(at) {
+            return;
+        }
+        self.is_told_the_analysis = true;
+        if !["full", "true"].contains(&value) {
+            self.source.silenced.push(Place {
+                what: format!("# shellcheck extended-analysis={value}"),
+                at,
+                on: "the whole script".into(),
+                lacks: None,
+            });
         }
     }
 
@@ -223,7 +252,7 @@ impl Reader<'_> {
     /// command names. Where the `#!` line starts another one, no finding is about what that one
     /// cannot run.
     fn shell(&mut self, shell: &str, at: usize) {
-        if self.is_told_a_shell || self.lines.iter().take(at).any(|line| is_code(line)) {
+        if self.is_told_a_shell || !self.is_above_every_command(at) {
             return;
         }
         self.is_told_a_shell = true;
@@ -405,6 +434,38 @@ impl Reader<'_> {
         let text = range.and_then(|(start, end)| self.text.get(start..end));
         text.unwrap_or_default()
     }
+}
+
+/// The `key=value` pairs of a directive, up to a comment or to what shellcheck cannot read. As
+/// shellcheck reads them, a quote counts only where a value starts, and the next key may follow a
+/// value with no space between: `source="a"disable=SC2086`.
+fn keys(directive: &str) -> Vec<(&str, &str)> {
+    let mut keys = Vec::new();
+    let mut rest = directive;
+    while let Some((key, after)) = rest.trim_start().split_once('=') {
+        if !key.chars().all(|c| c.is_ascii_alphabetic() || c == '-') {
+            break;
+        }
+        let quoted = after.strip_prefix(['\'', '"']);
+        let split = match quoted {
+            Some(inside) => inside.split_once(&after[..1]),
+            None => {
+                let is_part = |c: char| match key {
+                    "disable" => c.is_ascii_alphanumeric() || "-,".contains(c),
+                    "extended-analysis" => c.is_ascii_alphabetic(),
+                    _ => !c.is_whitespace(),
+                };
+                let end = after.find(|c| !is_part(c)).unwrap_or(after.len());
+                Some(after.split_at(end))
+            }
+        };
+        let Some((value, left)) = split else {
+            break;
+        };
+        keys.push((key, value));
+        rest = left;
+    }
+    keys
 }
 
 /// Whether a line is neither blank nor a comment.

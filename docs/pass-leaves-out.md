@@ -111,7 +111,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, since clippy counts no line after that |
 | Lint | A Rust closure of over 100 lines outside every function, such as the value of a `static` |
 | Lint, exceptions | A `# shellcheck shell=bash` in a script that `sh` runs and whose `#!` line does not say so: one with no such line, or one that starts a program which is no shell, such as `nix-shell`. It keeps every finding about `sh` from being reported, and is not listed |
-| Lint, exceptions | What a `# shellcheck extended-analysis=false` in a script hides, such as a `$?` that is the one of an `echo`. It is not listed. In a `.shellcheckrc` it is |
+| Lint, exceptions | What a `# shellcheck extended-analysis=false` in a script hides, such as a `$?` that is the one of an `echo`, while its mark holds or where main has it too. It is listed ([sample](../crates/dod/tests/int_shell_language.rs): `r15_less_analysis_by_shellcheck_needs_a_mark`) |
+| Lint, exceptions | What a `# shellcheck source=` that names another file than the one a script reads hides, such as `source=/dev/null`, which shellcheck itself advises where it cannot find the file. It is not listed |
 | Lint, exceptions | An `allow` that is put on an item by a procedural macro or by a macro of another crate. It is not listed. dod follows only the `macro_rules!` of the project ([sample](../crates/dod/tests/int_hidden_marks.rs): `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts`) |
 | Lint | A longer version of a function that was over 100 lines on main. It is listed |
 | Lint, types | Code behind a feature that is off, or behind a `cfg` for another system or for a release build |
