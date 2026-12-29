@@ -22,12 +22,19 @@ fn registry(name: &str, code: &str) -> (PathBuf, PathBuf) {
 }
 
 /// Compiles the package in a folder of its own, as cargo asks for it.
-fn build(root: &Path, project: &str, rustc: &str, more: &[&str]) -> (PathBuf, Output) {
+fn build(
+    root: &Path,
+    project: &str,
+    rustc: &str,
+    more: &[&str],
+    set: &[(&str, &str)],
+) -> (PathBuf, Output) {
     let folder = root.join(project).join("target/debug/build/one/4eef/out");
     std::fs::create_dir_all(&folder).unwrap();
     let out = Command::new(SCRIPT)
         .env("STORE", SCRIPT)
         .env("OUT_DIR", &folder)
+        .envs(set.iter().copied())
         .args([rustc, "--crate-name", "one", "--edition=2024"])
         .arg(root.join("registry/src/index/one-1.0.0/src/lib.rs"))
         .args(["--error-format=json", "--json=artifacts"])
@@ -44,12 +51,12 @@ fn build(root: &Path, project: &str, rustc: &str, more: &[&str]) -> (PathBuf, Ou
 #[test]
 fn a_package_of_a_registry_is_compiled_once_and_again_only_for_another_call() {
     let (root, source) = registry("once", "pub fn one() {}\n");
-    let (first, out) = build(&root, "first", "rustc", &[]);
+    let (first, out) = build(&root, "first", "rustc", &[], &[]);
     assert!(out.status.success(), "{out:?}");
 
     // No package of a registry changes, so this shows which builds still read it.
     std::fs::write(&source, "no code").unwrap();
-    let (second, out) = build(&root, "second", "rustc", &[]);
+    let (second, out) = build(&root, "second", "rustc", &[], &[]);
     assert!(out.status.success(), "{out:?}");
     let read = |folder: &Path, file| std::fs::read(folder.join(file)).unwrap();
     assert_eq!(
@@ -64,9 +71,12 @@ fn a_package_of_a_registry_is_compiled_once_and_again_only_for_another_call() {
         assert!(!text.contains(first.to_str().unwrap()), "{text}");
     }
 
-    // Tests note the lines that they reach, and lints do not.
-    let (_, out) = build(&root, "third", "rustc", &["-C", "instrument-coverage"]);
-    assert!(!out.status.success(), "{out:?}");
+    let coverage = ["-C", "instrument-coverage"];
+    let bootstrap = [("RUSTC_BOOTSTRAP", "1")];
+    for (more, set) in [(&coverage[..], &[][..]), (&[], &bootstrap)] {
+        let (_, out) = build(&root, "third", "rustc", more, set);
+        assert!(!out.status.success(), "{more:?} {set:?}: {out:?}");
+    }
     std::fs::remove_dir_all(root).ok();
 }
 
@@ -103,7 +113,7 @@ fn two_builds_at_once_end_with_the_same_copy() {
     std::fs::set_permissions(&slow, PermissionsExt::from_mode(0o755)).unwrap();
     let second = root.join("second/target/debug/build/one/4eef/out");
     std::fs::create_dir_all(&second).unwrap();
-    let (first, out) = build(&root, "first", slow.to_str().unwrap(), &[]);
+    let (first, out) = build(&root, "first", slow.to_str().unwrap(), &[], &[]);
     assert!(out.status.success(), "{out:?}");
     let [first, second] =
         [first, second].map(|folder| std::fs::read(folder.join("libone-4eef.rmeta")).unwrap());

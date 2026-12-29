@@ -2,8 +2,9 @@
 # Stands between cargo and rustc, and compiles each package of a registry once: a later build of any
 # project gets copies of what the first one wrote.
 #
-# Such a package never changes, and cargo names in the call all that shapes what comes out. So two
-# calls that differ in the folder they build in alone write the same.
+# Such a package never changes. What comes out is shaped by the call, where cargo names the version,
+# the features and all that the package is built against, and by the few variables that rustc reads
+# itself. So two calls that differ in the folder they build in alone write the same.
 set -eu
 
 folder='' id='' source='' last=''
@@ -20,7 +21,7 @@ if [ -z "$source" ] || [ -z "$folder" ] || [ -z "$id" ]; then
 fi
 
 root=${folder%/debug/*}
-call="$*"
+call="$* ${RUSTC_BOOTSTRAP-} ${SDKROOT-} ${MACOSX_DEPLOYMENT_TARGET-}"
 call=${call//"$root"/@root@}
 sum=$(cksum <<<"$call")
 kept=${source%%/registry/src/*}/compiled/${id#-}-${sum%% *}
