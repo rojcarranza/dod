@@ -6,6 +6,7 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
+use crate::build_settings::Profiles;
 use crate::cargo_config::Sealed;
 use crate::levels::Levels;
 use crate::report::Listed;
@@ -28,6 +29,7 @@ struct Manifest {
     workspace: Option<String>,
     lints: Option<Value>,
     workspace_lints: Option<Value>,
+    profiles: Option<Table>,
 }
 
 pub struct Settings {
@@ -108,11 +110,17 @@ impl Settings {
                         .map(String::from),
                     lints: table.get("lints").cloned(),
                     workspace_lints: workspace.and_then(|w| w.get("lints")).cloned(),
+                    profiles: table.get("profile").and_then(Value::as_table).cloned(),
                 };
                 settings.manifests.insert(name.clone(), manifest);
             }
         }
         settings
+    }
+
+    pub fn profiles(&self) -> impl Iterator<Item = Profiles> {
+        let manifests = self.manifests.iter();
+        manifests.filter_map(|(name, manifest)| Some((name.clone(), manifest.profiles.clone()?)))
     }
 
     /// The manifest whose `[workspace.lints]` this one asks for, if it asks.

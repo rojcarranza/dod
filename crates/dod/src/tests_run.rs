@@ -21,7 +21,7 @@ use crate::report::{self, Check, Fix, Listed, timed};
 use crate::runners::{Notes, Ran, Runners, Selection};
 use crate::sides::{Sides, Tree};
 use crate::toolchain::Toolchain;
-use crate::{alone, contract, languages, nextest, progress, prop, rule_file, tlc};
+use crate::{alone, build_settings, contract, languages, nextest, progress, prop, rule_file, tlc};
 
 pub const RULE: &str = "tests run";
 
@@ -530,6 +530,7 @@ impl Layers<'_> {
                 write: "take that setting out once the tests pass without it".into(),
             });
             outcome.listed.extend(listed);
+            outcome.listed.extend(build_settings::listed(sides));
         }
         Check {
             waits,

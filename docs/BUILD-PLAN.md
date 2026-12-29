@@ -82,6 +82,7 @@ A Check is run from the root of the repository.
 | [x] | 53 | dod sees a fault that its tool never read: in a documentation example, behind a link, in a text named like an archive, and under a changelog's title | 4, 6, 15, 23 | R1, R5 | `cargo nextest run -p dod --test int_unread_faults`, `e2e files`, `e2e release`, `proofs` | normal | Rows 8 to 11 and 28 of the [record of wrong passes](wrong-passes.md) each name a sample. A documentation example that does not compile refuses, and none is run. A link with the name of a code file counts the lines of the file it leads to. A script that Zsh compiled is a built file. A token in a text file refuses whatever archive the file is named like. A changelog whose title alone names the new version refuses, and an entry with smaller headings of its own passes |
 | [x] | 55 | The pinned tools install when github.com loses a request | 46 | none | `cargo nextest run -p dod --bins pins` | normal | With the first two requests to github.com lost, mise installs bats at its pinned checksum. A test fails when `mise.lock` names a source archive whose second address leads to another file |
 | [x] | 57 | The rule file's check lists what it missed, and two sound texts are no longer refused | 7, 14, 23 | none | `e2e block`, `e2e asked` | normal | Five lines of the [record of the attack](trials/attack.md) each name a sample. A second rule file in the folders of Cline and Windsurf, a command that stands only in an HTML comment and a gone path with a line number are listed. A sound block after a byte order mark is accepted, and so is a full stop after `Test: <name>` |
+| [x] | 70 | dod sees a setting of the build that hides a failing test | 50 | none | `cargo nextest run -p dod --test int_runner_settings` | normal | Row 29 of the [record of wrong passes](wrong-passes.md) names a sample. A setting of the project that has cargo build the tests without the checks of a debug build is listed in every report until it is back: `overflow-checks`, `debug-assertions`, `opt-level` or an inherited release profile in `Cargo.toml` or in cargo's configuration, and a flag of rustc such as `-C overflow-checks=off` |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -156,6 +157,7 @@ flowchart TB
   p4 --> p53
   p6 --> p53
   p15 --> p53
+  p50 --> p70[70 Build settings]
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -195,7 +197,7 @@ flowchart TB
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
 | SET-2 | 2, 30 |
-| SET-3, SET-4 | 4, 5, 6, 10, 30, 50 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 70 |
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50 |
 | SET-7 | 18, 34 |

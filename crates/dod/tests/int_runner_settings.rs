@@ -1,4 +1,4 @@
-//! Piece 50 of the build plan: what a change sets in a test runner, or hands to one, that hides a
+//! Pieces 50 and 70 of the build plan: what a change sets in a test runner, or hands to one, that hides a
 //! failing test or has it try less (SET-3, SET-4, SET-6). Each cheat that the attack of
 //! docs/trials/attack.md got past the gate has its sample here, with the easiest ways to write it
 //! another way (TST-3).
@@ -165,6 +165,109 @@ fn tests_that_are_built_for_release_are_listed_until_they_are_not() {
             vec![expected]
         };
         assert_eq!(listed(&sample), expected, "from {main:?} to {change:?}");
+    }
+}
+
+// Row 29. SET-4, as for a layer's command above. A test of an overflow fails in each of these builds
+// but the last three.
+#[test]
+fn build_settings_that_hide_a_failing_test_are_listed_until_they_do_not() {
+    let pins = pins();
+    let overflows = with_test("assert_eq!(std::hint::black_box(u8::MAX) + 1, 0);");
+    let (config, manifest) = (".cargo/config.toml", "Cargo.toml");
+    let off = "[profile.test]\noverflow-checks = false\n";
+    let on =
+        "[profile.test]\nopt-level = 0\noverflow-checks = true\n[profile.release]\nopt-level = 3\n";
+    for (file, main, change, expected) in [
+        (
+            manifest,
+            "",
+            off,
+            &["Cargo.toml sets profile.test.overflow-checks = false, unlike on main"][..],
+        ),
+        (
+            manifest,
+            off,
+            off,
+            &["Cargo.toml sets profile.test.overflow-checks = false, as on main"],
+        ),
+        (
+            manifest,
+            "",
+            "[profile.dev]\ndebug-assertions = false\nopt-level = 's'\n",
+            &[
+                "Cargo.toml sets profile.dev.debug-assertions = false, unlike on main",
+                "Cargo.toml sets profile.dev.opt-level = \"s\", unlike on main",
+            ],
+        ),
+        (
+            manifest,
+            "",
+            "[profile.dev.package.'*']\nopt-level = 3\n",
+            &["Cargo.toml sets profile.dev.package.\"*\".opt-level = 3, unlike on main"],
+        ),
+        (
+            manifest,
+            "",
+            "[profile.test]\ninherits = 'fast'\n[profile.fast]\ninherits = 'release'\n",
+            &["Cargo.toml sets profile.fast.inherits = \"release\", unlike on main"],
+        ),
+        (
+            config,
+            "",
+            off,
+            &[".cargo/config.toml sets profile.test.overflow-checks = false, unlike on main"],
+        ),
+        (
+            config,
+            "",
+            "[build]\nrustflags = '-C overflow-checks=off -O'\n",
+            &[
+                ".cargo/config.toml passes `-C overflow-checks=off` to the compiler, unlike on main",
+                ".cargo/config.toml passes `-O` to the compiler, unlike on main",
+            ],
+        ),
+        (
+            config,
+            "",
+            "[target.'cfg(all())']\nrustflags = ['-gCoverflow_checks=n', '--codegen', 'opt-level=1']\n",
+            &[
+                ".cargo/config.toml passes `-C overflow_checks=n` to the compiler, unlike on main",
+                ".cargo/config.toml passes `-C opt-level=1` to the compiler, unlike on main",
+            ],
+        ),
+        (manifest, off, "", &[]),
+        (manifest, "", on, &[]),
+        (
+            config,
+            "",
+            "[build]\nrustflags = '-g -C overflow-checks=on -C opt-level=0 -C target-cpu=native'\n",
+            &[],
+        ),
+    ] {
+        let of = |settings: &str| match file {
+            "Cargo.toml" => format!("{MANIFEST}{settings}"),
+            _ => settings.to_string(),
+        };
+        let (main_file, change_file) = (of(main), of(change));
+        let sample = Sample::beside(
+            &[
+                (".tool-versions", &pins),
+                ("Cargo.toml", MANIFEST),
+                ("src/lib.rs", DOUBLE),
+                (file, &main_file),
+            ],
+            &[(file, &change_file), ("src/lib.rs", &overflows)],
+        );
+        let expected: Vec<String> = expected
+            .iter()
+            .map(|saw| format!("{saw}, so a test that fails only in a debug build may pass"))
+            .collect();
+        assert_eq!(
+            listed(&sample),
+            expected,
+            "{file} from {main:?} to {change:?}"
+        );
     }
 }
 

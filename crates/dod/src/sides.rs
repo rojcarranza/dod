@@ -7,6 +7,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::build_settings;
 use crate::cargo_config;
 use crate::contract;
 use crate::files::{At, Project};
@@ -63,6 +64,8 @@ pub struct Side {
     pub unfollowed: Vec<String>,
     /// Each settings file that has a failed test run again, with the setting.
     pub retries: Vec<(String, String)>,
+    /// Each setting that takes from the tests what a debug build checks.
+    pub unchecked: Vec<String>,
 }
 
 pub struct Main {
@@ -170,12 +173,17 @@ impl Side {
         let mut retries = std::mem::take(&mut sealed.retries);
         unfollowed.extend(nextest_config::seal(&tree, &mut retries)?);
         unfollowed.extend(contract::seal(&tree)?);
+        let mut profiles = std::mem::take(&mut sealed.profiles);
+        let mut unchecked = std::mem::take(&mut sealed.unchecked);
         let settings = Settings::read(&tree, sealed);
+        profiles.extend(settings.profiles());
+        unchecked.extend(build_settings::of_profiles(&profiles));
         Ok(Self {
             tree,
             settings,
             unfollowed,
             retries,
+            unchecked,
         })
     }
 }
