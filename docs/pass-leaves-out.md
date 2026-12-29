@@ -18,7 +18,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | cargo-llvm-cov on the search path, and the llvm-tools of the Rust toolchain | Which lines the tests ran, when the release of cargo-llvm-cov is the pinned one |
 | proptest and bolero, at the versions in the project's `Cargo.lock` | The number of inputs each property and fuzz test tried, which dod counts in what they print |
 | cargo-semver-checks on the search path | Whether a library keeps main's contract, when its release is the pinned one |
-| bashcov on the search path with its Ruby, and Bash | Which lines of Shell the tests ran, when the release of bashcov is the pinned one. Neither Ruby nor Bash is pinned |
+| bashcov on the search path with its Ruby and SimpleCov, and Bash | Which lines of Shell the tests ran, when the release of bashcov is the pinned one. SimpleCov, which counts for bashcov, is not pinned, and neither is Ruby or Bash |
 | bats on the search path, and the libraries that `BATS_LIB_PATH` names | Which tests ran and how each ended, when the release of bats is the pinned one |
 | TLC in the `tla2tools.jar` on the search path, and the Java that runs it | Which verdict each config of a model gives, when the file has the pinned checksum and Java is the pinned release |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
@@ -34,6 +34,7 @@ Cargo fetches the packages that a project names and the computer does not hold.
 Judging a change runs its build scripts, macros and tests, with all that the person who runs dod may do.
 dod does not hand them `GH_TOKEN` or `GITHUB_TOKEN`, but such code can still look for a token on the computer. So give dod one that can only read.
 Without a tracked `Cargo.lock`, cargo picks their versions anew, so two runs of one commit may differ.
+The same holds for Coverage of Shell: installing the pinned bashcov takes the newest SimpleCov 1.x of that day, and a new one could count other lines and so change the verdict on the same commit.
 
 The rule file, format, lint and types read the files as they are in the working copy.
 Files and secrets read what Git holds, and the working copy for an edit that is not committed.
@@ -90,20 +91,31 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 
 ## Wrong passes dod does not refuse yet
 
+[The record of wrong passes](wrong-passes.md) says how those found since the first attack on dod were found.
+
 | Rule | What passes |
 |---|---|
 | Rule file | A project with no rule file, or with a missing or changed block. Both are only listed |
 | Rule file | A setup or single-file command that does not work, since dod only looks for its line |
 | Rule file | A path that is gone, where it stands in plain text or in fenced code. It is not listed |
+| Rule file | A path that is gone and stands with a line number, such as `src/gone.rs:12`. Only the number is listed |
+| Rule file | A setup, gate or single-file command that stands only in an HTML comment. It is not listed as missing |
+| Rule file | A second rule file in `.clinerules/` or `.windsurf/rules/`. It is not listed |
 | Format | Code in a file that `include!` reads and whose name does not end in `.rs` |
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
 | Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
+| Format, lint | On macOS, a `Rustfmt.toml` or `Clippy.toml` with a capital that loosens a setting. Neither is listed. Linux tells the two names apart, so there the tools pass over it |
+| Format, lint | A Shell script whose `#!` line hands `env` an option with a value of its own, such as `-u LANG`. dod takes that value for the language, and names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
 | Lint | A Shell function kept short by joining its commands with `&&` or `|` on one line, which shfmt leaves as it is |
+| Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, since clippy counts no line after that |
+| Lint | A Rust closure of over 100 lines outside every function, such as the value of a `static` |
+| Lint, exceptions | A `# shellcheck shell=bash` in a script that `sh` runs, which keeps every finding about `sh` from being reported. It is not listed |
+| Lint, exceptions | An `allow` that a macro of the project is handed and puts on an item, or one written `r#allow`. Neither is listed |
 | Lint | A longer version of a function that was over 100 lines on main. It is listed |
-| Lint, types | Code behind a feature that is off, or behind a `cfg` for another system |
+| Lint, types | Code behind a feature that is off, or behind a `cfg` for another system or for a release build |
 | Lint, types | A Rust file that no build reads. It is listed |
 | Lint, types | A build script or a macro that changes the files or the tools while they run |
 | Proven merge | A required check on GitHub that does not run dod. The report names the checks a merge needs, and the gate's is `gate` in [the workflow to copy](../standard/gate.yml) |
@@ -112,17 +124,25 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Proven merge | A result of another build of dod, since every one before the first release calls itself 0.0.0. The workflow builds one commit of dod in every job |
 | Proven merge | A merge rule that some people may bypass, since GitHub shows that only to who may change it |
 | Proven merge | A main that moves on after dod asked. Only GitHub's own merge rule can hold that back |
-| Types | An error that shows only when the program is linked |
+| Types | An error that shows only when the compiler writes the program's code or links it |
+| Types | An example in a documentation comment that does not compile, since neither `cargo check` nor nextest builds one |
 | Coverage | Code in the body of a `macro_rules!`, or that a procedural macro writes, where the coverage file holds no line of it. The changed lines of a `macro_rules!` are listed |
 | Coverage | A line of a statement that a macro or a `cfg` drops, where another line of the statement ran |
+| Coverage | Code in a file that `include!` takes in, where the file is one expression made of calls, or where `include!` gets its name put together from parts, as in `concat!("s", "h")` |
+| Coverage | A function under an attribute with `test` in its name, such as `#[rust_analyzer::test]`, that is named like a test that passed. Its lines are listed |
+| Coverage | Lines that no test runs, where the change adds a `Systems:` line with two systems and the project's gate is `dod check` alone. `dod join` refuses them |
 | Coverage | Code outside every function, such as the value of a constant that the compiler works out |
 | Coverage | A build script, a macro or a test that changes the report while it runs |
 | Coverage | Code of the product in a folder of tests that only an end-to-end, fuzz, smoke or contract test reaches: a script of Shell there, or Rust that the product takes in by a link or by a path put together from parts |
 | Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
 | Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
 | Coverage | A second command on a line of Shell, such as after `&&`, where the first one ran |
+| Coverage | A pipeline of Shell inside `${name:+...}` or `${name:-...}` that never ran, over any number of lines, where the command around it ran |
+| Coverage | Commands of Shell in a substitution inside `$(<"...")` |
 | Coverage | A line of Shell whose number Bash gives to another one that ran: one in the text of a trap over several lines and, in Bash 5.1 and 5.2, one after `( ... ) \| ( ... ) &` |
 | Files | A new build of a built file that main has. It is listed |
+| Files | A script compiled by Zsh, which ends in `.zwc` |
+| Files | A Rust file over 1,000 lines whose name ends in something else, and that a link ending in `.rs` brings into the build |
 | Files | A built file that one commit of the change adds and a later one takes out |
 | Files | A long or built file that is staged, where the working copy has another content |
 | Files | A program inside an archive such as a `.zip`, or written out as text |
@@ -134,10 +154,15 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Secrets | A secret that only older commits of main hold |
 | Secrets | A secret of a rule that main's own `.betterleaks.toml` turned off before. It is listed |
 | Secrets | A secret in an archive that betterleaks cannot read. It is listed |
-| Tests run | A test that no layer's command chooses |
+| Secrets | A secret in a text file that is named like an archive, such as `deploy.tar.env`, since betterleaks tries to unpack it. It is listed |
+| Tests run | A test that no layer's command chooses. A property or fuzz script that loses its `#!` line is one, and is not listed |
+| Tests run | A test that nextest's `default-filter` leaves out, where `.config` is a link to the folder with the settings. It is not listed |
+| Tests run | A test that fails only in a debug build, where the layer's command says `--release`. It is not listed |
+| Tests run, exceptions | A test inside a macro that drops what it is given. It is not listed as deleted |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
 | Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
-| Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try, whatever the project sets. No input of a fuzz test is chosen by which code the ones before it reached |
+| Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try. No input of a fuzz test is chosen by which code the ones before it reached |
+| Tests run | A property test that gives proptest's `TestRunner` a number of inputs of its own, such as one. The report names the smallest number that a test of the layer tried |
 | Tests run | A test, or a script that `dod prop` runs, that never reads its input. dod counts the runs, and not what is done with the input |
 | Tests run | A bolero test in another layer than fuzz. It runs there on the inputs that the project keeps for it, and on no other |
 | Tests run | A smoke test that starts something else than what ships, or a contract test that checks too little. dod reads that it ran and passed |
@@ -158,6 +183,10 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A test that the change breaks, or a config that TLC cannot read or that gives another verdict, while the layer waits for the merge. Only the run on main finds it |
 | Tests run | A test that is skipped while others of its layer run. Honest tests judges the skip |
 | Honest tests | A skip whose condition always holds in a way dod does not see, such as a variable that is always set or a system that nobody builds for |
+| Honest tests | A skip written `r#ignore`, or one that a macro of the project is handed and puts on the test |
+| Honest tests | A test that fails, under `#[should_panic]`. dod takes that for what the test checks |
+| Honest tests | A skip in a helper of bats tests, where a script of the project has a function named `skip` |
+| Honest tests | A bats test that is retried by a quoted `export "BATS_TEST_RETRIES=2"` |
 | Honest tests | A test that a `cfg` for another system or a feature leaves out. Its lines count as untested when the change edits them |
 | Honest tests | A test that returns early when it runs, or a bats test skipped by a value for `BATS_TEST_SKIPPED` |
 | Honest tests | A skip or a retry that a macro of another crate knows by a name of its own, such as `ignore` inside `#[test_case]` |
@@ -175,6 +204,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | What was asked for | What an issue asks outside its task list |
 | What was asked for | An issue that is edited after the commit, to ask for less. The report holds the checksum of the text it read |
 | Release | A changelog entry, notes or a way to roll back of empty words, since dod only sees that text stands there |
+| Release | A version that only the changelog's title names, such as `# Changelog, newest 1.2.0`. The older entries below it count as its own |
 | Release | A project's first version, where main has none. `dod release` judges its tag |
 | Release | A version kept in another place than `Cargo.toml` or `VERSION` |
 | Release | A version raised in a folder below, while a file at the root gives the project's. `dod release` lists that program |
