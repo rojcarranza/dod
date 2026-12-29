@@ -85,15 +85,27 @@ fn keep(workflow: &str) -> String {
     step(workflow, "          COMMENTS: ")
 }
 
-/// An empty folder for one test, with a program in `bin`.
-fn folder(name: &str, program: &str, text: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("comment-{name}"));
-    std::fs::remove_dir_all(&root).ok();
-    std::fs::create_dir_all(root.join("bin")).unwrap();
-    let program = root.join("bin").join(program);
-    std::fs::write(&program, text).unwrap();
-    std::fs::set_permissions(program, Permissions::from_mode(0o755)).unwrap();
-    root
+/// An empty folder for one test, with a program in `bin`. It goes with the test.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str, program: &str, text: &str) -> Self {
+        // Two runs of the tests may share the folder of cargo.
+        let name = format!("comment-{name}-{}", std::process::id());
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        let program = root.join("bin").join(program);
+        std::fs::write(&program, text).unwrap();
+        std::fs::set_permissions(program, Permissions::from_mode(0o755)).unwrap();
+        Self(root)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
 }
 
 /// Runs the script as GitHub runs a step.
@@ -132,7 +144,8 @@ fn by(login: &str, id: u64, body: &str) -> Value {
 fn rpt_5_a_pull_request_keeps_one_comment_and_a_new_one_says_that_the_answer_changed() {
     let script = keep(STANDARD);
     assert_eq!(script, keep(OWN), "both workflows keep it the same way");
-    let root = folder("keep", "gh", GH);
+    let folder = Folder::new("keep", "gh", GH);
+    let root = &folder.0;
 
     let person = by("octocat", 1, "<!-- dod -->\n### ✅ Passed: by hand");
     let other = by(BOT, 2, "Another workflow's.");
@@ -178,7 +191,7 @@ fn rpt_5_a_pull_request_keeps_one_comment_and_a_new_one_says_that_the_answer_cha
         std::fs::write(root.join("comments.json"), json!(there).to_string()).unwrap();
         std::fs::write(root.join("report.md"), new).unwrap();
         std::fs::remove_file(root.join("calls")).ok();
-        start(&script, &root);
+        start(&script, root);
         let made = std::fs::read_to_string(root.join("calls")).unwrap();
         assert_eq!(made.trim_end(), calls);
         let kept = std::fs::read(root.join("comments.json")).unwrap();
@@ -191,10 +204,11 @@ fn rpt_5_a_pull_request_keeps_one_comment_and_a_new_one_says_that_the_answer_cha
 fn rpt_5_the_page_of_the_run_gets_the_comment_and_the_whole_report() {
     let script = step(STANDARD, "- name: Write the comment");
     let dod = "#!/bin/sh\ncat \"$HOME/$2\"\n";
-    let root = folder("write", "dod", dod);
+    let folder = Folder::new("write", "dod", dod);
+    let root = &folder.0;
     std::fs::write(root.join("comment"), PASSED).unwrap();
     std::fs::write(root.join("all"), "a <T> & more\n").unwrap();
-    start(&script, &root);
+    start(&script, root);
     let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
     assert_eq!(read("report.md"), PASSED);
     let whole = "\n<pre>\na &lt;T> &amp; more\n</pre>\n";
@@ -203,7 +217,7 @@ fn rpt_5_the_page_of_the_run_gets_the_comment_and_the_whole_report() {
     // GitHub shows no summary over 1 MiB.
     std::fs::write(root.join("all"), "a line\n".repeat(200_000)).unwrap();
     std::fs::remove_file(root.join("summary.md")).unwrap();
-    start(&script, &root);
+    start(&script, root);
     let summary = read("summary.md");
     assert!(summary.ends_with("a line\n...\n</pre>\n"));
     assert!(summary.len() < 1 << 20, "{}", summary.len());
@@ -211,7 +225,7 @@ fn rpt_5_the_page_of_the_run_gets_the_comment_and_the_whole_report() {
     // dod could not judge, so it kept no report.
     std::fs::remove_file(root.join("comment")).unwrap();
     std::fs::remove_file(root.join("all")).unwrap();
-    start(&script, &root);
+    start(&script, root);
     assert_eq!(
         read("report.md"),
         "<!-- dod -->\n### ⏳ Not finished: dod could not judge this change\n\n\
