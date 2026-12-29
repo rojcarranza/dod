@@ -196,8 +196,9 @@ echo after
         &format!(
             "{REACHES}lib/elsewhere.bash 1 to 2; lib/marked.bash 3, 8; lib/spills.bash 3 to 12, 15 to 24, 27 to 36; plain.sh 2"
         ),
-        "    Bash names no line that it runs in a `$(...)` of more than one command, so move this \
-         code into a function that the `$(...)` calls: lib/spills.bash 15 to 24",
+        "    Bash names no line that it runs in a `$(...)` of more than one command, or in one that \
+         it may pass over, such as inside `${name:+...}`, so move this code into a function that the \
+         `$(...)` calls: lib/spills.bash 15 to 24",
         "    no other shell than Bash says which lines it runs, so have the tests start these with \
          `bash`: plain.sh",
     ] {

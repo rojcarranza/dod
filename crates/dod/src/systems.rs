@@ -17,6 +17,9 @@ const KNOWN: [&str; 2] = ["linux", "macos"];
 pub struct Systems {
     /// Main's and the change's together. None where neither side has the line.
     pub named: Vec<String>,
+    /// Main's alone. A project whose main names one system or none may have no `dod join`, so a
+    /// change cannot leave its lines to that by naming another.
+    pub of_main: Vec<String>,
     /// What is wrong with the change's own line.
     fault: Option<Fix>,
 }
@@ -46,11 +49,10 @@ impl Systems {
                 .filter(|known| names.iter().any(|name| name == known))
                 .collect()
         };
+        let mains = known(&mains);
         Self {
-            named: named_systems(
-                &known(&mains),
-                &known(change.as_deref().unwrap_or_default()),
-            ),
+            named: named_systems(&mains, &known(change.as_deref().unwrap_or_default())),
+            of_main: named_systems(&mains, &[]),
             fault: change.as_deref().and_then(fault),
         }
     }

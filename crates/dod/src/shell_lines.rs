@@ -51,6 +51,11 @@ struct Place {
     statement: Option<Range>,
     /// Whether a statement here runs whenever that one does.
     is_part: bool,
+    /// The first line of what Bash may pass over although that one runs, such as `${2:+...}`.
+    optional: Option<usize>,
+    /// Whether it is in a substitution that Bash may pass over. Bash says nothing of one that it
+    /// ran either, so each line after the first of `optional` stands alone.
+    is_unnamed: bool,
 }
 
 impl Reader<'_> {
@@ -69,28 +74,43 @@ impl Reader<'_> {
             }
             Some("CmdSubst" | "ProcSubst") => {
                 at.is_part = is_one_command(fields)?;
-                if !at.is_part {
+                at.is_unnamed = at.optional.is_some();
+                if at.is_unnamed || !at.is_part {
                     self.lines.unnamed.push(span(fields)?);
                 }
             }
+            Some("ParamExp") => at.optional = at.optional.or(Some(span(fields)?.0)),
             // A statement carries no type.
             None if fields.contains_key("Cmd") => {
                 if !at.is_part {
                     let (first, last) = span(fields)?;
                     at.statement = Some((first, last));
-                    if first < last && is_command(fields.get("Cmd")?)? {
+                    if first < last && !at.is_unnamed && is_command(fields.get("Cmd")?)? {
                         self.lines.commands.push((first, last));
                     }
                 }
             }
-            // Bash starts nothing for a redirection alone, such as `>file`, and never notes it.
-            None if fields.contains_key("Redirs") => return Some(()),
+            // Bash starts nothing for a redirection alone, such as `>file`, and never notes it. It
+            // does start what the name of the file holds.
+            None if fields.contains_key("Redirs") => {
+                if !at.is_part {
+                    at.statement = None;
+                    at.optional = Some(span(fields)?.0);
+                }
+                let mut inside = Vec::new();
+                substitutions(fields.get("Redirs")?, &mut inside);
+                return inside.into_iter().try_for_each(|one| self.node(one, at));
+            }
             _ => {}
         }
         if fields.contains_key("Parts") || fields.contains_key("ValuePos") {
-            self.word(span(fields)?, at.statement?);
+            self.word(span(fields)?, at)?;
         }
         for (name, field) in fields {
+            let mut at = at;
+            if at.optional.is_none() && is_optional(fields, name) {
+                at.optional = first_line(field);
+            }
             self.node(field, at)?;
             if name == "Hdoc" {
                 // The word that ends a here-document stands there alone.
@@ -102,13 +122,57 @@ impl Reader<'_> {
     }
 
     /// Notes the statement around each line of a word but those of brackets and quotes alone.
-    fn word(&mut self, (first, last): Range, around: Range) {
+    /// `None` where no statement stands around it.
+    fn word(&mut self, (first, last): Range, at: Place) -> Option<()> {
         for line in first..=last {
+            let around = match (at.is_unnamed, at.optional) {
+                (true, Some(optional)) if line > optional => (line, line),
+                // The line of a redirection alone, which is no code.
+                (true, _) if at.statement.is_none() => continue,
+                _ => at.statement?,
+            };
             let text = self.texts.get(line - 1).copied().unwrap_or_default();
             if text.iter().any(|byte| !b" \t(){}\"'`;&|\\".contains(byte)) {
                 self.lines.around(line, around);
             }
         }
+        Some(())
+    }
+}
+
+/// Whether the field is a part of a `[[ ... ]]` or a pattern of a `case` that Bash may not come to,
+/// since one before it decides.
+fn is_optional(fields: &Map<String, Value>, name: &str) -> bool {
+    let text = |key| fields.get(key).and_then(Value::as_str);
+    let is_and_or =
+        || text("Type") == Some("BinaryTest") && matches!(text("Op"), Some("&&" | "||"));
+    name == "Patterns" || name == "Y" && is_and_or()
+}
+
+/// The line where the first node of these starts.
+fn first_line(node: &Value) -> Option<usize> {
+    match node {
+        Value::Object(fields) => line(fields.get("Pos")?),
+        Value::Array(nodes) => nodes.iter().find_map(first_line),
+        _ => None,
+    }
+}
+
+/// The outermost substitutions in a node.
+fn substitutions<'t>(node: &'t Value, found: &mut Vec<&'t Value>) {
+    match node {
+        Value::Object(fields) => {
+            let kind = fields.get("Type").and_then(Value::as_str);
+            if let Some("CmdSubst" | "ProcSubst") = kind {
+                found.push(node);
+            } else {
+                fields
+                    .values()
+                    .for_each(|field| substitutions(field, found));
+            }
+        }
+        Value::Array(nodes) => nodes.iter().for_each(|node| substitutions(node, found)),
+        _ => {}
     }
 }
 

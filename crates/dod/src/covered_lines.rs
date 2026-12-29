@@ -169,11 +169,13 @@ impl CoveredLines {
         outcome
     }
 
-    /// `text` gives what a file holds.
+    /// `alone` says why lines that another system runs are untested here, and `text` gives what a
+    /// file holds.
     pub fn judge(
         &self,
         language: Language,
         pin: Pin,
+        alone: &str,
         text: impl Fn(&str) -> Option<String>,
     ) -> Outcome {
         let covered = self.covered();
@@ -200,7 +202,7 @@ impl CoveredLines {
                 }
                 Language::Shell => self.unnoted(&covered),
             };
-            let fix = words::too_few(language, lines, &whole, &untested, &hint);
+            let fix = words::too_few(language, lines, &whole, &untested, &(hint + alone));
             let issues = self
                 .files
                 .iter()

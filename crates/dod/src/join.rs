@@ -252,7 +252,7 @@ impl<'a> Left<'a> {
     fn judge(&self, language: Language) -> Check {
         let lines = CoveredLines::joined(&self.lines);
         // Nothing has looked for a secret here, so no line is quoted.
-        let (outcome, ran) = timed(|| lines.judge(language, Pin::Matches, |_| None));
+        let (outcome, ran) = timed(|| lines.judge(language, Pin::Matches, "", |_| None));
         let first = self.checks[0];
         let is_aside = outcome.status == Status::DoesNotApply;
         let version = first.tool_version.clone();

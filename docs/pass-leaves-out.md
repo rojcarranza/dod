@@ -129,18 +129,19 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Types | An example in a documentation comment that does not compile, since neither `cargo check` nor nextest builds one |
 | Coverage | Code in the body of a `macro_rules!`, or that a procedural macro writes, where the coverage file holds no line of it. The changed lines of a `macro_rules!` are listed |
 | Coverage | A line of a statement that a macro or a `cfg` drops, where another line of the statement ran |
-| Coverage | Code in a file that `include!` takes in, where the file is one expression made of calls, or where `include!` gets its name put together from parts, as in `concat!("s", "h")` |
-| Coverage | A function under an attribute with `test` in its name, such as `#[rust_analyzer::test]`, that is named like a test that passed. Its lines are listed |
-| Coverage | Lines that no test runs, where the change adds a `Systems:` line with two systems and the project's gate is `dod check` alone. `dod join` refuses them |
+| Coverage | Code in a file that `include!` takes in, where dod does not see the `include!`: a procedural macro or a macro of another crate writes it, or a macro of the project is handed the word `include`. dod does follow a name that `concat!` puts together, one that a macro's caller or a build gives, and another name that an import gives `include!` ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_rust_that_no_test_ran_counts_whatever_takes_it_in_or_marks_it`) |
+| Coverage | A function that no build holds, under `#[test]` or an attribute of another crate with `test` in its name, that is named like a test that passed. Its lines are listed. An attribute of a tool, such as `#[rust_analyzer::test]`, makes no test ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_rust_that_no_test_ran_counts_whatever_takes_it_in_or_marks_it`) |
+| Coverage | Lines that no test runs, where main already has a `Systems:` line with two systems and the project's gate is `dod check` alone. `dod join` refuses them. A change that adds such a line is judged by `dod check` itself ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_a_change_that_names_a_second_system_has_its_lines_judged_all_the_same`) |
+| Coverage | A build script that the manifest's `build` names and whose name ends in something else than `.rs` |
+| Coverage | Rust that no build of these tests holds, such as code for Windows, in a file whose name ends in something else and that a link ending in `.rs` brings in. The link is listed |
 | Coverage | Code outside every function, such as the value of a constant that the compiler works out |
 | Coverage | A build script, a macro or a test that changes the report while it runs |
 | Coverage | Code of the product in a folder of tests that only an end-to-end, fuzz, smoke or contract test reaches: a script of Shell there, or Rust that the product takes in by a link or by a path put together from parts |
 | Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
 | Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
 | Coverage | A second command on a line of Shell, such as after `&&`, where the first one ran |
-| Coverage | A pipeline of Shell inside `${name:+...}` or `${name:-...}` that never ran, over any number of lines, where the command around it ran |
-| Coverage | Commands of Shell in a substitution inside `$(<"...")` |
-| Coverage | A line of Shell whose number Bash gives to another one that ran: one in the text of a trap over several lines and, in Bash 5.1 and 5.2, one after `( ... ) \| ( ... ) &` |
+| Coverage | A `$(...)` of Shell that Bash passed over, where the command around it ran and both share a line. That is one in `${name:+...}` or `${name:-...}`, in a later part of `[[ ... ]]` or in a pattern of `case`, on the line where that part starts or on the last line of the command. On any other line it counts as untested ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_a_command_that_bash_may_pass_over_counts_as_untested`) |
+| Coverage | A line of Shell whose number Bash gives to another one that ran: one in the text of a trap over several lines and, in Bash 5.1 and 5.2, one after `( ... ) \| ( ... ) &` or a command over several lines at the end of a `$(...)` of more than one |
 | Files | A new build of a built file that main has. It is listed |
 | Files | A script compiled by Zsh, which ends in `.zwc` |
 | Files | A Rust file over 1,000 lines whose name ends in something else, and that a link ending in `.rs` brings into the build |
