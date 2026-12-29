@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use dod_core::Lines;
+use dod_core::{Lines, Named, RanTest};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 /// The words that name an issue when its number follows, in any letters.
@@ -32,13 +32,32 @@ fn number(word: &str, number: &str) -> Option<u64> {
 pub struct Line {
     /// The line without its marks, for a reader to find it by.
     pub says: String,
-    pub test: Option<String>,
+    test: Option<Test>,
+}
+
+struct Test {
+    name: String,
+    /// The name with the full stop after it, where that may be the name's own, as bats allows.
+    with_stop: Option<String>,
+}
+
+impl Line {
+    /// The test that the line names. A full stop after it ends the sentence, unless a test that ran
+    /// has it in its name.
+    pub fn test(&self, ran: &[RanTest]) -> Option<&str> {
+        let test = self.test.as_ref()?;
+        let with_stop = test.with_stop.as_deref();
+        let has_run = |name: &&str| dod_core::named(name, ran) != Named::Missing;
+        with_stop.filter(has_run).or(Some(&test.name))
+    }
 }
 
 /// Every line of a task list, ticked or not. One in a comment or in fenced code is none, since
 /// GitHub shows no box for it.
 pub fn of(text: &str) -> Vec<Line> {
     let mut lines: Vec<String> = Vec::new();
+    // For each line, where its last code span ends.
+    let mut spans: Vec<usize> = Vec::new();
     // For each open item of a list, its line while more of that may follow.
     let mut items: Vec<Option<usize>> = Vec::new();
     for event in Parser::new_ext(text, Options::ENABLE_TASKLISTS) {
@@ -51,6 +70,7 @@ pub fn of(text: &str) -> Vec<Line> {
                 if let Some(item) = items.last_mut() {
                     *item = Some(lines.len());
                     lines.push(String::new());
+                    spans.push(0);
                 }
             }
             // What stands under the line, such as a list of its own, is no part of it.
@@ -60,15 +80,21 @@ pub fn of(text: &str) -> Vec<Line> {
                     *item = None;
                 }
             }
-            Event::Text(words) | Event::Code(words) => add(&mut lines, &items, &words),
+            Event::Text(words) => add(&mut lines, &items, &words),
+            Event::Code(words) => {
+                add(&mut lines, &items, &words);
+                if let Some(Some(line)) = items.last() {
+                    spans[*line] = lines[*line].len();
+                }
+            }
             Event::SoftBreak | Event::HardBreak => add(&mut lines, &items, " "),
             _ => {}
         }
     }
-    let lines = lines.into_iter();
+    let lines = lines.into_iter().zip(spans);
     lines
-        .map(|says| Line {
-            test: test(&says),
+        .map(|(says, span)| Line {
+            test: test(&says, span),
             says,
         })
         .collect()
@@ -80,8 +106,9 @@ fn add(lines: &mut [String], items: &[Option<usize>], words: &str) {
     }
 }
 
-/// The name after the last `Test:` of a line, which a name such as `ATest::adds` holds too.
-fn test(line: &str) -> Option<String> {
+/// The name after the last `Test:` of a line, which a name such as `ATest::adds` holds too. `span`
+/// is where the line's last code span ends.
+fn test(line: &str, span: usize) -> Option<Test> {
     const MARK: &str = "Test:";
     let mut marks = line.rmatch_indices(MARK);
     let name = marks.find_map(|(at, _)| {
@@ -89,10 +116,21 @@ fn test(line: &str) -> Option<String> {
         let name = &line[at + MARK.len()..];
         (is_word && name.starts_with(char::is_whitespace)).then(|| name.trim())
     });
-    name.filter(|name| !name.is_empty()).map(String::from)
+    let whole = name?;
+    let end = line.trim_end().len();
+    // What a code span quotes is the name to the letter.
+    let sentence = whole.strip_suffix('.').filter(|_| span < end);
+    let name = sentence.unwrap_or(whole).trim_end();
+    // Right after a code span, the stop can only be the sentence's.
+    let is_open = sentence.is_some() && span + 1 != end;
+    (!name.is_empty()).then(|| Test {
+        name: name.into(),
+        with_stop: is_open.then(|| whole.into()),
+    })
 }
 
 /// The lines as the rule judges them.
-pub fn tests(lines: &[Line]) -> Lines {
-    lines.iter().map(|line| line.test.clone()).collect()
+pub fn tests(lines: &[Line], ran: &[RanTest]) -> Lines {
+    let tests = lines.iter().map(|line| line.test(ran));
+    tests.map(|test| test.map(String::from)).collect()
 }

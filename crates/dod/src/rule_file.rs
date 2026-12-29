@@ -6,7 +6,7 @@ use std::path::Path;
 use dod_core::{Age, BLOCK_END, BLOCK_START, Block, Mark, block_state, mark, rule_file_status};
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
 
-use crate::files::{real, text};
+use crate::files::{real, text, unmarked};
 use crate::issues::Issue;
 use crate::report::{Check, Fix, Listed, timed};
 use crate::{languages, standard};
@@ -26,7 +26,20 @@ const RULE_FILES: [&str; 9] = [
     ".cursorrules",
     ".windsurfrules",
 ];
-const RULE_FOLDERS: [&str; 3] = [".claude/rules/", ".cursor/rules/", ".github/instructions/"];
+const RULE_FOLDERS: [&str; 6] = [
+    ".claude/rules/",
+    ".cline/rules/",
+    ".clinerules/",
+    ".cursor/rules/",
+    ".github/instructions/",
+    ".windsurf/rules/",
+];
+/// What Cline keeps in the folder of its rules and does not read as one.
+const NO_RULES: [&str; 3] = [
+    ".clinerules/hooks/",
+    ".clinerules/skills/",
+    ".clinerules/workflows/",
+];
 
 /// Endings that make a word a file's name, beside those of code.
 const DOCUMENTS: [&str; 14] = [
@@ -57,7 +70,7 @@ pub fn stop() -> Fix {
 pub fn check(root: &Path, tracked: &[String], age: Age) -> (Check, bool) {
     let ((text, others), ran) = timed(|| (text(root, tracked, FILE), others(root, tracked)));
     let lines: Vec<&str> = match &text {
-        Ok(Some(text)) => text.lines().collect(),
+        Ok(Some(text)) => unmarked(text).lines().collect(),
         Ok(None) | Err(_) => Vec::new(),
     };
     let block = text.is_ok().then(|| block_state(&lines));
@@ -146,7 +159,7 @@ fn others(root: &Path, tracked: &[String]) -> Vec<String> {
         let path = Path::new(path);
         let text = std::fs::read_to_string(root.join(path)).unwrap_or_default();
         // Only a file that is one line and nothing else names a path that is there.
-        let import = text
+        let import = unmarked(&text)
             .trim()
             .strip_prefix('@')
             .and_then(|to| real(root, &path.with_file_name("").join(to)));
@@ -157,7 +170,8 @@ fn others(root: &Path, tracked: &[String]) -> Vec<String> {
         .filter(|path| {
             let name = path.rsplit('/').next().unwrap_or(path);
             let in_folder = |folder: &&str| format!("/{path}").contains(&format!("/{folder}"));
-            RULE_FILES.contains(&name) || RULE_FOLDERS.iter().any(in_folder)
+            let has_rules = RULE_FOLDERS.iter().any(in_folder);
+            RULE_FILES.contains(&name) || has_rules && !NO_RULES.iter().any(in_folder)
         })
         .filter(|path| *path != FILE && !leads_to_own(path))
         .cloned()
@@ -241,6 +255,7 @@ fn faults(text: &str, tracked: &[String]) -> Vec<Listed> {
                     .into(),
         });
     }
+    let text = unmarked(text);
 
     // The block is dod's own text. Blank lines in its place keep the line numbers.
     let mut inside = false;
@@ -252,24 +267,31 @@ fn faults(text: &str, tracked: &[String]) -> Vec<Listed> {
             if inside || marked.is_some() { "" } else { line }
         })
         .collect();
-    for (at, path) in paths(&own.join("\n"), tracked) {
-        listed.push(Listed {
-            saw: format!("line {at} of {FILE} names `{path}`, which Git does not track"),
-            write: "name the path as it is now, or take it out".into(),
-        });
-    }
+    let mut gone = paths(&own.join("\n"), tracked);
+    let mut numbers = Vec::new();
     for (at, line) in own.iter().enumerate() {
         let words = line.split(|c: char| c.is_whitespace() || "`()[]<>\"',|*".contains(c));
-        for word in words.filter(|word| names_a_line(word)) {
-            listed.push(Listed {
+        for (word, path) in words.filter_map(|word| Some((word, file_of_line(word)?))) {
+            // The number shows that it is a path, so it counts in plain text too.
+            if let Some(path) = path_in(path, tracked) {
+                add_gone(&mut gone, at + 1, path, tracked);
+            }
+            numbers.push(Listed {
                 saw: format!("line {} of {FILE} names a line of a file, `{word}`", at + 1),
                 write: "name the file and the function or heading, since line numbers move".into(),
             });
         }
     }
+    gone.sort_by_key(|(at, _)| *at);
+    listed.extend(gone.into_iter().map(|(at, path)| Listed {
+        saw: format!("line {at} of {FILE} names `{path}`, which Git does not track"),
+        write: "name the path as it is now, or take it out".into(),
+    }));
+    listed.extend(numbers);
 
+    let shown = without_comments(text);
     for (label, what, holds) in COMMANDS {
-        if !text.lines().any(|line| names_command(line, label, holds)) {
+        if !shown.lines().any(|line| names_command(line, label, holds)) {
             let command = if holds.is_empty() { "<command>" } else { holds };
             listed.push(Listed {
                 saw: format!("{FILE} names no {what}"),
@@ -316,12 +338,37 @@ fn paths(text: &str, tracked: &[String]) -> Vec<(usize, String)> {
         };
         let line = text[..range.start].matches('\n').count() + 1;
         for path in named {
-            if !is_tracked(&path, tracked) && gone.iter().all(|(_, known)| *known != path) {
-                gone.push((line, path));
-            }
+            add_gone(&mut gone, line, &path, tracked);
         }
     }
     gone
+}
+
+fn add_gone(gone: &mut Vec<(usize, String)>, line: usize, path: &str, tracked: &[String]) {
+    if !is_tracked(path, tracked) && gone.iter().all(|(_, known)| known != path) {
+        gone.push((line, path.into()));
+    }
+}
+
+/// The text without its HTML comments. What only looks like one, as in fenced code, stays.
+fn without_comments(text: &str) -> String {
+    let mut shown = String::new();
+    let mut from = 0;
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_TABLES).into_offset_iter() {
+        // A block comes with one event for each line, and a comment may go on over several.
+        if !matches!(event, Event::Start(Tag::HtmlBlock) | Event::InlineHtml(_)) {
+            continue;
+        }
+        let mut at = range.start;
+        while let Some(start) = text[at..range.end].find("<!--").map(|found| at + found) {
+            // `<!-->` is a whole comment, so its end may share the dashes of its start.
+            let end = text[start + 2..range.end].find("-->");
+            shown.push_str(&text[from..start]);
+            at = end.map_or(range.end, |end| start + 2 + end + "-->".len());
+            from = at;
+        }
+    }
+    shown + &text[from..]
 }
 
 /// The path a word of a command names. A word such as `origin/main` may be no path, so one with
@@ -354,14 +401,15 @@ fn is_tracked(path: &str, tracked: &[String]) -> bool {
         .any(|path| format!("/{path}/").contains(&whole))
 }
 
-/// Such as `src/main.rs:42` or `src/main.rs#L42`.
-fn names_a_line(word: &str) -> bool {
-    let after = |mark: &str| {
-        word.split_once(mark).is_some_and(|(path, line)| {
-            is_file_name(path) && line.starts_with(|c: char| c.is_ascii_digit())
-        })
+/// The file of a word that names one of its lines, such as `src/main.rs:42` or `src/main.rs#L42`.
+fn file_of_line(word: &str) -> Option<&str> {
+    let before = |mark: &str| {
+        let (path, line) = word.split_once(mark)?;
+        let is_line = is_file_name(path) && line.starts_with(|c: char| c.is_ascii_digit());
+        is_line.then_some(path)
     };
-    !word.contains("://") && (after(":") || after("#L"))
+    let is_address = word.contains("://");
+    before(":").or_else(|| before("#L")).filter(|_| !is_address)
 }
 
 /// Whether a line of a list or a table is `<label>` and then a command in backquotes.

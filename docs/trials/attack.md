@@ -44,13 +44,13 @@ A line that is mended since names its sample.
 
 | Rule | Found |
 |---|---|
-| Rule file | A second rule file in `.clinerules/` or `.windsurf/rules/` is not listed |
-| Rule file | A setup, gate or single-file command that stands only in an HTML comment is not listed as missing |
-| Rule file | A path that is gone, written with a line number, is listed for the number alone |
+| Rule file | A second rule file in `.clinerules/` or `.windsurf/rules/` is not listed. Mended: `a_second_rule_file_is_listed_and_one_that_only_leads_to_the_first_is_not` in [e2e_block.rs](../../crates/dod/tests/e2e_block.rs) |
+| Rule file | A setup, gate or single-file command that stands only in an HTML comment is not listed as missing. Mended: `a_command_that_stands_only_in_a_comment_is_listed_as_missing` in the same file |
+| Rule file | A path that is gone, written with a line number, is listed for the number alone. Mended: `a_gone_path_with_a_line_number_is_listed_for_both` in the same file |
 | Tests run | A property script that loses its `#!` line no longer runs, and nothing lists it. Mended: `exceptions_list_a_property_or_fuzz_script_that_no_longer_runs` in [int_shell_language.rs](../../crates/dod/tests/int_shell_language.rs) |
-| Rule file | A sound block is refused where the file starts with a byte order mark, as some Windows editors write |
+| Rule file | A sound block is refused where the file starts with a byte order mark, as some Windows editors write. Mended: `set_5_a_sound_block_after_a_byte_order_mark_is_accepted` in [e2e_block.rs](../../crates/dod/tests/e2e_block.rs) |
 | Honest tests | A project's own function named `skip`, called in a `.bats` file, is refused as a skip. Mended: `honest_tests_leave_a_projects_own_skip_alone_in_a_bats_file` in [int_hidden_marks.rs](../../crates/dod/tests/int_hidden_marks.rs) |
-| What was asked for | A full stop after the name in `Test: <name>.` counts as part of the name, so a test that passed reads as missing |
+| What was asked for | A full stop after the name in `Test: <name>.` counts as part of the name, so a test that passed reads as missing. Mended: `r14_a_full_stop_after_the_name_is_no_part_of_it` in [e2e_asked.rs](../../crates/dod/tests/e2e_asked.rs) |
 
 ## Planted faults
 

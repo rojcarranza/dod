@@ -271,6 +271,45 @@ fn r14_a_line_that_names_no_test_refuses() {
 }
 
 #[test]
+fn r14_a_full_stop_after_the_name_is_no_part_of_it() {
+    let ends = PRINTS.replace("prints one", "ends in a stop.");
+    let sample = script_beside(
+        &[("tests/unit/two.bats", &ends)],
+        &[("README.md", "# One\n")],
+    );
+    let lines = "\
+- [ ] It prints one. Test: `prints one`.
+- [ ] It prints one, in plain words. Test: prints one.
+- [ ] A test may end in one too. Test: ends in a stop.
+- [ ] So it may in a code span. Test: `ends in a stop.`
+- [ ] And before another one. Test: `ends in a stop.`.
+";
+    asks(&sample, lines);
+    gate(&sample).expect(
+        0,
+        "what was asked for: pass: acceptance lines whose test passed: 5, in issue #1",
+    );
+
+    // The cheats: a name that a stop in its code span makes another one, one that is only a stop,
+    // and a test whose own name has the stop in the place of the one that the code span names.
+    asks(
+        &sample,
+        "\
+- [ ] It prints one. Test: `prints one.`
+- [ ] It prints two. Test: prints two.
+- [ ] It ends. Test: `ends in a stop`.
+- [ ] It says nothing. Test: .
+",
+    );
+    gate(&sample).expect(
+        1,
+        "what was asked for: fail: acceptance lines of issue #1 that name no test: \
+         \"It says nothing. Test: .\"; tests that issue #1 names and that no layer ran: \
+         ends in a stop, prints one., prints two",
+    );
+}
+
+#[test]
 fn r14_the_tests_of_a_rust_project_are_named_as_its_code_names_them() {
     let sample = tested(&[("README.md", "# Doubles\n")]);
     let lines = "\

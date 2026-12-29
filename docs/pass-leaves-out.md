@@ -97,10 +97,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 |---|---|
 | Rule file | A project with no rule file, or with a missing or changed block. Both are only listed |
 | Rule file | A setup or single-file command that does not work, since dod only looks for its line |
-| Rule file | A path that is gone, where it stands in plain text or in fenced code. It is not listed |
-| Rule file | A path that is gone and stands with a line number, such as `src/gone.rs:12`. Only the number is listed |
-| Rule file | A setup, gate or single-file command that stands only in an HTML comment. It is not listed as missing |
-| Rule file | A second rule file in `.clinerules/` or `.windsurf/rules/`. It is not listed |
+| Rule file | A path that is gone, where it stands in plain text or in fenced code with no line number. It is not listed |
 | Format | Code in a file that `include!` reads and whose name does not end in `.rs` |
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
 | Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
