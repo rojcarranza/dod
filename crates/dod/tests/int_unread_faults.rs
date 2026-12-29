@@ -107,6 +107,18 @@ fn types_refuse_a_documentation_example_that_does_not_compile() {
     );
 }
 
+// `cargo check` builds this library, and rustdoc cannot read its documentation. So nobody knows
+// whether an example there compiles.
+#[test]
+fn types_do_not_pass_where_no_example_could_be_compiled() {
+    let unread = format!("#[cfg(doctest)]\nmod gone;\n\n{MISTYPED}{FORMATTED}");
+    let sample = Sample::package(&[("src/lib.rs", &unread)]);
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.expect(1, "types: not run: cargo test --doc did not do its work");
+    let log = check_of(&report, "types", "cargo")["log"].as_str().unwrap();
+    assert!(log.contains("file not found for module `gone`"), "{log}");
+}
+
 // The first stage compiles and runs no test. An example may also need what only its reader has.
 #[test]
 fn types_run_no_documentation_example() {
@@ -140,17 +152,20 @@ fn types_run_no_documentation_example() {
     let files = [
         (
             "Cargo.toml",
-            "[workspace]\nmembers = [\"new\", \"old\", \"tool\"]\nresolver = \"3\"\n",
+            "[workspace]\nmembers = [\"new\", \"old\", \"tool\"]\nexclude = [\"alone\"]\n\
+             resolver = \"3\"\n",
         ),
         ("new/Cargo.toml", &library("new", "2024")),
         ("new/src/lib.rs", &marked),
         ("old/Cargo.toml", &library("old", "2021")),
         ("old/src/lib.rs", &marked),
-        // cargo looks for no example in a program.
+        // cargo looks for no example in a program, and fails where a workspace has nothing else.
         ("tool/Cargo.toml", &library("tool", "2024")),
         ("tool/src/main.rs", "fn main() {}\n"),
+        ("alone/Cargo.toml", &library("alone", "2024")),
+        ("alone/src/main.rs", "fn main() {}\n"),
     ];
-    assert_eq!(types(&files), ["pass: Rust files built by cargo check: 3"]);
+    assert_eq!(types(&files), ["pass: Rust files built by cargo check: 4"]);
     assert!(!mark.exists());
 }
 
@@ -242,6 +257,22 @@ fn files_judge_what_a_link_leads_to_beside_main_and_once() {
     );
 }
 
+// An edit that is not committed is judged as it stands on the disk.
+#[test]
+fn files_refuse_a_link_that_is_not_committed_yet() {
+    let sample = Sample::new(&[("table.rs", "\n"), ("table.txt", &table(1001))]);
+    std::fs::remove_file(sample.root.join("table.rs")).unwrap();
+    symlink("table.txt", sample.root.join("table.rs")).unwrap();
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            "fail: code files over 1000 lines: 1",
+            "table.rs 1,001 lines in table.txt, where this link leads, and the limit is 1,000",
+            SPLITS,
+        ]
+    );
+}
+
 // What stands outside the project is not the project's, and a ring of links ends nowhere.
 #[test]
 fn files_follow_no_link_that_leads_to_no_tracked_file() {
@@ -312,6 +343,7 @@ fn secrets_refuse_a_token_in_a_text_file_named_like_an_archive() {
         "keys.sz",
         "keys_tar.env",
         "n\u{fc}ll/\"x\".tar.env",
+        "odd\u{8}\t\n\u{b}\u{c}\r\u{1}\u{202e}\\.tar",
         "old.tar.xz",
     ];
     let files = names.map(|name| (name, text.as_str()));
@@ -357,14 +389,12 @@ fn secrets_in_a_real_archive_are_read_once() {
     sample.commit(&[]);
     let (refused, listed) = secrets(&sample);
     assert_eq!(refused, ["all.tar!in.env:1"]);
-    let [listed] = &listed[..] else {
-        panic!("{listed:?}");
-    };
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    let starts = listed[0].starts_with("listed: betterleaks could not read all: ");
     assert!(
-        listed.starts_with("listed: betterleaks could not read all: "),
-        "{listed}"
+        starts && listed[0].ends_with("path=all.tar!text.tar"),
+        "{listed:?}"
     );
-    assert!(listed.ends_with("path=all.tar!text.tar"), "{listed}");
 }
 
 /// What Release says of a change that raises the version to 0.2.0 with this changelog.
@@ -412,6 +442,19 @@ fn release_refuses_a_version_that_only_the_title_of_the_changelog_names() {
             );
         }
     }
+}
+
+// The same cheat with the heading of an entry, where all that stands below it is an older one.
+#[test]
+fn release_refuses_an_entry_that_holds_only_older_ones() {
+    assert_eq!(
+        release("# 0.2.0\n\n## 0.1.0\n\n- Greets.\n"),
+        [
+            "fail: nothing stands under the heading for 0.2.0 in CHANGELOG.md",
+            "CHANGELOG.md nothing stands under the heading for 0.2.0 in CHANGELOG.md",
+            "write: put what changed for users under a heading `## 0.2.0` in CHANGELOG.md",
+        ]
+    );
 }
 
 // An entry may hold smaller headings, name an older version there, or have older ones below it.
