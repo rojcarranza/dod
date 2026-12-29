@@ -49,16 +49,18 @@ fn listed(sample: &Sample) -> Vec<String> {
     listed.map(saw).collect()
 }
 
-// Row 18 of docs/wrong-passes.md.
+// Row 18 of docs/wrong-passes.md. The test is one of main's, which the change breaks and leaves out.
+// The lines of a new one that never runs would stop the change at coverage too.
 #[test]
 fn r1_settings_behind_a_linked_folder_leave_out_no_failing_test() {
-    let (pins, fails) = (pins(), with_test("assert_eq!(super::double(2), 5);"));
+    let (pins, holds) = (pins(), with_test("assert_eq!(super::double(1000), 2000);"));
+    let fails = holds.replace("n) * 2", "n) * 2 + u64::from(n == 1000)");
     let main = [
         (".tool-versions", pins.as_str()),
         ("AGENTS.md", LAYERS),
         ("Cargo.toml", MANIFEST),
         ("Cargo.lock", LOCK),
-        ("src/lib.rs", DOUBLE),
+        ("src/lib.rs", &holds),
     ];
     let change = [("settings/nextest.toml", FILTER), ("src/lib.rs", &fails)];
     let sample = Sample::beside(&main, &change);
