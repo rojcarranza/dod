@@ -7,10 +7,11 @@
 # itself. So two calls that differ in the folder they build in alone write the same.
 set -eu
 
-folder='' id='' source='' last=''
+folder='' name='' id='' source='' last=''
 for argument; do
 	case $argument in
-	extra-filename=*) id=${argument#*=} ;;
+	extra-filename=*) name=${argument#*=} ;;
+	metadata=*) id=${argument#*=} ;;
 	*/registry/src/*.rs) source=$argument ;;
 	esac
 	[ "$last" != --out-dir ] || folder=$argument
@@ -24,7 +25,7 @@ root=${folder%/debug/*}
 call="$* ${RUSTC_BOOTSTRAP-} ${SDKROOT-} ${MACOSX_DEPLOYMENT_TARGET-}"
 call=${call//"$root"/@root@}
 sum=$(cksum <<<"$call")
-kept=${source%%/registry/src/*}/compiled/${id#-}-${sum%% *}
+kept=${source%%/registry/src/*}/compiled/$id-${sum%% *}
 
 if [ ! -d "$kept" ]; then
 	code=0
@@ -34,7 +35,8 @@ if [ ! -d "$kept" ]; then
 		exit "$code"
 	fi
 	mkdir -p "$kept.$$/files"
-	cp "$folder"/*"$id"* "$kept.$$/files"
+	# The program of a build script has no such name, and a folder of its own.
+	cp "$folder"/*"$name"* "$kept.$$/files"
 	for list in "$kept.$$"/files/*.d; do
 		files=$(<"$list")
 		printf '%s\n' "${files//"$root"/@root@}" >"$list"
@@ -49,7 +51,7 @@ fi
 
 [ "$(<"$kept/call")" = "$call" ] || exec "$@"
 cp "$kept"/files/* "$folder"
-for list in "$folder"/*"$id.d"; do
+for list in "$folder"/*"$name.d"; do
 	files=$(<"$list")
 	printf '%s\n' "${files//@root@/$root}" >"$list"
 done

@@ -129,6 +129,8 @@ fn after_share_builds_every_cargo_of_the_account_takes_what_another_compiled() {
         format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n{more}")
     };
     std::fs::write(package.join("Cargo.toml"), manifest("one", "")).unwrap();
+    let script = package.join("build.rs");
+    std::fs::write(&script, "fn main() {}\n").unwrap();
     let of_the_account = |program: &str| {
         let mut command = Command::new(program);
         // The gate that runs this test sets its own, and these come before cargo's file.
@@ -144,8 +146,8 @@ fn after_share_builds_every_cargo_of_the_account_takes_what_another_compiled() {
         command.env("CARGO_HOME", &home);
         command
     };
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/share-builds.sh");
-    let out = of_the_account(script).output().unwrap();
+    let share = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/share-builds.sh");
+    let out = of_the_account(share).output().unwrap();
     assert!(out.status.success(), "{out:?}");
 
     for project in ["first", "second"] {
@@ -161,7 +163,9 @@ fn after_share_builds_every_cargo_of_the_account_takes_what_another_compiled() {
             .unwrap();
         assert!(out.status.success(), "{project}: {out:?}");
         // So the second project builds only with what the first one compiled.
-        std::fs::write(&source, "no code").unwrap();
+        for file in [&source, &script] {
+            std::fs::write(file, "no code").unwrap();
+        }
     }
     std::fs::remove_dir_all(home).ok();
 }
