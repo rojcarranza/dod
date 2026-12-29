@@ -174,6 +174,9 @@ impl Runs {
                 Issue {
                     number: 0,
                     rules: rules.cloned().collect(),
+                    // Only this run knows which system it lacks, and a job that ran the change's
+                    // code wrote the other reports.
+                    missing: None,
                     ..issue.clone()
                 }
             });
@@ -191,6 +194,7 @@ impl Runs {
                 all.push(Issue {
                     words: on(&names, &issue.words),
                     saw: on(&names, &issue.saw),
+                    systems: names,
                     ..issue
                 });
             }
@@ -204,7 +208,7 @@ fn written(key: &impl Serialize) -> String {
 }
 
 /// Such as `on macos: no test ran`, or the words alone where no system is named.
-fn on(names: &[String], words: &str) -> String {
+pub fn on(names: &[String], words: &str) -> String {
     match names {
         [] => words.into(),
         names => format!("on {}: {words}", and(names)),

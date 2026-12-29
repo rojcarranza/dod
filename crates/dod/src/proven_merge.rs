@@ -9,6 +9,9 @@ use crate::report::{Check, Fix, Listed};
 
 pub const RULE: &str = "proven merge";
 
+const HOLDS: &str = "the checked-out commit holds main's newest commit on GitHub, ";
+const LACKS: &str = "the checked-out commit lacks main's newest commit on GitHub, ";
+
 /// How this dod stands against its releases on GitHub, and the newest of them.
 pub struct Standing {
     pub age: Age,
@@ -80,6 +83,16 @@ pub fn holds(project: &Project, host: &Host) -> Result<bool, Fix> {
     })
 }
 
+/// Whether this is what the check says of a branch that holds all of main.
+pub fn is_held(detail: &str) -> bool {
+    detail.starts_with(HOLDS)
+}
+
+/// The commit of main that the branch lacks, where this is what the check says of one.
+pub fn lacked(saw: &str) -> Option<&str> {
+    saw.strip_prefix(LACKS)
+}
+
 /// What the check names of the project there: main's newest commit, and the page of its rules.
 pub fn names(host: &Host) -> Vec<String> {
     let newest = host.main.iter().map(|main| main.newest().to_string());
@@ -100,8 +113,7 @@ pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Che
     let rule = MergeRule::of(host);
     let (detail, fix) = match (status, holds) {
         (Status::Pass, _) => {
-            let mut detail =
-                format!("the checked-out commit holds main's newest commit on GitHub, {main}");
+            let mut detail = format!("{HOLDS}{main}");
             if let Some(rule) = rule.as_ref().ok().filter(|rule| !rule.checks.is_empty()) {
                 let checks = if rule.checks.len() == 1 {
                     "check"
@@ -115,7 +127,7 @@ pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Che
         }
         (_, Ok(false)) => {
             let fix = Fix {
-                saw: format!("the checked-out commit lacks main's newest commit on GitHub, {main}"),
+                saw: format!("{LACKS}{main}"),
                 cause: "main moved on after the branch began, and two changes that pass alone \
                         can fail together"
                     .into(),

@@ -3,6 +3,9 @@
 //! sample names its rule or requirement and expects its result and reason (TST-1, TST-2). The
 //! cheats are the easiest ways found to have a system that did not pass read as one that did
 //! (TST-3).
+//!
+//! Its last part is the comment on what `dod join` found (RPT-5 and the build plan's row 74). The
+//! words of each part of it are held beside the code, on real reports.
 
 mod asks;
 mod common;
@@ -17,7 +20,7 @@ mod tested;
 use std::path::Path;
 
 use common::*;
-use json::{check_of, with_json};
+use json::{check_of, with_json, with_json_in};
 use kept::{as_on, gate_on, kept, on_systems, unpacked};
 use refused::Refused;
 use scripts::scripts_beside;
@@ -571,4 +574,161 @@ fn a_changed_workflow_is_listed_and_one_that_stays_is_not() {
     ] {
         run.expect(1, write);
     }
+}
+
+/// The run of GitHub Actions that a sample's `dod join` is part of.
+const IN_RUN: [(&str, &str); 3] = [
+    ("GITHUB_SERVER_URL", "https://github.com"),
+    ("GITHUB_REPOSITORY", "sample/sample"),
+    ("GITHUB_RUN_ID", "77"),
+];
+const PAGE: &str = "https://github.com/sample/sample/actions/runs/77";
+const JOBS: &str = "sample_sample_actions_runs_77_jobs";
+
+/// `dod join` in that run on these results, with its report as JSON.
+fn join_in_run(sample: &Sample, results: &[&Value]) -> (Run, Value) {
+    let folder = kept(sample, "results", results);
+    with_json_in(sample, &["join", folder.to_str().unwrap()], &IN_RUN)
+}
+
+/// The comment on the last report.
+fn comment(sample: &Sample) -> String {
+    let shown = run(&sample.root, &["show", "comment"], &[]);
+    assert_eq!(shown.code, 0, "{}", shown.out);
+    shown.out
+}
+
+fn heading(comment: &str) -> &str {
+    comment
+        .strip_prefix("<!-- dod -->\n### ")
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+}
+
+#[test]
+fn rpt_5_the_comment_names_each_system_and_why_one_gave_no_result() {
+    let rules = on_systems("linux, macos", LAYERS);
+    let sample = tested_beside(&[("AGENTS.md", &rules)], &[("notes.md", "# Notes\n")]);
+    let (run, linux) = gate_on(&sample, "linux");
+    run.ended(0);
+
+    let (run, _) = join_in_run(&sample, &[&linux, &as_on("macos", &linux)]);
+    run.ended(0);
+    let passed = comment(&sample);
+    assert_eq!(
+        heading(&passed),
+        "✅ Passed: all 12 rules that apply on Linux and Mac"
+    );
+    assert!(
+        passed.contains(&format!("[Full report]({PAGE})")),
+        "{passed}"
+    );
+
+    let recorded: Value = serde_json::from_str(include_str!("github/run-jobs.json")).unwrap();
+    let mac = |edit: fn(&mut Value)| {
+        let mut jobs = recorded.clone();
+        let mut all = jobs["jobs"].as_array_mut().unwrap().iter_mut();
+        edit(all.find(|job| job["name"] == "new dod on macos").unwrap());
+        format!("200\n{jobs}")
+    };
+    for (answer, why, title) in [
+        (
+            mac(|_| {}),
+            json!({"no-computer": {"minutes": 25}}),
+            "the Mac check never started",
+        ),
+        (
+            mac(|job| job["conclusion"] = "skipped".into()),
+            json!("skipped"),
+            "the Mac check was skipped",
+        ),
+        (
+            mac(|job| job["runner_id"] = 1_000_007_636.into()),
+            json!("ended"),
+            "the Mac check ended before dod did",
+        ),
+        // GitHub does not answer.
+        ("503\n".into(), Value::Null, "the Mac check gave no result"),
+    ] {
+        std::fs::write(github(&sample.root).join(JOBS), answer).unwrap();
+        let (run, report) = join_in_run(&sample, &[&linux]);
+        // Why it is changes no verdict.
+        run.refuses(1, &["proven merge"]);
+        run.expect(
+            1,
+            "   1  no result of the gate on macos was given to dod join",
+        );
+        let missing = &report["issues"][0]["missing"];
+        assert_eq!(missing["system"], "macos");
+        assert_eq!(missing["why"], why);
+        let comment = comment(&sample);
+        assert_eq!(heading(&comment), format!("⏳ Not finished: {title}"));
+        assert!(
+            comment.contains(&format!("Open [the run]({PAGE})")),
+            "{comment}"
+        );
+    }
+
+    // The cheat: a job runs the change's own code, so it can write that its fault is no more than a
+    // system with no result.
+    let mut cheat = linux.clone();
+    let fault = json!({
+        "number": 1, "rules": ["lint"], "file": "src/lib.rs", "line": 1, "column": null,
+        "words": "a fault", "name": null, "saw": "a fault", "code": "", "cause": "it is there",
+        "fix": "mend it", "missing": {"system": "macos", "why": "skipped"},
+    });
+    cheat["issues"] = json!([fault]);
+    let checks = cheat["checks"].as_array_mut().unwrap();
+    let lint = checks.iter_mut().find(|check| check["rule"] == "lint");
+    lint.unwrap()["result"] = "fail".into();
+    cheat["verdict"] = "not done".into();
+    let (run, _) = join_in_run(&sample, &[&cheat, &as_on("macos", &linux)]);
+    run.ended(1);
+    let told = comment(&sample);
+    assert!(heading(&told).starts_with("❌ 1 to fix"), "{told}");
+    assert!(
+        told.contains("1. `src/lib.rs:1`: `a fault` on Linux."),
+        "{told}"
+    );
+}
+
+// The easiest way to have a comment call for people: the name of a test, which GitHub mails to
+// whomever it mentions.
+#[test]
+fn rpt_5_the_name_of_a_test_mentions_nobody() {
+    let name = "@octocat <b>x</b> [a](https://evil.example) fixes #1";
+    let test = format!("@test \"{name}\" {{\n\tfalse\n}}\n");
+    let sample = scripts_beside(
+        &[("AGENTS.md", BATS_LAYERS)],
+        &[("tests/unit/fails.bats", &test)],
+    );
+    let (run, _) = with_json(&sample, &["check"]);
+    run.ended(1);
+    let comment = comment(&sample);
+    assert_eq!(heading(&comment), "❌ 1 to fix: a test fails");
+    let item = comment.lines().find(|line| line.starts_with("1. "));
+    let item = item.unwrap_or_else(|| panic!("{comment}"));
+    assert!(
+        item.contains(&format!("the test `{name}` failed")),
+        "{item}"
+    );
+    assert_eq!(comment.matches("octocat").count(), 1, "{comment}");
+}
+
+// A comment stands where nobody sees the files, so one of an older version would mislead.
+#[test]
+fn rpt_5_an_old_report_gives_no_comment() {
+    let sample = Sample::new(&[("notes.md", "# Notes\n")]);
+    sample.check();
+    assert_eq!(
+        heading(&comment(&sample)).split(' ').next(),
+        Some("❌"),
+        "its issue names no test"
+    );
+    sample.write("notes.md", "# Other notes\n");
+    let shown = run(&sample.root, &["show", "comment"], &[]);
+    shown.expect(2, "files changed since this report: run dod check again");
+    assert!(!shown.out.contains("<!-- dod -->"), "{}", shown.out);
 }

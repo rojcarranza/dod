@@ -14,6 +14,7 @@ use crate::report::{Check, Fix, GithubIssue, checksum, timed};
 
 pub const RULE: &str = "what was asked for";
 
+const PASSED: &str = "acceptance lines whose test passed: ";
 const CAUSE: &str = "a change does what was asked once each acceptance line of its issue names a \
                      test that ran and passed";
 
@@ -337,10 +338,15 @@ fn passed(issues: &[Asks]) -> String {
     let lines: usize = lines.map(|(lines, _)| lines.len()).sum();
     let numbers: Vec<String> = issues.iter().map(|i| format!("#{}", i.number)).collect();
     let issue = if issues.len() == 1 { "issue" } else { "issues" };
-    format!(
-        "acceptance lines whose test passed: {lines}, in {issue} {}",
-        numbers.join(", ")
-    )
+    format!("{PASSED}{lines}, in {issue} {}", numbers.join(", "))
+}
+
+/// How many acceptance lines a pass names, and of which issues.
+pub fn points(detail: &str) -> Option<(usize, Vec<u64>)> {
+    let (lines, issues) = detail.strip_prefix(PASSED)?.split_once(", in issue")?;
+    let numbers = issues.trim_start_matches('s').split(',');
+    let numbers = numbers.map(|number| number.trim().strip_prefix('#')?.parse().ok());
+    Some((lines.parse().ok()?, numbers.collect::<Option<_>>()?))
 }
 
 /// Anyone may write an issue, so its words reach the report short, and with no letter that a

@@ -10,6 +10,7 @@ mod models;
 mod scripts;
 mod shell_tools;
 
+use std::path::Path;
 use std::process::Command;
 
 use common::*;
@@ -21,20 +22,71 @@ use shell_tools::BATS_LAYERS;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/two-judges.sh");
 const BLOCK: &str = include_str!("../../../standard/block.md");
-const NEW: &str = "The change's own build of dod:\n";
-const LAST: &str = "dod's last release, v0.0.0:\n";
-const PASSED: &str = "\ndone for the languages checked, Shell  12 of 12 rules met";
-const REFUSED: &str = "\nnot done  1 to fix";
+const NEW: &str = "#### The change's own build of dod\n";
+const LAST: &str = "#### dod's last release, v0.0.0\n";
+/// Of its own build the page has all there is, and of the last release what it asks to fix.
+const DONE: [(&str, &str); 2] = [
+    (
+        NEW,
+        "\ndone for the languages checked, Shell  12 of 12 rules met",
+    ),
+    (LAST, ": nothing to fix\n"),
+];
+const PASSED: &str = "✅ Passed: all 12 rules that apply on Linux and Mac";
+const NEITHER: &str = "The gate refuses a change to dod until both of its judges passed it.";
 
-/// The script on what the jobs of each judge kept, with its log and what a comment gets.
-fn judge(sample: &Sample, new: &[&Value], release: &str, last: &[&Value]) -> (Run, String) {
+/// What the script leaves: its log, the comment, and the reports for the page of the run.
+struct Judged {
+    run: Run,
+    comment: String,
+    whole: String,
+}
+
+impl Judged {
+    fn heading(&self) -> &str {
+        let own = self.comment.strip_prefix("<!-- dod -->\n### ");
+        own.unwrap_or(&self.comment).lines().next().unwrap()
+    }
+
+    fn says(&self, line: &str) {
+        assert!(self.comment.lines().any(|l| l == line), "{}", self.comment);
+    }
+
+    fn passes(&self, heading: &str) -> bool {
+        let (_, done) = DONE.iter().find(|(judge, _)| *judge == heading).unwrap();
+        self.under(heading).contains(done)
+    }
+
+    /// What the page of the run has of one judge.
+    fn under(&self, heading: &str) -> &str {
+        let own = self.whole.split_once(heading);
+        let (_, own) = own.unwrap_or_else(|| panic!("no {heading:?} in {}", self.whole));
+        own.split_once("</pre>").unwrap().0
+    }
+}
+
+/// The script on what the jobs of each judge kept.
+fn judge(sample: &Sample, new: &[&Value], release: &str, last: &[&Value]) -> Judged {
+    let own = dod(&sample.root, &[]);
+    judge_with(sample, new, release, own.get_program().as_ref(), last)
+}
+
+/// The same, with another program for the last release.
+fn judge_with(
+    sample: &Sample,
+    new: &[&Value],
+    release: &str,
+    last_dod: &Path,
+    last: &[&Value],
+) -> Judged {
     let own = dod(&sample.root, &[]);
     let (new, last) = (kept(sample, "new", new), kept(sample, "last", last));
-    let report = github(&sample.root).join("report.md");
+    let beside = github(&sample.root);
+    let (comment, whole) = (beside.join("comment.md"), beside.join("whole.md"));
     let mut script = Command::new(SCRIPT);
-    script.current_dir(&sample.root).arg(&report);
+    script.current_dir(&sample.root).args([&comment, &whole]);
     script.arg(own.get_program()).arg(new);
-    script.arg(release).arg(own.get_program()).arg(last);
+    script.arg(release).arg(last_dod).arg(last);
     for (name, value) in own.get_envs() {
         match value {
             Some(value) => script.env(name, value),
@@ -47,14 +99,12 @@ fn judge(sample: &Sample, new: &[&Value], release: &str, last: &[&Value]) -> (Ru
         code: out.status.code().unwrap(),
         out: String::from_utf8(log).unwrap(),
     };
-    (run, std::fs::read_to_string(report).unwrap())
-}
-
-/// What the comment says under the heading of one judge.
-fn under<'a>(report: &'a str, heading: &str) -> &'a str {
-    let own = report.split_once(heading);
-    let (_, own) = own.unwrap_or_else(|| panic!("no {heading:?} in {report}"));
-    own.split_once("</details>").unwrap().0
+    let read = |path| std::fs::read_to_string(path).unwrap();
+    Judged {
+        run,
+        comment: read(comment),
+        whole: read(whole),
+    }
 }
 
 /// A change that passes on both systems of its gate, and a test that fails for `another` judge.
@@ -70,38 +120,92 @@ fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
     let (run, linux) = gate_on(&sample, "linux");
     run.ended(0);
     let both = [&linux, &as_on("macos", &linux)];
-    let (run, report) = judge(&sample, &both, "v0.0.0", &both);
-    run.ended(0);
-    assert!(report.starts_with("<!-- dod -->\n"), "{report}");
+    let passed = judge(&sample, &both, "v0.0.0", &both);
+    passed.run.ended(0);
     for heading in [NEW, LAST] {
-        assert!(under(&report, heading).contains(PASSED), "{report}");
+        assert!(passed.passes(heading), "{}", passed.whole);
+    }
+    // While they agree, the comment says nothing of them.
+    assert_eq!(passed.heading(), PASSED);
+    for word in ["judges", "own build", "last release"] {
+        assert!(!passed.comment.contains(word), "{}", passed.comment);
     }
 
     // The job of a system was skipped or cancelled, so it kept nothing.
     let gone = "no result of the gate on macos was given to dod join";
-    for (new, last, refuses, passes) in [
-        (&both[..1], &both[..], NEW, LAST),
-        (&both[..], &both[..1], LAST, NEW),
+    let title = "⏳ Not finished: the Mac check gave no result";
+    let by_last = "The change's own build of dod passes it, and dod's last release, v0.0.0, does \
+                   not. A merge needs both.";
+    for (new, last, refuses, passes, is_last) in [
+        (&both[..1], &both[..], NEW, LAST, false),
+        (&both[..], &both[..1], LAST, NEW, true),
     ] {
-        let (run, report) = judge(&sample, new, "v0.0.0", last);
-        run.ended(1);
-        assert!(under(&report, refuses).contains(gone), "{report}");
-        assert!(under(&report, passes).contains(PASSED), "{report}");
-        assert!(run.out.contains(gone), "{}", run.out);
+        let judged = judge(&sample, new, "v0.0.0", last);
+        judged.run.ended(1);
+        assert!(judged.under(refuses).contains(gone), "{}", judged.whole);
+        assert!(judged.passes(passes), "{}", judged.whole);
+        assert!(judged.run.out.contains(gone), "{}", judged.run.out);
+        assert_eq!(judged.heading(), title);
+        for line in [by_last, LAST.trim_end()] {
+            let is_told = judged.comment.lines().any(|l| l == line);
+            assert_eq!(is_told, is_last, "{}", judged.comment);
+        }
     }
+    // Both refuse for the same reason, which stands there once.
+    let judged = judge(&sample, &both[..1], "v0.0.0", &both[..1]);
+    judged.run.ended(1);
+    assert_eq!(judged.heading(), title);
+    assert!(
+        !judged.comment.contains("last release"),
+        "{}",
+        judged.comment
+    );
 
     let none = "dod has no release yet, so only the change's own build judged it.";
-    let (run, report) = judge(&sample, &both, "none", &[]);
-    run.expect(0, none);
-    assert!(report.lines().any(|line| line == none), "{report}");
-    let (run, _) = judge(&sample, &both[..1], "none", &[]);
-    run.ended(1);
+    let judged = judge(&sample, &both, "none", &[]);
+    judged.run.expect(0, none);
+    assert_eq!(judged.heading(), PASSED);
+    assert!(
+        judged.whole.lines().any(|line| line == none),
+        "{}",
+        judged.whole
+    );
+    let judged = judge(&sample, &both[..1], "none", &[]);
+    judged.run.ended(1);
+    assert_eq!(judged.heading(), title);
 
     // The easiest cheat: the job that asks for the last release never ran, so it named none.
     let unknown = "Nothing says which release of dod is the last, so the change is refused.";
-    let (run, report) = judge(&sample, &both, "", &[]);
-    run.expect(1, unknown);
-    assert!(report.lines().any(|line| line == unknown), "{report}");
+    let judged = judge(&sample, &both, "", &[]);
+    judged.run.expect(1, unknown);
+    assert!(
+        judged.whole.lines().any(|line| line == unknown),
+        "{}",
+        judged.whole
+    );
+    assert_eq!(
+        judged.heading(),
+        "⏳ Not finished: nothing says which release of dod is the last"
+    );
+    judged.says(NEITHER);
+}
+
+// RPT-5: a last release that cannot judge, or that is older than the comment, still refuses and has
+// its reason told.
+#[test]
+fn rpt_5_a_judge_with_no_comment_reads_as_not_finished() {
+    let sample = change();
+    let (_, linux) = gate_on(&sample, "linux");
+    let both = [&linux, &as_on("macos", &linux)];
+    let judged = judge_with(&sample, &both, "v0.0.0", Path::new("false"), &both);
+    judged.run.ended(1);
+    assert_eq!(
+        judged.heading(),
+        "⏳ Not finished: dod could not judge this change"
+    );
+    judged.says(LAST.trim_end());
+    let told = "No report. The log of this job says why.";
+    assert!(judged.under(LAST).contains(told), "{}", judged.whole);
 }
 
 // The order that `proofs/tla/R10.alone.cfg` finds: a change has dod let a fault through and brings
@@ -117,10 +221,27 @@ fn replay_r10_a_pass_from_the_changes_own_build_alone_does_not_count() {
 
     let macos = as_on("macos", &passed);
     let last = [&refused, &macos];
-    let (run, report) = judge(&sample, &[&passed, &macos], "v0.0.0", &last);
-    run.ended(1);
-    assert!(under(&report, NEW).contains(PASSED), "{report}");
-    assert!(under(&report, LAST).contains(REFUSED), "{report}");
+    let judged = judge(&sample, &[&passed, &macos], "v0.0.0", &last);
+    judged.run.ended(1);
+    assert!(judged.passes(NEW), "{}", judged.whole);
+    assert!(
+        judged.under(LAST).contains(": 1 to fix\n"),
+        "{}",
+        judged.whole
+    );
+    assert_eq!(judged.heading(), "❌ 1 to fix: a test fails");
+    let (_, own) = judged.comment.split_once(LAST).unwrap();
+    assert!(own.contains("\n1. `tests/unit/fails.bats"), "{own}");
+
+    // Each asks for something else, so what either asks stands there.
+    let judged = judge(&sample, &[&passed], "v0.0.0", &last);
+    judged.run.ended(1);
+    assert_eq!(
+        judged.heading(),
+        "⏳ Not finished: the Mac check gave no result"
+    );
+    let (_, own) = judged.comment.split_once(LAST).unwrap();
+    assert!(own.contains("\n1. `tests/unit/fails.bats"), "{own}");
 }
 
 // The order that `proofs/tla/R12.both.cfg` finds: a change edits the standard's block, its own build
@@ -131,15 +252,21 @@ fn replay_r12_the_last_release_asks_a_change_to_dod_for_no_block() {
     let edited = format!("{LAYERS}\n{}", BLOCK.replace("95%", "80%"));
     let sample = Sample::beside(&[("AGENTS.md", LAYERS)], &[("AGENTS.md", &edited)]);
     let (_, result) = with_json(&sample, &["check"]);
-    let (run, report) = judge(&sample, &[&result], "v0.0.0", &[&result]);
+    let judged = judge(&sample, &[&result], "v0.0.0", &[&result]);
     let asks = "the standard's block was changed at line";
-    assert!(under(&report, NEW).contains(asks), "{report}");
-    assert!(!under(&report, LAST).contains(asks), "{report}");
-    assert_eq!(run.out.matches(asks).count(), 1, "{}", run.out);
+    assert!(judged.under(NEW).contains(asks), "{}", judged.whole);
+    assert!(!judged.under(LAST).contains(asks), "{}", judged.whole);
+    assert_eq!(
+        judged.run.out.matches(asks).count(),
+        1,
+        "{}",
+        judged.run.out
+    );
+    assert!(!judged.comment.contains(asks), "{}", judged.comment);
 }
 
 #[test]
-fn opn_2_the_comment_holds_what_each_judge_asks_to_fix() {
+fn opn_2_the_page_of_the_run_holds_what_each_judge_asks_to_fix() {
     let code = "pub fn none()->Vec<u8>{Vec::new()}\n";
     let sample = Sample::package(&[
         ("src/lib.rs", UNFORMATTED),
@@ -149,9 +276,10 @@ fn opn_2_the_comment_holds_what_each_judge_asks_to_fix() {
     sample.check().ended(1);
     let (_, result) = with_json(&sample, &["check"]);
     assert_eq!(check_of(&result, "format", "rustfmt")["failed"], 2);
-    let (_, report) = judge(&sample, &[&result], "v0.0.0", &[&result]);
+    let judged = judge(&sample, &[&result], "v0.0.0", &[&result]);
+    let report = &judged.whole;
     for heading in [NEW, LAST] {
-        let own = under(&report, heading);
+        let own = judged.under(heading);
         assert!(
             own.contains("  saw: rustfmt would change src/none.rs\n"),
             "{report}"

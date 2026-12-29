@@ -10,6 +10,7 @@ use crate::joined::Runs;
 use crate::report::{self, Check, CheckEntry, Fix, Report, Run, timed};
 use crate::results::ResultFile;
 use crate::rule_file::FILE;
+use crate::run_jobs::Missing;
 use crate::{coverage, languages, progress, proven_merge, standard};
 
 /// What the results are held against.
@@ -135,22 +136,33 @@ fn results(beside: &Beside, files: &[ResultFile]) -> Check {
             ..rule
         };
     }
-    let mut fixes = Vec::new();
+    let mut gone = Vec::new();
     for name in &named {
         if !runs.iter().any(|run| run.system == *name) {
-            fixes.push(missing(name));
+            gone.push((*name, missing(name)));
         }
     }
     if files.is_empty() && named.is_empty() {
-        fixes.push(none());
+        gone.push(("", none()));
     }
+    let of_gone = |(system, fix): &(&str, Fix)| Issue {
+        missing: Some(Missing {
+            system: (*system).into(),
+            why: None,
+        }),
+        ..Issue::of(fix)
+    };
+    let mut issues: Vec<Issue> = gone.iter().map(of_gone).collect();
+    let mut fixes: Vec<Fix> = gone.into_iter().map(|(_, fix)| fix).collect();
     let faulty = files.iter().zip(&runs);
     let faulty = faulty.filter(|(_, run)| !run.counts(beside.commit, main));
-    fixes.extend(faulty.map(|(file, _)| uncounted(beside, file)));
+    let faulty: Vec<Fix> = faulty.map(|(file, _)| uncounted(beside, file)).collect();
+    issues.extend(faulty.iter().map(Issue::of));
+    fixes.extend(faulty);
     let saw: Vec<&str> = fixes.iter().map(|fix| fix.saw.as_str()).collect();
     Check {
         detail: saw.join("; "),
-        issues: fixes.iter().map(Issue::of).collect(),
+        issues,
         ..rule
     }
 }

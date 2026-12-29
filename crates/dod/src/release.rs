@@ -15,6 +15,7 @@ use crate::report::{Check, Fix, Listed, timed};
 use crate::versions::{self, Package, Versions};
 
 pub const RULE: &str = "release";
+const NO_NEW: &str = "the change raises no version";
 const CHANGELOG: &str = "CHANGELOG.md";
 
 /// Something a release needs that is not there or cannot be read, and what mends it.
@@ -301,7 +302,7 @@ fn judge(
         Status::DoesNotApply => {
             "no Cargo.toml or VERSION file is tracked, on main or in the change".into()
         }
-        Status::Pass if new.is_empty() => "the change raises no version".into(),
+        Status::Pass if new.is_empty() => NO_NEW.into(),
         Status::Pass => format!(
             "no earlier tag names {}, which has its changelog entry, notes and way to roll back",
             names(&new)
@@ -321,6 +322,11 @@ fn judge(
     check.files = found.files.into_iter().collect();
     check.listed = found.listed;
     Ok((check, found.stated))
+}
+
+/// Whether a pass says so of a change with no new version.
+pub fn is_none(detail: &str) -> bool {
+    detail == NO_NEW
 }
 
 fn bare(given: &Given) -> Release {

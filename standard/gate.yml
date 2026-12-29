@@ -82,6 +82,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read # Why a system gave no result.
     steps:
       - name: Install dod
         run: |
@@ -105,35 +106,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: '"$RUNNER_TEMP"/bin/dod join "$RUNNER_TEMP/results"'
 
-      - name: Show the report in the summary
+      - name: Write the comment, and the whole report on the page of this run
         if: always()
         run: |
-          # Within GitHub's 65,536 characters for a comment. The log of the step above has it whole.
-          text() {
-            { "$RUNNER_TEMP"/bin/dod show "$@" || echo "No report. The log of this job says why."; } |
-              sed 's/&/\&amp;/g; s/</\&lt;/g' |
-              awk '{ size += length($0) + 1 } size <= 30000; size > 30000 && !cut++ { print "..." }'
-          }
-          # A comment on GitHub has room for about 105 letters, and cuts off what a line has more.
-          wrap() {
-            awk '{
-              while (length($0) > 100 && match(substr($0, 1, 100), / [^ ]*$/) > 12) {
-                print substr($0, 1, RSTART - 1)
-                $0 = "           " substr($0, RSTART + 1)
-              }
-              print
-            }'
-          }
+          dod=$RUNNER_TEMP/bin/dod
+          "$dod" show comment >"$RUNNER_TEMP/report.md" || cat >"$RUNNER_TEMP/report.md" <<END
+          <!-- dod -->
+          ### ⏳ Not finished: dod could not judge this change
+
+          The gate refuses a change until dod judged it.
+
+          **Next step:** open [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), read the log of its job \`gate\`, and run it again.
+          END
           {
-            echo "<!-- dod -->"
-            echo "<pre>"
-            text | wrap
+            cat "$RUNNER_TEMP/report.md"
+            printf '\n<pre>\n'
+            { "$dod" show all || echo "No report. The log of this job says why."; } |
+              sed 's/&/\&amp;/g; s/</\&lt;/g' |
+              # GitHub shows no summary over 1 MiB.
+              awk '{ size += length($0) + 1 } size <= 250000; size > 250000 && !cut++ { print "..." }'
             echo "</pre>"
-            echo "<details><summary>The whole report</summary><pre>"
-            text all
-            echo "</pre></details>"
-          } > "$RUNNER_TEMP/report.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          } >>"$GITHUB_STEP_SUMMARY"
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -142,7 +135,8 @@ jobs:
           path: ${{ runner.temp }}/report.md
           overwrite: true
 
-  # Keeps one comment on the pull request up to date. It alone may write, and it checks out nothing.
+  # Keeps one comment on the pull request: it edits the one that is there while the answer stays of one
+  # kind, and puts a new one in its place when that changes. It alone may write, and it checks out nothing.
   comment:
     # GitHub lets no run for a fork or for Dependabot write a comment.
     if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
@@ -163,10 +157,20 @@ jobs:
           COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
           COMMENT: repos/${{ github.repository }}/issues/comments
         run: |
+          # The kind is the mark of the heading, which stands in the second line.
+          kind=$(sed -n 2p "$RUNNER_TEMP/report.md" | cut -d ' ' -f 2)
           own=$(gh api --paginate "$COMMENTS" --jq '
-            .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dod -->"))) | .id')
-          if [ -n "$own" ]; then
-            gh api --silent --method PATCH "$COMMENT/${own%%$'\n'*}" --field body=@"$RUNNER_TEMP/report.md"
+            .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dod -->"))) |
+            "\(.id) \(.body | split("\n")[1] // "" | split(" ")[1] // "")"')
+          newest=${own##*$'\n'}
+          # GitHub mails a new comment and no edit, so a new one says that the answer changed.
+          if [ -n "$own" ] && [ "${newest#* }" = "$kind" ]; then
+            gh api --silent --method PATCH "$COMMENT/${newest%% *}" --field body=@"$RUNNER_TEMP/report.md"
+            own=$(sed '$d' <<<"$own")
           else
             gh api --silent "$COMMENTS" --field body=@"$RUNNER_TEMP/report.md"
           fi
+          # Only once the new one is there, so that there is always one.
+          while read -r id _; do
+            [ -z "$id" ] || gh api --silent --method DELETE "$COMMENT/$id"
+          done <<<"$own"

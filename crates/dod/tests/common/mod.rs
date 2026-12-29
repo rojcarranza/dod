@@ -340,6 +340,8 @@ pub fn dod(at: &Path, args: &[&str]) -> Command {
         // Whoever runs the tests may have a token, and a sample names its own.
         .env_remove("GH_TOKEN")
         .env_remove("GITHUB_TOKEN")
+        // The tests may run in a run of GitHub Actions, and a sample is part of none.
+        .env_remove("GITHUB_RUN_ID")
         // Cargo sets this for its tests, and it overrides a project's toolchain file.
         .env_remove("RUSTUP_TOOLCHAIN");
     dod

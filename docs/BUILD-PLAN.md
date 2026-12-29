@@ -101,6 +101,7 @@ A Check is run from the root of the repository.
 | [ ] | 71 | Attack Python and Go, then release them | 69 | none | `cargo nextest run --workspace`, and the release workflow's dry run | independent | Each new rule has its cheat sample, agents on another model have tried to pass a faulty change, the skill covers Python and Go, the page on what a pass leaves out is current, and the release is out after the owner's yes |
 | [x] | 72 | The usage guide gives a project that pins bats the rule that keeps its install working | 55 | none | `cargo nextest run -p dod --bins pins` | normal | A test fails when the guide's rule differs from the one in dod's own `mise.toml`. A project that follows the guide installs bats at its pinned checksum with the first two requests to github.com lost |
 | [x] | 73 | Files counts a long Rust file under any name that Rust takes it in by | 6, 53, 58 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 34 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `#[path]`, a manifest's `path` or `include!` brings it into the build, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file |
+| [x] | 74 | The comment on a pull request reads clearly, there and in a mail | 16, 24 | none | `cargo nextest run -p dod --test int_comment_step --test int_two_judges`, `e2e join` | independent | `dod show comment` prints the last report as Markdown: whether the change passed, what to fix, the next step and seven lines that hold each rule once. It reads Passed exactly when the gate passes, and tells each issue. A system with no result is named with the reason that GitHub's record of the run gives. No words of a change become a mention, a link or HTML. A new comment stands there, and is mailed, only when the answer changes between passed, to fix and not finished. dod's own pull request shows one comment for both judges, and names the last release where it alone refuses |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -191,6 +192,8 @@ flowchart TB
   p5 --> p54
   p23 --> p59[59 Rust function length]
   p4 --> p59
+  p16 --> p74[74 Readable comment]
+  p24 --> p74
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -255,7 +258,7 @@ flowchart TB
 | RPT-7 | 3, 4 |
 | RPT-2 | 19, 37, 61 |
 | RPT-3 | 19, 37 |
-| RPT-5 | 3, 16 |
+| RPT-5 | 3, 16, 74 |
 | RPT-9 | 3, 23, 36, 37, 64, 71 |
 | SKL-1 | 20, 37, 61, 64, 71 |
 | SKL-2 to SKL-4 | 20, 37, 64, 71 |
@@ -306,5 +309,5 @@ flowchart TB
 Every requirement of section 6 is part of the first version but MRG-4 to MRG-6, which join with Swift and private projects, and WRK-1 to WRK-7, which are work support. None is marked.
 These two come from the design alone, and cutting one changes the design in a pull request with documents alone.
 
-- ~ The comment on the pull request that dod keeps up to date. The job's summary holds the same report.
+- ~ The comment on the pull request that dod keeps up to date. The page of the run holds the whole report.
 - ~ Binaries for systems that neither dod nor roj runs on. The design lists four.

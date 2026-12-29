@@ -39,7 +39,7 @@ fn run_8_no_option_gets_past_the_gate() {
             2,
             "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
              dod join [--json <file>] <folder or file>..., dod release <tag>, \
-             dod show [<number, rule, file, noted, rules, handover or all>], \
+             dod show [<number, rule, file, noted, rules, handover, comment or all>], \
              dod prop [--bytes] <file or folder>..., dod block, or dod --version",
         );
     }
@@ -63,6 +63,11 @@ const ANSWERS: &[(&[&str], i32, &str)] = &[
     (&["show", "noted"], 0, "AGENTS.md names no gate"),
     (&["show", "rules"], 0, "✗ format"),
     (&["show", "handover"], 0, FAULT),
+    (
+        &["show", "comment"],
+        0,
+        "### ❌ 1 to fix: a file is not formatted",
+    ),
     (&["show", "all"], 0, FAULT),
     (&["join", "<result>"], 1, FAULT),
     (&["join", "--json", "<json>", "<result>"], 1, FAULT),

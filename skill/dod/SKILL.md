@@ -165,7 +165,7 @@ Tell the owner when one of these is at stake in the change, since a `pass` says 
 | `dod report [--json <file>]` | Judges the project the same way, and always ends with 0 |
 | `dod join [--json <file>] <folder or file>...` | Gives one answer for the results of several systems |
 | `dod release <tag>` | Judges the checked-out commit as the release of that tag |
-| `dod show [<number, rule, file, noted, rules, handover or all>]` | Opens a part of the last report. It judges nothing |
+| `dod show [<number, rule, file, noted, rules, handover, comment or all>]` | Opens a part of the last report. It judges nothing |
 | `dod prop [--bytes] <file or folder>...` | Runs property or fuzz tests that are scripts |
 | `dod block` | Prints the standard's block for `AGENTS.md` |
 | `dod --version` | Prints the version of dod |
