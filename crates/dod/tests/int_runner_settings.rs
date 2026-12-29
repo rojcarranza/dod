@@ -7,14 +7,14 @@ mod common;
 mod gate;
 mod json;
 mod layers;
+mod links;
 mod tested;
-
-use std::os::unix::fs::symlink;
 
 use common::*;
 use gate::gate;
 use json::{check_of, with_json};
 use layers::{layer, row, table};
+use links::link;
 use serde_json::{Value, json};
 use tested::{DOUBLE, pins, tested};
 
@@ -28,16 +28,6 @@ fn with_test(body: &str) -> String {
     format!(
         "{DOUBLE}\n#[cfg(test)]\nmod more {{\n    #[test]\n    fn holds() {{\n        {body}\n    }}\n}}\n"
     )
-}
-
-/// Adds links to the change, each from its own name to the place it leads to.
-fn link(sample: &Sample, links: &[(&str, &str)]) {
-    for (from, to) in links {
-        let from = sample.root.join(from);
-        std::fs::create_dir_all(from.parent().unwrap()).unwrap();
-        symlink(to, from).unwrap();
-    }
-    sample.commit(&[]);
 }
 
 /// What the report lists of the settings of the runners, which stands under the first layer.
