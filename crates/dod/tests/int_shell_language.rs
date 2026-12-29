@@ -245,6 +245,24 @@ fn r15_the_whole_analysis_by_shellcheck_is_no_exception() {
     );
 }
 
+// Row 33 with a quote that never ends: shellcheck then reads nothing of the script, so there is
+// nothing to mark, and the change is refused for that.
+#[test]
+fn r15_a_directive_that_shellcheck_cannot_read_leaves_lint_not_run() {
+    let open = looks("#!/bin/sh\n# shellcheck extended-analysis='false");
+    let main = [(".tool-versions", &*shell_pins())];
+    let report = first("open-quote", &main, &[("open", &open)]);
+    assert_eq!(
+        under(&report, "exceptions"),
+        ["pass: silenced checks: 0"],
+        "{report:#}"
+    );
+    let mut checks = report["checks"].as_array().unwrap().iter();
+    let lint = checks.find(|check| check["rule"] == "lint" && check["tool"] == "shellcheck");
+    let lint = lint.unwrap();
+    assert_eq!(lint["result"], "not run", "{lint:#}");
+}
+
 // Found with row 33: a key right behind a quoted value, or after a quote inside one, silenced its
 // check unseen.
 #[test]
