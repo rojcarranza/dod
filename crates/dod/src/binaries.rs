@@ -69,6 +69,7 @@ const EXTENSIONS: &[&str] = &[
     "wasm",
     "whl",
     "xpi",
+    "zwc",
 ];
 
 /// What kind of built file this is, or `None` for one that people write.

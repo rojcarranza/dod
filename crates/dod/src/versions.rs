@@ -87,7 +87,7 @@ pub fn first(text: &str) -> Option<&str> {
 
 /// A package that gives a version of its own, and the place that gives it.
 pub struct Package {
-    name: String,
+    pub name: String,
     place: String,
 }
 

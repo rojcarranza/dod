@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Output;
+use std::process::{Command, Output};
 
 use dod_core::{Finding, ToolRun, is_rust};
 use serde::Deserialize;
@@ -53,11 +53,18 @@ impl Package {
     }
 
     pub fn has_library(&self) -> bool {
-        const LIBRARY: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
-        let kinds = self.targets.iter().flat_map(|target| &target.kind);
-        kinds
-            .into_iter()
-            .any(|kind| LIBRARY.contains(&kind.as_str()))
+        const OTHER: [&str; 3] = ["dylib", "cdylib", "staticlib"];
+        self.may_have_examples() || self.is_any(&OTHER)
+    }
+
+    /// Whether it has a library that Rust code can use, whose documentation cargo tests.
+    pub fn may_have_examples(&self) -> bool {
+        self.is_any(&["lib", "rlib", "proc-macro"])
+    }
+
+    fn is_any(&self, kinds: &[&str]) -> bool {
+        let mut own = self.targets.iter().flat_map(|target| &target.kind);
+        own.any(|kind| kinds.contains(&kind.as_str()))
     }
 
     pub fn is_published(&self) -> bool {
@@ -155,9 +162,7 @@ pub fn run(toolchain: &Toolchain, tree: &Tree, tool: Tool) -> Ran {
     }
     let mut seen = HashSet::new();
     for (number, workspace) in workspaces.into_keys().enumerate() {
-        // Two workspaces may each hold a package of one name, which cargo would take for one.
-        let target = tree.target().join(number.to_string());
-        match start(toolchain, &workspace, &target, tool) {
+        match start(toolchain, tree, number, &workspace, tool) {
             Ok(out) => {
                 read(&out, tree, &workspace, &mut ran, &mut seen);
                 if let Tool::Clippy(_) = tool {
@@ -182,7 +187,7 @@ pub fn run(toolchain: &Toolchain, tree: &Tree, tool: Tool) -> Ran {
 
 /// The folder and the packages of each workspace, so that a manifest outside the first one is built
 /// too. What could not be read is in the text beside them.
-fn workspaces(toolchain: &Toolchain, tree: &Tree) -> (BTreeMap<PathBuf, Vec<Package>>, String) {
+pub fn workspaces(toolchain: &Toolchain, tree: &Tree) -> (BTreeMap<PathBuf, Vec<Package>>, String) {
     let mut manifests: Vec<PathBuf> = tree
         .tracked
         .iter()
@@ -231,10 +236,24 @@ pub fn packages(toolchain: &Toolchain, tree: &Tree) -> (Vec<Package>, String) {
     (workspaces.into_values().flatten().collect(), failed)
 }
 
+/// Has cargo build in this workspace's own folder, with the versions of its `Cargo.lock`.
+pub fn place(command: &mut Command, tree: &Tree, number: usize, workspace: &Path) {
+    // Two workspaces may each hold a package of one name, which cargo would take for one.
+    let target = tree.target().join(number.to_string());
+    command
+        .env("CARGO_TARGET_DIR", &target)
+        // The project may name a folder of its own for what is not the end result.
+        .env("CARGO_BUILD_BUILD_DIR", &target);
+    if workspace.join("Cargo.lock").is_file() {
+        command.arg("--locked");
+    }
+}
+
 fn start(
     toolchain: &Toolchain,
+    tree: &Tree,
+    number: usize,
     workspace: &Path,
-    target: &Path,
     tool: Tool,
 ) -> std::io::Result<Output> {
     let mut command = match tool {
@@ -255,14 +274,8 @@ fn start(
             command
         }
     };
-    command
-        .env("CARGO_TARGET_DIR", target)
-        // The project may name a folder of its own for what is not the end result.
-        .env("CARGO_BUILD_BUILD_DIR", target)
-        .args(["--workspace", "--message-format=json"]);
-    if workspace.join("Cargo.lock").is_file() {
-        command.arg("--locked");
-    }
+    command.args(["--workspace", "--message-format=json"]);
+    place(&mut command, tree, number, workspace);
     if let Tool::Clippy(strict) = tool {
         // A lint that is denied would stop the packages that need the one it stands in. The last
         // flag wins, so a `[lints]` table that allows `warnings` does not turn everything off,
@@ -296,8 +309,7 @@ pub fn programs(toolchain: &Toolchain, tree: &Tree) -> Result<Vec<Program>, Stri
         if !packages.iter().any(Package::has_program) {
             continue;
         }
-        let target = tree.target().join(number.to_string());
-        let out = start(toolchain, &workspace, &target, Tool::Build)
+        let out = start(toolchain, tree, number, &workspace, Tool::Build)
             .map_err(|why| format!("cargo did not start: {why}"))?;
         if !out.status.success() {
             return Err(errors(&out));
@@ -426,7 +438,7 @@ fn read(
 
 /// The code that the compiler shows and what it says beside it, without the lines that the issue
 /// gives by itself and those on where a lint was turned on.
-fn excerpt(rendered: &str) -> String {
+pub fn excerpt(rendered: &str) -> String {
     const LEFT_OUT: [&str; 4] = [
         "= help: for further information visit",
         "= note: `#[",

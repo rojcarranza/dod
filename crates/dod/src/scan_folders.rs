@@ -1,6 +1,9 @@
 //! Folders of plain files for a tool that reads a disk: each content the change wrote, under the
 //! name the project gives it. Two contents of one file cannot share a folder, so each further one
 //! goes in the next folder.
+//!
+//! A tool that goes by the name may take a text file for something else. Such a file gets another
+//! name in a second set of folders, and is still known by its own.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{ErrorKind, Write};
@@ -19,6 +22,7 @@ pub struct ScanFolder {
     /// Each file and folder by its name in small letters, since macOS takes `A` for `a`. The
     /// value is the name as written, and whether it is a folder.
     taken: HashMap<String, (String, bool)>,
+    /// Each file by the name it has here.
     files: HashMap<String, File>,
 }
 
@@ -31,11 +35,23 @@ impl ScanFolders {
         }
     }
 
+    /// Folders with nothing in them yet, beside these and all others like them.
+    pub fn beside(&self) -> Self {
+        let mut roots = (0..).map(|number| self.root.with_extension(number.to_string()));
+        let root = roots.find(|root| !root.exists());
+        Self::new(root.expect("a free name"))
+    }
+
     pub fn holds(&self, file: &File) -> bool {
         self.held.contains(file)
     }
 
     pub fn add(&mut self, file: &File, content: &[u8]) -> Result<(), String> {
+        self.add_as(&file.name, file, content)
+    }
+
+    /// Adds a file under another name than its own.
+    pub fn add_as(&mut self, name: &str, file: &File, content: &[u8]) -> Result<(), String> {
         if !self.held.insert(file.clone()) {
             return Ok(());
         }
@@ -47,7 +63,7 @@ impl ScanFolders {
                     files: HashMap::new(),
                 });
             }
-            if self.folders[next].take(file, content)? {
+            if self.folders[next].take(name, file, content)? {
                 break;
             }
         }
@@ -61,10 +77,9 @@ impl ScanFolders {
 
 impl ScanFolder {
     /// Writes the file, or gives false when its name is taken here.
-    fn take(&mut self, file: &File, content: &[u8]) -> Result<bool, String> {
-        let name = &file.name;
+    fn take(&mut self, name: &str, file: &File, content: &[u8]) -> Result<bool, String> {
         let folders = name.match_indices('/').map(|(end, _)| (&name[..end], true));
-        let parts: Vec<(&str, bool)> = folders.chain([(name.as_str(), false)]).collect();
+        let parts: Vec<(&str, bool)> = folders.chain([(name, false)]).collect();
         let is_free = |(part, is_folder): &(&str, bool)| match self.taken.get(&part.to_lowercase())
         {
             None => true,
@@ -77,12 +92,17 @@ impl ScanFolder {
             let taken = (part.to_string(), is_folder);
             self.taken.insert(part.to_lowercase(), taken);
         }
-        self.files.insert(name.clone(), file.clone());
+        self.files.insert(name.into(), file.clone());
         Ok(true)
     }
 
-    pub fn file(&self, name: &str) -> Option<&File> {
-        self.files.get(name)
+    /// The file that a path of the scanner leads to, its name here, and where in it. What stands
+    /// in an archive is named by the archive, a `!` and its name there.
+    pub fn file<'a>(&self, path: &'a str) -> Option<(&File, &'a str, &'a str)> {
+        let ends = path.match_indices('!').map(|(end, _)| end);
+        std::iter::once(path.len())
+            .chain(ends)
+            .find_map(|end| Some((self.files.get(&path[..end])?, &path[..end], &path[end..])))
     }
 
     /// The files and folders at its top, in the order of their names.

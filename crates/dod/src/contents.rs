@@ -22,6 +22,8 @@ pub enum Content {
 pub struct File {
     pub name: String,
     pub content: Content,
+    /// Whether it is a link, whose content is the path that it holds.
+    pub is_link: bool,
 }
 
 pub struct Main {
@@ -70,6 +72,7 @@ pub fn moved(renames: BTreeMap<String, String>) -> BTreeMap<String, String> {
 
 /// A submodule is a commit of another project, whose files Git does not track here.
 const SUBMODULE: &str = "160000";
+const LINK: &str = "120000";
 
 /// The tracked files as they are, each by what Git holds unless it is edited, and then what is
 /// staged for those that are.
@@ -97,24 +100,24 @@ fn present(project: &Project) -> Result<(Vec<File>, Vec<File>), String> {
         if mode == Some(SUBMODULE) || files.last().is_some_and(|last| last.name == name) {
             continue;
         }
-        let held = Content::Blob(blob.into());
-        let content = if edited.contains(name) {
-            staged.push(File {
-                name: name.into(),
-                content: held,
-            });
-            let kind = project.root.join(name).symlink_metadata();
-            if !kind.is_ok_and(|kind| kind.is_file() || kind.is_symlink()) {
-                continue;
-            }
-            Content::Edited
-        } else {
-            held
-        };
-        files.push(File {
+        let held = File {
             name: name.into(),
-            content,
-        });
+            content: Content::Blob(blob.into()),
+            is_link: mode == Some(LINK),
+        };
+        if !edited.contains(name) {
+            files.push(held);
+            continue;
+        }
+        staged.push(held);
+        let kind = project.root.join(name).symlink_metadata();
+        if let Some(kind) = kind.ok().filter(|kind| kind.is_file() || kind.is_symlink()) {
+            files.push(File {
+                name: name.into(),
+                content: Content::Edited,
+                is_link: kind.is_symlink(),
+            });
+        }
     }
     Ok((files, staged))
 }
@@ -135,6 +138,7 @@ fn committed(project: &Project, commit: &str) -> Result<Vec<File>, String> {
             files.push(File {
                 name: name.into(),
                 content: Content::Blob(blob.into()),
+                is_link: mode == LINK,
             });
         }
     }
@@ -239,6 +243,7 @@ fn written(project: &Project, commits: &[&str]) -> Result<Vec<Written>, String> 
             all.last_mut().ok_or(unread)?.files.push(File {
                 name: name.into(),
                 content: Content::Blob((*blob).into()),
+                is_link: *mode == LINK,
             });
         }
     }

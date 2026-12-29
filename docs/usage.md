@@ -443,7 +443,7 @@ Then commit it, and start it by its name:
 
 ## How dod judges
 
-- Rust is judged with rustfmt, clippy and `cargo check`. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types.
+- Rust is judged with rustfmt, clippy and `cargo check`, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types.
 - Files and secrets cover every tracked file. A code file over 1,000 lines, a built binary or a secret refuses.
 - Lint, files and secrets are judged beside main: what main has too is listed, and what is new refuses. Format and types cover the whole project. [Settings](design/checks.md#settings) says how main's settings count.
 - dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do.

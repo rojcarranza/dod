@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use dod_core::{Finding, Version};
 use sha2::{Digest, Sha256};
 
-use crate::betterleaks::{Raw, Scanner};
+use crate::betterleaks::{Raw, Scanner, path_in, plain_name};
 use crate::contents::{Contents, File, History, Main, Written, moved};
 use crate::files::{At, Project};
 use crate::hidden::Hidden;
@@ -46,14 +46,10 @@ impl Secret {
     /// The file it stands in, the secret, and all that the file holds.
     fn of(raw: &Raw, folder: &ScanFolder) -> Result<(File, Self, Vec<u8>), String> {
         let path = &raw.location.path;
-        // What stands in an archive is named by the archive, a `!` and its name there.
-        let ends = path.match_indices('!').map(|(end, _)| end);
-        let (file, within) = std::iter::once(path.len())
-            .chain(ends)
-            .find_map(|end| Some((folder.file(&path[..end])?, &path[end..])))
+        let (file, name, within) = folder
+            .file(path)
             .ok_or_else(|| format!("betterleaks names {path}, which dod did not give it"))?;
-        let content = std::fs::read(folder.path.join(&file.name))
-            .map_err(|why| format!("{} cannot be read: {why}", file.name))?;
+        let content = read(folder, name, file)?;
         let (start, end) = (raw.location.start_line, raw.location.end_line);
         let line = if !within.is_empty() {
             format!("{within}\n{}", raw.matched.full)
@@ -83,6 +79,32 @@ impl Secret {
     }
 }
 
+fn read(folder: &ScanFolder, name: &str, file: &File) -> Result<Vec<u8>, String> {
+    std::fs::read(folder.path.join(name))
+        .map_err(|why| format!("{} cannot be read: {why}", file.name))
+}
+
+/// What the scanner found in one folder, file by file.
+fn secrets(
+    mut found: Vec<Raw>,
+    folder: &ScanFolder,
+    hidden: &mut Hidden,
+) -> Result<HashMap<File, Vec<Secret>>, String> {
+    // It works on many files at once, and prints in the order they end.
+    found.sort_by(|a, b| a.order().cmp(&b.order()));
+    let mut secrets: HashMap<File, Vec<Secret>> = HashMap::new();
+    for raw in &found {
+        let (file, secret, content) = Secret::of(raw, folder)?;
+        hidden.add(&raw.matched.value);
+        let of_file = secrets.entry(file).or_default();
+        if of_file.is_empty() {
+            hidden.add_words(&String::from_utf8_lossy(&content));
+        }
+        of_file.push(secret);
+    }
+    Ok(secrets)
+}
+
 /// What the scanner found under one side's settings.
 pub struct Run {
     found: HashMap<File, Vec<Secret>>,
@@ -101,20 +123,41 @@ impl Run {
             found: HashMap::new(),
             unread: BTreeSet::new(),
         };
+        let mut scan = |folder: &ScanFolder| {
+            let scan = scanner.scan(&folder.path, &folder.tops(), config)?;
+            Ok::<_, String>((secrets(scan.found, folder, hidden)?, scan.unread))
+        };
+        // It takes a file for an archive by its name too, and then reads nothing of a text file.
+        let mut plain = folders.beside();
+        let mut unopened: HashMap<File, Vec<String>> = HashMap::new();
         for folder in folders.iter() {
-            let mut scan = scanner.scan(&folder.path, &folder.tops(), config)?;
-            // It works on many files at once, and prints in the order they end.
-            scan.found.sort_by(|a, b| a.order().cmp(&b.order()));
-            for raw in &scan.found {
-                let (file, secret, content) = Secret::of(raw, folder)?;
-                hidden.add(&raw.matched.value);
-                let found = run.found.entry(file).or_default();
-                if found.is_empty() {
-                    hidden.add_words(&String::from_utf8_lossy(&content));
-                }
-                found.push(secret);
+            let (found, log) = scan(folder)?;
+            run.found.extend(found);
+            for line in log {
+                let path = path_in(&line).unwrap_or_default();
+                let Some((file, name, _)) = folder.file(&path) else {
+                    run.unread.insert(line);
+                    continue;
+                };
+                plain.add_as(&plain_name(name), file, &read(folder, name, file)?)?;
+                unopened.entry(file.clone()).or_default().push(line);
             }
-            run.unread.extend(scan.unread);
+        }
+        for folder in plain.iter() {
+            let (mut found, log) = scan(folder)?;
+            for line in log {
+                let path = path_in(&line).unwrap_or_default();
+                let Some((file, ..)) = folder.file(&path) else {
+                    run.unread.insert(line);
+                    continue;
+                };
+                // The content is an archive's as well, which the first look read as far as it goes.
+                found.remove(file);
+                run.unread.extend(unopened[file].iter().cloned());
+            }
+            for (file, secrets) in found {
+                run.found.entry(file).or_default().extend(secrets);
+            }
         }
         Ok(run)
     }
