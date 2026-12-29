@@ -22,7 +22,7 @@ Met when: in each layer the gate runs, at least one test ran and passed and none
 ### Honest tests
 
 Asks: No test is focused or retried, and each skip or expected failure names its reason, an issue and an end date.
-Met when: the tests and their settings hold no focus marker, no retry and no bare skip, and no end date has passed. Listed, and not refused: a test that checks nothing, a fixed sleep and a unit test that starts a program.
+Met when: the tests and their settings hold no focus marker, no retry and no bare skip, and no end date has passed. Listed, and not refused: a test that checks nothing, a test of main that now passes when it panics, a fixed sleep and a unit test that starts a program.
 
 ### Fixes bring tests
 

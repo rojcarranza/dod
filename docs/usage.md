@@ -313,6 +313,7 @@ fn reads_a_pipe() {
 - The end date lies at most 180 days after the commit of main that dod judges against. dod compares it with that commit and never with today.
 - Once the end date has passed, every change refuses until the exception is gone or has a new date.
 - A skip needs a condition and a reason too, so a bare `#[ignore]` or `skip` refuses.
+- In Shell, a function of your own named `skip` is no skip where the script defines it, or loads the file that does, before the call.
 - A focus marker or a retry setting always refuses.
 - What main had before is listed, and refuses only once its end date has passed.
 

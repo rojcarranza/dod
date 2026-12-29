@@ -25,6 +25,11 @@ pub struct Function {
     /// Its whole code without comments, which tells whether a change edits it.
     pub code: String,
     pub is_test: bool,
+    /// The macro that may leave it out of the build, where it would be a test without that. It is
+    /// then none.
+    pub left_out_by: Option<String>,
+    /// Whether it passes when it panics.
+    pub should_panic: bool,
     /// Whether only tests are built with it.
     pub is_for_tests: bool,
     /// Whether it fails by itself when something is wrong.
@@ -46,9 +51,40 @@ impl Function {
     }
 }
 
+/// What gives `skip` another meaning in a Shell script than that of bats.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Brought {
+    /// A function of that name.
+    Skip,
+    /// A file that may hold one.
+    File(Loaded),
+}
+
+/// A file that a Shell script takes in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loaded {
+    /// Its path, or the end of it that stands after a variable.
+    pub path: String,
+    pub is_whole: bool,
+    /// Whether `load` of bats finds it, which looks beside the test and may add `.bash`.
+    pub is_by_bats: bool,
+}
+
+/// How a Shell script comes by the meaning of `skip`.
+#[derive(Clone, Debug, Default)]
+pub struct Meanings {
+    /// What surely gave it another one before each skip of the source, by the skip's place there.
+    pub of_skips: Vec<Vec<Brought>>,
+    /// What surely gives it another one in whatever takes the script in, or in the tests of a file.
+    pub after: Vec<Brought>,
+    /// Each file it may take in. `None` stands for one whose name only a run tells.
+    pub loads: Vec<Option<Loaded>>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Source {
     pub skips: Vec<Place>,
+    pub meanings: Meanings,
     pub silenced: Vec<Place>,
     pub focus: Vec<Place>,
     pub retries: Vec<Place>,

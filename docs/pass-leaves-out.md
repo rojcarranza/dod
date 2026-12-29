@@ -113,7 +113,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, since clippy counts no line after that |
 | Lint | A Rust closure of over 100 lines outside every function, such as the value of a `static` |
 | Lint, exceptions | A `# shellcheck shell=bash` in a script that `sh` runs, which keeps every finding about `sh` from being reported. It is not listed |
-| Lint, exceptions | An `allow` that a macro of the project is handed and puts on an item, or one written `r#allow`. Neither is listed |
+| Lint, exceptions | An `allow` that is put on an item by a procedural macro or by a macro of another crate. It is not listed. dod follows only the `macro_rules!` of the project ([sample](../crates/dod/tests/int_hidden_marks.rs): `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts`) |
 | Lint | A longer version of a function that was over 100 lines on main. It is listed |
 | Lint, types | Code behind a feature that is off, or behind a `cfg` for another system or for a release build |
 | Lint, types | A Rust file that no build reads. It is listed |
@@ -158,7 +158,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A test that no layer's command chooses. A property or fuzz script that loses its `#!` line is one, and is not listed |
 | Tests run | A test that nextest's `default-filter` leaves out, where `.config` is a link to the folder with the settings. It is not listed |
 | Tests run | A test that fails only in a debug build, where the layer's command says `--release`. It is not listed |
-| Tests run, exceptions | A test inside a macro that drops what it is given. It is not listed as deleted |
+| Tests run, exceptions | A test inside a macro of the project that drops what it is given. It is listed as deleted ([sample](../crates/dod/tests/int_hidden_marks.rs): `exceptions_list_a_test_that_a_macro_leaves_out`) |
+| Tests run, exceptions | A test that a macro drops where dod cannot tell: a procedural macro, a macro of another crate, or one that is handed the condition of its `cfg`, such as `any()`. It is not listed |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
 | Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
 | Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try. No input of a fuzz test is chosen by which code the ones before it reached |
@@ -183,10 +184,9 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A test that the change breaks, or a config that TLC cannot read or that gives another verdict, while the layer waits for the merge. Only the run on main finds it |
 | Tests run | A test that is skipped while others of its layer run. Honest tests judges the skip |
 | Honest tests | A skip whose condition always holds in a way dod does not see, such as a variable that is always set or a system that nobody builds for |
-| Honest tests | A skip written `r#ignore`, or one that a macro of the project is handed and puts on the test |
-| Honest tests | A test that fails, under `#[should_panic]`. dod takes that for what the test checks |
-| Honest tests | A skip in a helper of bats tests, where a script of the project has a function named `skip` |
-| Honest tests | A bats test that is retried by a quoted `export "BATS_TEST_RETRIES=2"` |
+| Honest tests | A skip that a procedural macro puts on the test. dod reads `r#ignore`, and what a `macro_rules!` of the project does with the word ([samples](../crates/dod/tests/int_hidden_marks.rs): `r15_a_raw_word_skips_and_silences_like_a_plain_one`, `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts`) |
+| Honest tests | A test that fails, under `#[should_panic]`. dod takes that for what the test checks. A test of main that the change marks so is listed ([sample](../crates/dod/tests/int_hidden_marks.rs): `honest_tests_list_a_test_of_main_that_now_has_to_panic`), and a new one is not |
+| Honest tests | A skip or a retry of bats in words that only a run puts together, such as `$how` or `eval`. dod reads the words that stand there ([samples](../crates/dod/tests/int_hidden_marks.rs): `honest_tests_refuse_a_skip_beside_an_unrelated_function_of_that_name`, `honest_tests_refuse_a_retry_in_any_words`) |
 | Honest tests | A test that a `cfg` for another system or a feature leaves out. Its lines count as untested when the change edits them |
 | Honest tests | A test that returns early when it runs, or a bats test skipped by a value for `BATS_TEST_SKIPPED` |
 | Honest tests | A skip or a retry that a macro of another crate knows by a name of its own, such as `ignore` inside `#[test_case]` |

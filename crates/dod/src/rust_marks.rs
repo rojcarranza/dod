@@ -5,12 +5,19 @@
 use proc_macro2::{Delimiter, TokenTree};
 
 use crate::marks::{Function, Source};
-use crate::rust_attributes::{self, Attribute, Truth, is_group, is_sign, is_word, listed, words};
+use crate::rust_attributes::{
+    self, Attribute, Truth, Under, is_group, is_sign, is_word, listed, words,
+};
 use crate::rust_lines;
+use crate::rust_macros::{self, Macros};
 
-pub fn read(text: &str) -> Result<Source, String> {
-    let mut reader = Reader::default();
+/// `macros` are those of every file beside it.
+pub fn read(text: &str, macros: &Macros) -> Result<Source, String> {
     let tokens: Vec<TokenTree> = rust_lines::tokens(text)?.into_iter().collect();
+    let mut reader = Reader {
+        source: Source::default(),
+        macros: macros.within(&tokens),
+    };
     reader.items(&tokens, &At::default());
     Ok(reader.source)
 }
@@ -24,11 +31,22 @@ struct At {
     is_in_loop: bool,
     /// The function whose body they stand in, by its place in the source's list.
     function: Option<usize>,
+    /// The macro that is given them, where it puts them into an attribute.
+    handed: Option<Handed>,
+    /// The macro that may leave them out of the build.
+    left_out_by: Option<String>,
 }
 
-#[derive(Default)]
+#[derive(Clone)]
+struct Handed {
+    to: String,
+    /// What stands around that attribute.
+    under: Under,
+}
+
 struct Reader {
     source: Source,
+    macros: Macros,
 }
 
 impl Reader {
@@ -40,7 +58,8 @@ impl Reader {
         let mut is_loop = false;
         let mut place = 0;
         while place < tokens.len() {
-            if let Some((more, next)) = rust_attributes::at(tokens, place) {
+            let found = rust_attributes::at(tokens, place).or_else(|| handed(tokens, place, at));
+            if let Some((more, next)) = found {
                 let (inner, outer): (Vec<_>, _) = more.into_iter().partition(|one| one.is_inner);
                 self.exceptions(&inner, &tokens[next..], at);
                 attributes.extend(outer);
@@ -70,15 +89,17 @@ impl Reader {
                     let mut within = at.clone();
                     within.path.push(name.to_string());
                     within.is_for_tests |= on_item.iter().any(Attribute::is_for_tests);
+                    within.handed = None;
                     self.items(&listed(body), &within);
                     place += 3;
                     continue;
                 }
                 [TokenTree::Group(group), ..] => {
                     let is_block = group.delimiter() == Delimiter::Brace;
-                    let mut within = at.clone();
+                    let given = listed(group);
+                    let mut within = self.given(&tokens[..place], &given, is_block, at);
                     within.is_in_loop |= is_block && std::mem::take(&mut is_loop);
-                    self.items(&listed(group), &within);
+                    self.items(&given, &within);
                 }
                 _ => {
                     is_loop |= at.function.is_some() && starts_loop(&tokens[..place], rest);
@@ -87,6 +108,34 @@ impl Reader {
             }
             place += 1;
         }
+        // Those that a macro is handed after the item.
+        if !is_noted {
+            self.exceptions(&attributes, &[], at);
+        }
+    }
+
+    /// What surrounds the tokens of a group, which may be those that a macro is given.
+    fn given(&self, before: &[TokenTree], given: &[TokenTree], is_block: bool, at: &At) -> At {
+        let mut within = at.clone();
+        if let Some(name) = rust_macros::called(before) {
+            let under = self.macros.places(&name, given);
+            within.handed = under.map(|under| Handed {
+                to: name.clone(),
+                under,
+            });
+            if self.macros.drops(&name, given) {
+                within.left_out_by = Some(name);
+            }
+        } else if let Some(name) = rust_macros::defined(before) {
+            within.handed = None;
+            if !self.macros.is_called(&name) {
+                within.left_out_by = Some(name);
+            }
+        } else if is_block && rust_attributes::handed(given, 0).is_none() {
+            // The braces of code.
+            within.handed = None;
+        }
+        within
     }
 
     /// Reads a function, and says how many tokens it has.
@@ -110,7 +159,9 @@ impl Reader {
         let gives = tokens[..end]
             .windows(2)
             .any(|two| is_sign(&two[0], '-') && is_sign(&two[1], '>'));
-        let should_panic = attributes.iter().any(|one| one.path == "should_panic");
+        let should_panic = attributes
+            .iter()
+            .any(|one| one.path == "should_panic" && one.is_built());
         for one in attributes {
             let is_retry = is_test && ["retry", "flaky"].contains(&one.name());
             if is_retry || one.name() == "flaky_test" {
@@ -129,13 +180,16 @@ impl Reader {
         let mut within = at.clone();
         within.path.push(name);
         within.is_in_loop = false;
+        within.handed = None;
         within.function = Some(self.source.functions.len());
         self.source.functions.push(Function {
             path: within.path.clone(),
             at: tokens[0].span().start().line,
             code: code.join("\n"),
-            is_test,
+            is_test: is_test && at.left_out_by.is_none(),
+            left_out_by: at.left_out_by.clone().filter(|_| is_test),
             is_for_tests: is_test || is_for_tests || at.is_for_tests,
+            should_panic,
             checks: is_test && gives || should_panic,
             ..Function::default()
         });
@@ -213,8 +267,7 @@ impl Reader {
                 "allow" | "expect" => {
                     for lint in one.lints() {
                         let mut place = one.place(on.clone(), None);
-                        let sign = if one.is_inner { "#!" } else { "#" };
-                        place.what = format!("{sign}[{}({lint})]", one.path);
+                        place.what = one.shown(&format!("({lint})"));
                         self.source.silenced.push(place);
                     }
                 }
@@ -236,6 +289,16 @@ impl Reader {
     }
 }
 
+/// The attributes that start at a token of what such a macro is given.
+fn handed(tokens: &[TokenTree], place: usize, at: &At) -> Option<(Vec<Attribute>, usize)> {
+    let under = &at.handed.as_ref()?.under;
+    let (mut found, next) = rust_attributes::handed(tokens, place)?;
+    for one in &mut found {
+        one.under = one.under.take().or_else(|| under.clone());
+    }
+    Some((found, next))
+}
+
 /// What names an item: its first words, up to its brackets, its value or its end, and the modules
 /// around it.
 fn on(tokens: &[TokenTree], at: &At) -> String {
@@ -250,7 +313,10 @@ fn on(tokens: &[TokenTree], at: &At) -> String {
     };
     let end = tokens.iter().take_while(|token| !ends(token)).count();
     let item = match words(&tokens[..end]) {
-        item if item.is_empty() => "a block".into(),
+        item if item.is_empty() => match &at.handed {
+            Some(Handed { to, .. }) => format!("what `{to}!` writes"),
+            None => "a block".into(),
+        },
         item => item,
     };
     if at.path.is_empty() {
@@ -270,14 +336,10 @@ fn around(at: &At) -> String {
 
 /// Whether the attributes are of a test, or the item after them holds one.
 fn holds_test(attributes: &[Attribute], tokens: &[TokenTree], is_inner: bool) -> bool {
-    fn within(tokens: &[TokenTree]) -> bool {
-        let of = |place| rust_attributes::at(tokens, place);
-        let has_test = |(all, _): (Vec<Attribute>, usize)| all.iter().any(Attribute::is_test);
-        (0..tokens.len()).filter_map(of).any(has_test)
-            || tokens
-                .iter()
-                .any(|token| matches!(token, TokenTree::Group(group) if within(&listed(group))))
-    }
+    let within = |tokens: &[TokenTree]| {
+        let all = rust_attributes::all(tokens);
+        all.iter().any(Attribute::is_test)
+    };
     if is_inner {
         return within(tokens);
     }
