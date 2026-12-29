@@ -413,8 +413,14 @@ def modelTest (declared gave : Option Verdict) (states : Nat) : Test where
 /-- Whether the layer's tests count by the generated inputs that they ran on. -/
 def isGenerated (layer : Layer) : Bool := layer = .property || layer = .fuzz
 
+/-- The fewest generated inputs that a test of the layer counts by. -/
+def fewestInputs : Layer → Nat
+  | .property => 256
+  | .fuzz => 1
+  | _ => 0
+
 def isSound (layer : Layer) (test : Test) : Bool :=
-  test.passed && (!isGenerated layer || 0 < test.cases)
+  test.passed && fewestInputs layer ≤ test.cases
 
 /-- A model shows that it can fail only by a config that has to break a promise. -/
 def canFail (layer : Layer) (tests : List Test) : Bool :=

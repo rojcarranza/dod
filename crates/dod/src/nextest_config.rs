@@ -2,6 +2,8 @@
 //! count one that did not finish, and finds what would run a failed one again. The configuration of
 //! the project wins over the one dod passes.
 
+use std::collections::BTreeSet;
+
 use toml::{Table, Value};
 
 use crate::sides::{Tree, put};
@@ -11,11 +13,14 @@ const FILE: &str = ".config/nextest.toml";
 /// Returns what was taken out, for the report, and adds each setting that retries to `retries`,
 /// with its file.
 pub fn seal(tree: &Tree, retries: &mut Vec<(String, String)>) -> Result<Vec<String>, String> {
+    let folders = tree.folders();
+    let files = folders
+        .iter()
+        .map(|folder| tree.root.join(folder).join(FILE));
+    // A link may give one file more than one place.
+    let names: BTreeSet<String> = files.filter_map(|file| tree.real_name(&file)).collect();
     let mut dropped = Vec::new();
-    for name in &tree.tracked {
-        if !format!("/{name}").ends_with(&format!("/{FILE}")) {
-            continue;
-        }
+    for name in &names {
         // A file that is no TOML stays as it is, and nextest refuses it.
         let text = std::fs::read_to_string(tree.root.join(name)).unwrap_or_default();
         let Ok(mut table) = text.parse::<Table>() else {

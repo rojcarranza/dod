@@ -324,8 +324,11 @@ layer property c matches p0,p0 - - cargo nextest run --lib
 layer property c differs p0,p0 - - cargo nextest run --lib
 layer property c absent p0,p0 - - cargo nextest run --lib
 layer property c matches p256,p1 - - cargo nextest run --lib
+layer property c matches p256,p256 - - cargo nextest run --lib
 layer property c differs p256,p1 - - cargo nextest run --lib
+layer property c differs p256,p256 - - cargo nextest run --lib
 layer property c absent p256,p1 - - cargo nextest run --lib
+layer property c absent p256,p256 - - cargo nextest run --lib
 layer property c matches p0,f0 - - cargo nextest run --lib
 layer property c differs p0,f0 - - cargo nextest run --lib
 layer property c absent p0,f0 - - cargo nextest run --lib
@@ -342,37 +345,49 @@ layer property c matches f3,p0 - - cargo nextest run --lib
 layer property c differs f3,p0 - - cargo nextest run --lib
 layer property c absent f3,p0 - - cargo nextest run --lib
 layer property - matches p1 - - cargo nextest run --lib
+layer property - matches p256 - - cargo nextest run --lib
 layer property - matches p1 - -
+layer property - matches p256 - -
 layer property - matches - - - cargo nextest run --lib
 layer property - matches - - -
 layer property - matches ? - - cargo nextest run --lib
 layer property - matches ? - -
 layer property n matches p1 - - cargo nextest run --lib
+layer property n matches p256 - - cargo nextest run --lib
 layer property n matches p1 - -
+layer property n matches p256 - -
 layer property n matches - - - cargo nextest run --lib
 layer property n matches - - -
 layer property n matches ? - - cargo nextest run --lib
 layer property n matches ? - -
 layer property nn matches p1 - - cargo nextest run --lib
+layer property nn matches p256 - - cargo nextest run --lib
 layer property nn matches p1 - -
+layer property nn matches p256 - -
 layer property nn matches - - - cargo nextest run --lib
 layer property nn matches - - -
 layer property nn matches ? - - cargo nextest run --lib
 layer property nn matches ? - -
 layer property nc matches p1 - - cargo nextest run --lib
+layer property nc matches p256 - - cargo nextest run --lib
 layer property nc matches p1 - -
+layer property nc matches p256 - -
 layer property nc matches - - - cargo nextest run --lib
 layer property nc matches - - -
 layer property nc matches ? - - cargo nextest run --lib
 layer property nc matches ? - -
 layer property cn matches p1 - - cargo nextest run --lib
+layer property cn matches p256 - - cargo nextest run --lib
 layer property cn matches p1 - -
+layer property cn matches p256 - -
 layer property cn matches - - - cargo nextest run --lib
 layer property cn matches - - -
 layer property cn matches ? - - cargo nextest run --lib
 layer property cn matches ? - -
 layer property ccc matches p1 - - cargo nextest run --lib
+layer property ccc matches p256 - - cargo nextest run --lib
 layer property ccc matches p1 - -
+layer property ccc matches p256 - -
 layer property ccc matches - - - cargo nextest run --lib
 layer property ccc matches - - -
 layer property ccc matches ? - - cargo nextest run --lib
@@ -2308,8 +2323,40 @@ layer integration c matches p1 - - dod prop --bytes x
 layer integration c matches p1 - - dod prop --bytes
 layer integration c matches p1 - - cargo semver-checks
 layer property c matches p1 - - dod prop --bytes x
+layer property c matches p256 - - dod prop --bytes x
 layer property c matches p1 - - dod prop --bytes
+layer property c matches p256 - - dod prop --bytes
 layer property c matches p1 - - cargo semver-checks
+layer property c matches p256 - - cargo semver-checks
 layer end-to-end c matches p1 - - dod prop --bytes x
 layer end-to-end c matches p1 - - dod prop --bytes
 layer end-to-end c matches p1 - - cargo semver-checks
+layer property c matches p1 - - cargo nextest run --lib
+layer property c matches p255 - - cargo nextest run --lib
+layer property c matches p257 - - cargo nextest run --lib
+layer property c matches f255 - - cargo nextest run --lib
+layer property c matches p256,p255 - - cargo nextest run --lib
+layer property c matches p255,p256 - - cargo nextest run --lib
+layer property c matches p255! - - cargo nextest run --lib
+layer property c matches p1 - - dod prop tests
+layer property c matches p255 - - dod prop tests
+layer property c matches p257 - - dod prop tests
+layer property c matches f255 - - dod prop tests
+layer property c matches p256,p255 - - dod prop tests
+layer property c matches p255,p256 - - dod prop tests
+layer property c matches p256,p256 - - dod prop tests
+layer property c matches p255! - - dod prop tests
+layer fuzz c matches p255 - - cargo nextest run --test fuzz
+layer fuzz c matches p257 - - cargo nextest run --test fuzz
+layer fuzz c matches f255 - - cargo nextest run --test fuzz
+layer fuzz c matches p256,p255 - - cargo nextest run --test fuzz
+layer fuzz c matches p255,p256 - - cargo nextest run --test fuzz
+layer fuzz c matches p255! - - cargo nextest run --test fuzz
+layer unit c matches p1 - - cargo nextest run --lib
+layer unit c matches p255 - - cargo nextest run --lib
+layer unit c matches p257 - - cargo nextest run --lib
+layer unit c matches f255 - - cargo nextest run --lib
+layer unit c matches p256,p255 - - cargo nextest run --lib
+layer unit c matches p255,p256 - - cargo nextest run --lib
+layer unit c matches p256,p256 - - cargo nextest run --lib
+layer unit c matches p255! - - cargo nextest run --lib

@@ -508,6 +508,7 @@ impl Layers<'_> {
             Outcome::refused(status, fix, String::new())
         };
         outcome.listed.extend(self.needs.gone());
+        outcome.listed.extend(self.other_builds());
         if let (Some(sides), Some(_)) = (self.project.sides, self.project.toolchain) {
             let listed = sides.change.unfollowed.iter().map(|saw| Listed {
                 saw: saw.clone(),
@@ -519,6 +520,39 @@ impl Layers<'_> {
             waits,
             ..entry(Some(row.layer), outcome)
         }
+    }
+
+    /// The layers whose tests cargo builds with another profile than its debug ones, which stop a
+    /// test at an overflow and at a failed `debug_assert!`. A project may want that, so it refuses
+    /// nothing.
+    fn other_builds(&self) -> Vec<Listed> {
+        let profile = |command: &Command| match &command.selection {
+            Some(Selection::Nextest(chosen)) => chosen.profile().map(String::from),
+            _ => None,
+        };
+        let of_row = |row: &Row| {
+            let own = profile(row.command.as_ref().ok()?)?;
+            if ["dev", "test"].contains(&own.as_str()) {
+                return None;
+            }
+            let mains = self.mains_command(row.layer).and_then(profile);
+            let main = match &self.mains {
+                None => "",
+                Some(_) if mains.as_ref() == Some(&own) => ", as on main",
+                Some(_) => ", unlike on main",
+            };
+            Some(Listed {
+                saw: format!(
+                    "the {} layer builds its tests with cargo's `{own}` profile{main}, so one that \
+                     fails only in a debug build may pass",
+                    layer_table::name(row.layer)
+                ),
+                write: "take the profile out of the command, or see for yourself that its tests \
+                        pass in a debug build too"
+                    .into(),
+            })
+        };
+        self.rows.iter().filter_map(of_row).collect()
     }
 
     /// The kinds of test that the project does not need. The report names contract tests once,

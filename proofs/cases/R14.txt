@@ -1459,12 +1459,15 @@ asked some fuzz=sample::fuzz_double+doubles_any=f1 fuzz_double::doubles_any
 asked some fuzz=sample::fuzz_double+doubles_any=f1 x
 asked all fuzz=t+n=p0,property=t+n=p0 n
 asked all fuzz=t+n=p0,property=t+n=p1 n
+asked all fuzz=t+n=p0,property=t+n=p256 n
 asked all fuzz=t+n=p0,property=t+n=f1 n
 asked all fuzz=t+n=p1,property=t+n=p0 n
 asked all fuzz=t+n=p1,property=t+n=p1 n
+asked all fuzz=t+n=p1,property=t+n=p256 n
 asked all fuzz=t+n=p1,property=t+n=f1 n
 asked all fuzz=t+n=f1,property=t+n=p0 n
 asked all fuzz=t+n=f1,property=t+n=p1 n
+asked all fuzz=t+n=f1,property=t+n=p256 n
 asked all fuzz=t+n=f1,property=t+n=f1 n
 asked all smoke=t+n=p0,fuzz=t+n=p0 n
 asked all smoke=t+n=p0,fuzz=t+n=p1 n

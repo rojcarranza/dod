@@ -1,7 +1,7 @@
 //! What the report says of a test layer that ran: what a pass shows, and why a layer does not pass
 //! with what mends each point.
 
-use dod_core::{Language, Layer, Test, UNIT_MILLISECONDS, is_generated};
+use dod_core::{Language, Layer, UNIT_MILLISECONDS, fewest_inputs, is_generated};
 
 use crate::issues::Issue;
 use crate::layer_table::Command;
@@ -33,11 +33,14 @@ pub fn failed(ran: &Ran) -> Vec<&str> {
     failed.map(|(name, _)| name.as_str()).collect()
 }
 
-/// The property or fuzz tests that passed with no input.
-pub fn untried(layer: Layer, ran: &Ran) -> Vec<&str> {
-    let is_empty = |test: &Test| is_generated(layer) && test.passed && test.cases == 0;
-    let untried = ran.tests.iter().filter(|(_, test)| is_empty(test));
-    untried.map(|(name, _)| name.as_str()).collect()
+/// The property or fuzz tests that passed on fewer inputs than their layer asks for, each with how
+/// many those were.
+pub fn untried(layer: Layer, ran: &Ran) -> Vec<(&str, usize)> {
+    let tests = ran.tests.iter();
+    let untried = tests.filter(|(_, test)| test.passed && test.cases < fewest_inputs(layer));
+    untried
+        .map(|(name, test)| (name.as_str(), test.cases))
+        .collect()
 }
 
 /// What a run of the unit tests with no program on their search path shows.
@@ -121,7 +124,7 @@ impl Faults {
                 "add a test that the command finds",
             );
         }
-        let (failed, untried) = (failed(ran), untried(layer, ran));
+        let failed = failed(ran);
         if !failed.is_empty() {
             let (saw, each, write) = match layer {
                 Layer::Model => (
@@ -151,7 +154,10 @@ impl Faults {
         if layer == Layer::Model && !ran.tests.is_empty() && !must_fail {
             self.none_breaks();
         }
-        if !untried.is_empty() {
+        let (few, none): (Vec<_>, Vec<_>) = untried(layer, ran)
+            .into_iter()
+            .partition(|(_, inputs)| *inputs > 0);
+        if !none.is_empty() {
             let write = match command.selection.as_ref().and_then(Selection::language) {
                 _ if layer == Layer::Fuzz => {
                     "use bolero's `check!` for them, or move them to another layer"
@@ -161,17 +167,43 @@ impl Faults {
                 }
                 _ => "use proptest's `proptest!` for them, or move them to another layer",
             };
+            let names: Vec<&str> = none.iter().map(|(name, _)| *name).collect();
             self.add(
-                &format!("tests that ran no generated input: {}", untried.join(", ")),
+                &format!("tests that ran no generated input: {}", names.join(", ")),
                 write,
             );
-            for name in untried {
+            for name in names {
                 self.issue(
                     &format!("{name} ran no generated input"),
                     write,
                     Issue::default(),
                 );
             }
+        }
+        if !few.is_empty() {
+            self.few(layer, &few);
+        }
+    }
+
+    /// Tests that set the number of their inputs themselves, which wins over the one dod sets.
+    fn few(&mut self, layer: Layer, few: &[(&str, usize)]) {
+        let write = "leave the number of cases out of what they give proptest's `TestRunner`, since \
+                     dod sets it";
+        let fewest = fewest_inputs(layer);
+        let each = few
+            .iter()
+            .map(|(name, inputs)| format!("{name} ({inputs})"));
+        let each: Vec<String> = each.collect();
+        self.add(
+            &format!(
+                "tests that ran on fewer than {fewest} generated inputs: {}",
+                each.join(", ")
+            ),
+            write,
+        );
+        for (name, inputs) in few {
+            let saw = format!("{name} ran on {inputs} of the {fewest} generated inputs it needs");
+            self.issue(&saw, write, Issue::default());
         }
     }
 
@@ -232,10 +264,11 @@ impl Faults {
                 _ => format!(
                     "a layer passes when a test of it ran, every one passed{}, and none that \
                      main's command runs is left out",
-                    if is_generated(layer) {
-                        " on generated inputs"
-                    } else {
-                        ""
+                    match layer {
+                        Layer::Property =>
+                            format!(" on {} generated inputs or more", fewest_inputs(layer)),
+                        Layer::Fuzz => " on generated inputs".into(),
+                        _ => String::new(),
                     }
                 ),
             },

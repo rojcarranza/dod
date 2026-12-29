@@ -10,27 +10,34 @@ tests. It needs a smoke test when a script starts with `#!`, or when a package h
 go to a registry, and a contract test when a package that may go there has a library, or when there
 is a program or such a script. A layer whose command is missing, or starts a program that reports no
 tests, reads as fail whatever else is known. So does one that the gate runs and whose pinned runner
-reports no test that passed, a property or fuzz layer with a test that tried no input, and a model
-layer with a config that gave another verdict than it declares or with none that has to break a
-promise. A test of `dod prop` that ran on no input, or that failed on one, makes any such layer
-fail. A layer that waits for the merge counts by main's run only when a test of it passed there and
+reports no test that passed, a property layer with a test that tried fewer than 256 inputs, a fuzz
+layer with one that tried none, and a model layer with a config that gave another verdict than it
+declares or with none that has to break a promise. A test of `dod prop` that ran on no input, or
+that failed on one, makes any such layer fail. A layer that waits for the merge counts by main's run only when a test of it passed there and
 none failed. The gate runs it when that run is missing, did not pass, or kept no test or one that
 failed. It fails even so when the change holds no test of it, or a model in which none has to break
 a promise. A layer whose runner left no report, or whose run on main nobody could read, never
 passes, nor does one that nobody can tell whether the project needs, and the gate refuses that too.
 The proof takes the runner's report as given: that dod reads it rightly is shown by the samples in
-`crates/dod/tests/e2e_layers.rs` for cargo-nextest, and beside it in `e2e_shell_layers.rs` for bats
-and `dod prop`, in `e2e_kinds.rs` for bolero and cargo-semver-checks, and in `e2e_after_merge.rs`
-for the model checker and for main's run.
+`crates/dod/tests/e2e_layers.rs` and `int_runner_settings.rs` for cargo-nextest, and beside them in
+`e2e_shell_layers.rs` for bats and `dod prop`, in `e2e_kinds.rs` for bolero and
+cargo-semver-checks, and in `e2e_after_merge.rs` for the model checker and for main's run.
 -/
 open Judge
+
+/-- Whether a test ran on as many generated inputs as its layer asks of one. -/
+def Tried (layer : Layer) (test : Test) : Prop :=
+  (layer = Layer.property → 256 ≤ test.cases) ∧ (layer = Layer.fuzz → 0 < test.cases)
+
+theorem tried_iff (layer : Layer) (test : Test) :
+    fewestInputs layer ≤ test.cases ↔ Tried layer test := by
+  cases layer <;> simp [fewestInputs, Tried, Nat.succ_le_iff]
 
 /-- What a layer has when its tests count as clean. -/
 theorem tests_clean (layer : Layer) (tests : Option (List Test))
     (ran : testsRun layer tests = some ToolRun.clean) :
     ∃ known, tests = some known ∧ known ≠ [] ∧
-      (∀ test ∈ known, test.passed = true ∧
-        (layer = Layer.property ∨ layer = Layer.fuzz → 0 < test.cases)) ∧
+      (∀ test ∈ known, test.passed = true ∧ Tried layer test) ∧
         (layer = Layer.model → ∃ test ∈ known, test.mustFail = true) := by
   rcases tests with _ | known
   · simp [testsRun] at ran
@@ -41,8 +48,8 @@ theorem tests_clean (layer : Layer) (tests : Option (List Test))
       simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at sound
       refine ⟨sound.1.1, fun test member => ?_, fun is => ?_⟩
       · have ok := List.all_eq_true.mp sound.1.2 test member
-        simp only [isSound, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at ok
-        exact ⟨ok.1, fun is => ok.2.resolve_left (by rcases is with is | is <;> simp [isGenerated, is])⟩
+        simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at ok
+        exact ⟨ok.1, (tried_iff layer test).mp ok.2⟩
       · have ok := sound.2
         simp only [canFail, Bool.or_eq_true, decide_eq_true_eq] at ok
         exact List.any_eq_true.mp (ok.resolve_left (fun other => other is))
@@ -119,9 +126,10 @@ theorem R13 :
       facts.pin = Pin.matches → facts.source = Source.gate → facts.tests = some tests →
         (∀ test ∈ tests, test.passed = false) → layerStatus project facts = Status.fail) ∧
     (∀ (project : Tracked) (facts : LayerFacts) (tests : List Test), Needs facts.layer project →
-      facts.pin = Pin.matches → (facts.layer = Layer.property ∨ facts.layer = Layer.fuzz) →
-        facts.tests = some tests →
-        (∃ test ∈ tests, test.cases = 0) → layerStatus project facts = Status.fail) ∧
+      facts.pin = Pin.matches → facts.tests = some tests →
+        (∃ test ∈ tests, facts.layer = Layer.property ∧ test.cases < 256 ∨
+          facts.layer = Layer.fuzz ∧ test.cases = 0) →
+            layerStatus project facts = Status.fail) ∧
     (∀ (project : Tracked) (facts : LayerFacts) (configs : List (Option Verdict × Option Verdict × Nat)),
       Needs facts.layer project → facts.pin = Pin.matches → facts.source = Source.gate →
         facts.layer = Layer.model →
@@ -149,8 +157,7 @@ theorem R13 :
               (∃ found, facts.found = some found ∧ found ≠ [] ∧
                 (facts.layer = Layer.model → true ∈ found)) ∨
             facts.source = Source.gate ∧ facts.tests = some tests ∧
-              (∀ test ∈ tests, facts.layer = Layer.property ∨ facts.layer = Layer.fuzz →
-                0 < test.cases) ∧
+              (∀ test ∈ tests, Tried facts.layer test) ∧
                 (facts.layer = Layer.model → ∃ test ∈ tests, test.mustFail = true))) ∧
     (∀ (project : Tracked) (facts : LayerFacts) (others : List Status),
       applies facts.layer project ≠ some false →
@@ -178,8 +185,7 @@ theorem R13 :
                 (∃ found, facts.found = some found ∧ found ≠ [] ∧
                   (facts.layer = Layer.model → true ∈ found)) ∨
               facts.source = Source.gate ∧ facts.tests = some tests ∧
-                (∀ test ∈ tests, facts.layer = Layer.property ∨ facts.layer = Layer.fuzz →
-                0 < test.cases) ∧
+                (∀ test ∈ tests, Tried facts.layer test) ∧
                   (facts.layer = Layer.model → ∃ test ∈ tests, test.mustFail = true)) := by
     intro project facts passed
     obtain ⟨_, named, _, own, _⟩ := layer_clean project facts passed
@@ -213,11 +219,14 @@ theorem R13 :
     rcases tests with _ | ⟨test, rest⟩
     · simp [testsRun]
     · simp [testsRun, isSound, none_passed test (by simp)]
-  · intro project facts tests needed pinned generated known none_tried
+  · intro project facts tests needed pinned known ⟨test, member, few⟩
+    have generated : facts.layer = Layer.property ∨ facts.layer = Layer.fuzz :=
+      few.imp And.left And.left
     refine tests_fail project facts needed pinned (here_for facts generated) ?_
-    obtain ⟨test, member, zero⟩ := none_tried
     have unsound : isSound facts.layer test = false := by
-      rcases generated with is | is <;> simp [isSound, isGenerated, is, zero]
+      rcases few with ⟨is, few⟩ | ⟨is, none⟩
+      · simp [isSound, fewestInputs, is, Nat.not_le.mpr few]
+      · simp [isSound, fewestInputs, is, none]
     simp only [known, testsRun, Option.map_some]
     rw [ite_eq_right]
     intro sound

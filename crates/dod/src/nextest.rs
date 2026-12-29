@@ -115,21 +115,23 @@ impl Selection {
         self.manifest.as_deref()
     }
 
-    /// The options of cargo-llvm-cov that name the profile the tests are built with.
-    pub fn build(&self) -> Vec<String> {
-        let mut options = self.options.iter();
+    /// The profile of cargo that the command has the tests built with, where it names one.
+    pub fn profile(&self) -> Option<&str> {
+        let mut options = self.options.iter().map(String::as_str);
         while let Some(option) = options.next() {
-            if ["--release", "-r"].contains(&option.as_str()) {
-                return vec!["--release".into()];
-            }
-            if option == "--cargo-profile" {
-                return ["--profile".into()]
-                    .into_iter()
-                    .chain(options.next().cloned())
-                    .collect();
+            match option {
+                "--release" | "-r" => return Some("release"),
+                "--cargo-profile" => return options.next(),
+                _ => {}
             }
         }
-        Vec::new()
+        None
+    }
+
+    /// The options of cargo-llvm-cov that name the same profile.
+    pub fn build(&self) -> Vec<String> {
+        let profile = self.profile();
+        profile.map_or_else(Vec::new, |name| vec!["--profile".into(), name.into()])
     }
 
     /// The nearest `Cargo.lock`, by its name from the root.

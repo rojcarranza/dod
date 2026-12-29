@@ -592,9 +592,21 @@ pub fn is_generated(layer: Layer) -> bool {
     matches!(layer, Layer::Property | Layer::Fuzz)
 }
 
-/// A property or fuzz test that tried no input shows nothing.
+/// The fewest generated inputs that a property test counts by, which is proptest's own default.
+pub const PROPERTY_INPUTS: usize = 256;
+
+/// The fewest generated inputs that a test of the layer counts by. A fuzz test that goes through
+/// every value of a small type has no more to try, so one is enough there.
+pub fn fewest_inputs(layer: Layer) -> usize {
+    match layer {
+        Layer::Property => PROPERTY_INPUTS,
+        Layer::Fuzz => 1,
+        _ => 0,
+    }
+}
+
 fn is_sound(layer: Layer, test: Test) -> bool {
-    test.passed && (!is_generated(layer) || test.cases > 0)
+    test.passed && test.cases >= fewest_inputs(layer)
 }
 
 /// What a layer's tests say together. A layer with none that passed is at fault, and so is a model

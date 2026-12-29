@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use dod_core::{File, Language, Layer, Pin, Runner, Test};
+use dod_core::{File, Language, Layer, PROPERTY_INPUTS, Pin, Runner, Test};
 
 use crate::bash_trace::BashTrace;
 use crate::bats::{self, Bats};
@@ -26,8 +26,8 @@ use crate::tests_run::RULE;
 use crate::tlc::{self, Tlc};
 use crate::toolchain::Toolchain;
 
-/// The inputs of each property and fuzz test, which is proptest's own default, and where they start.
-pub const CASES: usize = 256;
+/// The inputs that dod has each property and fuzz test try, and where they start.
+pub const CASES: usize = PROPERTY_INPUTS;
 pub const SEED: u64 = 1;
 
 /// Which tests a layer's command chooses.
