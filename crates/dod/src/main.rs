@@ -43,6 +43,7 @@ mod layer_faults;
 mod layer_table;
 mod levels;
 mod limits;
+mod line_endings;
 mod links;
 mod lint;
 mod llvm_cov;

@@ -344,6 +344,25 @@ GitHub then refuses to merge a change that failed on any system, whose job was s
 [![gate](https://github.com/<owner>/<project>/actions/workflows/gate.yml/badge.svg)](https://github.com/<owner>/<project>/actions/workflows/gate.yml)
 ```
 
+## Use dod on Windows
+
+dod runs on Windows inside [WSL](https://learn.microsoft.com/en-us/windows/wsl/), Windows' own Linux.
+Install dod and the tools your project pins there, and run `dod check` from a WSL terminal.
+It judges a checkout in WSL, and one on the Windows drive that your editor in Windows works on:
+
+```sh
+cd /mnt/c/Users/<you>/code/<project>
+dod check
+```
+
+- Git for Windows usually writes files with Windows line endings. Git in WSL then shows files as changed that nobody edited. dod compares their text, so such a file is no edit, and a real edit in it counts as on Linux.
+- Commit before you run dod. It reads an edit that is not committed as the file stands, so shfmt and shellcheck object to its Windows line endings until the commit takes them out.
+- Commit with Git for Windows, since it made that checkout. Git in WSL would commit the Windows line endings, and dod then counts each line of the file as changed. To commit from WSL too, run `git config core.autocrlf true` in the checkout first.
+- No setting of your clone changes how dod reads line endings. A file that needs Windows line endings, such as test data, says so in a tracked `.gitattributes`: `lines.txt text eol=crlf`.
+- A checkout inside WSL, such as under `~/code`, is quicker to read than one on the Windows drive.
+
+More: [which files count as edited](design/checks.md#files).
+
 ## Read the report
 
 On a terminal, `dod check` opens what there is to fix as a full-screen list:

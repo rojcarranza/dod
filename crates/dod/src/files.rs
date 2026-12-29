@@ -5,6 +5,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use crate::line_endings;
+
 pub struct Project {
     pub root: PathBuf,
 }
@@ -33,16 +35,19 @@ impl Project {
         out.ok().map(|commit| commit.trim().to_string())
     }
 
-    /// Whether a tracked file differs from the commit. `dod` judges the files as they are.
+    /// Whether a tracked file differs from the commit, in more than its line endings. `dod` judges
+    /// the files as they are.
     pub fn uncommitted(&self) -> Result<bool, String> {
-        // A plain status refreshes the index, which would write in the project.
-        let status = [
+        let staged = [
+            // A plain diff refreshes the index, which would write in the project.
             "--no-optional-locks",
-            "status",
-            "--porcelain",
-            "--untracked-files=no",
+            "diff",
+            "--cached",
+            "--no-ext-diff",
+            "--name-only",
         ];
-        Ok(!git(Some(&self.root), &status)?.is_empty())
+        let is_staged = !git(Some(&self.root), &staged)?.is_empty();
+        Ok(is_staged || !line_endings::edited(self)?.is_empty())
     }
 
     /// What differs from the commit, in the files and in what is staged.
@@ -219,6 +224,12 @@ impl Project {
     /// The files that moved between the commit and another version: the old name, then the new one.
     pub fn renames(&self, commit: &str, to: &At) -> Result<BTreeMap<String, String>, String> {
         let mut diff = vec![
+            // The share of a file that stayed tells a move, and it counts each byte of a line's end.
+            "-c",
+            "core.autocrlf=input",
+            // With that, Git would note in the project's index that these files are as staged.
+            "-c",
+            "diff.autoRefreshIndex=false",
             "--no-optional-locks",
             "diff",
             "--no-ext-diff",
@@ -334,6 +345,22 @@ pub fn command(root: Option<&PathBuf>) -> Command {
     command
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_GRAFT_FILE", "/dev/null");
+    command
+}
+
+/// Git at `at` with no setting of this computer: neither the user's nor the system's, nor any that
+/// the shell hands on. A repository's own still count where there is one.
+pub fn own_settings(at: &Path) -> Command {
+    let mut command = command(Some(&at.to_path_buf()));
+    command
+        .env("GIT_CEILING_DIRECTORIES", at.parent().unwrap_or(at))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env_remove("GIT_CONFIG_COUNT")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        // The user's attributes count without any setting that names them.
+        .args(["-c", "core.attributesFile=/dev/null"]);
     command
 }
 

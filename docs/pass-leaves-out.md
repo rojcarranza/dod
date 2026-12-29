@@ -37,6 +37,7 @@ Without a tracked `Cargo.lock`, cargo picks their versions anew, so two runs of 
 The same holds for Coverage of Shell: installing the pinned bashcov takes the newest SimpleCov 1.x of that day, and a new one could count other lines and so change the verdict on the same commit.
 
 The rule file, format, lint and types read the files as they are in the working copy.
+Format, lint and types pass over line endings that only this computer gave them. The rule file does not: with Windows line endings each line of `AGENTS.md` has one byte more, so dod can list a file near the cap as over it.
 Files and secrets read what Git holds, and the working copy for an edit that is not committed.
 A report that says "with uncommitted changes" judged something other than the commit it names.
 

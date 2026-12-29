@@ -10,8 +10,9 @@ use std::process::{Command, Stdio};
 use crate::build_settings;
 use crate::cargo_config;
 use crate::contract;
-use crate::files::{At, Project};
+use crate::files::{At, Project, git};
 use crate::issues::Issue;
+use crate::line_endings;
 use crate::nextest_config;
 use crate::settings::{Mains, Settings};
 
@@ -103,13 +104,22 @@ impl Sides {
             tracked: tracked.to_vec(),
         };
         copy(&project.root, &tree)?;
+        let entries = git(Some(&project.root), &["ls-files", "--stage", "-z"])?;
+        let attributes = tree.root.clone();
+        let settled = folder.0.join("change-lines");
+        line_endings::settle(project, &entries, &tree, &attributes, &settled)?;
         let change = Side::read(tree)?;
         let main = match main {
             Ok(commit) => {
                 let root = folder.0.join("main");
                 let tracked = project.export(commit, &root)?;
+                let tree = Tree { root, tracked };
+                let list = ["ls-tree", "-r", "-z", "--full-tree", commit];
+                let entries = git(Some(&project.root), &list)?;
+                let settled = folder.0.join("main-lines");
+                line_endings::settle(project, &entries, &tree, &attributes, &settled)?;
                 Ok(Main {
-                    side: Side::read(Tree { root, tracked })?,
+                    side: Side::read(tree)?,
                     renames: project.renames(commit, &At::WorkingCopy)?,
                 })
             }
