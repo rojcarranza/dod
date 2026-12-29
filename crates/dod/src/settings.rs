@@ -74,7 +74,7 @@ fn folders(name: &str) -> impl Iterator<Item = &str> {
 }
 
 /// A name from the root, for one that is written from a folder.
-fn within(folder: &str, name: &str) -> String {
+pub fn within(folder: &str, name: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in folder.split('/').chain(name.split('/')) {
         match part {

@@ -86,6 +86,7 @@ A Check is run from the root of the repository.
 | [x] | 56 | dod sees a script that turns shellcheck's analysis off | 5, 23, 52 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 33 and 37 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck extended-analysis=` that turns the analysis off or limits it is a silenced check, and one that leaves it on is none. dod reads the keys of a directive as shellcheck does, so a quote hides none of them |
 | [x] | 57 | The rule file's check lists what it missed, and two sound texts are no longer refused | 7, 14, 23 | none | `e2e block`, `e2e asked` | normal | Five lines of the [record of the attack](trials/attack.md) each name a sample. A second rule file in the folders of Cline and Windsurf, a command that stands only in an HTML comment and a gone path with a line number are listed. A sound block after a byte order mark is accepted, and so is a full stop after `Test: <name>` |
 | [x] | 58 | Coverage counts the lines of a build script, of Rust behind a link and at the end of a `$(...)` whatever hides them | 51 | R3, R4 | `cargo nextest run -p dod --test int_hidden_lines`, `e2e coverage`, `e2e shell_coverage`, `proofs` | normal | Rows 30 to 32 of the [record of wrong passes](wrong-passes.md) each name a sample. A build script that the manifest names by another ending, Rust for Windows behind a link to such a file, and a command over several lines at the end of a `$(...)` of more than one count as untested where no test ran them. Code behind a link that a test ran, and an ordinary `$(first || true)` over several lines, are not refused |
+| [x] | 59 | dod counts the lines of a Rust function itself | 4, 23 | R2, R5, R9 | `cargo nextest run -p dod --test int_function_length`, `e2e lint`, `proofs` | normal | Rows 3 and 5 of the [record of wrong passes](wrong-passes.md) each name a sample. A function of 101 lines refuses although a text in it holds `/*`, and so does a closure of 101 lines that no function holds. With 100 lines both pass. What clippy found too stands in the list once, a function that main allows stays allowed, and one that was too long on main is no new one, whoever counted it |
 | [x] | 60 | A file that differs only in its line endings is no edit | 23 | R3, R4, R5 | `cargo nextest run -p dod --test int_line_endings`, `e2e coverage`, `e2e lint`, `e2e files`, `e2e exceptions`, `proofs`, and a run in WSL on a Windows test computer | independent | A clone made with `core.autocrlf=true` and read by Linux Git counts no edited file where nothing changed, a real edit in such a file counts whole, no setting of the clone loosens a verdict, and `docs/usage.md` says how to use dod in WSL on a checkout on the Windows drive |
 | [ ] | 61 | A project on Bitbucket | 25 | R1, R10, R12, R14, R15 | `e2e bitbucket`, `proofs`, and one real read of a public project on Bitbucket outside the gate | independent | Against recorded answers: main comes from plain Git with no token and no prompt, a branch behind main refuses, a branch that holds it and What was asked for read as not run and never as a pass, with no answer Proven merge reads as not run and the other checks take main from this computer, the merge rule is listed as not known, an exception may name an issue key there and one that names no issue refuses, a key counts for nothing on GitHub, the hand-over gives a branch behind main its fix, names a not-run rule with no number or command and asks an agent for none, and neither it nor the skill names a `gh` command. R10 stays as it is, as the design says |
 | [ ] | 62 | Java pins, format, lint, types and function length | 25 | R1, R2, R5, R9 | `e2e java`, `proofs` | independent | The tools of decision 0012 judge a Maven and a Gradle project as piece 4 judges Rust, the team's formatter counts where Spotless pins it and another formatter plugin leaves Format not run, a missing or other version reads as not run, an older finding is listed and a new one refuses, each planted fault has a sample with the real tool, the gate installs those tools on Linux and macOS, and a language now joins in one place |
@@ -183,6 +184,8 @@ flowchart TB
   p23 --> p54[54 Spelled names]
   p4 --> p54
   p5 --> p54
+  p23 --> p59[59 Rust function length]
+  p4 --> p59
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -227,11 +230,11 @@ flowchart TB
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
 | SET-2 | 2, 30, 62, 66, 68 |
-| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 54, 62, 66, 68, 70 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 54, 59, 62, 66, 68, 70 |
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 62, 63, 66, 67, 68, 69 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69 |

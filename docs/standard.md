@@ -78,7 +78,7 @@ OSPS IDs name requirements of the OpenSSF security baseline. A removed ID is not
 | ID | Control | Held by | Backed by | Done by |
 |---|---|---|---|---|
 | M1 | No code file over 1,000 lines, with a warning from 500. | gate | The idea; pylint's default of 1,000; SwiftLint errors at 1,000; agentready: no file over 1,000 | dod counts lines |
-| M2 | Function length is held by the linter's own rule. Where no linter has one, as for Shell, dod counts a function's lines itself, as the owner answered on Dec 22, 2026. **Dec 26, 2026:** dod counts Swift's too, because SwiftLint's rule passes over computed properties. | gate | The idea; clippy, ruff, SwiftLint and golangci-lint each ship one | the linter, or dod's own count |
+| M2 | Function length is held by the linter's own rule. Where no linter has one, as for Shell, dod counts a function's lines itself, as the owner answered on Dec 22, 2026. **Dec 26, 2026:** dod counts Swift's too, because SwiftLint's rule passes over computed properties. **Dec 29, 2026:** and Rust's beside clippy, because clippy's count ends at a text such as `"src/*"` and leaves out a closure that no function holds. By the same answer such a closure counts as a function. | gate | The idea; clippy, ruff, SwiftLint and golangci-lint each ship one | the linter, or dod's own count |
 
 ### Secrets
 

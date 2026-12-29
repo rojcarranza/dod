@@ -66,6 +66,7 @@ mod results;
 mod rule_file;
 mod runners;
 mod rust_attributes;
+mod rust_functions;
 mod rust_lines;
 mod rust_macros;
 mod rust_marks;
