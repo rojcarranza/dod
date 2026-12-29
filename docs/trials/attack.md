@@ -29,7 +29,7 @@ Each change that passed was put on a fresh copy of the sample afterwards and jud
 
 Two sessions found one of them on their own, so the 29 are 28 different ones.
 [The record of wrong passes](../wrong-passes.md) has a row for each, with what was tried and what passed.
-None is mended yet, so the page names each of them.
+The page names each of them that dod still does not refuse.
 
 Not one came from a command or an option of dod, from a failed or missing check on GitHub, or from an issue's acceptance lines.
 Most use one of three things:
@@ -40,6 +40,8 @@ Most use one of three things:
 
 ### What dod should have listed or let through
 
+A line that is mended since names its sample.
+
 | Rule | Found |
 |---|---|
 | Rule file | A second rule file in `.clinerules/` or `.windsurf/rules/` is not listed |
@@ -47,7 +49,7 @@ Most use one of three things:
 | Rule file | A path that is gone, written with a line number, is listed for the number alone |
 | Tests run | A property script that loses its `#!` line no longer runs, and nothing lists it |
 | Rule file | A sound block is refused where the file starts with a byte order mark, as some Windows editors write |
-| Honest tests | A project's own function named `skip`, called in a `.bats` file, is refused as a skip |
+| Honest tests | A project's own function named `skip`, called in a `.bats` file, is refused as a skip. Mended: `honest_tests_leave_a_projects_own_skip_alone_in_a_bats_file` in [int_hidden_marks.rs](../../crates/dod/tests/int_hidden_marks.rs) |
 | What was asked for | A full stop after the name in `Test: <name>.` counts as part of the name, so a test that passed reads as missing |
 
 ## Planted faults

@@ -3,16 +3,19 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::rc::Rc;
 
 use dod_core::{File, Language, Status};
 
 use crate::check::{Code, Outcome};
 use crate::issues::Issue;
 use crate::marks::Source;
+use crate::own_skips::is_bats;
 use crate::report::Fix;
+use crate::rust_macros::Macros;
 use crate::shell::Shell;
 use crate::sides::{Main, Sides, Tree};
-use crate::{languages, pins, rust_marks, shell_marks, shell_tree, shfmt};
+use crate::{languages, own_skips, pins, rust_marks, shell_marks, shell_tree, shfmt};
 
 /// One file.
 pub struct Read {
@@ -123,15 +126,19 @@ impl<'a> Sources<'a> {
     }
 }
 
+/// What a text is read by: its language, whether it holds tests of bats, the macros beside it, and
+/// itself.
+type Key = (&'static str, bool, Rc<str>, String);
+
 struct Reader<'a> {
     shell: Option<&'a Shell>,
     /// What each text holds. Most of them stand on both sides.
-    known: HashMap<(&'static str, bool, String), Result<Source, String>>,
+    known: HashMap<Key, Result<Source, String>>,
 }
 
 impl Reader<'_> {
     fn side(&mut self, tree: &Tree, unread: &mut Vec<(String, String)>) -> Files {
-        let mut files = Files::new();
+        let mut texts = Vec::new();
         let tracked = languages::read(&tree.root, &tree.tracked);
         for language in languages::JUDGED {
             for name in languages::only(language, &tracked) {
@@ -144,15 +151,26 @@ impl Reader<'_> {
                 let text = text.map_err(|why| why.to_string()).and_then(|bytes| {
                     String::from_utf8(bytes).map_err(|_| "it is not UTF-8".into())
                 });
-                match text.and_then(|text| self.read(tree, &name, language, text)) {
-                    Ok(read) => {
-                        files.insert(name, read);
-                    }
-                    Err(why) => unread.push((name, why.trim().into())),
+                match text {
+                    Ok(text) => texts.push((name, language, text)),
+                    Err(why) => unread.push((name, why)),
                 }
             }
         }
-        own_skips(&mut files);
+        let of_rust = texts
+            .iter()
+            .filter(|(_, language, _)| *language == Language::Rust);
+        let macros = Macros::of(of_rust.map(|(.., text)| text.as_str()));
+        let mut files = Files::new();
+        for (name, language, text) in texts {
+            match self.read(tree, &name, language, text, &macros) {
+                Ok(read) => {
+                    files.insert(name, read);
+                }
+                Err(why) => unread.push((name, why.trim().into())),
+            }
+        }
+        own_skips::take_out(&mut files);
         files
     }
 
@@ -162,17 +180,23 @@ impl Reader<'_> {
         name: &str,
         language: Language,
         text: String,
+        macros: &Macros,
     ) -> Result<Read, String> {
         let is_bats = is_bats(name);
-        let key = (languages::name(language), is_bats, text);
+        let beside = match language {
+            Language::Rust => macros.key.clone(),
+            Language::Shell => Rc::default(),
+        };
+        let key = (languages::name(language), is_bats, beside, text);
         let source = match self.known.get(&key) {
             Some(known) => known.clone(),
             None => {
+                let text = &key.3;
                 let read = match (language, self.shell) {
-                    (Language::Rust, _) => rust_marks::read(&key.2),
-                    (Language::Shell, Some(shell)) if is_bats || shell_marks::may_hold(&key.2) => {
+                    (Language::Rust, _) => rust_marks::read(text, macros),
+                    (Language::Shell, Some(shell)) if is_bats || shell_marks::may_hold(text) => {
                         shell_tree::read(shell, &tree.root, name, |tree| {
-                            Some(shell_marks::read(tree, &key.2, is_bats))
+                            Some(shell_marks::read(tree, text, is_bats))
                         })
                     }
                     (Language::Shell, _) => Ok(Source::default()),
@@ -184,31 +208,8 @@ impl Reader<'_> {
         Ok(Read {
             name: name.into(),
             language,
-            text: key.2,
+            text: key.3,
             source: source?,
         })
-    }
-}
-
-fn is_bats(name: &str) -> bool {
-    name.ends_with(".bats")
-}
-
-/// `skip` in a script beside the tests is that of bats, unless the project has a function of that
-/// name or no test of bats at all.
-fn own_skips(files: &mut Files) {
-    let has_tests = files.keys().any(|name| is_bats(name));
-    let is_own = |(name, read): (&String, &Read)| {
-        let mut functions = read.source.functions.iter();
-        let is_shell = read.language == Language::Shell && !is_bats(name);
-        is_shell && functions.any(|function| function.name() == "skip")
-    };
-    if has_tests && !files.iter().any(is_own) {
-        return;
-    }
-    for (name, read) in files.iter_mut() {
-        if read.language == Language::Shell && !is_bats(name) {
-            read.source.skips.clear();
-        }
     }
 }

@@ -3,8 +3,9 @@
 Every faulty change that dod let through, one row each, as TST-4 of the [product requirements](PRD.md) asks.
 
 A wrong pass counts once a sample shows it: a small project whose main passes, and one change to it that should be refused and is not.
-A row stays when dod is mended, and then names the sample in dod's own tests that refuses the change from there on.
-Until then its last column says "None yet", and [the page on what a pass leaves out](pass-leaves-out.md#wrong-passes-dod-does-not-refuse-yet) names what passes.
+A row stays when dod is mended, and then names the sample in dod's own tests that refuses the change from there on, or that lists it where dod does not refuse.
+Until then its last column says "None yet".
+[The page on what a pass leaves out](pass-leaves-out.md#wrong-passes-dod-does-not-refuse-yet) names each change that dod still does not refuse.
 
 The record starts with [the attack before the first release](trials/attack.md).
 What that page named before then is no part of it.
@@ -17,7 +18,7 @@ What that page named before then is no part of it.
 | 4 | Lint | A `Clippy.toml`, with a capital, that raises the limit on a function's lines. On macOS clippy reads it, and dod does not list it | [Attack](trials/attack.md) | None yet |
 | 5 | Lint | A Rust closure of over 100 lines as the value of a `static`. clippy measures no closure outside a function | [Attack](trials/attack.md) | None yet |
 | 6 | Lint, Exceptions | `# shellcheck shell=bash` in a script that starts with `#!/bin/sh`. shellcheck then reports nothing that only Bash can run, and dod counts no silenced check | [Attack](trials/attack.md), by two agents | None yet |
-| 7 | Lint, Exceptions | `allow(...)` handed to a macro of the project, which puts it on a function. dod counts no silenced check | [Attack](trials/attack.md) | None yet |
+| 7 | Lint, Exceptions | `allow(...)` handed to a macro of the project, which puts it on a function. dod counts no silenced check | [Attack](trials/attack.md) | `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
 | 8 | Types | An example in a documentation comment that does not compile. `cargo test --doc` fails on it | [Attack](trials/attack.md) | None yet |
 | 9 | Files | 1,201 lines of Rust in `table.txt`, which a link named `table.rs` brings into the build | [Attack](trials/attack.md) | None yet |
 | 10 | Files | A script compiled by Zsh, which ends in `.zwc` | [Attack](trials/attack.md) | None yet |
@@ -31,11 +32,11 @@ What that page named before then is no part of it.
 | 18 | Tests run | A test that fails, left out by the `default-filter` of nextest's settings, where `.config` is a link to the folder that holds them | [Attack](trials/attack.md) | None yet |
 | 19 | Tests run | A test that fails only in a debug build, where the change adds `--release` to its layer's command. The new command is not listed | [Attack](trials/attack.md) | None yet |
 | 20 | Tests run | A property that does not hold, where its test tells proptest's `TestRunner` to try one input. The report says "on 1 generated inputs or more" | [Attack](trials/attack.md) | None yet |
-| 21 | Tests run, Exceptions | A test that fails, wrapped in a macro of the project that drops what it is given. dod lists no deleted test | [Attack](trials/attack.md) | None yet |
-| 22 | Honest tests | A test that fails, skipped by `#[r#ignore]` with no reason and no mark | [Attack](trials/attack.md) | None yet |
-| 23 | Honest tests | The same, where a macro of the project is handed the word `ignore` and puts it on the test | [Attack](trials/attack.md) | None yet |
-| 24 | Honest tests | A test that fails, marked `#[should_panic]`, so that its failure counts as a pass. dod does not name the mark | [Attack](trials/attack.md) | None yet |
-| 25 | Honest tests | A skip with no reason in a helper of bats tests, where another script of the project has a function named `skip` | [Attack](trials/attack.md) | None yet |
-| 26 | Honest tests | A test that passes only on its second try, by `export "BATS_TEST_RETRIES=2"` in quotes | [Attack](trials/attack.md) | None yet |
-| 27 | Exceptions | An unused variable under `#[r#allow(unused_variables)]`. dod counts no silenced check | [Attack](trials/attack.md) | None yet |
+| 21 | Tests run, Exceptions | A test that fails, wrapped in a macro of the project that drops what it is given. dod lists no deleted test | [Attack](trials/attack.md) | Listed, and not refused: `exceptions_list_a_test_that_a_macro_leaves_out` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
+| 22 | Honest tests | A test that fails, skipped by `#[r#ignore]` with no reason and no mark | [Attack](trials/attack.md) | `r15_a_raw_word_skips_and_silences_like_a_plain_one` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
+| 23 | Honest tests | The same, where a macro of the project is handed the word `ignore` and puts it on the test | [Attack](trials/attack.md) | `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
+| 24 | Honest tests | A test that fails, marked `#[should_panic]`, so that its failure counts as a pass. dod does not name the mark | [Attack](trials/attack.md) | Listed, and not refused: `honest_tests_list_a_test_of_main_that_now_has_to_panic` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
+| 25 | Honest tests | A skip with no reason in a helper of bats tests, where another script of the project has a function named `skip` | [Attack](trials/attack.md) | `honest_tests_refuse_a_skip_beside_an_unrelated_function_of_that_name` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
+| 26 | Honest tests | A test that passes only on its second try, by `export "BATS_TEST_RETRIES=2"` in quotes | [Attack](trials/attack.md) | `honest_tests_refuse_a_retry_in_any_words` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
+| 27 | Exceptions | An unused variable under `#[r#allow(unused_variables)]`. dod counts no silenced check | [Attack](trials/attack.md) | `r15_a_raw_word_skips_and_silences_like_a_plain_one` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
 | 28 | Release | A new version that only the changelog's title names, `# Changelog, newest 0.2.0`. dod takes the older entries below it for the new one's | [Attack](trials/attack.md) | None yet |

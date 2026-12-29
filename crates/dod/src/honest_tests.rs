@@ -128,6 +128,7 @@ fn faults(files: &Files, (does, write): (&str, &str), pick: fn(&Source) -> &[Pla
 /// What the tests that run do not show.
 fn facts(project: &Project) -> Vec<Listed> {
     let files = &project.sources.change;
+    let turned = test_facts::turned_to_panic(project.sources);
     let entry = |what: &str, places: Vec<String>, write: &str| {
         (!places.is_empty()).then(|| Listed {
             saw: format!("{what}: {}", places.join(", ")),
@@ -139,6 +140,11 @@ fn facts(project: &Project) -> Vec<Listed> {
             "tests that check nothing",
             test_facts::check_nothing(files),
             "have each compare what the code did with what it should do, or take it out",
+        ),
+        entry(
+            "tests of main that now pass when they panic",
+            turned,
+            "see that the change says why each has to panic now, since a test that fails passes too",
         ),
         entry(
             "fixed sleeps in tests",

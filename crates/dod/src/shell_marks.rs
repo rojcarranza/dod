@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::marks::{Function, Place, Source};
+use crate::marks::{Brought, Function, Loaded, Place, Source};
 use crate::shell_tree::{line, offset};
 
 /// The setting that has bats run a failed test again.
@@ -13,9 +13,10 @@ const RETRIES: &str = "BATS_TEST_RETRIES";
 /// Whether a script may hold something that `read` looks for, so that shfmt need not read the ones
 /// that do not.
 pub fn may_hold(text: &str) -> bool {
-    ["shellcheck", "skip", "sleep", RETRIES]
+    ["load", "shellcheck", "skip", "sleep", "source", RETRIES]
         .iter()
         .any(|word| text.contains(word))
+        || text.split_whitespace().any(|word| word == ".")
 }
 
 /// `is_bats` tells a file of tests from another script.
@@ -24,11 +25,15 @@ pub fn read(tree: &Value, text: &str, is_bats: bool) -> Source {
         text,
         lines: text.lines().collect(),
         source: Source::default(),
+        brought: Vec::new(),
+        in_setup: Vec::new(),
+        callers: Vec::new(),
     };
     if is_bats {
         reader.focus();
     }
     reader.node(tree, &At::default());
+    reader.meanings(is_bats);
     reader.source
 }
 
@@ -39,6 +44,8 @@ struct At {
     name: String,
     /// Whether something that may differ between two runs decides that it runs.
     is_conditional: bool,
+    /// Whether something decides that, be it the same in every run.
+    may_not_run: bool,
     is_in_loop: bool,
     /// Whether nothing happens when it fails.
     may_fail: bool,
@@ -50,9 +57,39 @@ struct Reader<'t> {
     text: &'t str,
     lines: Vec<&'t str>,
     source: Source,
+    /// What surely gave `skip` another meaning up to here, in this function and in this shell.
+    brought: Vec<Brought>,
+    /// The same at the end of `setup`.
+    in_setup: Vec<Brought>,
+    /// The function that each skip stands in, by its place in the source's list.
+    callers: Vec<Option<usize>>,
 }
 
 impl Reader<'_> {
+    /// bats runs a file from its first line to its last before each test, and `setup` after that.
+    fn meanings(&mut self, is_bats: bool) {
+        let setup = if is_bats { &self.in_setup[..] } else { &[] };
+        let functions = &self.source.functions;
+        let meanings = &mut self.source.meanings;
+        for (caller, before) in self.callers.iter().zip(&mut meanings.of_skips) {
+            let Some(caller) = caller else {
+                continue;
+            };
+            before.extend_from_slice(&self.brought);
+            if functions[*caller].is_test {
+                before.extend_from_slice(setup);
+            }
+        }
+        meanings.after = [&self.brought, setup].concat();
+    }
+
+    /// Reads what a shell of its own runs, which hands nothing back.
+    fn apart(&mut self, read: impl FnOnce(&mut Self)) {
+        let before = self.brought.clone();
+        read(self);
+        self.brought = before;
+    }
+
     /// bats reads this mark line by line, before it knows of here-documents.
     fn focus(&mut self) {
         for (at, line) in self.lines.iter().enumerate() {
@@ -85,16 +122,19 @@ impl Reader<'_> {
             self.comment(text, line(hash).unwrap_or(1));
             return;
         }
-        // `NAME=value`, by itself, before a command, or after `export`.
-        if fields.get("Name").is_some_and(|name| names(name, RETRIES))
-            && fields.get("Value").is_some_and(|value| !is_zero(value))
-        {
+        if gives_retries(node) {
             self.retries(node);
         }
         match fields.get("Type").and_then(Value::as_str) {
             Some("FuncDecl") => {
                 let name = fields["Name"]["Value"].as_str().unwrap_or_default();
+                if name == "skip" && !at.may_not_run {
+                    self.brought.push(Brought::Skip);
+                }
                 self.function(node, name.into(), false, at);
+            }
+            Some("Subshell" | "CmdSubst" | "ProcSubst") => {
+                self.apart(|reader| fields.values().for_each(|field| reader.node(field, at)));
             }
             Some("TestDecl") => {
                 let name = literal(&fields["Description"]);
@@ -105,6 +145,7 @@ impl Reader<'_> {
             Some("CaseClause") => {
                 self.node(&node["Word"], at);
                 let mut within = at.clone();
+                within.may_not_run = true;
                 within.is_conditional |= !is_constant(&node["Word"]);
                 self.node(&node["Items"], &within);
             }
@@ -119,6 +160,7 @@ impl Reader<'_> {
                     },
                 );
                 within.is_conditional |= !is_constant(&node["Cond"]);
+                within.may_not_run = true;
                 self.node(&node["Do"], &within);
                 self.node(&node["DoLast"], &within);
             }
@@ -126,6 +168,7 @@ impl Reader<'_> {
                 self.node(&node["Loop"], at);
                 let within = At {
                     is_in_loop: true,
+                    may_not_run: true,
                     ..at.clone()
                 };
                 self.node(&node["Do"], &within);
@@ -136,15 +179,6 @@ impl Reader<'_> {
             // Each of these ends a test when it says no.
             Some("TestClause" | "ArithmCmd") => {
                 self.checks(at);
-                fields.values().for_each(|field| self.node(field, at));
-            }
-            Some("ParamExp") => {
-                let is_set = node["Exp"]["Op"]
-                    .as_str()
-                    .is_some_and(|op| op.ends_with('='));
-                if is_set && names(&node["Param"], RETRIES) && !is_zero(&node["Exp"]["Word"]) {
-                    self.retries(node);
-                }
                 fields.values().for_each(|field| self.node(field, at));
             }
             _ => fields.values().for_each(|field| self.node(field, at)),
@@ -183,12 +217,18 @@ impl Reader<'_> {
             is_for_tests: is_test,
             ..Function::default()
         });
+        let is_setup = name == "setup";
         let within = At {
             name,
             function: Some(self.source.functions.len() - 1),
             ..At::default()
         };
+        let before = std::mem::take(&mut self.brought);
         self.node(&node["Body"], &within);
+        let brought = std::mem::replace(&mut self.brought, before);
+        if is_setup {
+            self.in_setup = brought;
+        }
         self.node(&node["Description"], at);
     }
 
@@ -203,6 +243,7 @@ impl Reader<'_> {
             },
         );
         within.is_conditional |= !is_constant(&node["Cond"]);
+        within.may_not_run = true;
         self.node(&node["Then"], &within);
         self.node(&node["ThenLast"], &within);
         if !node["Else"].is_null() {
@@ -216,15 +257,22 @@ impl Reader<'_> {
     fn two(&mut self, node: &Value, at: &At) {
         let is_or = node["Op"] == "||";
         let mut second = at.clone();
-        if is_or || node["Op"] == "&&" {
+        let is_pipe = !is_or && node["Op"] != "&&";
+        if !is_pipe {
             second.is_conditional |= !is_constant(&node["X"]);
+            second.may_not_run = true;
         }
         let first = At {
             may_fail: at.may_fail || is_or,
             ..at.clone()
         };
-        self.node(&node["X"], &first);
-        self.node(&node["Y"], &second);
+        if is_pipe {
+            self.apart(|reader| reader.node(&node["X"], &first));
+            self.apart(|reader| reader.node(&node["Y"], &second));
+        } else {
+            self.node(&node["X"], &first);
+            self.node(&node["Y"], &second);
+        }
     }
 
     fn command(&mut self, node: &Value, at: &At) {
@@ -235,12 +283,9 @@ impl Reader<'_> {
             return;
         };
         let words: Vec<Option<String>> = args.iter().map(literal).collect();
-        let is_retry = |word: &String| {
-            let value = word.strip_prefix(RETRIES);
-            value.is_some_and(|value| (value.is_empty() || value.starts_with('=')) && value != "=0")
-        };
+        let is_retry = |word: &Value| sets_retries(word) || is(word, RETRIES);
         // Such as `env BATS_TEST_RETRIES=2 bats tests` or `read BATS_TEST_RETRIES`.
-        if words[0].as_deref() != Some("unset") && words.iter().flatten().any(is_retry) {
+        if words[0].as_deref() != Some("unset") && args.iter().any(is_retry) {
             self.retries(node);
         }
         let place = line(&node["Pos"]).unwrap_or(1);
@@ -261,6 +306,16 @@ impl Reader<'_> {
                 on: at.name.clone(),
                 lacks,
             });
+            let before = self.brought.clone();
+            self.source.meanings.of_skips.push(before);
+            self.callers.push(at.function);
+        }
+        if let (true, Some(file)) = ([".", "load", "source"].contains(&&*name), args.get(1)) {
+            let file = loaded(file, name == "load");
+            if let (Some(file), false) = (&file, at.may_not_run) {
+                self.brought.push(Brought::File(file.clone()));
+            }
+            self.source.meanings.loads.push(file);
         }
         // What `run` starts is the first of its words that is no option.
         let is_option = |word: &&Option<String>| {
@@ -364,8 +419,84 @@ fn literal(word: &Value) -> Option<String> {
     Some(text)
 }
 
+fn is(word: &Value, text: &str) -> bool {
+    literal(word).is_some_and(|value| value == text)
+}
+
 fn is_zero(word: &Value) -> bool {
-    literal(word).is_some_and(|value| value == "0")
+    is(word, "0")
+}
+
+/// Whether a node gives the setting a value other than 0.
+fn gives_retries(node: &Value) -> bool {
+    const COMPARES: [&str; 4] = ["!=", "<=", "==", ">="];
+    let value = &node["Value"];
+    let sets = |operator: &Value| {
+        let operator = operator.as_str().unwrap_or_default();
+        operator.ends_with('=') && !COMPARES.contains(&operator)
+    };
+    match node["Type"].as_str() {
+        // `${BATS_TEST_RETRIES:=2}`
+        Some("ParamExp") => {
+            let (to, exp) = (&node["Param"], &node["Exp"]);
+            names(to, RETRIES) && sets(&exp["Op"]) && !is_zero(&exp["Word"])
+        }
+        // `((BATS_TEST_RETRIES = 2))` and `let`
+        Some("BinaryArithm") => {
+            is(&node["X"], RETRIES) && sets(&node["Op"]) && !is_zero(&node["Y"])
+        }
+        // `for BATS_TEST_RETRIES in 2`
+        Some("WordIter") => names(&node["Name"], RETRIES),
+        // `NAME=value`, by itself, before a command, or after `export`
+        _ if names(&node["Name"], RETRIES) => value.is_object() && !is_zero(value),
+        // `export "NAME=value"`
+        _ => node["Naked"] == true && sets_retries(value),
+    }
+}
+
+/// Whether a word is `BATS_TEST_RETRIES=2`, or has a variable for the number.
+fn sets_retries(word: &Value) -> bool {
+    let (before, _) = around_variables(word);
+    let value = before.strip_prefix(RETRIES);
+    value.is_some_and(|value| value.starts_with('=') || value.starts_with("+="))
+        && !is(word, &format!("{RETRIES}=0"))
+}
+
+/// The text of a word before its first variable or command, and the text after its last one. Both
+/// are the whole of a word that has none.
+fn around_variables(word: &Value) -> (String, String) {
+    fn read(word: &Value, before: &mut String, after: &mut Option<String>) {
+        for part in word["Parts"].as_array().into_iter().flatten() {
+            let whole = serde_json::json!({ "Parts": [part] });
+            match (literal(&whole), after.as_mut()) {
+                (Some(text), Some(after)) => after.push_str(&text),
+                (Some(text), None) => before.push_str(&text),
+                (None, _) if part["Type"] == "DblQuoted" => read(part, before, after),
+                (None, _) => *after = Some(String::new()),
+            }
+        }
+    }
+    let (mut before, mut after) = (String::new(), None);
+    read(word, &mut before, &mut after);
+    let after = after.unwrap_or_else(|| before.clone());
+    (before, after)
+}
+
+/// The file that a word names. `None` where only a run tells its name.
+fn loaded(word: &Value, is_by_bats: bool) -> Option<Loaded> {
+    let (_, path) = around_variables(word);
+    let is_whole = literal(word).is_some();
+    let path = if is_whole {
+        path
+    } else {
+        // What a variable ends with may be the start of a name.
+        path.split_once('/')?.1.into()
+    };
+    (!path.contains(['*', '?', '['])).then_some(Loaded {
+        path,
+        is_whole,
+        is_by_bats,
+    })
 }
 
 fn names(name: &Value, known: &str) -> bool {

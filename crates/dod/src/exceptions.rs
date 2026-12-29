@@ -9,9 +9,10 @@ use crate::check::Outcome;
 use crate::contents::{Contents, Main, Reader};
 use crate::files::Project;
 use crate::marked::{Marked, refused};
+use crate::marks::Function;
 use crate::report::{Check, Listed, timed};
 use crate::sources::Sources;
-use crate::test_facts::{is_of_tests, named};
+use crate::test_facts::{is_of_tests, named, paired};
 use crate::{honest_tests, languages, release, tlc};
 
 pub const RULE: &str = "exceptions";
@@ -122,38 +123,24 @@ fn named_elsewhere(gathered: &Gathered) -> Vec<Listed> {
     listed
 }
 
-/// The tests that main has and the change lacks. One of the same name that is new in another file
-/// is the same test, moved.
+/// The tests that main has and the change lacks.
 fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
     let sources = gathered.sources;
-    let mut new = Vec::new();
-    for (file, read) in &sources.change {
-        let old = sources.main.get(file);
-        let is_old = |path: &Vec<String>| {
-            old.is_some_and(|old| old.source.tests().any(|test| test.path == *path))
-        };
-        let tests = read.source.tests();
-        new.extend(
-            tests
-                .filter(|test| !is_old(&test.path))
-                .map(|test| test.name()),
-        );
-    }
-    let mut deleted = Vec::new();
-    for (file, read) in &sources.main {
-        let own = sources.change.get(file);
-        for test in read.source.tests() {
-            if own.is_some_and(|own| own.source.tests().any(|one| one.path == test.path)) {
-                continue;
-            }
-            match new.iter().position(|name| *name == test.name()) {
-                Some(moved) => {
-                    new.remove(moved);
-                }
-                None => deleted.push(named(&read.name, test)),
-            }
-        }
-    }
+    let now = sources.change.values();
+    let now: Vec<&Function> = now.flat_map(|read| &read.source.functions).collect();
+    let gone = paired(sources)
+        .into_iter()
+        .filter(|(.., now)| now.is_none());
+    let mut deleted: Vec<String> = gone
+        .map(|(read, test, _)| {
+            let same = now.iter().filter(|one| one.path == test.path);
+            let mut left_out_by = same.filter_map(|one| one.left_out_by.as_ref());
+            let by = left_out_by
+                .next()
+                .map(|name| format!(", which `{name}!` may leave out"));
+            format!("{}{}", named(&read.name, test), by.unwrap_or_default())
+        })
+        .collect();
 
     let change = gathered.contents.change.iter();
     let change: HashSet<&str> = change.map(|file| file.name.as_str()).collect();

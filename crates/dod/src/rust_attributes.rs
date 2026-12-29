@@ -1,6 +1,8 @@
 //! The attributes of a Rust source, and what a `cfg` says of every build of the tests.
 
-use proc_macro2::{Delimiter, Group, TokenTree};
+use std::collections::BTreeSet;
+
+use proc_macro2::{Delimiter, Group, Ident, TokenTree};
 
 use crate::marks::Place;
 
@@ -12,31 +14,46 @@ pub enum Truth {
     Depends,
 }
 
+/// The condition of the `cfg_attr` around an attribute, and what that says.
+pub type Under = Option<(String, Truth)>;
+
 #[derive(Clone)]
 pub struct Attribute {
     /// Its first line.
     pub at: usize,
     pub is_inner: bool,
-    /// Its path, such as `clippy::msrv`.
+    /// Whether it stands in no `#[...]`, since a macro is handed it.
+    is_handed: bool,
+    /// Its path, such as `clippy::msrv`. rustc reads `r#ignore` as `ignore`, so no `r#` is in it.
     pub path: String,
+    /// Its path as the source writes it.
+    written: String,
     /// What follows the path, as in `= "reason"` or `(dead_code)`.
     rest: Vec<TokenTree>,
-    /// The condition of the `cfg_attr` around it, and what that says.
-    pub under: Option<(String, Truth)>,
+    pub under: Under,
 }
 
 impl Attribute {
     pub fn place(&self, on: String, lacks: Option<&'static str>) -> Place {
-        let sign = if self.is_inner { "#!" } else { "#" };
         let gap = match self.rest.first() {
             None | Some(TokenTree::Group(_)) => "",
             Some(_) => " ",
         };
         Place {
-            what: format!("{sign}[{}{gap}{}]", self.path, words(&self.rest)),
+            what: self.shown(&format!("{gap}{}", words(&self.rest))),
             at: self.at,
             on,
             lacks,
+        }
+    }
+
+    /// It as the source writes it, with `rest` after its path.
+    pub fn shown(&self, rest: &str) -> String {
+        let text = format!("{}{rest}", self.written);
+        match (self.is_handed, self.is_inner) {
+            (true, _) => text,
+            (false, true) => format!("#![{text}]"),
+            (false, false) => format!("#[{text}]"),
         }
     }
 
@@ -63,7 +80,7 @@ impl Attribute {
     pub fn names(&self, names: &[&str]) -> bool {
         fn holds(tokens: &[TokenTree], names: &[&str]) -> bool {
             tokens.iter().any(|token| match token {
-                TokenTree::Ident(word) => names.iter().any(|name| word == name),
+                TokenTree::Ident(word) => names.contains(&&*bare(word)),
                 TokenTree::Group(group) => holds(&listed(group), names),
                 _ => false,
             })
@@ -90,8 +107,8 @@ impl Attribute {
     pub fn is_for_tests(&self) -> bool {
         fn asks(tokens: &[TokenTree]) -> bool {
             match tokens {
-                [TokenTree::Ident(word)] => word == "test",
-                [TokenTree::Ident(word), TokenTree::Group(group)] if word == "all" => {
+                [TokenTree::Ident(word)] => bare(word) == "test",
+                [TokenTree::Ident(word), TokenTree::Group(group)] if bare(word) == "all" => {
                     parts(&listed(group)).any(asks)
                 }
                 _ => false,
@@ -103,6 +120,17 @@ impl Attribute {
     /// The last word of its path.
     pub fn name(&self) -> &str {
         self.path.rsplit("::").next().unwrap_or(&self.path)
+    }
+
+    /// The names of the macro's variables that stand where its path should.
+    pub fn variables(&self) -> BTreeSet<String> {
+        let is_variable =
+            self.path.is_empty() && self.rest.first().is_some_and(|t| is_sign(t, '$'));
+        if is_variable {
+            variables(&self.rest)
+        } else {
+            BTreeSet::new()
+        }
     }
 
     /// What stands in its brackets.
@@ -135,6 +163,83 @@ pub fn at(tokens: &[TokenTree], at: usize) -> Option<(Vec<Attribute>, usize)> {
     }
 }
 
+/// Every attribute in the tokens, however deep.
+pub fn all(tokens: &[TokenTree]) -> Vec<Attribute> {
+    let here = (0..tokens.len()).filter_map(|place| at(tokens, place));
+    let deeper = tokens.iter().filter_map(|token| match token {
+        TokenTree::Group(group) => Some(all(&listed(group))),
+        _ => None,
+    });
+    here.map(|(found, _)| found)
+        .chain(deeper)
+        .flatten()
+        .collect()
+}
+
+/// Whether one of the words that `handed` knows stands in the tokens.
+pub fn may_hand_one(tokens: &[TokenTree]) -> bool {
+    const WORDS: [&str; 8] = [
+        "allow",
+        "cfg",
+        "cfg_attr",
+        "clippy",
+        "expect",
+        "ignore",
+        "rustfmt",
+        "should_panic",
+    ];
+    tokens.iter().any(|token| match token {
+        TokenTree::Ident(word) => WORDS.contains(&&*bare(word)),
+        TokenTree::Group(group) => may_hand_one(&listed(group)),
+        _ => false,
+    })
+}
+
+/// The attributes that a macro is handed as plain words, such as `ignore` or `allow(dead_code)`,
+/// and the place after them and the sign that ends them. `None` where none starts.
+pub fn handed(tokens: &[TokenTree], at: usize) -> Option<(Vec<Attribute>, usize)> {
+    let start = tokens.get(at)?;
+    let is_joint = |two: &[TokenTree]| two.iter().all(|token| is_sign(token, ':'));
+    let before = &tokens[..at];
+    // `x.ignore`, `$ignore`, `fn ignore` and `walk::ignore` name something else.
+    let names_another = before
+        .last()
+        .is_some_and(|last| is_sign(last, '.') || is_sign(last, '$') || is_word(last, "fn"))
+        || before.last_chunk::<2>().is_some_and(|two| is_joint(two));
+    if names_another || !matches!(start, TokenTree::Ident(_)) {
+        return None;
+    }
+    let mut end = at + 1;
+    while tokens.get(end..end + 2).is_some_and(is_joint) {
+        end += 3;
+    }
+    let has_list = tokens
+        .get(end)
+        .is_some_and(|token| is_group(token, Delimiter::Parenthesis));
+    let has_value = matches!(tokens.get(end..end + 2), Some([equals, TokenTree::Literal(_)])
+        if is_sign(equals, '='));
+    end += usize::from(has_list) + 2 * usize::from(has_value);
+    let next = tokens.get(end);
+    let is_next =
+        |signs: &[char]| next.is_some_and(|token| signs.iter().any(|sign| is_sign(token, *sign)));
+    let one = Attribute {
+        at: start.span().start().line,
+        is_handed: true,
+        ..split(tokens.get(at..end)?)
+    };
+    let is_attribute = match one.path.as_str() {
+        "ignore" => !has_list,
+        "allow" | "cfg" | "cfg_attr" | "expect" => has_list,
+        "clippy::cognitive_complexity" | "clippy::msrv" | "should_panic" => true,
+        path => path.starts_with("rustfmt::"),
+    };
+    // `ignore: bool`, `ignore!()` and `ignore.len()` are code.
+    if !is_attribute || is_next(&[':', '!', '.']) {
+        return None;
+    }
+    Some((spread(one), end + usize::from(is_next(&[',', ';']))))
+}
+
 /// An attribute's path and what follows it.
 fn split(tokens: &[TokenTree]) -> Attribute {
     // `#[unsafe(no_mangle)]` holds another one.
@@ -145,10 +250,13 @@ fn split(tokens: &[TokenTree]) -> Attribute {
     }
     let is_path = |token: &TokenTree| matches!(token, TokenTree::Ident(_)) || is_sign(token, ':');
     let end = tokens.iter().take_while(|token| is_path(token)).count();
+    let written = words(&tokens[..end]);
     Attribute {
         at: 0,
         is_inner: false,
-        path: words(&tokens[..end]),
+        is_handed: false,
+        path: written.replace("r#", ""),
+        written,
         rest: tokens[end..].to_vec(),
         under: None,
     }
@@ -171,6 +279,7 @@ fn spread(one: Attribute) -> Vec<Attribute> {
         Attribute {
             at: one.at,
             is_inner: one.is_inner,
+            is_handed: one.is_handed,
             under: Some(under),
             ..held
         }
@@ -180,12 +289,13 @@ fn spread(one: Attribute) -> Vec<Attribute> {
 
 fn truth(tokens: &[TokenTree]) -> Truth {
     match tokens {
-        [TokenTree::Ident(word)] if word == "true" || word == "test" => Truth::Always,
+        // `r#true` is a name that a build may set.
+        [TokenTree::Ident(word)] if word == "true" || bare(word) == "test" => Truth::Always,
         [TokenTree::Ident(word)] if word == "false" => Truth::Never,
         [TokenTree::Ident(word), TokenTree::Group(group)] => {
             let each: Vec<Truth> = parts(&listed(group)).map(truth).collect();
             let turned = |each: &[Truth]| each.iter().map(|one| not(*one)).collect::<Vec<_>>();
-            match word.to_string().as_str() {
+            match bare(word).as_str() {
                 "all" => both(&each),
                 "any" => not(both(&turned(&each))),
                 "not" => both(&turned(&each)),
@@ -208,6 +318,31 @@ fn not(one: Truth) -> Truth {
         Truth::Never => Truth::Always,
         Truth::Depends => Truth::Depends,
     }
+}
+
+/// A word without the `r#` that keeps it from being a keyword.
+fn bare(word: &Ident) -> String {
+    let word = word.to_string();
+    word.strip_prefix("r#").map_or(word.clone(), Into::into)
+}
+
+/// The names after each `$`, however deep.
+pub fn variables(tokens: &[TokenTree]) -> BTreeSet<String> {
+    let groups = tokens.iter().filter_map(|token| match token {
+        TokenTree::Group(group) => Some(variables(&listed(group))),
+        _ => None,
+    });
+    let deeper = groups.flatten();
+    deeper.chain(variables_here(tokens)).collect()
+}
+
+/// The same outside every bracket.
+pub fn variables_here(tokens: &[TokenTree]) -> BTreeSet<String> {
+    let names = tokens.windows(2).filter_map(|two| match two {
+        [sign, TokenTree::Ident(name)] if is_sign(sign, '$') => Some(name.to_string()),
+        _ => None,
+    });
+    names.collect()
 }
 
 pub fn listed(group: &Group) -> Vec<TokenTree> {

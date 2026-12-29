@@ -11,6 +11,7 @@ mod models;
 mod scripts;
 mod shell_tools;
 mod tested;
+mod under;
 
 use std::process::Command;
 
@@ -22,6 +23,7 @@ use scripts::scripts_beside;
 use serde_json::Value;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
 use tested::{DOUBLE, tested, tested_beside};
+use under::under;
 
 /// Main's commit is of June 16 in UTC, years after any run of these samples. 180 days later is
 /// December 13.
@@ -74,37 +76,6 @@ fn silenced(name: &str, mark: &str) -> String {
 /// The first stage on a sample, with the report for a machine.
 fn first(sample: &Sample) -> (Run, Value) {
     with_json(sample, &["check", "--static"])
-}
-
-/// What a report says under a rule: how it ended, what there is to fix and where, each way to mend
-/// that once, and what it lists.
-fn under(report: &Value, rule: &str) -> Vec<String> {
-    let text = |value: &Value| value.as_str().unwrap().to_string();
-    let check = check_of(report, rule, "dod");
-    let mut lines = vec![format!(
-        "{}: {}",
-        text(&check["result"]),
-        text(&check["detail"])
-    )];
-    let all = report["issues"].as_array().unwrap().iter();
-    let is_own = |issue: &&Value| issue["rules"].as_array().unwrap().iter().any(|r| r == rule);
-    let mut mends = Vec::new();
-    for issue in all.filter(is_own) {
-        let line = issue["line"].as_u64().map(|line| format!(":{line}"));
-        let line = line.unwrap_or_default();
-        lines.push(format!(
-            "{}{line} {}",
-            text(&issue["file"]),
-            text(&issue["saw"])
-        ));
-        let mend = format!("write: {}", text(&issue["fix"]));
-        if !mends.contains(&mend) {
-            mends.push(mend);
-        }
-    }
-    let listed = check["listed"].as_array().unwrap().iter();
-    let listed = listed.map(|listed| format!("listed: {}", text(&listed["saw"])));
-    lines.into_iter().chain(mends).chain(listed).collect()
 }
 
 // The end dates in it lie years ahead of this run beside one main and years back beside the other,

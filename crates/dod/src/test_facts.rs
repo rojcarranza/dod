@@ -7,11 +7,51 @@ use std::collections::BTreeSet;
 use dod_core::Language;
 
 use crate::marks::Function;
-use crate::sources::{Files, Read};
+use crate::sources::{Files, Read, Sources};
 
 /// A test by its file, its line and its name.
 pub fn named(file: &str, test: &Function) -> String {
     format!("{file}:{} {}", test.at, test.path.join("::"))
+}
+
+/// Each test of main, with the file of main that holds it and the test that it is in the change. One
+/// of the same name that is new in another file is the same test, moved.
+pub fn paired<'a>(sources: &'a Sources) -> Vec<(&'a Read, &'a Function, Option<Placed<'a>>)> {
+    let mut new: Vec<Placed> = Vec::new();
+    for (file, read) in &sources.change {
+        let old = sources.main.get(file);
+        let is_old = |test: &Function| {
+            old.is_some_and(|old| old.source.tests().any(|one| one.path == test.path))
+        };
+        let added = read.source.tests().filter(|test| !is_old(test));
+        new.extend(added.map(|test| (file.as_str(), test)));
+    }
+    let mut paired = Vec::new();
+    for (file, read) in &sources.main {
+        let own = sources.change.get(file);
+        for test in read.source.tests() {
+            let mut same = own.into_iter().flat_map(|own| own.source.tests());
+            let same = same.find(|one| one.path == test.path);
+            let moved = || {
+                let at = new.iter().position(|(_, one)| one.name() == test.name())?;
+                Some(new.remove(at))
+            };
+            let now = same.map(|one| (file.as_str(), one)).or_else(moved);
+            paired.push((read, test, now));
+        }
+    }
+    paired
+}
+
+/// A test, and the file it stands in.
+type Placed<'a> = (&'a str, &'a Function);
+
+/// The tests that main has pass when they do not panic, and the change when they do.
+pub fn turned_to_panic(sources: &Sources) -> Vec<String> {
+    let pairs = paired(sources).into_iter();
+    let turned = pairs
+        .filter_map(|(_, old, new)| new.filter(|(_, new)| new.should_panic && !old.should_panic));
+    turned.map(|(file, test)| named(file, test)).collect()
 }
 
 /// Whether a file stands where tests do, by its path alone.
