@@ -25,30 +25,32 @@ call=${call//"$root"/@root@}
 sum=$(cksum <<<"$call")
 kept=${source%%/registry/src/*}/compiled/${id#-}-${sum%% *}
 
-# The call is written last, so nobody takes what is still being copied.
-if [ -f "$kept/call" ] && [ "$(<"$kept/call")" = "$call" ]; then
-	cp "$kept"/files/* "$folder"
-	printed=$(<"$kept/printed")
-	for list in "$folder"/*"$id.d"; do
-		files=$(<"$list")
-		printf '%s\n' "${files//@root@/$root}" >"$list"
-	done
-	[ -z "$printed" ] || printf '%s\n' "${printed//@root@/$root}" >&2
-	exit 0
-fi
-
-code=0
-printed=$("$@" 2>&1) || code=$?
-[ -z "$printed" ] || printf '%s\n' "$printed" >&2
-[ "$code" -eq 0 ] || exit "$code"
-mkdir -p "${kept%/*}"
-if mkdir "$kept" 2>/dev/null; then
-	mkdir "$kept/files"
-	cp "$folder"/*"$id"* "$kept/files"
-	for list in "$kept"/files/*.d; do
+if [ ! -d "$kept" ]; then
+	code=0
+	printed=$("$@" 2>&1) || code=$?
+	if [ "$code" -ne 0 ]; then
+		printf '%s\n' "$printed" >&2
+		exit "$code"
+	fi
+	mkdir -p "$kept.$$/files"
+	cp "$folder"/*"$id"* "$kept.$$/files"
+	for list in "$kept.$$"/files/*.d; do
 		files=$(<"$list")
 		printf '%s\n' "${files//"$root"/@root@}" >"$list"
 	done
-	printf '%s\n' "${printed//"$root"/@root@}" >"$kept/printed"
-	printf '%s\n' "$call" >"$kept/call"
+	printf '%s\n' "${printed//"$root"/@root@}" >"$kept.$$/printed"
+	printf '%s\n' "$call" >"$kept.$$/call"
+	# Of two builds at once the first to get here is kept, and the other one takes its files too. A
+	# package may hold the folder it was built in, and rustc refuses one that was built against
+	# another copy of a package than the one it finds.
+	ln -sn "$kept.$$" "$kept" 2>/dev/null || true
 fi
+
+[ "$(<"$kept/call")" = "$call" ] || exec "$@"
+cp "$kept"/files/* "$folder"
+for list in "$folder"/*"$id.d"; do
+	files=$(<"$list")
+	printf '%s\n' "${files//@root@/$root}" >"$list"
+done
+printed=$(<"$kept/printed")
+[ -z "$printed" ] || printf '%s\n' "${printed//@root@/$root}" >&2

@@ -1,6 +1,7 @@
 //! Piece 47 of the build plan: `scripts/rustc-from-store.sh`, which stands between cargo and rustc
 //! on GitHub's computers.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -9,12 +10,25 @@ const SCRIPT: &str = concat!(
     "/../../scripts/rustc-from-store.sh"
 );
 
-/// Compiles the package `one` of a registry in a folder of its own, as cargo asks for it.
-fn build(root: &Path, project: &str, more: &[&str]) -> (PathBuf, Output) {
+/// A folder with the package `one` of a registry.
+fn registry(name: &str, code: &str) -> (PathBuf, PathBuf) {
+    // Of its own, since a second run of the test may go on beside it.
+    let root = format!("share-builds-{name}-{}", std::process::id());
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(root);
+    let source = root.join("registry/src/index/one-1.0.0/src/lib.rs");
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::write(&source, code).unwrap();
+    (root, source)
+}
+
+/// Compiles the package in a folder of its own, as cargo asks for it.
+fn build(root: &Path, project: &str, rustc: &str, more: &[&str]) -> (PathBuf, Output) {
     let folder = root.join(project).join("target/debug/build/one/4eef/out");
     std::fs::create_dir_all(&folder).unwrap();
     let out = Command::new(SCRIPT)
-        .args(["rustc", "--crate-name", "one", "--edition=2024"])
+        .env("STORE", SCRIPT)
+        .env("OUT_DIR", &folder)
+        .args([rustc, "--crate-name", "one", "--edition=2024"])
         .arg(root.join("registry/src/index/one-1.0.0/src/lib.rs"))
         .args(["--error-format=json", "--json=artifacts"])
         .args(["--crate-type", "lib", "--emit=dep-info,metadata"])
@@ -29,18 +43,13 @@ fn build(root: &Path, project: &str, more: &[&str]) -> (PathBuf, Output) {
 
 #[test]
 fn a_package_of_a_registry_is_compiled_once_and_again_only_for_another_call() {
-    // Of its own, since a second run of the test may go on beside it.
-    let root = format!("share-builds-{}", std::process::id());
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(root);
-    let source = root.join("registry/src/index/one-1.0.0/src/lib.rs");
-    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-    std::fs::write(&source, "pub fn one() {}\n").unwrap();
-    let (first, out) = build(&root, "first", &[]);
+    let (root, source) = registry("once", "pub fn one() {}\n");
+    let (first, out) = build(&root, "first", "rustc", &[]);
     assert!(out.status.success(), "{out:?}");
 
     // No package of a registry changes, so this shows which builds still read it.
     std::fs::write(&source, "no code").unwrap();
-    let (second, out) = build(&root, "second", &[]);
+    let (second, out) = build(&root, "second", "rustc", &[]);
     assert!(out.status.success(), "{out:?}");
     let read = |folder: &Path, file| std::fs::read(folder.join(file)).unwrap();
     assert_eq!(
@@ -56,7 +65,7 @@ fn a_package_of_a_registry_is_compiled_once_and_again_only_for_another_call() {
     }
 
     // Tests note the lines that they reach, and lints do not.
-    let (_, out) = build(&root, "third", &["-C", "instrument-coverage"]);
+    let (_, out) = build(&root, "third", "rustc", &["-C", "instrument-coverage"]);
     assert!(!out.status.success(), "{out:?}");
     std::fs::remove_dir_all(root).ok();
 }
@@ -72,4 +81,32 @@ fn a_call_that_compiles_no_package_of_a_registry_goes_to_rustc() {
         asked(SCRIPT, &["rustc", "--version"]),
         asked("rustc", &["--version"])
     );
+}
+
+/// Before it compiles for the project `first`, has the project `second` compile the same.
+const SLOW: &str = "\
+#!/usr/bin/env bash
+if [[ $OUT_DIR = */first/* ]]; then
+	OUT_DIR=${OUT_DIR/first/second} \"$STORE\" \"$0\" \"${@/first/second}\" || exit
+fi
+exec rustc \"$@\"
+";
+
+// A package may hold the folder that it was built in. rustc takes no package that was built against
+// another copy than the one it finds, so two builds at once may not each keep their own.
+#[test]
+fn two_builds_at_once_end_with_the_same_copy() {
+    let code = "pub const BUILT_IN: &str = env!(\"OUT_DIR\");\n";
+    let (root, _) = registry("race", code);
+    let slow = root.join("slow");
+    std::fs::write(&slow, SLOW).unwrap();
+    std::fs::set_permissions(&slow, PermissionsExt::from_mode(0o755)).unwrap();
+    let second = root.join("second/target/debug/build/one/4eef/out");
+    std::fs::create_dir_all(&second).unwrap();
+    let (first, out) = build(&root, "first", slow.to_str().unwrap(), &[]);
+    assert!(out.status.success(), "{out:?}");
+    let [first, second] =
+        [first, second].map(|folder| std::fs::read(folder.join("libone-4eef.rmeta")).unwrap());
+    assert!(first == second, "each kept its own copy");
+    std::fs::remove_dir_all(root).ok();
 }
