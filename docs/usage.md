@@ -314,6 +314,7 @@ fn reads_a_pipe() {
 - Once the end date has passed, every change refuses until the exception is gone or has a new date.
 - A skip needs a condition and a reason too, so a bare `#[ignore]` or `skip` refuses.
 - In Shell, a function of your own named `skip` is no skip where the script defines it, or loads the file that does, before the call.
+- In Shell, `# shellcheck shell=bash` needs a mark where the `#!` line starts another shell, such as `sh`. Where it starts Bash, or there is no `#!` line, it needs none.
 - A focus marker or a retry setting always refuses.
 - What main had before is listed, and refuses only once its end date has passed.
 

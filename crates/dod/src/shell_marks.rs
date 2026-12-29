@@ -4,6 +4,8 @@
 
 use serde_json::Value;
 
+use crate::command_line::plain_words;
+use crate::languages;
 use crate::marks::{Brought, Function, Loaded, Place, Source};
 use crate::shell_tree::{line, offset};
 
@@ -25,6 +27,7 @@ pub fn read(tree: &Value, text: &str, is_bats: bool) -> Source {
         text,
         lines: text.lines().collect(),
         source: Source::default(),
+        is_told_a_shell: false,
         brought: Vec::new(),
         in_setup: Vec::new(),
         callers: Vec::new(),
@@ -57,6 +60,8 @@ struct Reader<'t> {
     text: &'t str,
     lines: Vec<&'t str>,
     source: Source,
+    /// Whether a `shell=` came before that counts for the whole script.
+    is_told_a_shell: bool,
     /// What surely gave `skip` another meaning up to here, in this function and in this shell.
     brought: Vec<Brought>,
     /// The same at the end of `setup`.
@@ -185,7 +190,7 @@ impl Reader<'_> {
         }
     }
 
-    /// `# shellcheck disable=SC2086,SC2034 # why`, one exception for each check.
+    /// `# shellcheck disable=SC2086,SC2034 # why`, one exception for each check, and `shell=`.
     fn comment(&mut self, text: &str, at: usize) {
         let Some(directive) = text.trim_start().strip_prefix("shellcheck") else {
             return;
@@ -193,17 +198,43 @@ impl Reader<'_> {
         if !directive.starts_with(char::is_whitespace) {
             return;
         }
-        let code = |line: &&&str| !line.trim().is_empty() && !line.trim_start().starts_with('#');
-        let below = self.lines.iter().skip(at).find(code);
-        let on = below.map_or("the end of the file", |line| line.trim());
-        let words = directive.split_whitespace();
-        let words = words.take_while(|word| !word.starts_with('#'));
-        let checks = words.filter_map(|word| word.strip_prefix("disable="));
-        for check in checks.flat_map(|checks| checks.split(',')) {
+        let mut below = self.lines.iter().skip(at);
+        let on = below.find(|line| is_code(line));
+        let on = on.map_or("the end of the file", |line| line.trim());
+        let words = plain_words(directive);
+        let words = words.iter().take_while(|word| !word.starts_with('#'));
+        for word in words {
+            if let Some(shell) = word.strip_prefix("shell=") {
+                self.shell(shell, at);
+            }
+            let checks = word.strip_prefix("disable=").into_iter();
+            for check in checks.flat_map(|checks| checks.split(',')) {
+                self.source.silenced.push(Place {
+                    what: format!("# shellcheck disable={check}"),
+                    at,
+                    on: on.into(),
+                    lacks: None,
+                });
+            }
+        }
+    }
+
+    /// shellcheck judges the whole script as one for the shell that the first `shell=` above every
+    /// command names. Where the `#!` line starts another one, no finding is about what that one
+    /// cannot run.
+    fn shell(&mut self, shell: &str, at: usize) {
+        if self.is_told_a_shell || self.lines.iter().take(at).any(|line| is_code(line)) {
+            return;
+        }
+        self.is_told_a_shell = true;
+        let first = self.lines.first().copied().unwrap_or_default();
+        let starts = languages::named_program(first.as_bytes());
+        let starts = starts.as_deref().and_then(dialect);
+        if starts.is_some() && starts != dialect(shell) {
             self.source.silenced.push(Place {
-                what: format!("# shellcheck disable={check}"),
+                what: format!("# shellcheck shell={shell}"),
                 at,
-                on: on.into(),
+                on: first.trim().into(),
                 lacks: None,
             });
         }
@@ -373,6 +404,26 @@ impl Reader<'_> {
         let range = offset(&node["Pos"]).zip(offset(&node["End"]));
         let text = range.and_then(|(start, end)| self.text.get(start..end));
         text.unwrap_or_default()
+    }
+}
+
+/// Whether a line is neither blank nor a comment.
+fn is_code(line: &str) -> bool {
+    let line = line.trim_start();
+    !line.is_empty() && !line.starts_with('#')
+}
+
+/// What shellcheck judges a script for this shell as. `None` for a program that is no shell by its
+/// name, such as `nix-shell` or `with-contenv`, since it may start any.
+fn dialect(shell: &str) -> Option<&str> {
+    if shell.starts_with("busybox") {
+        return Some("busybox");
+    }
+    match languages::unnumbered(shell) {
+        "ash" | "dash" => Some("dash"),
+        name if name == "bats" || name.ends_with("bash") => Some("bash"),
+        name if name.ends_with("ksh") => Some("ksh"),
+        name => name.ends_with("sh").then_some(name),
     }
 }
 

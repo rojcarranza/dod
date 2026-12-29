@@ -7,6 +7,8 @@ use std::path::Path;
 
 use dod_core::{File, Language};
 
+use crate::command_line::plain_words;
+
 /// The languages dod judges.
 pub const JUDGED: [Language; 2] = [Language::Rust, Language::Shell];
 
@@ -146,13 +148,19 @@ fn language(file: &File, program: impl FnOnce() -> Option<String>) -> Option<Str
         "ruby" => "Ruby",
         "zsh" => "Zsh",
         // An interpreter dod does not know keeps its whole name.
-        _ => return Some(format!("{} script", program()?)),
+        _ => return Some(format!("{} script", applet(&program()?))),
     };
     Some(language.into())
 }
 
-fn unnumbered(program: &str) -> &str {
-    program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.')
+/// A program's name with no version number.
+pub fn unnumbered(program: &str) -> &str {
+    applet(program).trim_end_matches(|c: char| c.is_ascii_digit() || c == '.')
+}
+
+/// The program that busybox stands in for.
+fn applet(program: &str) -> &str {
+    program.strip_prefix("busybox ").unwrap_or(program)
 }
 
 /// How much of a file is read for its first line.
@@ -170,20 +178,105 @@ fn program(path: &Path) -> Option<String> {
     named_program(&start)
 }
 
-fn named_program(start: &[u8]) -> Option<String> {
+/// The name of the program that a `#!` line starts, with the word after it for busybox, which is
+/// many programs in one.
+pub fn named_program(start: &[u8]) -> Option<String> {
     let line = start.split(|byte| *byte == b'\n').next()?;
     let line = String::from_utf8_lossy(line);
-    let mut words = line.strip_prefix("#!")?.split_whitespace();
-    let program = words.next().filter(|word| word.starts_with('/'))?;
+    let mut words = plain_words(line.strip_prefix("#!")?).into_iter();
+    let mut program = words.next().filter(|word| word.starts_with('/'))?;
+    if program.ends_with("/env") {
+        program = started_by_env(&mut words)?;
+    }
     let name = program.rsplit('/').next()?;
-    let name = match name {
-        // `env -S` may hold the program in the same word.
-        "env" => words
-            .map(|word| word.strip_prefix("-S").unwrap_or(word))
-            .find(|word| !word.is_empty() && !word.starts_with('-') && !word.contains('='))?,
-        // One program that is many, by the word after it.
-        "busybox" => words.next().unwrap_or(name),
-        _ => name,
-    };
-    Some(name.rsplit('/').next()?.into())
+    match words.next() {
+        Some(applet) if name == "busybox" => Some(format!("{name} {applet}")),
+        _ => Some(name.into()),
+    }
+}
+
+/// The first of the words after `env` that is no option of it, no value of one and no variable.
+fn started_by_env(words: &mut impl Iterator<Item = String>) -> Option<String> {
+    /// The options that take a value, in the same word or in the next one: GNU's, and P, L and U
+    /// of BSD.
+    const LETTERS: &str = "CLPUau";
+    const NAMES: [&str; 3] = ["argv0", "chdir", "unset"];
+    // What `-S` holds in its own word, which env reads like the words after it.
+    let mut held = None;
+    while let Some(word) = held.take().or_else(|| words.next()) {
+        if let Some(option) = word.strip_prefix("--") {
+            // GNU's env knows an option by the start of its name too.
+            match option.split_once('=') {
+                Some((name, text)) if "split-string".starts_with(name) => held = Some(text.into()),
+                None if !option.is_empty() && NAMES.iter().any(|n| n.starts_with(option)) => {
+                    words.next();
+                }
+                _ => {}
+            }
+        } else if let Some(letters) = word.strip_prefix('-') {
+            let takes = letters.find(|letter| letter == 'S' || LETTERS.contains(letter));
+            match takes.map(|at| letters[at..].split_at(1)) {
+                Some(("S", text)) => held = Some(text.into()),
+                Some((_, "")) => {
+                    words.next();
+                }
+                _ => {}
+            }
+        } else if !word.is_empty() && !word.contains('=') {
+            return Some(word);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Row 2 of docs/wrong-passes.md, and the other ways to write it. GNU env 9.4 starts Bash for
+    // each of these but those with `-a`, which came after it, and with BSD's `-P`, `-L` and `-U`.
+    #[test]
+    fn r9_the_first_line_names_the_program_behind_env() {
+        for options in [
+            "bash",
+            "-S bash -e",
+            "-Sbash",
+            "-iS bash",
+            "-S -u LANG bash",
+            "-S-u LANG bash",
+            "-S -uLANG bash",
+            "-S -iu LANG bash",
+            "-vS -u LANG -u LC_ALL bash",
+            "-S --unset LANG bash",
+            "-S --unset=LANG bash",
+            "-S --un LANG bash",
+            "-S -C / /bin/bash",
+            "-S --chdir / bash",
+            "-S --argv0 sh bash",
+            "-S -a sh bash",
+            "-S - bash",
+            "-S -- bash",
+            "-S -- A=1 bash",
+            "-S A=1 B=2 bash -u",
+            "-S \"bash\"",
+            "-S -u 'LANG' A=\"b c\" bash",
+            "--split-string=-u LANG bash",
+            "-S --ignore-environment --debug bash",
+            "-S -P /bin:/usr/bin bash",
+            "-S -L root -U root bash",
+        ] {
+            let line = format!("#!/usr/bin/env {options}\necho a\n");
+            let program = named_program(line.as_bytes());
+            assert_eq!(program.as_deref(), Some("bash"), "{line}");
+        }
+        for (line, program) in [
+            ("#!/usr/bin/env -S -u LANG busybox sh", Some("sh")),
+            ("#!/usr/bin/env -S -u LANG python3", Some("python")),
+            ("#!/usr/bin/env -S -u LANG", None),
+            ("#!/usr/bin/env -u", None),
+        ] {
+            let named = named_program(line.as_bytes());
+            assert_eq!(named.as_deref().map(unnumbered), program, "{line}");
+        }
+    }
 }

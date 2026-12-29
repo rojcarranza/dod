@@ -19,9 +19,9 @@ use crate::layer_table::{self, Command, Row};
 use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
 use crate::runners::{Notes, Ran, Runners, Selection};
-use crate::sides::Sides;
+use crate::sides::{Sides, Tree};
 use crate::toolchain::Toolchain;
-use crate::{alone, contract, languages, nextest, progress, rule_file, tlc};
+use crate::{alone, contract, languages, nextest, progress, prop, rule_file, tlc};
 
 pub const RULE: &str = "tests run";
 
@@ -178,14 +178,29 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
 /// The files and folders that the unit layer's command has bats run.
 pub fn unit_paths(root: &Path, tracked: &[File]) -> Vec<String> {
     let names: Vec<String> = tracked.iter().map(|file| file.path.clone()).collect();
-    let text = text(root, &names, rule_file::FILE).ok().flatten();
-    // The language is that of the example in a refusal, which nobody reads here.
-    let rows = layer_table::read(text.as_deref(), Language::Shell).unwrap_or_default();
-    let unit = rows.into_iter().find(|row| row.layer == Layer::Unit);
+    let mut rows = rows(root, &names).into_iter();
+    let unit = rows.find(|row| row.layer == Layer::Unit);
     match unit.and_then(|row| row.command.ok()?.selection) {
         Some(Selection::Bats(chosen)) => chosen.paths().to_vec(),
         _ => Vec::new(),
     }
+}
+
+/// The scripts that the commands of `dod prop` run on one side, by their names there.
+pub fn scripts(tree: &Tree) -> Vec<String> {
+    let rows = rows(&tree.root, &tree.tracked).into_iter();
+    let chosen = rows.filter_map(|row| match row.command.ok()?.selection {
+        Some(Selection::Prop(chosen)) => Some(prop::list(&tree.root, &chosen)),
+        _ => None,
+    });
+    chosen.flatten().collect()
+}
+
+/// The table of a rule file, or no row where dod cannot read one.
+fn rows(root: &Path, names: &[String]) -> Vec<Row> {
+    let text = text(root, names, rule_file::FILE).ok().flatten();
+    // The language is that of the example in a refusal, which nobody reads here.
+    layer_table::read(text.as_deref(), Language::Shell).unwrap_or_default()
 }
 
 /// Why nothing of the later stages runs under `--static`.

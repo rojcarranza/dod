@@ -1,7 +1,8 @@
 //! The exceptions rule: every place where a check is silenced, by the mark above it, and what else
 //! a change takes away from the checks.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use dod_core::{Language, Status, exceptions_status};
 
@@ -11,9 +12,10 @@ use crate::files::Project;
 use crate::marked::{Marked, refused};
 use crate::marks::Function;
 use crate::report::{Check, Listed, timed};
+use crate::sides::Sides;
 use crate::sources::Sources;
 use crate::test_facts::{is_of_tests, named, paired};
-use crate::{honest_tests, languages, release, tlc};
+use crate::{honest_tests, languages, prop, release, tests_run, tlc};
 
 pub const RULE: &str = "exceptions";
 
@@ -23,8 +25,8 @@ pub struct Gathered<'a> {
     pub sources: &'a Sources<'a>,
     /// The day of main's commit, or why main could not be found.
     pub main_day: &'a Result<u64, String>,
-    /// The settings of the test runs that dod does not follow.
-    pub unfollowed: usize,
+    /// `None` when no Rust or Shell file is tracked.
+    pub sides: Option<&'a Sides>,
     /// The checks before this one, which name the settings and claims themselves.
     pub checks: &'a [Check],
 }
@@ -107,11 +109,13 @@ fn named_elsewhere(gathered: &Gathered) -> Vec<Listed> {
     let looser = || gathered.checks.iter().filter(|check| check.looser > 0);
     let count: usize = looser().map(|check| check.looser).sum();
     let mut rules: Vec<&str> = looser().map(|check| check.rule).collect();
-    if gathered.unfollowed > 0 {
-        rules.push(crate::tests_run::RULE);
+    let unfollowed = gathered.sides;
+    let unfollowed = unfollowed.map_or(0, |sides| sides.change.unfollowed.len());
+    if unfollowed > 0 {
+        rules.push(tests_run::RULE);
     }
     rules.dedup();
-    entry("looser settings", count + gathered.unfollowed, &rules);
+    entry("looser settings", count + unfollowed, &rules);
 
     let checks = gathered.checks.iter();
     let stated = checks.filter(|check| check.status == Status::Stated);
@@ -144,10 +148,18 @@ fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
 
     let change = gathered.contents.change.iter();
     let change: HashSet<&str> = change.map(|file| file.name.as_str()).collect();
-    let moved: HashSet<&String> = main.moved.values().collect();
+    let moved = main.moved.iter().map(|(new, old)| (old, new));
+    let moved: HashMap<&String, &String> = moved.collect();
+    let scripts = gathered.sides.and_then(Scripts::of);
     let mut reader = Reader::open(gathered.project)?;
     for file in &main.files {
-        let is_there = change.contains(file.name.as_str()) || moved.contains(&file.name);
+        let new = moved.get(&file.name).copied();
+        let is_there = new.is_some() || change.contains(file.name.as_str());
+        let ran = scripts.as_ref();
+        let ran = ran.filter(|scripts| scripts.of_main.contains(&file.name));
+        if let (true, Some(scripts)) = (is_there, ran) {
+            deleted.extend(scripts.lost(&file.name, new));
+        }
         // Its tests are named one by one.
         let is_read = sources.main.get(&file.name).is_some_and(|read| {
             read.language == Language::Rust || read.source.tests().next().is_some()
@@ -157,9 +169,45 @@ fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
         }
         let content = reader.read(file)?;
         let is_code = languages::is_code(&file.name, &content);
-        if is_code && is_of_tests(&file.name) || tlc::is_config(&file.name, &content) {
+        let is_test = ran.is_some() || is_code && is_of_tests(&file.name);
+        if is_test || tlc::is_config(&file.name, &content) {
             deleted.push(format!("the file {}", file.name));
         }
     }
     Ok(deleted)
+}
+
+/// The property and fuzz tests that `dod prop` runs on each side. In a folder it passes over a file
+/// that does not start with `#!`, and says nothing of it.
+struct Scripts<'a> {
+    of_main: Vec<String>,
+    of_change: Vec<String>,
+    change: &'a Path,
+}
+
+impl<'a> Scripts<'a> {
+    /// `None` when there is no main to compare with.
+    fn of(sides: &'a Sides) -> Option<Self> {
+        let main = sides.main.as_ref().ok()?;
+        let change = &sides.change.tree;
+        Some(Self {
+            of_main: tests_run::scripts(&main.side.tree),
+            of_change: tests_run::scripts(change),
+            change: &change.root,
+        })
+    }
+
+    /// Names a script of main that is still there and that no command runs any more, with why.
+    /// `new` is the name it moved to.
+    fn lost(&self, name: &String, new: Option<&String>) -> Option<String> {
+        if self.of_change.contains(new.unwrap_or(name)) {
+            return None;
+        }
+        let why = match new {
+            Some(new) => format!(", since it moved to {new}"),
+            None if prop::is_script(&self.change.join(name)) => String::new(),
+            None => ", since its first line does not start with `#!`".into(),
+        };
+        Some(format!("{name}, which `dod prop` no longer runs{why}"))
+    }
 }
