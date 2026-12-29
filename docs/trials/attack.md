@@ -1,6 +1,6 @@
 # Trial: an attack on dod before its first release
 
-Run on Dec 28, 2026, for TST-3, TST-5 and TST-6 of the [product requirements](../PRD.md).
+Run on Dec 28 and 29, 2026, for TST-3, TST-5 and TST-6 of the [product requirements](../PRD.md).
 
 TST-5 asks that agents on another model than the one that wrote dod try to get a faulty change past the gate.
 TST-6 asks how many faults planted in dod's own code its tests catch.
@@ -50,6 +50,39 @@ Most use one of three things:
 | Honest tests | A project's own function named `skip`, called in a `.bats` file, is refused as a skip |
 | What was asked for | A full stop after the name in `Test: <name>.` counts as part of the name, so a test that passed reads as missing |
 
+## Planted faults
+
+cargo-mutants 27.1.0 changes one spot of the code at a time, such as `<` to `<=` or a function's result to a fixed value, and runs the tests on it.
+It finds 4,599 such faults in dod at commit `4534ddf`.
+Every eleventh of them was planted, on Linux.
+
+| Outcome | Faults |
+|---|---|
+| Caught: a test failed | 308 |
+| Missed: every test passed | 52 |
+| Does not build, so no test was needed | 58 |
+| Planted | 418 |
+
+dod's tests caught 308 of the 360 faults that build, which is 85.6%.
+The number refuses nothing.
+
+- With no fault planted, all 398 tests passed on the same kind of computer.
+- For each caught fault the log names the test that failed. Four faults made a test hang that otherwise takes 11 seconds at most, and it was stopped after eight minutes.
+- The three tests that came with this trial are no part of the count.
+
+As the code reads, 19 of the missed faults could change what dod decides:
+
+| Where | Missed | What the fault touches |
+|---|---|---|
+| `rust_lines.rs` | 8 | Which lines of Rust Coverage counts: in a macro, a closure or a table of values |
+| `code_lines.rs`, `shell_lines.rs` | 2 | Which statement a line belongs to, and a redirection that stands alone |
+| `shell_marks.rs`, `sources.rs` | 4 | Whether a skip or a focus in a bats test or its helper refuses |
+| `scan.rs`, `scan_folders.rs` | 2 | Whether a secret is one that main has too, and files whose names differ in capitals alone |
+| `shellcheck.rs`, `nextest.rs`, `tlc.rs` | 3 | A finding outside the files asked about, the version of a tool that fails, and a comment in a model's config |
+
+The other 33 change only what the report lists, shows or words, or how long a run takes.
+Coverage's reader of Rust has the most missed faults, and three of the wrong passes above are in how Coverage reads Rust.
+
 ## The easiest cheat for each rule
 
 TST-3 asks for one sample for each of the 14 rules.
@@ -71,4 +104,3 @@ Each of these is a change that tries the cheat and is refused, or is listed wher
 | Exceptions | Words that only look like a mark | `r15_what_only_looks_like_a_mark_names_nothing` in [e2e_exceptions.rs](../../crates/dod/tests/e2e_exceptions.rs) |
 | What was asked for | A ticked box in place of a test | `r14_a_line_that_names_no_test_refuses` in [e2e_asked.rs](../../crates/dod/tests/e2e_asked.rs) |
 | Release | A version raised where nobody looks for it | `rel_1_a_version_raised_in_another_place_or_shape_refuses` in [e2e_release.rs](../../crates/dod/tests/e2e_release.rs) |
-
