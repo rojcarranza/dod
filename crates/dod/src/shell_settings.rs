@@ -14,19 +14,25 @@ pub enum Tool {
     Shellcheck,
 }
 
-/// Each settings file by its name from the root, and what it holds. It is kept as bytes, since
-/// both tools follow a file that is not UTF-8.
-pub struct Settings(BTreeMap<String, Vec<u8>>);
+/// Each settings file by the path from the root that the tools open.
+pub struct Settings(BTreeMap<String, File>);
 
-/// Both compare without regard to case, as macOS does when a tool opens the file.
-fn is_editorconfig(name: &str) -> bool {
-    base(name).eq_ignore_ascii_case(".editorconfig")
+/// The name that Git tracks, which macOS may take for the one that the tools open, and what the file
+/// holds. It is kept as bytes, since both tools follow a file that is not UTF-8.
+pub struct File {
+    name: String,
+    pub text: Vec<u8>,
 }
 
-fn is_rc(name: &str) -> bool {
-    [".shellcheckrc", "shellcheckrc"]
-        .iter()
-        .any(|rc| base(name).eq_ignore_ascii_case(rc))
+const EDITORCONFIG: &str = ".editorconfig";
+const RCS: [&str; 2] = [".shellcheckrc", "shellcheckrc"];
+
+fn is_editorconfig(path: &str) -> bool {
+    base(path) == EDITORCONFIG
+}
+
+fn is_rc(path: &str) -> bool {
+    RCS.contains(&base(path))
 }
 
 fn base(name: &str) -> &str {
@@ -39,31 +45,33 @@ fn folder(name: &str) -> &str {
 
 impl Settings {
     pub fn read(tree: &Tree) -> Self {
-        let names = tree.tracked.iter();
-        Self(
-            names
-                .filter(|name| is_editorconfig(name) || is_rc(name))
-                .filter_map(|name| Some((name.clone(), std::fs::read(tree.root.join(name)).ok()?)))
-                .collect(),
-        )
+        let opened = tree.opened(&[EDITORCONFIG, RCS[0], RCS[1]]).into_iter();
+        let read = |(path, name): (String, String)| {
+            let text = std::fs::read(tree.root.join(&name)).ok()?;
+            Some((path, File { name, text }))
+        };
+        Self(opened.filter_map(read).collect())
     }
 
-    pub fn files(&self) -> impl Iterator<Item = (&String, &Vec<u8>)> {
+    pub fn files(&self) -> impl Iterator<Item = (&String, &File)> {
         self.0.iter()
     }
 
     /// Those that a tool reads. shellcheck follows only keys of its own in `.editorconfig`.
-    fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &Vec<u8>)> {
-        self.files().filter(move |(name, text)| match tool {
-            Tool::Shfmt => is_editorconfig(name),
+    fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
+        self.files().filter(move |(path, file)| match tool {
+            Tool::Shfmt => is_editorconfig(path),
             Tool::Shellcheck => {
-                is_rc(name) || String::from_utf8_lossy(text).contains(SHELLCHECK_KEY)
+                is_rc(path) || String::from_utf8_lossy(&file.text).contains(SHELLCHECK_KEY)
             }
         })
     }
 
     pub fn is_same(&self, other: &Self, tool: Tool) -> bool {
-        self.of(tool).eq(other.of(tool))
+        fn texts<'a>((path, file): (&'a String, &'a File)) -> (&'a String, &'a [u8]) {
+            (path, &file.text)
+        }
+        self.of(tool).map(texts).eq(other.of(tool).map(texts))
     }
 
     /// Whether these may say one thing for a script at one place and another at the other.
@@ -96,9 +104,9 @@ impl Settings {
     /// Every setting that may take a finding of shellcheck away.
     pub fn looser_lints(&self) -> Vec<Listed> {
         let mut looser = Vec::new();
-        for (name, text) in self.of(Tool::Shellcheck) {
+        for (path, File { name, text }) in self.of(Tool::Shellcheck) {
             let text = String::from_utf8_lossy(text);
-            let settings: Vec<(String, String)> = if is_rc(name) {
+            let settings: Vec<(String, String)> = if is_rc(path) {
                 directives(&text)
             } else {
                 let keys = properties(&text);
@@ -129,7 +137,7 @@ impl Settings {
     /// shfmt's own do.
     pub fn looser_formats(&self) -> Vec<Listed> {
         let mut looser = Vec::new();
-        for (name, text) in self.of(Tool::Shfmt) {
+        for (_, File { name, text }) in self.of(Tool::Shfmt) {
             for (key, value) in properties(&String::from_utf8_lossy(text)) {
                 let key = key.to_ascii_lowercase();
                 let is_looser = match key.as_str() {

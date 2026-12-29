@@ -303,6 +303,8 @@ Where main's differ from the change's, the tool runs on the change a second time
 
 - A package that moved is judged by the settings it had on main. A new package has none there, so clippy's own count, or those of main's workspace when it asks for them.
 - dod passes clippy its flags last, so no setting turns off the count of a function's lines or every warning at once. A `too-many-lines-threshold` that main holds does count, and is listed while it is over 100.
+- dod asks the file system which tracked file a tool opens by one of these names. macOS opens `Clippy.toml` for `clippy.toml`, and takes the old letter `ſ` for an `s`, so there such a file counts like any other. Linux opens neither, and there it counts for nothing.
+- A manifest has to be named `Cargo.toml`. On macOS cargo opens a `cargo.toml` too, which leaves Lint and Types not run, as it does on Linux, where cargo finds none.
 - A denied lint is judged like any other, and stops no build.
 - Flags in cargo's configuration that turn a lint on count. Those that turn one off, and variables there that clippy reads, are taken out of the copies and listed. A build script that sets such a variable leaves Lint not run.
 - Listed as looser: each lint that a `[lints]` table allows and clippy has on by itself, a function limit over 100, any other key of `clippy.toml` that does not plainly add findings, and any key of `rustfmt.toml` but the editions, a `max_width` up to 100 and `disable_all_formatting`, which dod turns back.
@@ -312,6 +314,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 A project sets shellcheck in `.shellcheckrc` or `shellcheckrc`, and in the keys of `.editorconfig` that start with `shellcheck.`. It sets shfmt in `.editorconfig`.
 Where main's differ from the change's, the tool runs on the change a second time with main's in their place.
 
+- A file under another spelling of one of these names counts where the file system opens it, as for Rust.
 - A script that moved is judged by the settings that it had on main, and a new one by those that main has for its place.
 - dod names every script to both tools, so no `ignore` in a settings file takes one out.
 - Nothing from outside the project counts: no settings file in the home folder or above the copies, and no `SHELLCHECK_OPTS`.

@@ -10,6 +10,7 @@ use dod_core::{Language, Pin, ToolRun};
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
 use crate::pins;
+use crate::settings::RUSTFMT;
 use crate::sides::Tree;
 use crate::toml_text::table;
 use crate::toolchain::{Toolchain, text};
@@ -57,10 +58,9 @@ fn check(toolchain: &Toolchain, tree: &Tree, files: &[String]) -> Formatted {
     }
 
     // A project's own settings may turn formatting off, and the command would then do nothing.
-    let off = ["rustfmt.toml", ".rustfmt.toml"].iter().any(|name| {
-        tree.tracked.iter().any(|path| path == name)
-            && std::fs::read_to_string(root.join(name))
-                .is_ok_and(|text| text.contains("disable_all_formatting"))
+    let off = RUSTFMT.iter().any(|name| {
+        std::fs::read_to_string(root.join(name))
+            .is_ok_and(|text| text.contains("disable_all_formatting"))
     });
     let config = if off {
         " --config disable_all_formatting=false"

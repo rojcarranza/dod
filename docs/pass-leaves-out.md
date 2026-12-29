@@ -102,7 +102,6 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format | Code in a file that `include!` reads and whose name does not end in `.rs` |
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
 | Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
-| Format, lint | On macOS, a `Rustfmt.toml` or `Clippy.toml` with a capital that loosens a setting. Neither is listed. Linux tells the two names apart, so there the tools pass over it |
 | Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |

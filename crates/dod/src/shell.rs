@@ -260,8 +260,8 @@ fn replace(tree: &Tree, change: &Settings, main: &Settings) -> Result<(), String
             std::fs::remove_file(&path).map_err(|why| format!("{name}: {why}"))?;
         }
     }
-    for (name, text) in main.files() {
-        put(&tree.root, name, text)?;
+    for (name, file) in main.files() {
+        put(&tree.root, name, &file.text)?;
     }
     Ok(())
 }

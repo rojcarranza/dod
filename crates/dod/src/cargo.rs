@@ -188,20 +188,22 @@ pub fn run(toolchain: &Toolchain, tree: &Tree, tool: Tool) -> Ran {
 /// The folder and the packages of each workspace, so that a manifest outside the first one is built
 /// too. What could not be read is in the text beside them.
 pub fn workspaces(toolchain: &Toolchain, tree: &Tree) -> (BTreeMap<PathBuf, Vec<Package>>, String) {
-    let mut manifests: Vec<PathBuf> = tree
-        .tracked
-        .iter()
-        .filter(|name| {
-            Path::new(name)
-                .file_name()
-                .is_some_and(|f| f == "Cargo.toml")
-        })
-        .map(|name| tree.root.join(name))
-        .collect();
+    let mut manifests: Vec<PathBuf> = Vec::new();
+    let mut failed = String::new();
+    for (path, name) in tree.opened(&["Cargo.toml"]) {
+        if path == name {
+            manifests.push(tree.root.join(path));
+        } else {
+            // Nothing else in dod takes a `cargo.toml` for a manifest, so its lints and its version
+            // would go unread.
+            failed.push_str(&format!(
+                "{name} has to be named Cargo.toml, since cargo finds it on macOS alone\n"
+            ));
+        }
+    }
     manifests.sort_by_key(|path| path.components().count());
     let mut covered = BTreeSet::new();
     let mut roots = BTreeMap::new();
-    let mut failed = String::new();
     for manifest in manifests {
         if covered.contains(&manifest) {
             continue;
