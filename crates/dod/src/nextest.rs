@@ -459,6 +459,8 @@ fn report(store: &Path, layer: Layer) -> Option<Ran> {
         }
         tests.push((name, Test::new(passed, cases)));
     }
+    // They stand there in the order in which they finished, which differs from run to run.
+    tests.sort_by(|(one, _), (other, _)| one.cmp(other));
     Some(Ran {
         tests,
         said,

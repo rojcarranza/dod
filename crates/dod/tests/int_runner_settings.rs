@@ -188,13 +188,26 @@ fn {name}() {{
     )
 }
 
-// Row 20.
+/// Has cargo-nextest finish the test whose name comes last before the others.
+const LAST_FIRST: &str = "\
+[profile.default]
+test-threads = 1
+
+[[profile.default.overrides]]
+filter = \"test(=one_short)\"
+priority = 100
+";
+
+// Row 20. RUN-3: the report names the tests in one order, whichever of them finishes first.
 #[test]
 fn r13_a_property_test_that_gives_itself_fewer_than_256_inputs_is_refused() {
     let uses = "use proptest::prelude::*;\nuse proptest::test_runner::{Config, TestRunner};\n";
     let tests = [("one", 1), ("one_short", 255), ("enough", 256)];
     let tests = tests.map(|(name, cases)| property(name, cases)).concat();
-    let sample = tested(&[("tests/prop_own.rs", &format!("{uses}{tests}"))]);
+    let sample = tested(&[
+        (".config/nextest.toml", LAST_FIRST),
+        ("tests/prop_own.rs", &format!("{uses}{tests}")),
+    ]);
     let (run, report) = with_json(&sample, &["check"]);
     run.expect(
         1,
