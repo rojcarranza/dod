@@ -3,7 +3,7 @@
 //! main's stand beside the change's.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use toml::{Table, Value};
 
@@ -25,12 +25,8 @@ pub struct Sealed {
 }
 
 pub fn seal(tree: &Tree) -> Result<Sealed, String> {
-    let folders: BTreeSet<&Path> = tree
-        .tracked
-        .iter()
-        .flat_map(|name| Path::new(name).ancestors().skip(1))
-        .collect();
-    let mut left: Vec<PathBuf> = folders
+    let mut left: Vec<PathBuf> = tree
+        .folders()
         .iter()
         .flat_map(|folder| {
             ["config", "config.toml"].map(|name| tree.root.join(folder).join(".cargo").join(name))
@@ -39,14 +35,10 @@ pub fn seal(tree: &Tree) -> Result<Sealed, String> {
     let mut sealed = Sealed::default();
     let mut read = BTreeSet::new();
     while let Some(path) = left.pop() {
-        // A folder may be a link, so a file is known by its real name.
-        let Ok(path) = path.canonicalize() else {
+        let Some(name) = tree.real_name(&path) else {
             continue;
         };
-        let Ok(name) = path.strip_prefix(&tree.root) else {
-            continue;
-        };
-        let name = name.to_string_lossy().into_owned();
+        let path = tree.root.join(&name);
         // A file that is no TOML stays as it is, and cargo refuses it.
         let table = std::fs::read_to_string(&path).map(|text| text.parse::<Table>());
         let (true, Ok(Ok(mut table))) = (read.insert(path.clone()), table) else {

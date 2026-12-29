@@ -75,6 +75,7 @@ A Check is run from the root of the repository.
 | [x] | 46 | A test holds each pin that dod names to what mise installs | 45 | none | `cargo nextest run -p dod --bins pins` | normal | The gate has mise install dod's own `mise.toml` on Linux and macOS. A test fails when a pin that dod's fix text or `docs/usage.md` names does not stand there. The fix for a missing cargo-llvm-cov pin names `aqua:taiki-e/cargo-llvm-cov`, since mise has nothing under the name it gives today |
 | [x] | 47 | The samples of dod's tests share what they compile | 22 | none | `cargo nextest run -p dod --test int_share_builds`, `e2e coverage` | normal | On GitHub, every build that dod starts for a sample asks one compile store first, on Linux and macOS, and a sample finds there what another one compiled. No test, case or sample is dropped, and the macOS job of the gate takes under 20 minutes, as the median of three runs |
 | [x] | 48 | dod sees a skip, a retry or a mark in words other than the usual ones | 10, 23 | R7, R15 | `cargo nextest run -p dod --test int_hidden_marks`, `e2e exceptions`, `proofs` | normal | Rows 7 and 21 to 27 of the [record of wrong passes](wrong-passes.md) each name a sample. A raw word such as `r#ignore`, a word that a macro of the project puts into an attribute, a bare `skip` in a helper beside an unrelated function of that name and a retry setting in quotes refuse. A test of main that a macro may leave out, or that the change marks `#[should_panic]`, is listed. A `.bats` file that calls the project's own function named `skip` is not refused |
+| [x] | 50 | dod sees a runner setting or a build that hides a failing test, and a property test that tries too little | 8, 23 | R1, R13 | `cargo nextest run -p dod --test int_runner_settings`, `e2e layers`, `proofs` | normal | Rows 18 to 20 of the [record of wrong passes](wrong-passes.md) each name a sample. The settings of cargo-nextest count behind a link as they do in a plain file, so none leaves out a test that fails. A command that builds its tests with `--release` or another profile of cargo is listed in every report until it is back. A property test that tried fewer than 256 inputs refuses, also when it gives itself that number |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -135,6 +136,8 @@ flowchart TB
   p22 --> p23[23 Attack] --> p24[24 Release workflow] --> p25[25 First release] --> p26[26 roj pilot]
   p23 --> p48[48 Hidden skips and marks]
   p10 --> p48
+  p23 --> p50[50 Runner settings]
+  p8 --> p50
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -174,9 +177,9 @@ flowchart TB
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
 | SET-2 | 2, 30 |
-| SET-3, SET-4 | 4, 5, 6, 10, 30 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30, 50 |
 | SET-5 | 7 |
-| SET-6 | 8, 9, 17, 31, 34, 36 |
+| SET-6 | 8, 9, 17, 31, 34, 36, 50 |
 | SET-7 | 18, 34 |
 | CHG-1 | 4, 5, 6, 10, 30, 32 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40 |

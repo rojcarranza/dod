@@ -156,14 +156,14 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Secrets | A secret in an archive that betterleaks cannot read. It is listed |
 | Secrets | A secret in a text file that is named like an archive, such as `deploy.tar.env`, since betterleaks tries to unpack it. It is listed |
 | Tests run | A test that no layer's command chooses. A property or fuzz script that loses its `#!` line is one, and is not listed |
-| Tests run | A test that nextest's `default-filter` leaves out, where `.config` is a link to the folder with the settings. It is not listed |
-| Tests run | A test that fails only in a debug build, where the layer's command says `--release`. It is not listed |
+| Tests run | A test that fails only in a debug build, where the layer's command builds with `--release` or another profile of cargo. The profile is listed ([sample](../crates/dod/tests/int_runner_settings.rs): `tests_that_are_built_for_release_are_listed_until_they_are_not`) |
+| Tests run | A test that fails only in a debug build, where a `[profile.test]` or `[profile.dev]` of the project turns the checks of that build off, such as `overflow-checks = false`. The same goes for a flag of rustc in cargo's configuration. Neither is listed |
 | Tests run, exceptions | A test inside a macro of the project that drops what it is given. It is listed as deleted ([sample](../crates/dod/tests/int_hidden_marks.rs): `exceptions_list_a_test_that_a_macro_leaves_out`) |
 | Tests run, exceptions | A test that a macro drops where dod cannot tell: a procedural macro, a macro of another crate, or one that is handed the condition of its `cfg`, such as `any()`. It is not listed |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
 | Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
 | Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try. No input of a fuzz test is chosen by which code the ones before it reached |
-| Tests run | A property test that gives proptest's `TestRunner` a number of inputs of its own, such as one. The report names the smallest number that a test of the layer tried |
+| Tests run | A property tried on one input, in a test that tries another one on 256. dod counts the inputs of a whole test, and refuses one that has fewer than 256 together ([sample](../crates/dod/tests/int_runner_settings.rs): `r13_a_property_test_that_gives_itself_fewer_than_256_inputs_is_refused`) |
 | Tests run | A test, or a script that `dod prop` runs, that never reads its input. dod counts the runs, and not what is done with the input |
 | Tests run | A bolero test in another layer than fuzz. It runs there on the inputs that the project keeps for it, and on no other |
 | Tests run | A smoke test that starts something else than what ships, or a contract test that checks too little. dod reads that it ran and passed |

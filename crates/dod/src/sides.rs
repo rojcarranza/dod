@@ -1,6 +1,7 @@
 //! The two sides dod compares: a copy of the change and one of main, in a temporary folder. A
 //! tool that builds would write in the project, and settings Git does not track would count.
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -35,6 +36,22 @@ impl Tree {
     /// Where the test layers build, apart from `cargo check`. They share one build.
     pub fn tests(&self) -> PathBuf {
         self.target().join("tests")
+    }
+
+    /// Every folder that holds a tracked file, by its name from the root.
+    pub fn folders(&self) -> BTreeSet<&Path> {
+        let names = self.tracked.iter();
+        names
+            .flat_map(|name| Path::new(name).ancestors().skip(1))
+            .collect()
+    }
+
+    /// The name from the root of the file that a tool reads at `path`. Any folder on the way may be
+    /// a link, and on macOS a name may have other capitals than the one Git tracks.
+    pub fn real_name(&self, path: &Path) -> Option<String> {
+        let path = path.canonicalize().ok()?;
+        let name = path.strip_prefix(&self.root).ok()?;
+        Some(name.to_string_lossy().into_owned())
     }
 }
 

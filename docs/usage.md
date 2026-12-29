@@ -80,7 +80,7 @@ For Shell:
 
 - Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then all the others. It stops after a stage that fails.
 - A layer passes when at least one of its tests ran and every one passed.
-- Property tests are written with proptest, or as scripts that `dod prop` runs. dod counts the inputs each one tried.
+- Property tests are written with proptest, or as scripts that `dod prop` runs. dod has each one try 256 inputs and refuses one that tried fewer, so leave `cases` out of the `Config` of a `TestRunner`.
 - The tests run with no network too.
 - dod runs the unit layer once more with no program on the search path, and lists the tests that fail only then.
 - The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.

@@ -20,7 +20,8 @@ open Judge
 
 /-- Whether a test did what its layer asks of one. -/
 def Sound (ran : RanTest) : Prop :=
-  ran.test.passed = true ∧ (ran.layer = Layer.property ∨ ran.layer = Layer.fuzz → 0 < ran.test.cases)
+  ran.test.passed = true ∧ (ran.layer = Layer.property → 256 ≤ ran.test.cases) ∧
+    (ran.layer = Layer.fuzz → 0 < ran.test.cases)
 
 /-- Whether a test of this name ran, and every one of this name passed. -/
 def HasPassed (name : String) (ran : List RanTest) : Prop :=
@@ -36,7 +37,7 @@ def Met (issues : Option (List (Option Lines))) (ran : List RanTest) : Prop :=
 
 theorem sound_iff (ran : RanTest) : isSound ran.layer ran.test = true ↔ Sound ran := by
   unfold isSound Sound
-  cases ran.test.passed <;> cases ran.layer <;> simp [isGenerated]
+  cases ran.test.passed <;> cases ran.layer <;> simp [fewestInputs, Nat.succ_le_iff]
 
 theorem named_passed (name : String) (ran : List RanTest) :
     named name ran = .passed ↔ HasPassed name ran := by

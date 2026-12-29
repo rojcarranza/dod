@@ -245,9 +245,9 @@ tests run  1 to fix
   asks: The rule file names one command for each test layer that the project needs: static, unit, \
 integration, property, end-to-end, model and fuzz, and smoke and contract once it has a program, a \
 script or a package for a registry.
-  met when: in each layer the gate runs, at least one test ran and passed and none failed, and \
-each property and fuzz test ran on generated inputs. A library that a registry may take keeps \
-main's contract, or raises its version as far as the break asks. An end-to-end or model layer that \
+  met when: in each layer the gate runs, at least one test ran and passed and none failed, each \
+property test ran on 256 generated inputs or more, and each fuzz test on one or more. A library \
+that a registry may take keeps main's contract, or raises its version as far as the break asks. An end-to-end or model layer that \
 runs after the merge passed in its newest run on main.
   saw: tests::doubles_two failed
   cause: a layer passes when a test of it ran, every one passed, and none that main's command runs \

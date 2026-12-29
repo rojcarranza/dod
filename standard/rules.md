@@ -17,7 +17,7 @@ Met when: `AGENTS.md` can be read, and each marker stands in it once, the start 
 ### Tests run
 
 Asks: The rule file names one command for each test layer that the project needs: static, unit, integration, property, end-to-end, model and fuzz, and smoke and contract once it has a program, a script or a package for a registry.
-Met when: in each layer the gate runs, at least one test ran and passed and none failed, and each property and fuzz test ran on generated inputs. A library that a registry may take keeps main's contract, or raises its version as far as the break asks. An end-to-end or model layer that runs after the merge passed in its newest run on main.
+Met when: in each layer the gate runs, at least one test ran and passed and none failed, each property test ran on 256 generated inputs or more, and each fuzz test on one or more. A library that a registry may take keeps main's contract, or raises its version as far as the break asks. An end-to-end or model layer that runs after the merge passed in its newest run on main.
 
 ### Honest tests
 
