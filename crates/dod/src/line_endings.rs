@@ -1,12 +1,12 @@
 //! Tells a file that somebody edited from one whose line endings alone are not those that Git holds.
 //! Git for Windows writes such files into a checkout, and Git on Linux then shows each as changed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::contents::{Reader, shown};
 use crate::files::{Project, git, output, own_settings};
-use crate::sides::{Tree, put};
+use crate::sides::{Folder, Tree, put};
 
 /// Whether two contents hold the same text. A file with a zero byte is taken for no text, as Git
 /// takes it, so there each byte counts.
@@ -24,21 +24,13 @@ fn plain(text: &[u8]) -> impl Iterator<Item = u8> {
 
 /// The tracked files whose text or mode is not what is staged.
 pub fn edited(project: &Project) -> Result<HashSet<String>, String> {
-    let raw = git(
-        Some(&project.root),
-        &[
-            // Git would note in the project's index which touched files are as staged. Without
-            // that it lists them here, and their bytes say that they are the same.
-            "-c",
-            "diff.autoRefreshIndex=false",
-            "diff",
-            "--no-ext-diff",
-            "--no-renames",
-            "--raw",
-            "--no-abbrev",
-            "-z",
-        ],
-    )?;
+    let folder = Folder::new().map_err(|why| format!("no temporary folder: {why}"))?;
+    let mut diff = project.on_index_copy(&folder.0)?;
+    // The bytes of a file that Git writes in another encoding, or through a filter, are never those
+    // it holds. Only Git can say that such a file is as staged, whatever ends its lines.
+    diff.args(["-c", "core.autocrlf=input", "diff", "--no-ext-diff"])
+        .args(["--no-renames", "--raw", "--no-abbrev", "-z"]);
+    let raw = output(diff, b"")?;
     let mut reader = Reader::open(project)?;
     let mut edited = HashSet::new();
     let mut parts = raw.split_terminator('\0');
@@ -74,7 +66,7 @@ pub fn settle(
 ) -> Result<(), String> {
     let is_file = |path: PathBuf| path.symlink_metadata().is_ok_and(|kind| kind.is_file());
     let mut reader = Reader::open(project)?;
-    let (mut index, mut same) = (String::new(), HashMap::new());
+    let (mut index, mut same) = (String::new(), Vec::new());
     for entry in entries.split_terminator('\0') {
         let (about, name) = entry.split_once('\t').ok_or("git's files are not read")?;
         let about: Vec<&str> = about.split(' ').collect();
@@ -100,17 +92,17 @@ pub fn settle(
             .and_then(|held| Ok((held, shown?)))
             .map_err(|why| format!("{name} cannot be read: {why}"))?;
         if is_same_text(&held, &shown) {
-            same.insert(name, shown);
+            same.push(name);
         }
     }
-    let out = check_out(project, &index, same.keys(), change, folder)?;
-    for (name, shown) in same {
+    let out = check_out(project, &index, &same, change, folder)?;
+    for name in same {
         let failed = |why: std::io::Error| format!("{name} cannot be written: {why}");
+        let path = copy.root.join(name);
         let asked = std::fs::read(out.join(name)).map_err(failed)?;
-        if asked == shown {
+        if asked == std::fs::read(&path).map_err(failed)? {
             continue;
         }
-        let path = copy.root.join(name);
         let mode = path.metadata().map_err(failed)?.permissions();
         put(&copy.root, name, asked)?;
         std::fs::set_permissions(path, mode).map_err(failed)?;
@@ -121,10 +113,10 @@ pub fn settle(
 /// Has Git write these files into a folder of its own, by the attributes in `change` alone. Git
 /// always reads `info/attributes` of the repository it works in, so this one is new and empty, and
 /// borrows the project's objects.
-fn check_out<'a>(
+fn check_out(
     project: &Project,
     entries: &str,
-    names: impl Iterator<Item = &'a &'a str>,
+    names: &[&str],
     change: &Path,
     folder: &Path,
 ) -> Result<PathBuf, String> {
@@ -160,7 +152,7 @@ fn check_out<'a>(
         "--prefix={}/",
         out.to_str().ok_or("the folder is not UTF-8")?
     );
-    let names: String = names.map(|name| format!("{name}\0")).collect();
+    let names: String = names.iter().map(|name| format!("{name}\0")).collect();
     run(&["checkout-index", "-z", "--stdin", &prefix], &names)?;
     Ok(out)
 }

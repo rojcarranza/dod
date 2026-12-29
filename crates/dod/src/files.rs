@@ -48,16 +48,11 @@ impl Project {
     pub fn edits(&self, commit: Option<&str>) -> Result<String, String> {
         // Git knows this tree, which holds nothing, in every repository.
         const EMPTY: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-        // `git diff` notes in the index which touched files are the same, and no option for its locks
-        // stops that. So it gets a copy.
         let folder = Folder::new().map_err(|why| format!("no temporary folder: {why}"))?;
-        let index = self.copy_index(&folder.0)?;
         let mut edits = String::new();
         for staged in [&[][..], &["--cached"]] {
-            let mut command = command(Some(&self.root));
+            let mut command = self.on_index_copy(&folder.0)?;
             command
-                .env("GIT_INDEX_FILE", &index)
-                .args(["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"])
                 .args(["diff", "--no-ext-diff"])
                 .args(["--no-textconv", "--no-color", "--binary"])
                 .args(staged)
@@ -69,6 +64,18 @@ impl Project {
             edits.push_str(&String::from_utf8_lossy(&out.stdout));
         }
         Ok(edits)
+    }
+
+    /// Git with a copy of the index in this folder. `git diff` passes over a file that only looks
+    /// touched, and notes in the index that it did. No option for its locks stops that, and without
+    /// the note it would list the file.
+    pub fn on_index_copy(&self, folder: &Path) -> Result<Command, String> {
+        let mut command = command(Some(&self.root));
+        command
+            .env("GIT_INDEX_FILE", self.copy_index(folder)?)
+            // Either would write in the project's `.git`.
+            .args(["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"]);
+        Ok(command)
     }
 
     /// Puts a copy of the index in a folder. Before the first `git add` there is none to copy.

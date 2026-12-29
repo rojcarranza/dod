@@ -101,6 +101,37 @@ fn a_checkout_with_windows_line_endings_and_no_edit_reads_as_a_plain_one() {
     assert_eq!(untimed(&windows), untimed(&plain));
 }
 
+// Git holds these files with other bytes than it writes, so only Git can say that nobody edited them.
+#[test]
+fn a_file_that_git_rewrites_on_checkout_is_an_edit_only_when_somebody_edits_it() {
+    let sample = both(
+        &[
+            (
+                ".gitattributes",
+                "*.ps1 working-tree-encoding=UTF-16LE\n*.py ident\n",
+            ),
+            ("show.ps1", "1\0\n\0"),
+            ("old.py", "# $Id$\nx = 1\n"),
+        ],
+        &[],
+    );
+    as_on_windows(&sample);
+    let written = |name: &str| std::fs::read_to_string(sample.root.join(name)).unwrap();
+    assert_eq!(written("show.ps1"), "1\0\r\0\n\0");
+    assert!(written("old.py").starts_with("# $Id: "));
+    let run = sample.check();
+    run.expect(0, NO_EDIT);
+    assert!(!run.out.contains(EDITED), "{}", run.out);
+
+    sample.write("show.ps1", "2\0\r\0\n\0");
+    let run = sample.check();
+    run.expect(
+        0,
+        "fixes bring tests: pass: code files that the change edits: 1, changed tests: 0",
+    );
+    assert!(run.out.contains(EDITED), "{}", run.out);
+}
+
 // A move is told by how much of a file is as it was, and the line endings are no part of that.
 #[test]
 fn a_moved_file_with_windows_line_endings_is_still_the_one_on_main() {
