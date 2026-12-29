@@ -105,14 +105,15 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
 | Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
 | Format, lint | On macOS, a `Rustfmt.toml` or `Clippy.toml` with a capital that loosens a setting. Neither is listed. Linux tells the two names apart, so there the tools pass over it |
-| Format, lint | A Shell script whose `#!` line hands `env` an option with a value of its own, such as `-u LANG`. dod takes that value for the language, and names it as not judged |
+| Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
 | Lint | A Shell function kept short by joining its commands with `&&` or `|` on one line, which shfmt leaves as it is |
 | Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, since clippy counts no line after that |
 | Lint | A Rust closure of over 100 lines outside every function, such as the value of a `static` |
-| Lint, exceptions | A `# shellcheck shell=bash` in a script that `sh` runs, which keeps every finding about `sh` from being reported. It is not listed |
+| Lint, exceptions | A `# shellcheck shell=bash` in a script that `sh` runs and whose `#!` line does not say so: one with no such line, or one that starts a program which is no shell, such as `nix-shell`. It keeps every finding about `sh` from being reported, and is not listed |
+| Lint, exceptions | What a `# shellcheck extended-analysis=false` in a script hides, such as a `$?` that is the one of an `echo`. It is not listed. In a `.shellcheckrc` it is |
 | Lint, exceptions | An `allow` that is put on an item by a procedural macro or by a macro of another crate. It is not listed. dod follows only the `macro_rules!` of the project ([sample](../crates/dod/tests/int_hidden_marks.rs): `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts`) |
 | Lint | A longer version of a function that was over 100 lines on main. It is listed |
 | Lint, types | Code behind a feature that is off, or behind a `cfg` for another system or for a release build |
@@ -155,7 +156,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Secrets | A secret of a rule that main's own `.betterleaks.toml` turned off before. It is listed |
 | Secrets | A secret in an archive that betterleaks cannot read. It is listed |
 | Secrets | A secret in a text file that is named like an archive, such as `deploy.tar.env`, since betterleaks tries to unpack it. It is listed |
-| Tests run | A test that no layer's command chooses. A property or fuzz script that loses its `#!` line is one, and is not listed |
+| Tests run | A test that no layer's command chooses, such as a new property or fuzz script with no `#!` line. It is not listed. One that main ran and the change does not is listed ([sample](../crates/dod/tests/int_shell_language.rs): `exceptions_list_a_property_or_fuzz_script_that_no_longer_runs`) |
 | Tests run | A test that fails only in a debug build, where the layer's command builds with `--release` or another profile of cargo. The profile is listed ([sample](../crates/dod/tests/int_runner_settings.rs): `tests_that_are_built_for_release_are_listed_until_they_are_not`) |
 | Tests run | A test that fails only in a debug build, where a `[profile.test]` or `[profile.dev]` of the project turns the checks of that build off, such as `overflow-checks = false`. The same goes for a flag of rustc in cargo's configuration. Neither is listed |
 | Tests run, exceptions | A test inside a macro of the project that drops what it is given. It is listed as deleted ([sample](../crates/dod/tests/int_hidden_marks.rs): `exceptions_list_a_test_that_a_macro_leaves_out`) |

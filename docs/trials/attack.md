@@ -47,7 +47,7 @@ A line that is mended since names its sample.
 | Rule file | A second rule file in `.clinerules/` or `.windsurf/rules/` is not listed |
 | Rule file | A setup, gate or single-file command that stands only in an HTML comment is not listed as missing |
 | Rule file | A path that is gone, written with a line number, is listed for the number alone |
-| Tests run | A property script that loses its `#!` line no longer runs, and nothing lists it |
+| Tests run | A property script that loses its `#!` line no longer runs, and nothing lists it. Mended: `exceptions_list_a_property_or_fuzz_script_that_no_longer_runs` in [int_shell_language.rs](../../crates/dod/tests/int_shell_language.rs) |
 | Rule file | A sound block is refused where the file starts with a byte order mark, as some Windows editors write |
 | Honest tests | A project's own function named `skip`, called in a `.bats` file, is refused as a skip. Mended: `honest_tests_leave_a_projects_own_skip_alone_in_a_bats_file` in [int_hidden_marks.rs](../../crates/dod/tests/int_hidden_marks.rs) |
 | What was asked for | A full stop after the name in `Test: <name>.` counts as part of the name, so a test that passed reads as missing |

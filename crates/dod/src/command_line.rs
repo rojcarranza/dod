@@ -35,6 +35,25 @@ pub fn words(command: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
+/// The words of a line that no shell reads. What stands between quotes is one word, or part of one.
+pub fn plain_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let (mut word, mut quote) = (None::<String>, None);
+    for letter in line.chars() {
+        match (letter, quote) {
+            (_, Some(end)) if letter == end => quote = None,
+            ('\'' | '"', None) => {
+                quote = Some(letter);
+                word.get_or_insert_default();
+            }
+            (_, None) if letter.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(letter),
+        }
+    }
+    words.extend(word);
+    words
+}
+
 /// Whether a path names something outside the folder it starts from.
 pub fn leads_out(path: &Path) -> bool {
     path.is_absolute() || path.components().any(|part| part == Component::ParentDir)

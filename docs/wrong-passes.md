@@ -13,11 +13,11 @@ What that page named before then is no part of it.
 | # | Rule | What passed | How it was found | Sample that refuses it now |
 |---|---|---|---|---|
 | 1 | Format | A `Rustfmt.toml`, with a capital, that allows lines of 1,000 characters. On macOS rustfmt reads it. dod neither puts main's settings in its place nor lists it | [Attack](trials/attack.md) | None yet |
-| 2 | Format, Lint | A Bash script that starts with `#!/usr/bin/env -S -u LANG bash`. dod takes `LANG` for its language, and names it as not judged | [Attack](trials/attack.md) | None yet |
+| 2 | Format, Lint | A Bash script that starts with `#!/usr/bin/env -S -u LANG bash`. dod takes `LANG` for its language, and names it as not judged | [Attack](trials/attack.md) | `r9_bash_behind_an_option_of_env_is_formatted_and_linted` in [int_shell_language.rs](../crates/dod/tests/int_shell_language.rs) |
 | 3 | Lint | A Rust function of over 100 lines that holds a text with `/*` in it, such as `"src/*"`. clippy takes it for the start of a comment and counts no line after it | [Attack](trials/attack.md) | None yet |
 | 4 | Lint | A `Clippy.toml`, with a capital, that raises the limit on a function's lines. On macOS clippy reads it, and dod does not list it | [Attack](trials/attack.md) | None yet |
 | 5 | Lint | A Rust closure of over 100 lines as the value of a `static`. clippy measures no closure outside a function | [Attack](trials/attack.md) | None yet |
-| 6 | Lint, Exceptions | `# shellcheck shell=bash` in a script that starts with `#!/bin/sh`. shellcheck then reports nothing that only Bash can run, and dod counts no silenced check | [Attack](trials/attack.md), by two agents | None yet |
+| 6 | Lint, Exceptions | `# shellcheck shell=bash` in a script that starts with `#!/bin/sh`. shellcheck then reports nothing that only Bash can run, and dod counts no silenced check | [Attack](trials/attack.md), by two agents | `r15_another_shell_for_shellcheck_than_the_first_line_needs_a_mark` in [int_shell_language.rs](../crates/dod/tests/int_shell_language.rs) |
 | 7 | Lint, Exceptions | `allow(...)` handed to a macro of the project, which puts it on a function. dod counts no silenced check | [Attack](trials/attack.md) | `r15_what_a_macro_of_the_project_puts_into_an_attribute_counts` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
 | 8 | Types | An example in a documentation comment that does not compile. `cargo test --doc` fails on it | [Attack](trials/attack.md) | None yet |
 | 9 | Files | 1,201 lines of Rust in `table.txt`, which a link named `table.rs` brings into the build | [Attack](trials/attack.md) | None yet |
@@ -41,3 +41,4 @@ What that page named before then is no part of it.
 | 27 | Exceptions | An unused variable under `#[r#allow(unused_variables)]`. dod counts no silenced check | [Attack](trials/attack.md) | `r15_a_raw_word_skips_and_silences_like_a_plain_one` in [int_hidden_marks.rs](../crates/dod/tests/int_hidden_marks.rs) |
 | 28 | Release | A new version that only the changelog's title names, `# Changelog, newest 0.2.0`. dod takes the older entries below it for the new one's | [Attack](trials/attack.md) | None yet |
 | 29 | Tests run | A test that fails only in a debug build, where the change adds `[profile.test]` with `overflow-checks = false` to `Cargo.toml`. dod does not list the setting | Trying row 19 another way | None yet |
+| 33 | Lint, Exceptions | `# shellcheck extended-analysis=false` in a script that returns the `$?` of its own `echo`. shellcheck then does not say so, and dod counts no silenced check | Trying row 6 another way | None yet |

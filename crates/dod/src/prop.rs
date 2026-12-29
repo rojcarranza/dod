@@ -46,7 +46,7 @@ pub fn list(root: &Path, selection: &Selection) -> Vec<String> {
     found(root, &selection.paths, is_script)
 }
 
-fn is_script(path: &Path) -> bool {
+pub fn is_script(path: &Path) -> bool {
     let mut start = [0; 2];
     let file = std::fs::File::open(path);
     file.and_then(|mut file| file.read_exact(&mut start))

@@ -680,7 +680,7 @@ impl Tests<'_> {
             contents: self.contents,
             sources: &sources,
             main_day: &main_day,
-            unfollowed: self.sides.map_or(0, |sides| sides.change.unfollowed.len()),
+            sides: self.sides,
             checks: before,
         })?;
         Ok([honest_tests, fixes, exceptions])

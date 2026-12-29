@@ -3,59 +3,12 @@
 //! attack of docs/trials/attack.md got past the gate has its sample here, with the easiest ways to
 //! write it another way (TST-3).
 
+mod first;
 mod project;
 mod under;
 
-use std::process::Command;
-
-use project::Project;
-use serde_json::Value;
+use first::first;
 use under::under;
-
-/// Before every end date in the samples, and years after any run of them.
-const MAINS_DAY: &str = "2061-06-15T12:00:00Z";
-
-/// What the first stage says of a small package and a change to it.
-fn first(name: &str, main: &[(&str, &str)], change: &[(&str, &str)]) -> Value {
-    let shfmt = Command::new("shfmt").arg("--version").output().unwrap();
-    let shfmt = String::from_utf8(shfmt.stdout).unwrap();
-    let pin = format!("shfmt {}\n", shfmt.trim().trim_start_matches('v'));
-    let project = Project::new(name, ".tool-versions", &pin);
-    let git = |args: &[&str]| {
-        let git = Command::new("git")
-            .current_dir(&project.root)
-            .args([
-                "-c",
-                "user.name=Sample",
-                "-c",
-                "user.email=sample@example.com",
-            ])
-            .args([
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "core.hooksPath=/dev/null",
-            ])
-            .args(args)
-            .env("GIT_COMMITTER_DATE", MAINS_DAY)
-            .status();
-        assert!(git.unwrap().success(), "git {args:?}");
-    };
-    for (branch, files) in [("main", main), ("change", change)] {
-        git(&["switch", "--quiet", "--create", branch]);
-        for (file, text) in files {
-            let file = project.root.join(file);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, text).unwrap();
-        }
-        git(&["add", "--all"]);
-        git(&["commit", "--quiet", "--message", branch]);
-    }
-    let report = project.beside.join("report.json");
-    let out = project.dod(&["check", "--static", "--json", report.to_str().unwrap()]);
-    let report = std::fs::read_to_string(report).unwrap_or_else(|why| panic!("{why}: {out:?}"));
-    serde_json::from_str(&report).unwrap()
-}
 
 /// A test with these attributes above it.
 fn test(attributes: &str, name: &str) -> String {

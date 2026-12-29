@@ -1,13 +1,18 @@
-//! Reads what the report for a machine says of one rule that dod checks itself.
+//! Reads what the report for a machine says of one rule.
 
 use serde_json::Value;
 
-/// What a report says under a rule: how it ended, what there is to fix and where, each way to mend
-/// that once, and what it lists.
+/// What a report says under a rule that dod checks itself: how it ended, what there is to fix and
+/// where, each way to mend that once, and what it lists.
 pub fn under(report: &Value, rule: &str) -> Vec<String> {
+    by(report, rule, "dod")
+}
+
+/// The same for a rule that this tool checks.
+pub fn by(report: &Value, rule: &str, tool: &str) -> Vec<String> {
     let text = |value: &Value| value.as_str().unwrap().to_string();
     let mut checks = report["checks"].as_array().unwrap().iter();
-    let check = checks.find(|check| check["rule"] == rule && check["tool"] == "dod");
+    let check = checks.find(|check| check["rule"] == rule && check["tool"] == tool);
     let check = check.unwrap();
     let mut lines = vec![format!(
         "{}: {}",

@@ -7,6 +7,7 @@ This page adds the tool, the condition under which the rule does not apply, and 
 "Own code" is every tracked file that is code: by its extension, or by a `#!` first line.
 No line a project writes about itself, such as a mark for vendored code, takes a file out.
 Shell is a file that ends in `.sh`, `.bash`, `.bats` or `.ksh`, and one whose `#!` line names `sh`, `ash`, `bash`, `bats`, `dash` or `ksh`, whatever its ending.
+Behind `env` that is the first word which is no option, no value of one and no variable, so `#!/usr/bin/env -S -u LANG bash` names `bash`. Behind `busybox` it is the word after it.
 Fish and Zsh are languages of their own, which dod does not judge.
 Swift is a file that ends in `.swift`.
 
@@ -300,8 +301,9 @@ Where main's differ from the change's, the tool runs on the change a second time
 - A date may lie at most 180 days after that commit date. A later one refuses.
 - A change that moves an end date later is listed with both dates.
 - **Which one is old.** An exception is old when it pairs one to one with one of main's that has the same words, mark, file and item around it. Its line may move. One whose mark the change edits or takes out is new, so an ended mark cannot be cut off to have it read as older than the rule.
-- **What silences a check.** For Rust: `#[allow]` and `#[expect]`, on an item or handed to a macro of the project that puts them there, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check. For Swift: `swift-format-ignore` and `swiftlint:disable`, one for each rule they name. Its mark is written as in Rust, with `//`.
-- A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. Where a macro may leave it out, the report names the macro. A whole file of tests in a language that dod does not read is named by its path, and so is a config of a model.
+- **What silences a check.** For Rust: `#[allow]` and `#[expect]`, on an item or handed to a macro of the project that puts them there, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check, and a `# shellcheck shell=` that names another shell than the `#!` line. For Swift: `swift-format-ignore` and `swiftlint:disable`, one for each rule they name. Its mark is written as in Rust, with `//`.
+- **Which `shell=` is one.** shellcheck judges the whole script for the shell that the first `shell=` above every command names, and passes over the later ones. Where the `#!` line starts another shell, no finding is about what that one cannot run. `ash` counts as `dash`, `bats` as `bash`, and a version number is no part of a name. With no `#!` line, or with one that names no shell, there is nothing to compare it with. shellcheck asks for the directive in both, and behind `env -u LANG` too, where it does not find the shell itself.
+- A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. Where a macro may leave it out, the report names the macro. A whole file of tests in a language that dod does not read is named by its path, and so is a config of a model. A script that main's `dod prop` ran and the change's does not is named too, with why: it moved out of the folder, or its first line does not start with `#!`.
 - Looser settings and stated claims are named one by one under the rules that find them. This rule counts them and says where.
 - When a source cannot be read, or the pinned shfmt is missing, this rule and Honest tests read as not run.
 
