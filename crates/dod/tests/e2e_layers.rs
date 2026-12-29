@@ -495,6 +495,26 @@ fn r1_another_cargo_nextest_than_the_pinned_one_is_not_run() {
     }
 }
 
+// One that names its version and fails, as where a library of the system is too old for it.
+#[test]
+fn r1_a_cargo_nextest_that_fails_is_not_run() {
+    let sample = package(&[], &[]);
+    let stand_in = Sample::new(&[]);
+    let said = format!("cargo-nextest {} needs a later system", nextest());
+    stand_in.write(
+        "cargo-nextest",
+        format!("#!/bin/sh\necho '{said}' >&2\nexit 1\n"),
+    );
+    let rest = std::env::var("PATH").unwrap();
+    let path = format!("{}:{rest}", stand_in.root.display());
+    let run = run(&sample.root, &["check"], &[("PATH", &path)]);
+    let pinned = format!("pinned cargo-nextest {} (.tool-versions)", nextest());
+    run.expect(
+        1,
+        &format!("tests run, unit: not run: {pinned}, found no version"),
+    );
+}
+
 // Two runs of one commit have to try the same inputs.
 #[test]
 fn run_3_property_tests_with_no_lock_or_with_no_seed_are_not_run() {
