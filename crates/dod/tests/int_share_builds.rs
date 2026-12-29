@@ -1,5 +1,5 @@
 //! Piece 47 of the build plan: `scripts/rustc-from-store.sh`, which stands between cargo and rustc
-//! on GitHub's computers.
+//! on GitHub's computers, and `scripts/share-builds.sh`, which puts it there.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -119,4 +119,49 @@ fn two_builds_at_once_end_with_the_same_copy() {
         [first, second].map(|folder| std::fs::read(folder.join("libone-4eef.rmeta")).unwrap());
     assert!(first == second, "each kept its own copy");
     std::fs::remove_dir_all(root).ok();
+}
+
+#[test]
+fn after_share_builds_every_cargo_of_the_account_takes_what_another_compiled() {
+    let (home, source) = registry("cargo", "pub fn one() {}\n");
+    let package = source.parent().unwrap().parent().unwrap();
+    let manifest = |name: &str, more: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n{more}")
+    };
+    std::fs::write(package.join("Cargo.toml"), manifest("one", "")).unwrap();
+    let of_the_account = |program: &str| {
+        let mut command = Command::new(program);
+        // The gate that runs this test sets its own, and these come before cargo's file.
+        for (name, _) in std::env::vars_os() {
+            let text = name.to_string_lossy();
+            if ["CARGO", "RUSTC", "RUSTFLAGS"]
+                .iter()
+                .any(|set| text.starts_with(set))
+            {
+                command.env_remove(&name);
+            }
+        }
+        command.env("CARGO_HOME", &home);
+        command
+    };
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/share-builds.sh");
+    let out = of_the_account(script).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+
+    for project in ["first", "second"] {
+        let root = home.join(project);
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/lib.rs"), "pub use one::one;\n").unwrap();
+        let needs = format!("[dependencies]\none = {{ path = {package:?} }}\n[workspace]\n");
+        std::fs::write(root.join("Cargo.toml"), manifest(project, &needs)).unwrap();
+        let out = of_the_account("cargo")
+            .args(["build", "--offline"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{project}: {out:?}");
+        // So the second project builds only with what the first one compiled.
+        std::fs::write(&source, "no code").unwrap();
+    }
+    std::fs::remove_dir_all(home).ok();
 }

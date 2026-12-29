@@ -7,11 +7,16 @@
 # the builds of dod's samples.
 set -eu
 
+scripts() {
+	cd "${0%/*}"
+	pwd
+}
+
 home=${CARGO_HOME:-$HOME/.cargo}
 mkdir -p "$home"
 cat >>"$home/config.toml" <<END
 [build]
-rustc-wrapper = "$(cd "${0%/*}" && pwd)/rustc-from-store.sh"
+rustc-wrapper = "$(scripts)/rustc-from-store.sh"
 incremental = false
 
 [profile.dev]
