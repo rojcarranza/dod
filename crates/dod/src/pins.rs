@@ -716,4 +716,15 @@ mod tests {
         }
         assert_ne!(archives, 0, "mise.lock names no source archive");
     }
+
+    #[test]
+    fn the_guide_gives_the_rule_of_dods_own_mise_toml() {
+        let rules = |toml: &str| table(toml).unwrap()["settings"]["url_replacements"].clone();
+        let given = GUIDE
+            .split("```toml\n")
+            .filter_map(|block| block.split("```").next())
+            .find(|block| block.starts_with("[settings.url_replacements]"));
+        let given = given.expect("docs/usage.md gives no rule for mise");
+        assert_eq!(rules(given), rules(OWN), "docs/usage.md and mise.toml");
+    }
 }
