@@ -369,10 +369,11 @@ END
     run.expect(1, &format!("{REACHES}long.sh 16 to 17"));
 }
 
+// Bash starts nothing for a redirection alone.
 #[test]
 fn chg_2_a_change_with_no_line_of_code_needs_no_test() {
     let script = "#!/bin/sh\nif true; then\n\techo one\nfi\n";
-    let more = script.replace("\techo", "\t# Says one.\n\n\techo");
+    let more = script.replace("\techo", "\t# Says one.\n\n\techo") + ">one.log\n";
     let sample = Sample::beside(&[("run.sh", script)], &[("run.sh", &more)]);
     sample.check().expect(
         1,

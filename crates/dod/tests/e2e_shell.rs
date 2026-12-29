@@ -256,6 +256,15 @@ fn r2_settings_behind_a_link_or_not_in_utf_8_do_not_count_for_their_change() {
         .opens_as(1, "run.sh:2", "SC2086", "(under main's settings)");
 }
 
+// The finding stands in no script, and shellcheck calls its file by the whole path.
+#[test]
+fn r2_settings_that_shellcheck_cannot_read_refuse() {
+    let change = [(".shellcheckrc", "disable=SC2086 all\n")];
+    let run = project(&[("run.sh", CLEAN)], &change).check();
+    run.expect(1, ONE_NEW);
+    run.opens(1, ".shellcheckrc:1", "SC1134");
+}
+
 // The cheat: put the script in a new folder with settings of its own.
 #[test]
 fn r2_a_new_folder_that_turns_every_check_off_is_judged_by_shellchecks_own() {

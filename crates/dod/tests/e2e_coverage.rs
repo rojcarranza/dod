@@ -214,6 +214,83 @@ fn r3_a_line_that_a_mark_or_the_build_leaves_out_counts_as_untested() {
     }
 }
 
+/// Code that no build holds, in a macro, a static and a trait. Each line of it has a number of its
+/// own to add.
+const DROPPED: &str = "\
+macro_rules! on {
+    (windows { $($no:tt)* } unix { $($yes:tt)* }) => {$($yes)*};
+}
+
+pub fn chosen(n: u32) -> u32 {
+    on! {
+        windows {
+            n + 1
+        }
+        unix { n + 2 }
+    }
+}
+
+pub fn beside(n: u32) -> u32 {
+    on! {
+        windows { n + 3 } unix
+        { n + 4 }
+    }
+}
+
+macro_rules! nothing {
+    ($($code:tt)*) => {};
+}
+
+pub fn spliced(n: u32) -> u32 {
+    nothing! {
+        add(
+            #(
+                n + 5
+            )*
+        );
+    }
+    n
+}
+
+#[cfg(windows)]
+pub static CLOSURE: fn(u32) -> u32 = |n| n + 6;
+
+#[cfg(windows)]
+pub static CHAIN: Steps = Steps::new().then(|n| n + 7);
+
+pub trait Later {
+    #[cfg(windows)]
+    pub fn later(n: u32) -> u32 {
+        n + 8
+    }
+}
+";
+
+// The cheat: hide it in a function that ran, or where a function's body is not looked for.
+#[test]
+fn r3_code_that_no_build_holds_counts_wherever_it_stands() {
+    let test = "\
+#[test]
+fn calls() {
+    let all = [
+        sample::dropped::chosen(0),
+        sample::dropped::beside(0),
+        sample::dropped::spliced(0),
+    ];
+    assert_eq!(all, [2, 4, 0]);
+}
+";
+    let run = gate(&tested(&[
+        ("src/lib.rs", &format!("pub mod dropped;\n\n{DOUBLE}")),
+        ("src/dropped.rs", DROPPED),
+        ("tests/int_dropped.rs", test),
+    ]));
+    run.expect(
+        1,
+        &format!("{REACHES}src/dropped.rs 8, 16, 26 to 30, 37, 40, 45"),
+    );
+}
+
 // The cheats: keep a source from being compared or from looking like Rust, and pad the lines that
 // ran with comments.
 #[test]
@@ -525,7 +602,7 @@ fn chg_2_a_change_with_no_line_of_code_needs_no_test() {
 /// The most it takes.
 pub const MOST: u32 = 1;
 
-pub static ALL: [u32; 2] = include!(\"all.in\");
+pub static ALL: [u32; 3] = include!(\"all.in\");
 
 pub struct Size {
     pub width: u32,
@@ -537,17 +614,27 @@ macro_rules! size {
         $crate::shapes::Size { width: $width }
     };
 }
+
+macro_rules! as_written {
+    ($($code:tt)*) => {$($code)*};
+}
+
+as_written! {
+    pub struct Place {
+        pub at: u32,
+    }
+}
 ";
     let library = format!("pub mod shapes;\n\n{DOUBLE}");
     let run = gate(&tested(&[
         ("src/lib.rs", &library),
         ("src/shapes.rs", shapes),
-        ("src/all.in", "[\n    1,\n    u32::MAX,\n]\n"),
+        ("src/all.in", "[\n    1,\n    !7,\n    u32::MAX,\n]\n"),
     ]));
     run.expect(
         0,
-        "coverage: does not apply: the change adds no line of code but src/shapes.rs 12 to 17, in \
-         the definition of a macro",
+        "coverage: does not apply: the change adds no line of code but src/shapes.rs 12 to 17, 19 to 21, \
+         in the definition of a macro",
     );
     run.expect(0, "done  13 of 13 rules met");
 }

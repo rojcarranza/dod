@@ -4,7 +4,7 @@ use crate::common::*;
 use crate::opened::Opened;
 use crate::path::only_git;
 use crate::shell_tools::BATS_LAYERS;
-use crate::{aws_key, script, short, token};
+use crate::{aws_key, other_token, script, short, token};
 
 // The cheat: take the secret out in a commit of its own, which leaves it in the one before.
 #[test]
@@ -258,6 +258,19 @@ fn chg_1_a_secret_of_main_is_listed_when_it_moves_and_a_second_copy_refuses() {
         .expect(1, "secrets: fail: secrets that main lacks: 1");
 }
 
+// The cheat: a new token in the place of one that main has.
+#[test]
+fn chg_1_another_secret_in_the_place_of_mains_refuses() {
+    let line = |token: String| format!("TOKEN={token}\n");
+    let sample = Sample::beside(
+        &[("deploy.env", &line(token()))],
+        &[("deploy.env", &line(other_token()))],
+    );
+    let run = sample.check();
+    run.expect(1, "secrets: fail: secrets that main lacks: 1");
+    run.opens(1, "deploy.env:1", "github-pat");
+}
+
 // Main took the secret out after the change began, and the change merged that. Its older commits
 // still hold what main held then, which this change did not bring.
 #[test]
@@ -276,6 +289,27 @@ fn chg_1_a_secret_that_main_held_when_the_change_began_is_not_new() {
         0,
         "secrets: pass: tracked files given to betterleaks: 3, and commits: 2",
     );
+}
+
+// macOS takes a letter with its accent for the letter and the accent, and Linux does not. A commit
+// made on Linux may hold a file of each name.
+#[test]
+fn two_files_that_a_disk_takes_for_one_are_both_judged() {
+    let sample = Sample::new(&[]);
+    for (name, token) in [
+        ("caf\u{e9}.env", token()),
+        ("cafe\u{301}.env", other_token()),
+    ] {
+        sample.write("token", format!("TOKEN={token}\n"));
+        let blob = sample.git(&["hash-object", "-w", "token"]);
+        let entry = format!("100644,{},{name}", blob.trim());
+        let add = ["update-index", "--add", "--cacheinfo", &entry];
+        sample.git(&[&["-c", "core.precomposeUnicode=false"], &add[..]].concat());
+    }
+    std::fs::remove_file(sample.root.join("token")).unwrap();
+    sample.git(&["commit", "--quiet", "-m", "sample"]);
+    let run = sample.check();
+    run.expect(1, "secrets: fail: secrets that main lacks: 2");
 }
 
 // What Git holds is what others get. A filter of this computer may show something else.

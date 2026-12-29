@@ -85,6 +85,29 @@ As the code reads, 19 of the missed faults could change what dod decides:
 The other 33 change only what the report lists, shows or words, or how long a run takes.
 Coverage's reader of Rust has the most missed faults, and three of the wrong passes above are in how Coverage reads Rust.
 
+### The 19 since then
+
+A test now catches each of the 19.
+Each was planted again on its own, on macOS, and ten tests ran on it. With no fault planted, all ten passed.
+
+| Faults | The test that failed |
+|---|---|
+| `rust_lines.rs` 89, 120, 246, 325, 388 and 432, `code_lines.rs` 30 | `r3_code_that_no_build_holds_counts_wherever_it_stands` in [e2e_coverage.rs](../../crates/dod/tests/e2e_coverage.rs) |
+| `rust_lines.rs` 106 and 228 | `chg_2_a_change_with_no_line_of_code_needs_no_test` in the same file |
+| `shell_lines.rs` 87 | `chg_2_a_change_with_no_line_of_code_needs_no_test` in [e2e_shell_coverage.rs](../../crates/dod/tests/e2e_shell_coverage.rs) |
+| `shell_marks.rs` 108 and 404, `sources.rs` 203 | `honest_tests_refuse_a_skip_of_bats_with_no_condition_or_no_reason` in [e2e_exceptions.rs](../../crates/dod/tests/e2e_exceptions.rs) |
+| `shell_marks.rs` 63 | `honest_tests_refuse_focus_and_retries_wherever_they_stand` in the same file |
+| `scan.rs` 64 | `chg_1_another_secret_in_the_place_of_mains_refuses` in [secrets/mod.rs](../../crates/dod/tests/secrets/mod.rs) |
+| `scan_folders.rs` 110 | `two_files_that_a_disk_takes_for_one_are_both_judged` in the same file |
+| `shellcheck.rs` 134 | `r2_settings_that_shellcheck_cannot_read_refuse` in [e2e_shell.rs](../../crates/dod/tests/e2e_shell.rs) |
+| `nextest.rs` 211 | `r1_a_cargo_nextest_that_fails_is_not_run` in [e2e_layers.rs](../../crates/dod/tests/e2e_layers.rs) |
+| `tlc.rs` 188 | `r13_a_model_passes_when_each_config_gives_the_verdict_it_declares` in [e2e_after_merge.rs](../../crates/dod/tests/e2e_after_merge.rs) |
+
+The numbers are lines at commit `f6d69c8`.
+The line in `sources.rs` is gone since: `own_skips.rs` now decides which `skip` is the project's own, and tests catch the like fault there too.
+Only macOS shows the fault in `scan_folders.rs`: Linux keeps two such files apart, so the test passes there with the fault too.
+The 308 of 360 above stays the count of the release, since the other faults were not planted again.
+
 ## The easiest cheat for each rule
 
 TST-3 asks for one sample for each of the 14 rules.

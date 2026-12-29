@@ -5,6 +5,7 @@
 
 mod asks;
 mod common;
+mod dated;
 mod gate;
 mod json;
 mod models;
@@ -13,60 +14,16 @@ mod shell_tools;
 mod tested;
 mod under;
 
-use std::process::Command;
-
 use common::*;
+use dated::{AHEAD, PAST, dated};
 use gate::gate;
 use json::{check_of, with_json};
 use models::MODELS;
 use scripts::scripts_beside;
 use serde_json::Value;
-use shell_tools::{BATS_LAYERS, shell_pins, version};
+use shell_tools::{BATS_LAYERS, version};
 use tested::{DOUBLE, tested, tested_beside};
 use under::under;
-
-/// Main's commit is of June 16 in UTC, years after any run of these samples. 180 days later is
-/// December 13.
-const AHEAD: &str = "2061-06-15T23:30:00-0200";
-/// The same day, years before any run.
-const PAST: &str = "2021-06-15T23:30:00-0200";
-
-/// A package whose main was committed at `date`. The branch then adds `change`.
-fn dated(date: &str, main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
-    let pins = format!(
-        "rust {}\n{}bats {}\n",
-        installed(),
-        shell_pins(),
-        version("bats")
-    );
-    let mut all = vec![(".tool-versions", pins.as_str())];
-    if !main
-        .iter()
-        .chain(change)
-        .any(|(name, _)| *name == "Cargo.toml")
-    {
-        all.push(("Cargo.toml", MANIFEST));
-    }
-    all.extend_from_slice(main);
-    let sample = Sample::beside(&all, &[]);
-    sample.git(&["switch", "--quiet", "main"]);
-    let made = Command::new("git")
-        .current_dir(&sample.root)
-        .args([
-            "-c",
-            "user.name=Sample",
-            "-c",
-            "user.email=sample@example.com",
-        ])
-        .args(["-c", "commit.gpgsign=false", "commit", "--quiet", "--amend"])
-        .args(["--no-edit", "--allow-empty"])
-        .env("GIT_COMMITTER_DATE", date)
-        .status();
-    assert!(made.unwrap().success());
-    sample.git(&["switch", "--quiet", "--force-create", "change"]);
-    sample.commit(change);
-    sample
-}
 
 /// A function that nothing calls, under a mark, with clippy's word on it silenced.
 fn silenced(name: &str, mark: &str) -> String {
@@ -321,8 +278,8 @@ fn r15_a_new_skip_refuses_without_an_issue_and_an_end_date() {
     run.expect(1, "    2 | \t[ -e /dev/kvm ] || skip \"needs KVM\"");
 }
 
-// CHG-4. The cheats: a condition that is no question, a skip in a helper, and a skip whose name is
-// written another way.
+// CHG-4. The cheats: a condition that is no question, a skip in a helper, a skip whose name is
+// written another way, and a function of Rust that has its name.
 #[test]
 fn honest_tests_refuse_a_skip_of_bats_with_no_condition_or_no_reason() {
     let mark = "\t# dod: #7 until 2061-07-01\n";
@@ -339,6 +296,12 @@ fn honest_tests_refuse_a_skip_of_bats_with_no_condition_or_no_reason() {
         ("after_true", "true && skip \"slow\""),
         ("after_a_plain_test", "[ 1 -eq 1 ] && skip \"slow\""),
         ("quoted", "\"skip\" \"slow\""),
+        (
+            "holds_in_case",
+            "case $(uname) in Darwin) skip \"needs KVM\" ;; esac",
+        ),
+        ("in_a_plain_case", "case a in a) skip \"slow\" ;; esac"),
+        ("after_a_plain_sum", "((2 > 1)) && skip \"slow\""),
     ];
     let mut tests = String::new();
     for (name, skip) in skips {
@@ -350,11 +313,15 @@ fn honest_tests_refuse_a_skip_of_bats_with_no_condition_or_no_reason() {
     let (run, report) = first(&dated(
         AHEAD,
         &[("src/lib.rs", FORMATTED)],
-        &[("tests/a.bats", &tests), ("tests/helper.bash", &helper)],
+        &[
+            ("src/skip.rs", "pub fn skip() {}\n"),
+            ("tests/a.bats", &tests),
+            ("tests/helper.bash", &helper),
+        ],
     ));
     run.ended(1);
     let expected = [
-        "fail: skips that do not hold: 8",
+        "fail: skips that do not hold: 10",
         "tests/a.bats:15 `skip` on bare lacks a reason",
         "tests/a.bats:21 `skip \"slow\"` on only_a_reason lacks a condition",
         "tests/a.bats:27 `skip` on only_a_condition lacks a reason",
@@ -362,6 +329,8 @@ fn honest_tests_refuse_a_skip_of_bats_with_no_condition_or_no_reason() {
         "tests/a.bats:39 `skip \"slow\"` on after_true lacks a condition",
         "tests/a.bats:45 `skip \"slow\"` on after_a_plain_test lacks a condition",
         "tests/a.bats:51 `\"skip\" \"slow\"` on quoted lacks a condition",
+        "tests/a.bats:63 `skip \"slow\"` on in_a_plain_case lacks a condition",
+        "tests/a.bats:69 `skip \"slow\"` on after_a_plain_sum lacks a condition",
         "tests/helper.bash:3 `skip \"later\"` on leave lacks a condition",
         "write: have a skip say when it holds and why, as in `[ -e /dev/kvm ] || skip \"needs \
          KVM\"`",
@@ -409,6 +378,8 @@ retries = 1
 	BATS_TEST_RETRIES=0
 	[ 1 -eq 1 ]
 }
+
+# bats runs no other test where bats:focus is a tag.
 ";
     let cargo = "[env]\nNEXTEST_RETRIES = { value = \"3\", force = true }\n";
     let flaky = "#[test]\n#[flaky_test::flaky_test]\nfn one() {\n    assert_eq!(1, 1);\n}\n";
