@@ -9,7 +9,7 @@ mod shell_tools;
 mod tested;
 
 use std::fs::{File, Permissions};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::time::{Duration, SystemTime};
 
 use common::*;
@@ -18,6 +18,8 @@ use shell_tools::{BATS_LAYERS, shell_pins};
 use tested::{DOUBLE, tested, tested_beside};
 
 const GREET: &str = "#!/usr/bin/env bash\ngreet() {\n\techo \"hello $1\"\n}\ngreet \"$@\"\n";
+/// Git holds the second line as it stands here, and writes the name of the file's content into it.
+const IDENT: &str = "#!/usr/bin/env bash\n# $Id$\necho hello\n";
 const NO_CODE: &str = "coverage: does not apply: the change adds no line of code in Rust or Shell";
 const EDITED: &str = " with uncommitted changes";
 const NO_EDIT: &str = "fixes bring tests: does not apply: the change edits no code";
@@ -108,18 +110,24 @@ fn a_file_that_git_rewrites_on_checkout_is_an_edit_only_when_somebody_edits_it()
         &[
             (
                 ".gitattributes",
-                "*.ps1 working-tree-encoding=UTF-16LE\n*.py ident\n",
+                "*.ps1 working-tree-encoding=UTF-16LE\n*.sh ident\n",
             ),
             ("show.ps1", "1\0\n\0"),
-            ("old.py", "# $Id$\nx = 1\n"),
+            ("id.sh", IDENT),
         ],
         &[],
     );
+    symlink("none", sample.root.join("link")).unwrap();
+    sample.commit(&[]);
+    sample.git(&["config", "core.symlinks", "false"]);
     as_on_windows(&sample);
     let written = |name: &str| std::fs::read_to_string(sample.root.join(name)).unwrap();
     assert_eq!(written("show.ps1"), "1\0\r\0\n\0");
-    assert!(written("old.py").starts_with("# $Id: "));
+    assert!(written("id.sh").contains("# $Id: "));
+    assert_eq!(written("link"), "none");
     let run = sample.check();
+    run.expect(0, "format: pass: Shell files read by shfmt: 2");
+    run.expect(0, "lint: pass: Shell files read by shellcheck: 2");
     run.expect(0, NO_EDIT);
     assert!(!run.out.contains(EDITED), "{}", run.out);
 
@@ -186,8 +194,15 @@ fn a_real_edit_in_a_file_with_windows_line_endings_counts() {
 #[test]
 fn r5_no_setting_that_git_does_not_track_hides_a_change_of_line_endings() {
     let windows = |text: &str| text.replace('\n', "\r\n");
-    let (library, script) = (windows(FORMATTED), windows(GREET));
-    let sample = both(&[], &[("src/lib.rs", &library), ("greet.sh", &script)]);
+    let (library, script, ident) = (windows(FORMATTED), windows(GREET), windows(IDENT));
+    let sample = both(
+        &[("bin/.gitattributes", "*.sh ident\n"), ("bin/id.sh", IDENT)],
+        &[
+            ("src/lib.rs", &library),
+            ("greet.sh", &script),
+            ("bin/id.sh", &ident),
+        ],
+    );
     let home = sample.root.with_extension("github").join("home");
     let attributes = "* text eol=crlf\n";
     std::fs::create_dir_all(home.join("git")).unwrap();
@@ -195,10 +210,10 @@ fn r5_no_setting_that_git_does_not_track_hides_a_change_of_line_endings() {
         let env = [("XDG_CONFIG_HOME", home.to_str().unwrap())];
         let env: Vec<_> = env.into_iter().chain(more.iter().copied()).collect();
         let run = run(&sample.root, &["check", "--static"], &env);
-        run.expect(1, "lint: fail: findings that main lacks: 5");
+        run.expect(1, "lint: fail: findings that main lacks: 8");
         run.expect(
             1,
-            "fixes bring tests: pass: code files that the change edits: 2, changed tests: 0",
+            "fixes bring tests: pass: code files that the change edits: 3, changed tests: 0",
         );
         run.expect(
             1,

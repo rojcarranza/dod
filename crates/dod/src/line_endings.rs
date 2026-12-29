@@ -52,8 +52,8 @@ pub fn edited(project: &Project) -> Result<HashSet<String>, String> {
 }
 
 /// Gives a copy the line endings that the project itself asks for, wherever a file in it has the
-/// text of Git's own, be it to the byte: a tool may have written other ones than asked. Whatever
-/// this computer's settings made of them, both sides then have the same. The project asks by the
+/// text that Git writes: a tool may have written other ones than asked. Whatever this computer's
+/// settings made of them, both sides then have the same. The project asks by the
 /// attributes it tracks, which the copy at `change` holds.
 ///
 /// `entries` is what `git ls-files --stage` or `git ls-tree` prints of the files in the copy.
@@ -65,12 +65,11 @@ pub fn settle(
     folder: &Path,
 ) -> Result<(), String> {
     let is_file = |path: PathBuf| path.symlink_metadata().is_ok_and(|kind| kind.is_file());
-    let mut reader = Reader::open(project)?;
-    let (mut index, mut same) = (String::new(), Vec::new());
+    let (mut index, mut names) = (String::new(), Vec::new());
     for entry in entries.split_terminator('\0') {
         let (about, name) = entry.split_once('\t').ok_or("git's files are not read")?;
         let about: Vec<&str> = about.split(' ').collect();
-        let ([_, "blob", blob] | [_, blob, "0"]) = about[..] else {
+        let ([mode, "blob", _] | [mode, _, "0"]) = about[..] else {
             // A submodule, or one side of a merge that is not resolved, which Git checks out none of.
             continue;
         };
@@ -79,28 +78,22 @@ pub fn settle(
         if is_attributes && !is_file(change.join(name)) {
             continue;
         }
-        index.push_str(entry);
-        index.push('\0');
-        let path = copy.root.join(name);
-        // A link has no lines.
-        if !is_file(path.clone()) {
+        // A link has no lines. Git for Windows writes it as a plain file that holds its target.
+        if mode == "120000" || !is_file(copy.root.join(name)) {
             continue;
         }
-        let held = reader.blob(blob);
-        let shown = std::fs::read(&path);
-        let (held, shown) = held
-            .and_then(|held| Ok((held, shown?)))
-            .map_err(|why| format!("{name} cannot be read: {why}"))?;
-        if is_same_text(&held, &shown) {
-            same.push(name);
-        }
+        index.push_str(entry);
+        index.push('\0');
+        names.push(name);
     }
-    let out = check_out(project, &index, &same, change, folder)?;
-    for name in same {
-        let failed = |why: std::io::Error| format!("{name} cannot be written: {why}");
+    let out = check_out(project, &index, &names, change, folder)?;
+    for name in names {
+        let failed = |why: std::io::Error| format!("the line endings of {name} are not set: {why}");
         let path = copy.root.join(name);
+        // Not what Git holds, since it writes a file with `ident` in other bytes.
         let asked = std::fs::read(out.join(name)).map_err(failed)?;
-        if asked == std::fs::read(&path).map_err(failed)? {
+        let shown = std::fs::read(&path).map_err(failed)?;
+        if asked == shown || !is_same_text(&asked, &shown) {
             continue;
         }
         let mode = path.metadata().map_err(failed)?.permissions();
