@@ -21,6 +21,18 @@ struct Section {
     at: Vec<Range<usize>>,
 }
 
+/// What a changelog says of a version, the most telling last.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Entry {
+    /// No heading names it.
+    None,
+    /// Only a heading above the entries of other versions does.
+    Title,
+    /// Nothing stands under its heading.
+    Empty,
+    There,
+}
+
 impl<'a> Document<'a> {
     pub fn read(text: &'a str) -> Self {
         let mut sections = vec![Section::default()];
@@ -66,13 +78,28 @@ impl<'a> Document<'a> {
             .reduce(|one, other| one || other)
     }
 
-    /// Whether a version's entry in a changelog says anything, or `None` when no heading names it.
-    pub fn entry(&self, version: &str) -> Option<bool> {
-        let part = |c: char| c.is_alphanumeric() || ".-+_".contains(c);
-        self.holds(|section| {
-            let mut words = section.title.split(|c| !part(c));
-            words.any(|word| word == version || word.strip_prefix(['v', 'V']) == Some(version))
-        })
+    /// What a changelog says of a version. A heading may start with the name of one of `packages`.
+    /// A heading that names the version above the entries of others is the title of them all,
+    /// unless it reads as an entry itself.
+    pub fn entry(&self, version: &str, packages: &[&str]) -> Entry {
+        let named = (1..self.sections.len())
+            .filter(|at| words(&self.sections[*at].title).any(|word| unmarked(word) == version));
+        let entry = named.map(|at| {
+            let under = self.under(at);
+            let mut below = at + 1..under.end;
+            let other = below.find(|at| {
+                starts(&self.sections[*at].title, packages).is_some_and(|other| other != version)
+            });
+            if other.is_some() && starts(&self.sections[at].title, &[]) != Some(version) {
+                return Entry::Title;
+            }
+            let own = &self.sections[at..other.unwrap_or(under.end)];
+            match own.iter().any(|section| section.holds) {
+                true => Entry::There,
+                false => Entry::Empty,
+            }
+        });
+        entry.max().unwrap_or(Entry::None)
     }
 
     /// Whether anything stands under `## Roll back`, or `None` when there is no such heading.
@@ -118,6 +145,34 @@ impl<'a> Document<'a> {
             .map(|line| (line + 1, lines[line].trim()))
             .collect()
     }
+}
+
+fn words(title: &str) -> impl Iterator<Item = &str> {
+    let part = |c: char| c.is_alphanumeric() || ".-+_".contains(c);
+    title
+        .split(move |c| !part(c))
+        .filter(|word| !word.is_empty())
+}
+
+/// A version without the `v` before it.
+fn unmarked(word: &str) -> &str {
+    word.strip_prefix(['v', 'V']).unwrap_or(word)
+}
+
+/// The version whose entry starts at this heading: its first word, or the one after `Version`,
+/// `Release` or a package's name. So `Upgrade from 1.0.0` starts none.
+fn starts<'t>(title: &'t str, packages: &[&str]) -> Option<&'t str> {
+    let is = |word: &str, other: &str| word.eq_ignore_ascii_case(other);
+    let mut words = words(title);
+    let first = words.next()?;
+    if is(first, "unreleased") {
+        return Some(first);
+    }
+    let names = ["version", "release"].iter().chain(packages);
+    let is_named = names.into_iter().any(|name| is(first, name));
+    let version = unmarked(if is_named { words.next()? } else { first });
+    let is_version = version.starts_with(|c: char| c.is_ascii_digit()) && version.contains('.');
+    is_version.then_some(version)
 }
 
 fn is_roll_back(section: &Section) -> bool {

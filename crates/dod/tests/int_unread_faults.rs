@@ -1,0 +1,430 @@
+//! Piece 53 of the build plan: a fault that passed because the tool that should find it never read
+//! it (rows Types, Files, Secrets and Release of the requirements). Each cheat that the attack of
+//! docs/trials/attack.md got past the gate has its sample here, with the easiest ways to write it
+//! another way (TST-3).
+
+mod common;
+mod json;
+mod under;
+
+use std::os::unix::fs::symlink;
+use std::process::Command;
+
+use common::*;
+use json::{check_of, with_json};
+use under::{by, under};
+
+/// What the first stage says under a rule that this tool checks.
+fn says(sample: &Sample, rule: &str, tool: &str) -> Vec<String> {
+    by(&with_json(sample, &["check", "--static"]).1, rule, tool)
+}
+
+/// What Types says of a project of Rust files.
+fn types(files: &[(&str, &str)]) -> Vec<String> {
+    says(&Sample::package(files), "types", "cargo")
+}
+
+fn library(name: &str, edition: &str) -> String {
+    format!(
+        "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"{edition}\"\npublish = false\n"
+    )
+}
+
+const MISTYPED: &str = "\
+/// Gives one.
+///
+/// ```
+/// let one: String = sample::one();
+/// ```
+";
+const MENDS: &str = "write: mend it, then run `dod check` again";
+
+// Row 8 of docs/wrong-passes.md.
+#[test]
+fn types_refuse_a_documentation_example_that_does_not_compile() {
+    let refused = [
+        "fail: documentation examples that do not compile: 1",
+        "src/lib.rs:4 mismatched types",
+        MENDS,
+    ];
+    let mistyped = format!("{MISTYPED}{FORMATTED}");
+    let sample = Sample::package(&[("src/lib.rs", &mistyped)]);
+    assert_eq!(says(&sample, "types", "cargo"), refused);
+
+    // rustdoc 1.100 says 5:19 of it.
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.expect(1, &format!("types: {}", refused[0]));
+    let log = check_of(&report, "types", "cargo")["log"].as_str().unwrap();
+    let shown = "E0308 at src/lib.rs:4\nerror[E0308]: mismatched types\n --> src/lib.rs:4:23\n  \
+                 |\n4 | let one: String = sample::one();\n";
+    assert!(log.starts_with(shown), "{log}");
+
+    // The cheats: a setting that leaves the examples out, and a program in rustdoc's place.
+    let untested = format!("{MANIFEST}\n[lib]\ndoctest = false\n");
+    for config in [
+        "[build]\nrustdoc = \"true\"\n",
+        "[build]\nrustdocflags = [\"--test-args\", \"--skip=lib\"]\n",
+        "[build]\nrustdocflags = \"--test-args=--list\"\n",
+        "[env]\nRUSTC_BOOTSTRAP = \"1\"\n[build]\nrustdocflags = [\"-Zunstable-options\", \
+         \"--test-builder=true\"]\n",
+    ] {
+        let cheats = [
+            ("Cargo.toml", untested.as_str()),
+            (".cargo/config.toml", config),
+            ("src/lib.rs", &mistyped),
+        ];
+        assert_eq!(types(&cheats), refused, "{config}");
+    }
+
+    // A page of its own, a promise that does not hold, and a workspace beside the first one.
+    // rustdoc names no page, and counts its lines as those of the file that takes it in.
+    let promise = format!(
+        "\
+#![doc = include_str!(\"../../USAGE.md\")]
+//! ```compile_fail
+//! let one: u32 = usage::one();
+//! ```
+{FORMATTED}"
+    );
+    let members = "[workspace]\nmembers = [\"usage\"]\nexclude = [\"beside\"]\nresolver = \"3\"\n";
+    let several = [
+        ("Cargo.toml", members),
+        ("usage/Cargo.toml", &library("usage", "2024")),
+        ("usage/src/lib.rs", &promise),
+        ("USAGE.md", "# Usage\n\n```rust\nusage::two();\n```\n"),
+        ("beside/Cargo.toml", &library("sample", "2021")),
+        ("beside/src/lib.rs", &format!("{MISTYPED}{UNFORMATTED}")),
+    ];
+    assert_eq!(
+        types(&several),
+        [
+            "fail: documentation examples that do not compile: 3",
+            "beside/src/lib.rs:4 mismatched types",
+            "usage/src/lib.rs cannot find function `two` in crate `usage`",
+            "usage/src/lib.rs:2 Test compiled successfully, but it's marked `compile_fail`.",
+            MENDS,
+        ]
+    );
+}
+
+// The first stage compiles and runs no test. An example may also need what only its reader has.
+#[test]
+fn types_run_no_documentation_example() {
+    let ran = Sample::new(&[]);
+    let mark = ran.root.join("ran");
+    let marked = format!(
+        "\
+/// ```
+/// std::fs::write({mark:?}, \"\").unwrap();
+/// panic!(\"no server answers\");
+/// ```
+/// ```should_panic
+/// std::fs::write({mark:?}, \"\").unwrap();
+/// panic!(\"as it says\");
+/// ```
+/// ```no_run
+/// std::fs::write({mark:?}, \"\").unwrap();
+/// ```
+/// ```compile_fail
+/// let one: String = 1;
+/// ```
+/// ```ignore
+/// let one: String = 1;
+/// ```
+/// ```text
+/// no code at all
+/// ```
+{FORMATTED}"
+    );
+    // Since the edition of 2024 rustdoc makes one program of all examples.
+    let files = [
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"new\", \"old\", \"tool\"]\nresolver = \"3\"\n",
+        ),
+        ("new/Cargo.toml", &library("new", "2024")),
+        ("new/src/lib.rs", &marked),
+        ("old/Cargo.toml", &library("old", "2021")),
+        ("old/src/lib.rs", &marked),
+        // cargo looks for no example in a program.
+        ("tool/Cargo.toml", &library("tool", "2024")),
+        ("tool/src/main.rs", "fn main() {}\n"),
+    ];
+    assert_eq!(types(&files), ["pass: Rust files built by cargo check: 3"]);
+    assert!(!mark.exists());
+}
+
+/// Adds links to the change, each from its own name to the place it leads to.
+fn link(sample: &Sample, links: &[(&str, &str)]) {
+    for (from, to) in links {
+        let from = sample.root.join(from);
+        std::fs::create_dir_all(from.parent().unwrap()).unwrap();
+        symlink(to, from).unwrap();
+    }
+    sample.commit(&[]);
+}
+
+/// Rust of this many lines, as a generator writes a table.
+fn table(lines: usize) -> String {
+    let line = |at: usize| format!("pub const ROW_{at}: usize = {at};\n");
+    (0..lines).map(line).collect()
+}
+
+const FILES_PASS: &str = "pass: tracked files read by dod:";
+const SPLITS: &str = "write: split the file by what its parts are for, until each has at most \
+                      1,000 lines";
+
+// Row 9 of docs/wrong-passes.md.
+#[test]
+fn files_refuse_a_long_code_file_behind_a_link() {
+    let (long, longest) = (table(1001), table(1000));
+    for (file, links, refused) in [
+        ("table.txt", &[("table.rs", "table.txt")][..], "table.rs"),
+        (
+            "data/rows/table.txt",
+            &[
+                ("rows", "data/../data/./rows"),
+                ("src/table.rs", "../latest"),
+                ("latest", "rows/table.txt"),
+            ],
+            "src/table.rs",
+        ),
+    ] {
+        let sample = Sample::new(&[(file, &longest)]);
+        link(&sample, links);
+        let passes = format!("{FILES_PASS} {}", 4 + links.len());
+        let listed = format!("{refused}, a link to {file}, has 1000 lines");
+        let listed = format!("listed: code files from 500 lines: {listed}");
+        assert_eq!(says(&sample, "files", "dod"), [passes, listed]);
+
+        // The change to the file is all that this commit holds. The link stays as it was.
+        sample.commit(&[(file, &long)]);
+        assert_eq!(
+            says(&sample, "files", "dod"),
+            [
+                "fail: code files over 1000 lines: 1".to_string(),
+                format!(
+                    "{refused} 1,001 lines in {file}, where this link leads, and the limit is 1,000"
+                ),
+                SPLITS.into(),
+            ]
+        );
+    }
+}
+
+// CHG-1: what main has is an older gap. A file with the name of code is judged there, and once.
+#[test]
+fn files_judge_what_a_link_leads_to_beside_main_and_once() {
+    let long = table(1001);
+    let sample = Sample::new(&[("table.txt", &long)]);
+    link(&sample, &[("table.rs", "table.txt")]);
+    sample.git(&["branch", "--quiet", "--force", "main"]);
+    sample.commit(&[("table.txt", &table(1002))]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            format!("{FILES_PASS} 5"),
+            "listed: code files over 1000 lines, as on main: table.rs, a link to table.txt, has \
+             1002 lines"
+                .into()
+        ]
+    );
+
+    let sample = Sample::new(&[("table.rs", &long)]);
+    link(&sample, &[("same.rs", "table.rs")]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            "fail: code files over 1000 lines: 1",
+            "table.rs 1,001 lines, and the limit is 1,000",
+            SPLITS,
+        ]
+    );
+}
+
+// What stands outside the project is not the project's, and a ring of links ends nowhere.
+#[test]
+fn files_follow_no_link_that_leads_to_no_tracked_file() {
+    let outside = Sample::new(&[("table.txt", &table(1001))]);
+    let sample = Sample::new(&[("table.txt", "One row.\n")]);
+    let there = outside.root.join("table.txt");
+    let name = outside.root.file_name().unwrap().to_str().unwrap();
+    let links = [
+        ("absolute.rs", there.to_str().unwrap()),
+        ("above.rs", &format!("../{name}/table.txt")),
+        ("gone.rs", "gone.txt"),
+        ("folder.rs", "."),
+        ("through.rs", "table.txt/table.txt"),
+        ("one.rs", "other.rs"),
+        ("other.rs", "one.rs"),
+    ];
+    link(&sample, &links);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [format!("{FILES_PASS} {}", 4 + links.len())]
+    );
+}
+
+// Row 10 of docs/wrong-passes.md.
+#[test]
+fn files_refuse_a_script_that_zsh_compiled() {
+    // How `zcompile` of Zsh 5.9.2 starts a file on a Mac.
+    let compiled = b"\x07\x06\x05\x04\0\xc4\0\x005.9.2\0\0\0";
+    let sample = Sample::new(&[("notes.zwc", "The words of a person.\n")]);
+    sample.write("greet.zsh.zwc", compiled);
+    sample.commit(&[]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            "fail: built files: 1",
+            "greet.zsh.zwc a built .zwc file, which is built",
+            "write: take the built file out of Git, such as by `git rm --cached <file>`, name it \
+             in .gitignore, and build it from its source where it is used",
+        ]
+    );
+}
+
+/// A token as GitHub writes one, put together here so that dod's own source holds none.
+fn token() -> String {
+    ["ghp", "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"].join("_")
+}
+
+/// The files that Secrets refuses, with their lines, and then what it lists.
+fn secrets(sample: &Sample) -> (Vec<String>, Vec<String>) {
+    let says = says(sample, "secrets", "betterleaks");
+    let refused = says.iter().filter(|line| line.contains(" Uncovered "));
+    let refused = refused.map(|line| line.split(" Uncovered ").next().unwrap().into());
+    let listed = says.iter().filter(|line| line.starts_with("listed: "));
+    (refused.collect(), listed.cloned().collect())
+}
+
+// Row 11 of docs/wrong-passes.md. betterleaks takes each of these names for an archive's.
+#[test]
+fn secrets_refuse_a_token_in_a_text_file_named_like_an_archive() {
+    let text = format!("USER=deploy\nTOKEN={}\n", token());
+    let names = [
+        "a b/keys.zip",
+        "bell\u{7}/\u{e0001}.tar",
+        "deploy.tar.env",
+        "keys.7z",
+        "keys.TAR",
+        "keys.bz2",
+        "keys.sz",
+        "keys_tar.env",
+        "n\u{fc}ll/\"x\".tar.env",
+        "old.tar.xz",
+    ];
+    let files = names.map(|name| (name, text.as_str()));
+    let (refused, listed) = secrets(&Sample::new(&files));
+    let mut expected = names.map(|name| format!("{name}:2"));
+    expected.sort_unstable();
+    assert_eq!(refused, expected);
+    assert_eq!(listed, [""; 0]);
+
+    // The report names the file as the project does, and shows no token.
+    let out = Sample::new(&[("deploy.tar.env", &text)]).check().out;
+    assert!(
+        out.contains("deploy.tar.env:2") && !out.contains("deploy_tar.env"),
+        "{out}"
+    );
+    assert!(!out.contains(&token()), "the report shows the token");
+
+    // A later commit takes it out, and the one before still hands it over.
+    let sample = Sample::new(&[("deploy.tar.env", &text)]);
+    sample.commit(&[("deploy.tar.env", "USER=deploy\n")]);
+    assert_eq!(secrets(&sample).0, ["deploy.tar.env:2"]);
+
+    // Main has it already.
+    let main = [("deploy.tar.env", text.as_str())];
+    let sample = Sample::beside(&main, &[("deploy.tar.env", &format!("{text}MORE=1\n"))]);
+    let older = "listed: secrets that main has too: deploy.tar.env:2 (github-pat)";
+    assert_eq!(secrets(&sample), (vec![], vec![older.into()]));
+}
+
+// A real archive is read as before: each secret once, and what cannot be read is listed.
+#[test]
+fn secrets_in_a_real_archive_are_read_once() {
+    let packed = Sample::new(&[("in.env", &format!("TOKEN={}\n", token()))]);
+    packed.write("text.tar", "No archive.\n");
+    let sample = Sample::new(&[]);
+    let tar = Command::new("tar")
+        .arg("-cf")
+        .arg(sample.root.join("all.tar"))
+        .args(["in.env", "text.tar"])
+        .current_dir(&packed.root)
+        .status();
+    assert!(tar.unwrap().success());
+    sample.commit(&[]);
+    let (refused, listed) = secrets(&sample);
+    assert_eq!(refused, ["all.tar!in.env:1"]);
+    let [listed] = &listed[..] else {
+        panic!("{listed:?}");
+    };
+    assert!(
+        listed.starts_with("listed: betterleaks could not read all: "),
+        "{listed}"
+    );
+    assert!(listed.ends_with("path=all.tar!text.tar"), "{listed}");
+}
+
+/// What Release says of a change that raises the version to 0.2.0 with this changelog.
+fn release(changelog: &str) -> Vec<String> {
+    let notes = "# 0.2.0\n\nIt greets.\n\n## Roll back\n\nInstall 0.1.0 again.\n";
+    let change = [
+        (
+            "Cargo.toml",
+            library("greeter", "2024").replace("0.1.0", "0.2.0"),
+        ),
+        ("CHANGELOG.md", changelog.into()),
+        ("docs/releases/0.2.0.md", notes.into()),
+    ];
+    let change = change.each_ref().map(|(name, text)| (*name, text.as_str()));
+    let main = library("greeter", "2024");
+    let sample = Sample::beside(&[("Cargo.toml", &main)], &change);
+    sample.git(&["tag", "v0.1.0", "main"]);
+    under(&with_json(&sample, &["check", "--static"]).1, "release")
+}
+
+// Row 28 of docs/wrong-passes.md.
+#[test]
+fn release_refuses_a_version_that_only_the_title_of_the_changelog_names() {
+    let write = "write: put what changed for users under a heading `## 0.2.0` in CHANGELOG.md";
+    for older in [
+        "## 0.1.0",
+        "## [0.1.0] - 2026-12-01",
+        "## Version 0.1.0",
+        "## greeter v0.1.0",
+        "## Unreleased",
+    ] {
+        for title in [
+            "# Changelog, newest 0.2.0",
+            "# Changelog 0.2.0\n\nEvery change stands here.",
+            "Changes up to v0.2.0\n====",
+        ] {
+            assert_eq!(
+                release(&format!("{title}\n\n{older}\n\n- Greets.\n")),
+                [
+                    "fail: only the title of CHANGELOG.md names 0.2.0",
+                    "CHANGELOG.md only the title of CHANGELOG.md names 0.2.0",
+                    write,
+                ],
+                "{title:?} above {older:?}"
+            );
+        }
+    }
+}
+
+// An entry may hold smaller headings, name an older version there, or have older ones below it.
+#[test]
+fn release_takes_an_entry_with_smaller_headings_of_its_own() {
+    for entry in [
+        "# Changelog, newest 0.2.0\n\n## 0.2.0\n\n- Greets.\n\n## 0.1.0\n\n- Starts.\n",
+        "# 0.2.0\n\n## Upgrade from 0.1.0\n\nInstall it.\n\n# 0.1.0\n\n- Starts.\n",
+        "# What is new in 0.2.0\n\n## Since 0.1.0\n\n- Greets.\n",
+        "# 0.2.0\n\n- Greets.\n\n## 0.1.0\n\n- Starts.\n",
+        "## greeter 0.2.0\n\n### Added\n\n- Greets.\n",
+    ] {
+        let says = release(entry);
+        assert!(says[0].starts_with("pass: "), "{entry:?}: {says:?}");
+    }
+}

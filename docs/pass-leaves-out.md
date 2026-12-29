@@ -123,7 +123,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Proven merge | A merge rule that some people may bypass, since GitHub shows that only to who may change it |
 | Proven merge | A main that moves on after dod asked. Only GitHub's own merge rule can hold that back |
 | Types | An error that shows only when the compiler writes the program's code or links it |
-| Types | An example in a documentation comment that does not compile, since neither `cargo check` nor nextest builds one |
+| Types | An example in the documentation that compiles and then fails, since dod runs none ([sample](../crates/dod/tests/int_unread_faults.rs): `types_run_no_documentation_example`) |
+| Types | An example in the documentation that cargo does not build: one marked `ignore`, or one in a program or in a library that is no Rust library, such as a `cdylib` |
 | Coverage | Code in the body of a `macro_rules!`, or that a procedural macro writes, where the coverage file holds no line of it. The changed lines of a `macro_rules!` are listed |
 | Coverage | A line of a statement that a macro or a `cfg` drops, where another line of the statement ran |
 | Coverage | Code in a file that `include!` takes in, where dod does not see the `include!`: a procedural macro or a macro of another crate writes it, or a macro of the project is handed the word `include`. dod does follow a name that `concat!` puts together, one that a macro's caller or a build gives, and another name that an import gives `include!` ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_rust_that_no_test_ran_counts_whatever_takes_it_in_or_marks_it`) |
@@ -140,8 +141,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Coverage | A `$(...)` of Shell that Bash passed over, where the command around it ran and both share a line. That is one in `${name:+...}` or `${name:-...}`, in a later part of `[[ ... ]]` or in a pattern of `case`, on the line where that part starts or on the last line of the command. On any other line it counts as untested ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_a_command_that_bash_may_pass_over_counts_as_untested`) |
 | Coverage | A line of Shell whose number Bash gives to another one that ran: one in the text of a trap over several lines and, in Bash 5.1 and 5.2, one after `( ... ) \| ( ... ) &` or a command over several lines at the end of a `$(...)` of more than one |
 | Files | A new build of a built file that main has. It is listed |
-| Files | A script compiled by Zsh, which ends in `.zwc` |
-| Files | A Rust file over 1,000 lines whose name ends in something else, and that a link ending in `.rs` brings into the build |
+| Files | A Rust file over 1,000 lines whose name ends in something else, and that the source names, as in `#[path = "table.txt"]`. dod counts one behind a link that ends in `.rs` ([sample](../crates/dod/tests/int_unread_faults.rs): `files_refuse_a_long_code_file_behind_a_link`) |
 | Files | A built file that one commit of the change adds and a later one takes out |
 | Files | A long or built file that is staged, where the working copy has another content |
 | Files | A program inside an archive such as a `.zip`, or written out as text |
@@ -152,8 +152,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Secrets | A secret in a commit message, a tag, or the name of a file or branch |
 | Secrets | A secret that only older commits of main hold |
 | Secrets | A secret of a rule that main's own `.betterleaks.toml` turned off before. It is listed |
-| Secrets | A secret in an archive that betterleaks cannot read. It is listed |
-| Secrets | A secret in a text file that is named like an archive, such as `deploy.tar.env`, since betterleaks tries to unpack it. It is listed |
+| Secrets | A secret in an archive that betterleaks cannot read, or in a text that starts with the bytes of one. It is listed. A text that only has an archive's name is read ([sample](../crates/dod/tests/int_unread_faults.rs): `secrets_refuse_a_token_in_a_text_file_named_like_an_archive`) |
 | Tests run | A test that no layer's command chooses, such as a new property or fuzz script with no `#!` line. It is not listed. One that main ran and the change does not is listed ([sample](../crates/dod/tests/int_shell_language.rs): `exceptions_list_a_property_or_fuzz_script_that_no_longer_runs`) |
 | Tests run | A test that fails only in a debug build, where the layer's command builds with `--release` or another profile of cargo. The profile is listed ([sample](../crates/dod/tests/int_runner_settings.rs): `tests_that_are_built_for_release_are_listed_until_they_are_not`) |
 | Tests run | A test that fails only in a debug build, where a `[profile.test]` or `[profile.dev]` of the project turns the checks of that build off, such as `overflow-checks = false`. The same goes for a flag of rustc in cargo's configuration. Neither is listed |
@@ -203,7 +202,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | What was asked for | What an issue asks outside its task list |
 | What was asked for | An issue that is edited after the commit, to ask for less. The report holds the checksum of the text it read |
 | Release | A changelog entry, notes or a way to roll back of empty words, since dod only sees that text stands there |
-| Release | A version that only the changelog's title names, such as `# Changelog, newest 1.2.0`. The older entries below it count as its own |
+| Release | A version that only the changelog's title names, where no heading below it starts with a version, such as in a changelog by month. The older entries then count as its own ([sample](../crates/dod/tests/int_unread_faults.rs): `release_refuses_a_version_that_only_the_title_of_the_changelog_names`) |
 | Release | A project's first version, where main has none. `dod release` judges its tag |
 | Release | A version kept in another place than `Cargo.toml` or `VERSION` |
 | Release | A version raised in a folder below, while a file at the root gives the project's. `dod release` lists that program |

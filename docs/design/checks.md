@@ -24,7 +24,7 @@ What this page says of Swift, the stored proof, the push guard and a private pro
 | Coverage | cargo-llvm-cov | bashcov | llvm-cov and Xcode's coverage | The change adds no line of executable code |
 | Format | rustfmt | shfmt | swift-format | No tracked file in a language dod judges |
 | Lint | clippy | shellcheck, and dod's count of function lines | SwiftLint, and dod's count of function lines | No tracked file in a language dod judges |
-| Types | `cargo check` | none | the compiler | No Rust or Swift file is tracked |
+| Types | `cargo check`, and rustdoc for the examples in the documentation | none | the compiler | No Rust or Swift file is tracked |
 | Files | dod | dod | dod | Always applies |
 | Secrets | betterleaks | betterleaks | betterleaks | Always applies |
 | Proven merge | dod and GitHub | the same | the same | Always applies |
@@ -262,15 +262,20 @@ Where main's differ from the change's, the tool runs on the change a second time
 
 - Every tracked `Cargo.toml` has to build, with all its targets, in `cargo check`. A Rust file that no build reads is listed, since neither Types nor Lint judged it.
 - With a tracked `Cargo.lock`, cargo runs with `--locked`.
+- The examples in the documentation of each Rust library have to compile too, once the rest does. dod has `cargo test --doc` build them for the target that the project's cargo configuration names, and hands each program to one that does nothing. So no example runs: the first stage runs no test, and an example may need a server or a file that only its reader has.
+- An example keeps its mark: `ignore` and `text` leave it out, `no_run` and `should_panic` ask only that it compiles, and `compile_fail` that it does not.
+- A manifest's `doctest = false` leaves none out. dod takes out of its copy what a cargo configuration sets in rustdoc's place, and the flags in its `rustdocflags` that start with `--test-`, such as a `--test-args` that leaves an example out. Those flags are listed.
+- rustdoc is often a line or more off, so the report names the nearest line that holds the code of the error. An example in a page that `include_str!` takes in is named by the file that takes it in, with no line.
 
 ### Files
 
 - dod reads what Git holds for each tracked file, and the working copy only for an edit that is not committed. So no filter or line-ending setting of one computer changes the result.
 - Every line of a code file counts, blank lines and comments too, whether it ends as on Linux, on Windows or on an old Mac. Bytes that are zero are passed over, so the two bytes that some Windows programs write for each letter change nothing for English text. A letter such as `上` holds the byte of a line end in such a file, which can then count for more lines than it has, and never for fewer. Saved as UTF-8, it counts for what it has. A document or a data file has no limit.
 - Capitals in a file's name do not keep it from being code for this rule.
+- A link with the name of a code file counts the lines of the tracked file it leads to, since the compiler reads that file as code: `table.txt` behind `table.rs`, also over other links and folders. Main's link counts so for main. A file that is code or built by its own name is judged there alone. A link to anything else, such as a file outside the project, counts for nothing.
 - A code file over 1,000 lines on main, under the same name or the one it moved from, is listed even when it grows. A copy of it is a new file.
 - A built file is told by the bytes it starts with, whatever its name: programs and libraries of Linux, macOS and Windows, Java classes, WebAssembly, library archives, LLVM bitcode, Android programs, RPM packages and Rust metadata.
-- Another file is a built one when it holds a zero byte and has a name that only built files have, such as `.jar`, `.pyc` or `.so.1`. After `.so.` only a version counts.
+- Another file is a built one when it holds a zero byte and has a name that only built files have, such as `.jar`, `.pyc`, `.zwc` or `.so.1`. After `.so.` only a version counts.
 - A built file that main has too is listed, even when its content changed.
 
 ## Secrets
@@ -294,7 +299,8 @@ Where main's differ from the change's, the tool runs on the change a second time
 - An error that the compiler gives no code is named so, since its words quote the code.
 - A file or a program whose name holds a secret is named with `[secret]` in its place.
 - An error in a TOML file names the line and quotes none of it.
-- What betterleaks could not read, such as a broken archive, is listed.
+- betterleaks takes a file for an archive by its name too, such as `deploy.tar.env` or `keys.zip`, and then reads nothing of a text file. So dod has it scan each file that it could not read a second time under a plainer name, such as `deploy_tar.env`. The report has the file's own name, and only a rule of betterleaks that goes by the name sees the other one.
+- What betterleaks still could not read, such as a broken archive, is listed.
 - Listed as an `.env` file: `.env` and `.env.<name>`, tracked or not, that no `.gitignore` of the project ignores. One with `example`, `sample`, `template`, `dist` or `defaults` in its name is there to be shared.
 
 ## Exceptions
@@ -361,7 +367,8 @@ Which parts count:
 
 - A tag names a version alone, after a `v`, or after a name, as in `tool-v1.2.3`. A name that is another package's leaves the tag to that package. An earlier tag is one that holds neither the commit judged nor a later one.
 - A copy with no tag at all cannot show that a version is new, so the report lists that.
-- The heading in `CHANGELOG.md` may hold more than the version, such as a date. Text has to stand under it, and in the notes beside the way to roll back. A comment is no text, and a heading in fenced code is no heading.
+- The heading in `CHANGELOG.md` may hold more than the version, such as a date. An entry starts at a heading whose first word is a version or `Unreleased`, or that has a version after `Version`, `Release` or the name of a package. A heading that names the version in other words, above the entry of another one, is the changelog's title and no entry.
+- Text has to stand under it, and in the notes beside the way to roll back. A comment is no text, and a heading in fenced code is no heading.
 
 What `dod release <tag>` adds:
 

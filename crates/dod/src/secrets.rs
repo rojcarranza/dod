@@ -158,8 +158,8 @@ impl Sides<'_> {
             folders.add(file, &content)?;
             if let Some(content) = reader.unseen(file, &content) {
                 let unseen = contents::File {
-                    name: file.name.clone(),
                     content: Content::Edited,
+                    ..file.clone()
                 };
                 folders.add(&unseen, &content)?;
                 shown.push(unseen);

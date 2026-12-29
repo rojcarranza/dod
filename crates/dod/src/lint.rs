@@ -39,10 +39,11 @@ impl Found {
             true => check,
             false => "an error with no code",
         };
-        if file.is_empty() {
-            return check.into();
+        match self.at {
+            _ if file.is_empty() => check.into(),
+            0 => format!("{check} at {file}"),
+            line => format!("{check} at {file}:{line}"),
         }
-        format!("{check} at {file}:{}", self.at)
     }
 
     pub fn issue(&self, cause: &str) -> Issue {

@@ -8,6 +8,7 @@ use crate::check::Outcome;
 use crate::contents::{Content, Contents, File, Main, Reader};
 use crate::files::Project;
 use crate::issues::Issue;
+use crate::links::Links;
 use crate::report::{Check, Fix, Listed, timed};
 use crate::{binaries, languages};
 
@@ -31,6 +32,8 @@ pub fn check(project: &Project, contents: &Contents) -> Result<Check, String> {
 struct Read {
     held: Held,
     built: Option<String>,
+    /// For a link with the name of a code file: the file whose lines count for it.
+    behind: Option<String>,
 }
 
 fn judge(project: &Project, contents: &Contents) -> Result<Outcome, String> {
@@ -40,13 +43,14 @@ fn judge(project: &Project, contents: &Contents) -> Result<Outcome, String> {
     };
     let mut reader = Reader::open(project)?;
     let mut known = HashMap::new();
+    let (links, mains_links) = (Links::of(&contents.change), Links::of(&main.files));
     let on_main: HashMap<&str, &File> = main.files.iter().map(|f| (f.name.as_str(), f)).collect();
     let mut files = Vec::new();
     for file in &contents.change {
-        let change = read(&mut reader, &mut known, file)?;
+        let change = shown(&mut reader, &mut known, &links, file)?;
         let old = on_main.get(old_name(main, &file.name));
         let old = old
-            .map(|old| read(&mut reader, &mut known, old))
+            .map(|old| shown(&mut reader, &mut known, &mains_links, old))
             .transpose()?;
         files.push((file.name.as_str(), change, old));
     }
@@ -81,6 +85,40 @@ fn old_name<'a>(main: &'a Main, name: &'a str) -> &'a str {
     main.moved.get(name).map_or(name, String::as_str)
 }
 
+/// A file as whoever opens it by its name finds it. The compiler takes a link named `table.rs` for
+/// code, whatever the file that it leads to is called.
+fn shown(
+    reader: &mut Reader,
+    known: &mut HashMap<File, Read>,
+    links: &Links,
+    file: &File,
+) -> Result<Read, String> {
+    let own = read(reader, known, file)?;
+    if !file.is_link {
+        return Ok(own);
+    }
+    let Some(end) = links.end(file, reader)? else {
+        return Ok(own);
+    };
+    // Code and built files are judged under the name they have themselves.
+    let there = read(reader, known, end)?;
+    if there.built.is_some() || there.held.code_lines.is_some() {
+        return Ok(own);
+    }
+    let content = reader.read(end)?;
+    if !languages::is_code(&file.name, &content) {
+        return Ok(own);
+    }
+    Ok(Read {
+        held: Held {
+            code_lines: Some(lines(&content)),
+            is_built: false,
+        },
+        built: None,
+        behind: Some(end.name.clone()),
+    })
+}
+
 /// Main has most contents too, so each is read once.
 fn read(reader: &mut Reader, known: &mut HashMap<File, Read>, file: &File) -> Result<Read, String> {
     if let Some(read) = known.get(file).filter(|_| file.content != Content::Edited) {
@@ -95,6 +133,7 @@ fn read(reader: &mut Reader, known: &mut HashMap<File, Read>, file: &File) -> Re
             is_built: built.is_some(),
         },
         built,
+        behind: None,
     };
     known.insert(file.clone(), read.clone());
     Ok(read)
@@ -119,7 +158,11 @@ fn lines(content: &[u8]) -> usize {
 fn place((name, read): (&str, &Read)) -> String {
     match (&read.built, read.held.code_lines) {
         (Some(kind), _) => format!("{name} is {kind}"),
-        (None, lines) => format!("{name} has {} lines", lines.unwrap_or_default()),
+        (None, lines) => {
+            let link = read.behind.as_ref();
+            let link = link.map_or(String::new(), |end| format!(", a link to {end},"));
+            format!("{name}{link} has {} lines", lines.unwrap_or_default())
+        }
     }
 }
 
@@ -143,7 +186,10 @@ fn issue((name, read): (&str, &Read)) -> Issue {
         None => {
             let lines = thousands(read.held.code_lines.unwrap_or_default() as u64);
             let most = thousands(MOST_LINES as u64);
-            let words = format!("{lines} lines, and the limit is {most}");
+            let there = read.behind.as_ref().map_or(String::new(), |end| {
+                format!(" in {end}, where this link leads")
+            });
+            let words = format!("{lines} lines{there}, and the limit is {most}");
             (words, GREW, SHORTEN)
         }
     };

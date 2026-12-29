@@ -9,7 +9,7 @@ use dod_core::{
 
 use crate::files::{At, Project, text};
 use crate::issues::Issue;
-use crate::notes::Document;
+use crate::notes::{Document, Entry};
 use crate::programs;
 use crate::report::{Check, Fix, Listed, timed};
 use crate::versions::{self, Package, Versions};
@@ -112,13 +112,18 @@ impl<'a> Files<'a> {
             Err(why) => return need(Part::Unread, format!("{CHANGELOG} cannot be read: {why}")),
         };
         found.files.insert(CHANGELOG.into());
-        match Document::read(&text).entry(version) {
-            Some(true) => None,
-            Some(false) => need(
+        let packages: Vec<&str> = self.packages.iter().map(|p| p.name.as_str()).collect();
+        match Document::read(&text).entry(version, &packages) {
+            Entry::There => None,
+            Entry::Title => need(
+                Part::Missing,
+                format!("only the title of {CHANGELOG} names {version}"),
+            ),
+            Entry::Empty => need(
                 Part::Missing,
                 format!("nothing stands under the heading for {version} in {CHANGELOG}"),
             ),
-            None => need(
+            Entry::None => need(
                 Part::Missing,
                 format!("no heading in {CHANGELOG} names {version}"),
             ),

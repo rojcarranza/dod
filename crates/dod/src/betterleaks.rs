@@ -120,8 +120,82 @@ pub struct Location {
 
 pub struct Scan {
     pub found: Vec<Raw>,
-    /// What it could not read, in its own words.
+    /// Its log, with a line for each file that it could not read.
     pub unread: Vec<String>,
+}
+
+/// The file that a line of its log is about, or `None` where the line names none.
+pub fn path_in(line: &str) -> Option<String> {
+    let mut rest = line;
+    while let Some((before, after)) = rest.split_once('=') {
+        // A value with a space or a quote in it stands in quotes.
+        let is_quoted = after.starts_with('"');
+        let mut escaped = false;
+        let ends = |byte: u8| {
+            let is_end = !escaped && byte == if is_quoted { b'"' } else { b' ' };
+            escaped = is_quoted && !escaped && byte == b'\\';
+            is_end
+        };
+        let quote = usize::from(is_quoted);
+        let end = after.bytes().skip(quote).position(ends);
+        let end = end.map_or(after.len(), |end| end + 2 * quote);
+        let (value, next) = after.split_at(end);
+        if before.ends_with(" path") {
+            return match is_quoted {
+                true => unquoted(value),
+                false => Some(value.into()),
+            };
+        }
+        rest = next;
+    }
+    None
+}
+
+/// What stands in a value that Go wrote in quotes.
+fn unquoted(value: &str) -> Option<String> {
+    let mut all = String::new();
+    let mut chars = value.strip_prefix('"')?.strip_suffix('"')?.chars();
+    while let Some(next) = chars.next() {
+        if next != '\\' {
+            all.push(next);
+            continue;
+        }
+        let escaped = chars.next()?;
+        let mut code = |digits| {
+            let digits: String = chars.by_ref().take(digits).collect();
+            char::from_u32(u32::from_str_radix(&digits, 16).ok()?)
+        };
+        all.push(match escaped {
+            'a' => '\u{7}',
+            'b' => '\u{8}',
+            'f' => '\u{c}',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'v' => '\u{b}',
+            'x' => code(2)?,
+            'u' => code(4)?,
+            'U' => code(8)?,
+            quoted => quoted,
+        });
+    }
+    Some(all)
+}
+
+/// A name under which it reads a file as plain text, unless the content is an archive's. It goes
+/// by the last part of a file's name, and by a `tar` before it. Some rules go by the last part of
+/// other names, so that stays.
+pub fn plain_name(name: &str) -> String {
+    const ARCHIVES: [&str; 17] = [
+        "7z", "br", "bz2", "gz", "lz", "lz4", "mz", "rar", "s2", "sz", "tar", "tgz", "xz", "zip",
+        "zst", "zstd", "zz",
+    ];
+    let start = name.rfind('/').map_or(0, |at| at + 1);
+    let last = name[start..].rfind('.').map(|dot| start + dot);
+    let is_plain = |dot: &usize| !ARCHIVES.contains(&&*name[dot + 1..].to_lowercase());
+    let end = last.filter(is_plain).unwrap_or(name.len());
+    let stem = name[start..end].replace('.', "_");
+    format!("{}{stem}{}", &name[..start], &name[end..])
 }
 
 /// The release of the program.

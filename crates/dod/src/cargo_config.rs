@@ -68,7 +68,12 @@ fn includes(table: &Table) -> Vec<String> {
 fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
     if let Some(Value::Table(build)) = table.get_mut("build") {
         // A program in the compiler's place may read nothing and report no fault.
-        for key in ["rustc", "rustc-wrapper", "rustc-workspace-wrapper"] {
+        for key in [
+            "rustc",
+            "rustc-wrapper",
+            "rustc-workspace-wrapper",
+            "rustdoc",
+        ] {
             build.remove(key);
         }
     }
@@ -112,7 +117,7 @@ fn take_out(table: &mut Table, file: &str, sealed: &mut Sealed) {
     flags(table, file, sealed);
 }
 
-/// `rustflags` stand under `build` and under each target.
+/// `rustflags` stand under `build` and under each target, and so do `rustdocflags`.
 fn flags(table: &mut Table, file: &str, sealed: &mut Sealed) {
     for (key, value) in table.iter_mut() {
         if let Value::Table(inner) = value {
@@ -120,8 +125,34 @@ fn flags(table: &mut Table, file: &str, sealed: &mut Sealed) {
         } else if key == "rustflags" {
             let kept = keep(&words(value), file, sealed);
             *value = Value::Array(kept.into_iter().map(Value::String).collect());
+        } else if key == "rustdocflags" {
+            let kept = without_tests(&words(value), file, sealed);
+            *value = Value::Array(kept.into_iter().map(Value::String).collect());
         }
     }
+}
+
+/// rustdoc's flags without those of its tests, which choose the examples that it compiles and the
+/// program that does so, and without a file of more flags.
+fn without_tests(flags: &[String], file: &str, sealed: &mut Sealed) -> Vec<String> {
+    let mut kept = Vec::new();
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        let is_of_tests = flag.starts_with("--test-");
+        if !is_of_tests && !flag.starts_with('@') {
+            kept.push(flag.clone());
+            continue;
+        }
+        let mut words = vec![flag.as_str()];
+        if is_of_tests && !flag.contains('=') {
+            words.extend(flags.next().map(String::as_str));
+        }
+        sealed.tests.push(format!(
+            "{file} passes `{}` to rustdoc, which dod does not follow",
+            words.join(" ")
+        ));
+    }
+    kept
 }
 
 fn words(value: &Value) -> Vec<String> {

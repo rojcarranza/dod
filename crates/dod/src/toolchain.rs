@@ -52,7 +52,7 @@ impl Toolchain {
         let mut command = self.command(at, program);
         for (name, _) in std::env::vars_os() {
             let name_text = name.to_string_lossy();
-            let sets = ["CARGO", "CLIPPY_", "RUSTC", "RUSTFLAGS", "RUSTDOCFLAGS"];
+            let sets = ["CARGO", "CLIPPY_", "RUSTC", "RUSTDOC", "RUSTFLAGS"];
             if (sets.iter().chain(&llvm_cov::VARIABLES)).any(|start| name_text.starts_with(start))
                 && !KEPT.iter().any(|start| name_text.starts_with(start))
             {
