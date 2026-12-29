@@ -590,6 +590,7 @@ mod tests {
     /// The gate has mise install these on each system before it judges a change, so a pin that stands
     /// here is one that mise installs. A test that asked mise itself would need the network.
     const OWN: &str = include_str!("../../../mise.toml");
+    const LOCK: &str = include_str!("../../../mise.lock");
     const GUIDE: &str = include_str!("../../../docs/usage.md");
     /// Every tool that mise installs. rustup installs Rust.
     const FROM_MISE: [&Pinned; 9] = [
@@ -675,5 +676,44 @@ mod tests {
             guide.get(file),
             "the fix for {file} and docs/usage.md"
         );
+    }
+
+    // Piece 55 of the build plan: two lost requests to github.com failed the install of bats.
+    #[test]
+    fn a_source_archive_has_its_checksum_at_both_of_its_addresses() {
+        let own = table(OWN).unwrap();
+        let rules = own["settings"]["url_replacements"].as_table().unwrap();
+        // As mise does it: the first rule that changes an address wins.
+        let sent_to = |address: &str| {
+            rules
+                .iter()
+                .map(|(from, to)| address.replace(from, to.as_str().unwrap()))
+                .find(|to| to != address)
+                .unwrap_or_else(|| address.into())
+        };
+
+        let locked = tools(LOCK);
+        let platforms = locked
+            .values()
+            .flat_map(|entries| entries.as_array().unwrap())
+            .flat_map(|entry| entry.as_table().unwrap())
+            .filter(|(key, _)| key.starts_with("platforms."));
+        let mut archives = 0;
+        for (_, platform) in platforms {
+            let url = platform["url"].as_str().unwrap();
+            let Some((project, tag)) = url
+                .strip_prefix("https://github.com/")
+                .and_then(|path| path.strip_suffix(".tar.gz"))
+                .and_then(|path| path.split_once("/archive/"))
+            else {
+                continue;
+            };
+            archives += 1;
+            // Where github.com sends whoever asks for `url`.
+            let same = format!("https://codeload.github.com/{project}/tar.gz/{tag}");
+            let second = platform["url_api"].as_str().unwrap();
+            assert_eq!(sent_to(second), same, "the second address of {url}");
+        }
+        assert_ne!(archives, 0, "mise.lock names no source archive");
     }
 }
