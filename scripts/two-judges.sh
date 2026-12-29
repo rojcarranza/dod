@@ -33,55 +33,73 @@ judge() { # name, dod, results, the part of its report that is for the reader, w
 }
 
 no_answer() { # why
-	printf '<!-- dod -->\n### ⏳ Not finished: %s\n\n' "$1"
-	printf 'The gate refuses a change to dod until both of its judges passed it.\n\n'
-	# shellcheck disable=SC2016 # The marks are Markdown's.
-	printf '**Next step:** open the log of the check `gate`, and run it again.\n'
+	cat <<-END
+		<!-- dod -->
+		### ⏳ Not finished: $1
+
+		The gate refuses a change to dod until both of its judges passed it.
+
+		**Next step:** open the log of the check \`gate\`, and run it again.
+	END
 }
 
-# What a comment says there is to fix.
+# What a comment says there is to fix. The score stays out: a change that adds a rule is scored out of
+# more rules by its own build alone.
 asks() {
-	sed -n '2p; /^[0-9]/p' "$1"
+	sed -n '2p; /^[0-9]*\. /p; /^[0-9]* more stand/p' "$1"
 }
 
-# The last release's comment without its heading, under its name.
-under_its_name() {
-	printf "\n#### dod's last release, %s\n\n" "$release"
-	sed '1,3d' "$kept/last"
+finds_a_fault() {
+	sed -n 2p "$1" | grep -q '❌'
 }
 
+part() { # whose, its comment, of which this takes all but the heading
+	printf '\n#### %s\n\n' "$1"
+	sed '1,3d' "$2"
+}
+
+own="The change's own build of dod" older="dod's last release, $release" unknown=
 : >"$whole"
-judge "The change's own build of dod" "$new" "$of_new" all "$kept/new"
+judge "$own" "$new" "$of_new" all "$kept/new"
 new_refuses=$?
 last_refuses=0
 case $release in
 v*)
 	# What it only notes stays out: it would ask for its own words of the standard's block, and the
 	# change's own build for the new ones, so an agent that heeds both never ends.
-	judge "dod's last release, $release" "$last" "$of_last" handover "$kept/last"
+	judge "$older" "$last" "$of_last" handover "$kept/last"
 	last_refuses=$?
 	;;
 none)
 	echo "dod has no release yet, so only the change's own build judged it." | tee -a "$whole"
 	;;
 *)
-	echo "Nothing says which release of dod is the last, so the change is refused." | tee -a "$whole"
-	no_answer "nothing says which release of dod is the last" >"$kept/last"
+	unknown="Nothing says which release of dod is the last, so the change is refused."
+	echo "$unknown" | tee -a "$whole"
 	last_refuses=1
 	;;
 esac
 
 if [ "$last_refuses" = 0 ]; then
 	cat "$kept/new"
-elif [ "$new_refuses" != 0 ]; then
+elif [ -n "$unknown" ] && [ "$new_refuses" = 0 ]; then
+	no_answer "nothing says which release of dod is the last"
+elif [ -n "$unknown" ]; then
+	cat "$kept/new"
+	printf '\n%s\n' "$unknown"
+elif [ "$new_refuses" = 0 ]; then
+	sed -n '1,3p' "$kept/last"
+	echo "$own passes it, and $older, does not. A merge needs both."
+	part "$older" "$kept/last"
+elif finds_a_fault "$kept/last" && ! finds_a_fault "$kept/new"; then
+	# What there is to fix leads, since the other judge may only wait for a computer.
+	sed -n '1,3p' "$kept/last"
+	echo "$older, asks for this. $own did not finish. A merge needs both."
+	part "$older" "$kept/last"
+	part "$own" "$kept/new"
+else
 	cat "$kept/new"
 	# Two judges that ask for the same are read as one.
-	[ "$(asks "$kept/new")" = "$(asks "$kept/last")" ] || under_its_name
-elif [ "${release#v}" = "$release" ]; then
-	cat "$kept/last"
-else
-	sed -n '1,3p' "$kept/last"
-	echo "The change's own build of dod passes it, and dod's last release, $release, does not. A merge needs both."
-	under_its_name
+	[ "$(asks "$kept/new")" = "$(asks "$kept/last")" ] || part "$older" "$kept/last"
 fi >"$comment"
 exit $((new_refuses | last_refuses))

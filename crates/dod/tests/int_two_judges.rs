@@ -10,6 +10,8 @@ mod models;
 mod scripts;
 mod shell_tools;
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -188,6 +190,23 @@ fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
         "⏳ Not finished: nothing says which release of dod is the last"
     );
     judged.says(NEITHER);
+    // GitHub then skips the jobs of both judges, so the change's own build has no result either.
+    let judged = judge(&sample, &[], "", &[]);
+    judged.run.expect(1, unknown);
+    assert_eq!(
+        judged.heading(),
+        "⏳ Not finished: the Linux check and the Mac check gave no result"
+    );
+    judged.says(unknown);
+    judged.says(
+        "Nothing to fix so far. The Linux check gave no result and the Mac check gave no result, so \
+         dod checked nothing yet.",
+    );
+    assert!(
+        !judged.comment.contains("last release,"),
+        "{}",
+        judged.comment
+    );
 }
 
 // RPT-5: a last release that cannot judge, or that is older than the comment, still refuses and has
@@ -233,15 +252,45 @@ fn replay_r10_a_pass_from_the_changes_own_build_alone_does_not_count() {
     let (_, own) = judged.comment.split_once(LAST).unwrap();
     assert!(own.contains("\n1. `tests/unit/fails.bats"), "{own}");
 
-    // Each asks for something else, so what either asks stands there.
+    // Its own build only lacks a system. There is something to fix all the same, and that leads.
     let judged = judge(&sample, &[&passed], "v0.0.0", &last);
     judged.run.ended(1);
-    assert_eq!(
-        judged.heading(),
-        "⏳ Not finished: the Mac check gave no result"
+    assert_eq!(judged.heading(), "❌ 1 to fix: a test fails");
+    let (first, own) = judged.comment.split_once(NEW).unwrap();
+    assert!(first.contains(LAST), "{first}");
+    assert!(first.contains("\n1. `tests/unit/fails.bats"), "{first}");
+    assert!(!first.contains("Nothing to fix"), "{first}");
+    assert!(own.contains("The Mac check gave no result"), "{own}");
+    // The other way round the change's own build leads.
+    let judged = judge(&sample, &last, "v0.0.0", &[&passed]);
+    judged.run.ended(1);
+    assert_eq!(judged.heading(), "❌ 1 to fix: a test fails");
+    let (first, own) = judged.comment.split_once(LAST).unwrap();
+    assert!(first.contains("\n1. `tests/unit/fails.bats"), "{first}");
+    assert!(own.contains("The Mac check gave no result"), "{own}");
+}
+
+// RPT-5: a change that adds a rule to dod is scored out of more rules by its own build, and that
+// alone makes no two reasons of one.
+#[test]
+fn rpt_5_two_judges_that_ask_for_the_same_read_as_one_whatever_their_scores() {
+    let sample = change();
+    let (_, refused) = gate_on(&sample, "another");
+    let own = dod(&sample.root, &[]);
+    let older = github(&sample.root).join("older-dod");
+    let script = format!(
+        "#!/usr/bin/env bash\nset -o pipefail\n{:?} \"$@\" | sed 's/ of [0-9]* rules met/ of 11 rules met/'\n",
+        own.get_program()
     );
-    let (_, own) = judged.comment.split_once(LAST).unwrap();
-    assert!(own.contains("\n1. `tests/unit/fails.bats"), "{own}");
+    std::fs::write(&older, script).unwrap();
+    std::fs::set_permissions(&older, Permissions::from_mode(0o755)).unwrap();
+    let judged = judge_with(&sample, &[&refused], "v0.0.0", &older, &[&refused]);
+    judged.run.ended(1);
+    assert!(judged.heading().starts_with("❌ "), "{}", judged.comment);
+    let scores = |text: &str| text.matches(" of 11 rules met").count();
+    assert_eq!(scores(&judged.comment), 0, "{}", judged.comment);
+    assert_eq!(judged.comment.matches("**To fix**").count(), 1);
+    assert!(!judged.comment.contains(LAST), "{}", judged.comment);
 }
 
 // The order that `proofs/tla/R12.both.cfg` finds: a change edits the standard's block, its own build
@@ -266,7 +315,7 @@ fn replay_r12_the_last_release_asks_a_change_to_dod_for_no_block() {
 }
 
 #[test]
-fn opn_2_the_page_of_the_run_holds_what_each_judge_asks_to_fix() {
+fn opn_2_the_comment_holds_what_each_judge_asks_to_fix() {
     let code = "pub fn none()->Vec<u8>{Vec::new()}\n";
     let sample = Sample::package(&[
         ("src/lib.rs", UNFORMATTED),
@@ -277,6 +326,14 @@ fn opn_2_the_page_of_the_run_holds_what_each_judge_asks_to_fix() {
     let (_, result) = with_json(&sample, &["check"]);
     assert_eq!(check_of(&result, "format", "rustfmt")["failed"], 2);
     let judged = judge(&sample, &[&result], "v0.0.0", &[&result]);
+    // Both ask for the same, so the comment says it once.
+    let asked = "\n2. `src/none.rs:1`: `rustfmt would lay this out differently`.";
+    assert_eq!(
+        judged.comment.matches(asked).count(),
+        1,
+        "{}",
+        judged.comment
+    );
     let report = &judged.whole;
     for heading in [NEW, LAST] {
         let own = judged.under(heading);

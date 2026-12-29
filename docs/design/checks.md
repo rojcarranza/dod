@@ -575,7 +575,7 @@ The report names them. The hand-over holds what each asks.
 - **Words of a change** stand in code marks on one line, and are cut at 240 letters. So a test, a file or a tool's words never mention a person, link, close an issue or become HTML.
 - **An old report** gives no comment and exit code 2, because nobody sees the files beside a comment. The report of a release gives none either.
 - **A mail.** GitHub mails a new comment and not an edit. So the workflow edits the comment while its heading stays of one kind. When the kind changes it posts a new one and then deletes the old one.
-- **In dod's own project** Passed needs both judges. The comment is that of the change's own build, and names the last release only where that one refuses for something else. [Releasing](../releasing.md#two-builds-judge-each-change-to-dod) says more.
+- **In dod's own project** Passed needs both judges. The comment is that of the change's own build, and names the last release only where that one refuses for something else. Where only the last release found something to fix, its words lead. [Releasing](../releasing.md#two-builds-judge-each-change-to-dod) says more.
 
 ## Verdict and score
 

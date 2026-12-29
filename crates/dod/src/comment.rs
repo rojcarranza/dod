@@ -176,7 +176,7 @@ impl Comment<'_> {
                     [] => "so dod checked nothing yet".into(),
                     systems => format!("so dod checked this change on {} only", and(systems)),
                 };
-                said.push(format!("{}, {on}.", and(&whys)));
+                said.push(format!("{}, {on}.", capital(&and(&whys))));
             }
             return said;
         }
@@ -656,8 +656,8 @@ fn became(gone: &Missing) -> String {
     match gone.why {
         Some(Why::NoComputer { minutes }) => no_computer(gone, minutes),
         Some(Why::Skipped) => format!("GitHub skipped {check}"),
-        Some(Why::Ended) => format!("{} ended before dod did", capital(&check)),
-        None => format!("{} gave no result", capital(&check)),
+        Some(Why::Ended) => format!("{check} ended before dod did"),
+        None => format!("{check} gave no result"),
     }
 }
 

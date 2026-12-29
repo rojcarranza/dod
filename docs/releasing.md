@@ -52,6 +52,7 @@ Until there is a release, the page of the run says that only the change's own bu
 
 - Each gives its own answer over all systems with `dod join`, and [one script](../scripts/two-judges.sh) writes one comment for both.
 - The comment reads Passed only when both passed. While they agree it says nothing of them. Where only the last release refuses, it says so and lists what that one asks to fix under its name.
+- Where both refuse, what there is to fix leads. A judge that asks for something else has its own part below. Two that ask for the same read as one.
 - The page of the run holds what each of them reported.
 - A run that cannot learn which release is the last refuses.
 - The last release shows what it refuses, and not what it lists. After a change to the standard's block it would list that block as changed for as long as the change is open, while the new build asks for the new words.
