@@ -14,7 +14,7 @@ use crate::sides::{Tree, put};
 use crate::toml_text::table;
 
 const CLIPPY: [&str; 2] = ["clippy.toml", ".clippy.toml"];
-const RUSTFMT: [&str; 2] = ["rustfmt.toml", ".rustfmt.toml"];
+pub const RUSTFMT: [&str; 2] = ["rustfmt.toml", ".rustfmt.toml"];
 const MANIFEST: &str = "Cargo.toml";
 /// The standard's limit on a function's lines, and clippy's own default.
 pub const FUNCTION_LINES: i64 = 100;
@@ -32,9 +32,16 @@ struct Manifest {
     profiles: Option<Table>,
 }
 
+/// A settings file: the name that Git tracks, which macOS may take for the one that the tool opens,
+/// and what the file holds.
+struct File {
+    name: String,
+    text: String,
+}
+
 pub struct Settings {
-    /// Each settings file by its name from the root, and what it holds.
-    files: BTreeMap<String, String>,
+    /// Each settings file by the path from the root that the tool opens.
+    files: BTreeMap<String, File>,
     manifests: BTreeMap<String, Manifest>,
     /// Flags in cargo's configuration that turn lints on.
     strict: Vec<String>,
@@ -54,10 +61,10 @@ fn is(name: &str, any: &[&str]) -> bool {
     any.contains(&file)
 }
 
-fn of<'a>(
-    files: &'a BTreeMap<String, String>,
+fn of<'a, T>(
+    files: &'a BTreeMap<String, T>,
     names: &'a [&str],
-) -> impl Iterator<Item = (&'a String, &'a String)> {
+) -> impl Iterator<Item = (&'a String, &'a T)> {
     files.iter().filter(|(name, _)| is(name, names))
 }
 
@@ -89,18 +96,15 @@ impl Settings {
             strict: sealed.strict,
             dropped: sealed.dropped,
         };
-        for name in &tree.tracked {
-            let is_file = is(name, &CLIPPY) || is(name, &RUSTFMT);
-            if !is_file && !is(name, &[MANIFEST]) {
-                continue;
+        // A file the tool cannot read either stops the tool, which then says so.
+        let read = |name: &str| std::fs::read_to_string(tree.root.join(name)).ok();
+        for (path, name) in tree.opened(&[CLIPPY, RUSTFMT].concat()) {
+            if let Some(text) = read(&name) {
+                settings.files.insert(path, File { name, text });
             }
-            // A file the tool cannot read either stops the tool, which then says so.
-            let Ok(text) = std::fs::read_to_string(tree.root.join(name)) else {
-                continue;
-            };
-            if is_file {
-                settings.files.insert(name.clone(), text);
-            } else if let Ok(table) = text.parse::<Table>() {
+        }
+        for name in tree.tracked.iter().filter(|name| is(name, &[MANIFEST])) {
+            if let Some(Ok(table)) = read(name).map(|text| text.parse::<Table>()) {
                 let (package, workspace) = (table.get("package"), table.get("workspace"));
                 let manifest = Manifest {
                     is_package: package.is_some(),
@@ -150,7 +154,7 @@ impl Settings {
     /// Main's settings, `self`, put where the change's files are.
     pub fn for_change(&self, change: &Self, renames: &BTreeMap<String, String>) -> Mains {
         let mut files = BTreeMap::new();
-        for (name, text) in &self.files {
+        for (name, File { text, .. }) in &self.files {
             // A file main's own tool cannot read sets nothing, and would keep a repair out.
             if text.parse::<Table>().is_err() {
                 continue;
@@ -219,7 +223,7 @@ impl Settings {
                 );
             }
         }
-        for (name, text) in of(&self.files, &CLIPPY) {
+        for (_, File { name, text }) in of(&self.files, &CLIPPY) {
             for (key, value) in text.parse::<Table>().unwrap_or_default() {
                 let key = key.replace('_', "-");
                 if STRICTER.contains(&key.as_str())
@@ -245,7 +249,7 @@ impl Settings {
     /// Every setting that changes how rustfmt lays code out, apart from those dod sets itself.
     pub fn looser_formats(&self) -> Vec<Listed> {
         let mut looser = Vec::new();
-        for (name, text) in of(&self.files, &RUSTFMT) {
+        for (_, File { name, text }) in of(&self.files, &RUSTFMT) {
             for (key, value) in text.parse::<Table>().unwrap_or_default() {
                 let narrow = value.as_integer().is_some_and(|width| width <= LINE_WIDTH);
                 match key.as_str() {
@@ -272,7 +276,7 @@ impl Mains {
     pub fn lint_as(&self, change: &Settings) -> bool {
         // Flags come in pairs, a level and a lint.
         let held = |flag: &[String]| change.strict.chunks(2).any(|other| other == flag);
-        of(&self.files, &CLIPPY).eq(of(&change.files, &CLIPPY))
+        self.is_same(change, &CLIPPY)
             && self
                 .lints
                 .iter()
@@ -281,7 +285,12 @@ impl Mains {
     }
 
     pub fn format_as(&self, change: &Settings) -> bool {
-        of(&self.files, &RUSTFMT).eq(of(&change.files, &RUSTFMT))
+        self.is_same(change, &RUSTFMT)
+    }
+
+    fn is_same(&self, change: &Settings, names: &[&str]) -> bool {
+        let changes = of(&change.files, names).map(|(path, file)| (path, &file.text));
+        of(&self.files, names).eq(changes)
     }
 
     /// Puts these in the place of the change's own, in a copy of the change.

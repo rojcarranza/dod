@@ -1,8 +1,8 @@
 //! The two sides dod compares: a copy of the change and one of main, in a temporary folder. A
 //! tool that builds would write in the project, and settings Git does not track would count.
 
-use std::collections::BTreeSet;
-use std::os::unix::fs::{DirBuilderExt, symlink};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -48,6 +48,38 @@ impl Tree {
             .collect()
     }
 
+    /// The tracked file that a tool gets when it opens one of these names in a folder, by the path
+    /// that the tool opens. On macOS that file may have other capitals, or a letter such as `ſ` in
+    /// the place of an `s`. Only the file system knows which names it takes for one, so it is asked.
+    pub fn opened(&self, names: &[&str]) -> BTreeMap<String, String> {
+        let tracked: HashSet<&str> = self.tracked.iter().map(String::as_str).collect();
+        let place = |name: &str| {
+            let there = self.root.join(name).symlink_metadata().ok()?;
+            Some((there.dev(), there.ino()))
+        };
+        let mut opened = BTreeMap::new();
+        for folder in self.folders() {
+            for name in names {
+                let path = folder.join(name).to_string_lossy().into_owned();
+                let file = if tracked.contains(path.as_str()) {
+                    Some(path.clone())
+                } else {
+                    place(&path).and_then(|asked| {
+                        let mut files = self.tracked.iter();
+                        let is_here = |file: &str| Path::new(file).parent() == Some(folder);
+                        files
+                            .find(|file| is_here(file) && place(file) == Some(asked))
+                            .cloned()
+                    })
+                };
+                if let Some(file) = file {
+                    opened.insert(path, file);
+                }
+            }
+        }
+        opened
+    }
+
     /// The name from the root of the file that a tool reads at `path`. Any folder on the way may be
     /// a link, and on macOS a name may have other capitals than the one Git tracks.
     pub fn real_name(&self, path: &Path) -> Option<String> {
@@ -72,7 +104,7 @@ pub struct Side {
 pub struct Main {
     pub side: Side,
     /// The files that moved: the name on main, then the one in the change.
-    pub renames: std::collections::BTreeMap<String, String>,
+    pub renames: BTreeMap<String, String>,
 }
 
 /// The change with main's settings in place of its own.

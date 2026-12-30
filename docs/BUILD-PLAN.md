@@ -81,6 +81,7 @@ A Check is run from the root of the repository.
 | [x] | 51 | Coverage counts the lines that a file, a substitution, an attribute or a `Systems:` line hid | 11, 12, 16, 23 | R3, R4 | `cargo nextest run -p dod --test int_hidden_lines`, `e2e coverage`, `e2e shell_coverage`, `e2e join`, `proofs` | normal | Rows 12 to 17 of the [record of wrong passes](wrong-passes.md) each name a sample. Calls in a file that `include!` puts into a function, a file whose name `include!` gets from parts, a `$(...)` in `${...}` that Bash passed over, one in the name of a file in `$(<...)` and a function under a tool's attribute count as untested where no test ran them. A change that is the first to name a second system has its lines judged by `dod check`. A table for a static, and a `$(...)` on the line of its command, are not refused |
 | [x] | 52 | dod sees which shell a script is for, and a script of tests that no longer runs | 5, 10, 23 | R9, R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 2 and 6 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck shell=` that names another shell than the `#!` line is a silenced check, and one that names the same shell is none. Bash behind an option of `env` that takes a value is formatted and linted. A property or fuzz script that main ran and the change does not, since it lost its `#!` line or moved, is listed |
 | [x] | 53 | dod sees a fault that its tool never read: in a documentation example, behind a link, in a text named like an archive, and under a changelog's title | 4, 6, 15, 23 | R1, R5 | `cargo nextest run -p dod --test int_unread_faults`, `e2e files`, `e2e release`, `proofs` | normal | Rows 8 to 11 and 28 of the [record of wrong passes](wrong-passes.md) each name a sample. A documentation example that does not compile refuses, and none is run. A link with the name of a code file counts the lines of the file it leads to. A script that Zsh compiled is a built file. A token in a text file refuses whatever archive the file is named like. A changelog whose title alone names the new version refuses, and an entry with smaller headings of its own passes |
+| [x] | 54 | A settings file under another spelling of its name counts where its tool opens it | 4, 5, 23 | R2 | `cargo nextest run -p dod --test int_settings_names`, `e2e lint`, `e2e shell`, `proofs` | normal | Rows 1, 4, 35 and 36 of the [record of wrong passes](wrong-passes.md) each name a sample. On macOS, main's settings count in place of those in a `Clippy.toml`, a `Rustfmt.toml` or a `.ShellCheckRC` of the change, and such a file is listed. A package whose manifest is named `cargo.toml` leaves Lint and Types not run |
 | [x] | 55 | The pinned tools install when github.com loses a request | 46 | none | `cargo nextest run -p dod --bins pins` | normal | With the first two requests to github.com lost, mise installs bats at its pinned checksum. A test fails when `mise.lock` names a source archive whose second address leads to another file |
 | [x] | 56 | dod sees a script that turns shellcheck's analysis off | 5, 23, 52 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 33 and 37 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck extended-analysis=` that turns the analysis off or limits it is a silenced check, and one that leaves it on is none. dod reads the keys of a directive as shellcheck does, so a quote hides none of them |
 | [x] | 57 | The rule file's check lists what it missed, and two sound texts are no longer refused | 7, 14, 23 | none | `e2e block`, `e2e asked` | normal | Five lines of the [record of the attack](trials/attack.md) each name a sample. A second rule file in the folders of Cline and Windsurf, a command that stands only in an HTML comment and a gone path with a line number are listed. A sound block after a byte order mark is accepted, and so is a full stop after `Test: <name>` |
@@ -179,6 +180,9 @@ flowchart TB
   p5 --> p56[56 Shell analysis]
   p23 --> p56
   p52 --> p56
+  p23 --> p54[54 Spelled names]
+  p4 --> p54
+  p5 --> p54
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -223,7 +227,7 @@ flowchart TB
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
 | SET-2 | 2, 30, 62, 66, 68 |
-| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 62, 66, 68, 70 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 54, 62, 66, 68, 70 |
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
