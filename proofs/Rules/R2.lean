@@ -9,17 +9,21 @@ import Rules.JoinCase
 R2: a change is never judged more loosely than main's settings or its own would judge it. One
 exception: where a file is exactly what the pinned formatter makes of main's under the change's
 settings, those settings alone judge its layout.
-Covers `stricter`, `is_relaid`, `format_run`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
-`left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies` in `crates/core/src/kinds.rs`,
-`waits` and `source` in `crates/core/src/after_merge.rs`, and `exception_states` and
-`exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each language each
+Covers `stricter`, `is_relaid`, `mains_format`, `lint_run`, `lint_status`, `secret_run`,
+`secret_status`, `tool_status`, `left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies`
+in `crates/core/src/kinds.rs`, `waits` and `source` in `crates/core/src/after_merge.rs`, and
+`exception_states` and `exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each language each
 check of Format and Lint, run under the change's settings and under main's, and the gate lets the
-pair through exactly when it would let each through alone. For Format main's side is asked of each
-file by itself, and only one whose bytes are those that the formatter made is not asked: that dod
-runs it on main's copy is shown by `int_another_layout.rs` beside the samples below. A test layer reads as pass only when it
-would with main's command left out of account, and when each test that main's command finds on the
-change is one the change's commands run, a property or fuzz test in its own layer, and one that main
-runs in the gate in a layer of the gate. A package that main lets a registry take still needs its
+pair through exactly when it would let each through alone. Format's run under main's settings also
+counts as clean where it read every file and names each one that it would change, and each of those
+is byte for byte what the formatter made of main's. Six things about that run no proof shows, but
+the samples in `crates/dod/tests/int_another_layout.rs`: that dod gives it every file with a line of
+the change's own, that `made` comes from main's copy and the change's settings, that a run is only
+called complete when it is, that a text which was no code on main is judged, that a Shell script of
+another dialect is not `made`, and that Coverage leaves out those same files and no other.
+A test layer reads as pass only when it would with main's command left out of account, and when each
+test that main's command finds on the change is one the change's commands run, a property or fuzz
+test in its own layer, and one that main runs in the gate in a layer of the gate. A package that main lets a registry take still needs its
 smoke test, and its contract test where it has a library, when the change's manifest keeps it from
 the registry. main's newest run after a merge counts only where main names the same workflow for
 that layer. The proof takes the runs and the tests found as given: that dod runs the tool under
@@ -40,13 +44,13 @@ theorem R2 :
       done [toolStatus language tracked pin (stricter own mains)] = true ↔
         done [toolStatus language tracked pin own] = true ∧ done [toolStatus language tracked pin mains] = true) ∧
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own : Option ToolRun)
-        (files : List Layout),
-      done [toolStatus language tracked pin (formatRun own files)] = true ↔
+        (mains : ToolRun) (isComplete : Bool) (named : List Named),
+      done [toolStatus language tracked pin
+          (stricter own (some (mainsFormat mains isComplete named)))] = true ↔
         done [toolStatus language tracked pin own] = true ∧
-          ∀ file ∈ files, file.isRelaid = true ∨
-            done [toolStatus language tracked pin file.mains] = true) ∧
-    (∀ (change : List UInt8) (made : Option (List UInt8)),
-      isRelaid change made = true ↔ made = some change) ∧
+          (done [toolStatus language tracked pin (some mains)] = true ∨
+            mains = ToolRun.findings ∧ isComplete = true ∧ named ≠ [] ∧
+              ∀ file ∈ named, file.made = some file.change)) ∧
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own mains main : Option (List Finding)),
       done [lintStatus language tracked pin own mains main] = true ↔
         done [lintStatus language tracked pin own own main] = true ∧
@@ -113,21 +117,29 @@ theorem R2 :
   have same : ∀ run : Option ToolRun, stricter run run = run := by
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
-  refine ⟨both, fun language tracked pin own files => ?_, fun change made => by simp [isRelaid],
+  refine ⟨both, fun language tracked pin own mains isComplete named => ?_,
     fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
     fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_,
     fun mains change commit main runs passed => ?_⟩
-  · unfold formatRun
-    induction files generalizing own with
-    | nil => simp
-    | cons file files each =>
-      cases relaid : file.isRelaid
-      · simp only [List.filter_cons, relaid, Bool.not_false, if_true, List.foldl_cons,
-          List.mem_cons, forall_eq_or_imp, Bool.false_eq_true, false_or]
-        rw [each, both, and_assoc]
-      · simp only [List.filter_cons, relaid, Bool.not_true, Bool.false_eq_true, if_false,
-          List.mem_cons, forall_eq_or_imp, true_or, true_and]
-        exact each own
+  · rw [both]
+    by_cases only : mains = ToolRun.findings ∧ isComplete = true ∧ named ≠ [] ∧
+        ∀ file ∈ named, file.made = some file.change
+    · have clean : mainsFormat mains isComplete named = ToolRun.clean := by
+        simpa [mainsFormat, isRelaid, and_assoc] using only
+      simp only [clean, only, or_true, and_true, and_iff_left_iff_imp, true_and, ne_eq,
+        not_false_eq_true]
+      intro passed
+      unfold toolStatus ranStatus at passed ⊢
+      split
+      · rename_i applies
+        simp only [applies, if_true] at passed
+        cases pin <;> simp_all [done, passing]
+      · simp [done, passing]
+    · have stands : mainsFormat mains isComplete named = mains := by
+        simpa [mainsFormat, isRelaid, and_assoc] using fun findings complete some all =>
+          absurd ⟨findings, complete, some, all⟩ only
+      rw [stands]
+      simp only [only, or_false]
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)

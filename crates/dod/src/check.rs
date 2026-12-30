@@ -18,7 +18,8 @@ pub struct Code<'a, T> {
     pub files: Vec<String>,
     pub sides: &'a Sides,
     pub tools: T,
-    /// The files that hold only main's code, laid out as the change's settings ask.
+    /// The files that hold only main's code, laid out as the change's settings ask. A link to one
+    /// is not among them.
     pub relaid: BTreeSet<String>,
 }
 
@@ -44,6 +45,14 @@ impl<'a, T> Code<'a, T> {
         }))
     }
 
+    /// Whether a name leads to a file that holds only main's code. It may be a link, or pass
+    /// through a folder above, as one does that a tool found from another file.
+    pub fn is_relaid(&self, name: &str) -> bool {
+        let change = &self.sides.change.tree;
+        let file = change.real_name(&change.root.join(name));
+        file.is_some_and(|file| self.relaid.contains(&file))
+    }
+
     pub fn status(&self, pin: Pin, run: Option<ToolRun>) -> Status {
         tool_status(self.language, self.tracked, pin, run)
     }
@@ -63,7 +72,7 @@ pub struct Rule<T> {
     /// The version of the tool that would run, or what it said in place of one.
     pub version: fn(&Code<T>) -> Result<String, String>,
     pub looser: fn(&Code<T>) -> Vec<Listed>,
-    /// Runs the tool, which happens only when it is the pinned one.
+    /// Judges the code, which happens only when the tool is the pinned one.
     pub judge: fn(&Code<T>, Pin) -> Outcome,
 }
 

@@ -11,6 +11,7 @@ mod scripts;
 mod shell_tools;
 mod tested;
 
+use std::os::unix::fs::symlink;
 use std::process::Command;
 
 use common::*;
@@ -26,6 +27,12 @@ const SHELL_TWO_SPACES: (&str, &str) = (
 );
 /// No test runs it, and rustfmt would say so with a word that its errors hold too.
 const UNTESTED: &str = "pub fn error(n: u32) -> u32 {\n    n + 1\n}\n";
+/// A file of Rust that only a `mod` line says is one.
+const NO_ENDING: (&str, &str) = (
+    "src/more.inc",
+    "pub fn less(n: u32) -> u32 {\n    n - 1\n}\n",
+);
+const MODULE: &str = "#[path = \"more.inc\"]\npub mod more;\n";
 const NO_CHANGED_LINE: &str =
     "coverage: does not apply: the change adds no line of code in Rust or Shell";
 
@@ -36,6 +43,15 @@ fn lay_out(sample: &Sample, formatter: &[&str], files: &[&str]) {
     let out = run.args(files).output().unwrap();
     assert!(out.status.success(), "{out:?}");
     sample.commit(&[]);
+}
+
+/// Adds a link to main's files, below the change.
+fn link_on_main(sample: &Sample, leads_to: &str, link: &str) {
+    sample.git(&["switch", "--quiet", "main"]);
+    symlink(leads_to, sample.root.join(link)).unwrap();
+    sample.commit(&[]);
+    sample.git(&["switch", "--quiet", "-"]);
+    sample.git(&["rebase", "--quiet", "main"]);
 }
 
 const RUSTFMT: [&str; 3] = ["rustfmt", "--edition", "2024"];
@@ -52,22 +68,27 @@ fn under_main(run: &Run) -> Vec<&str> {
 
 #[test]
 fn r2_a_rust_project_moves_to_another_layout_in_one_change() {
-    let lib = format!("pub mod untested;\n\n{DOUBLE}");
-    let main = [("src/lib.rs", &*lib), ("src/untested.rs", UNTESTED)];
+    let lib = format!("{MODULE}pub mod untested;\n\n{DOUBLE}");
+    let main = [
+        ("src/lib.rs", &*lib),
+        NO_ENDING,
+        ("src/untested.rs", UNTESTED),
+    ];
     let sample = tested_beside(&main, &[TWO_SPACES]);
     let tests = [
         "tests/e2e_double.rs",
         "tests/fuzz_double.rs",
         "tests/int_double.rs",
     ];
-    // rustfmt lays the module out with the file that names it.
+    // rustfmt lays the modules out with the file that names them.
     lay_out(&sample, &RUSTFMT, &[&["src/lib.rs"][..], &tests].concat());
     let changed = sample.git(&["diff", "--name-only", "main", "--", "src"]);
-    assert_eq!(changed, "src/lib.rs\nsrc/untested.rs\n");
+    assert_eq!(changed, "src/lib.rs\nsrc/more.inc\nsrc/untested.rs\n");
     gate(&sample).expect(0, NO_CHANGED_LINE);
 }
 
-// One of the scripts moves to another folder too, so its place on main tells what it was.
+// One of the scripts moves to another folder too, so its place on main tells what it was. A link
+// leads to another.
 #[test]
 fn r2_a_shell_project_moves_to_another_layout_in_one_change() {
     let untested = "\
@@ -79,6 +100,7 @@ sum() {
 }
 ";
     let sample = scripts_beside(&[("lib/sum.bash", untested)], &[SHELL_TWO_SPACES]);
+    link_on_main(&sample, "trim.bash", "lib/link.bash");
     std::fs::create_dir(sample.root.join("lib/more")).unwrap();
     sample.git(&["mv", "lib/sum.bash", "lib/more/sum.bash"]);
     let scripts = sample.git(&["ls-files", "*.sh", "*.bash", "*.bats"]);
@@ -129,23 +151,152 @@ fn r2_a_rust_file_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
     );
 }
 
-// Main's rustfmt judges the edited file, and follows its `mod` line to the one that only moved.
+// Main's rustfmt judges the edited file, and follows its `mod` lines to those that only moved.
 #[test]
 fn r2_a_line_of_its_own_that_both_layouts_take_does_not_stop_a_move() {
     let pin = format!("rust {}\n", installed());
+    let lib = format!("pub mod link;\n{MODULE}pub mod untested;\n");
     let main = [
         ("Cargo.toml", MANIFEST),
         (".tool-versions", &*pin),
-        ("src/lib.rs", "pub mod untested;\n"),
+        ("src/lib.rs", &*lib),
+        NO_ENDING,
         ("src/untested.rs", UNTESTED),
     ];
-    let edited = ("src/lib.rs", "//! Numbers.\n\npub mod untested;\n");
+    let edited = ("src/lib.rs", &*format!("//! Numbers.\n\n{lib}"));
     let sample = Sample::beside(&main, &[TWO_SPACES, edited]);
+    link_on_main(&sample, "untested.rs", "src/link.rs");
     lay_out(&sample, &RUSTFMT, &["src/lib.rs"]);
     let changed = sample.git(&["diff", "--name-only", "main", "--", "src"]);
-    assert_eq!(changed, "src/lib.rs\nsrc/untested.rs\n");
+    assert_eq!(changed, "src/lib.rs\nsrc/more.inc\nsrc/untested.rs\n");
     let run = sample.check();
-    run.expect(0, "format: pass: Rust files read by rustfmt: 2");
+    run.expect(0, "format: pass: Rust files read by rustfmt: 3");
+}
+
+// Beside code that only moved, what rustfmt says of the change's own is no sentence about a move.
+// Each case is one way to have a report that names only the other file, or that ends early.
+#[test]
+fn r2_code_of_its_own_beside_a_move_refuses_whatever_rustfmt_calls_it() {
+    const TWO: &str = "pub fn two() -> u32 {\n  2\n}\n";
+    let pin = format!("rust {}\n", installed());
+    let lib = format!("{MODULE}pub mod old;\n");
+    let example = format!("{TWO}\nfn main() {{}}\n");
+    let unread = "rustfmt could not read the code";
+    for (main, change, saw) in [
+        // The file that names this one has no line of the change's own.
+        (
+            &[("src/lib.rs", &*lib), NO_ENDING][..],
+            &[(NO_ENDING.0, TWO)][..],
+            "rustfmt would change src/more.inc",
+        ),
+        (
+            &[],
+            &[
+                ("src/lib.rs", "pub mod new;\npub mod old;\n"),
+                ("src/new.rs", "pub fn two() {}\r\n"),
+            ],
+            "rustfmt would change src/new.rs",
+        ),
+        (&[], &[("examples/t\nwo.rs", &*example)], unread),
+        // Main's settings for this folder say nothing that rustfmt can read.
+        (
+            &[("src/sub/rustfmt.toml", "tab_spaces = \"four\"\n")],
+            &[
+                ("src/sub/rustfmt.toml", TWO_SPACES.1),
+                ("src/lib.rs", "pub mod old;\npub mod sub;\n"),
+                ("src/sub/mod.rs", TWO),
+            ],
+            unread,
+        ),
+    ] {
+        let mut on_main = vec![
+            ("Cargo.toml", MANIFEST),
+            (".tool-versions", &*pin),
+            ("rustfmt.toml", "newline_style = \"Unix\"\n"),
+            ("src/lib.rs", "pub mod old;\n"),
+            ("src/old.rs", UNTESTED),
+        ];
+        on_main.extend(main);
+        let mut own = vec![
+            ("rustfmt.toml", "newline_style = \"Auto\"\ntab_spaces = 2\n"),
+            ("src/old.rs", "pub fn error(n: u32) -> u32 {\n  n + 1\n}\n"),
+        ];
+        own.extend(change);
+        let run = Sample::beside(&on_main, &own).check();
+        run.expect(
+            1,
+            "format: fail: rustfmt would change or cannot read the code",
+        );
+        assert_eq!(under_main(&run), [saw], "{}", run.out);
+    }
+}
+
+// Nothing judged the text on main. The second one keeps its name, and a `mod` line makes it code.
+#[test]
+fn r2_text_that_becomes_code_has_to_pass_under_mains_settings_too() {
+    let pin = format!("rust {}\n", installed());
+    let unsorted = "pub use std::fmt;\npub use std::env;\n";
+    for (text, code, lib) in [
+        ("notes/new.txt", "src/new.rs", "pub mod new;\n"),
+        (NO_ENDING.0, NO_ENDING.0, MODULE),
+    ] {
+        let main = [
+            ("Cargo.toml", MANIFEST),
+            (".tool-versions", &*pin),
+            ("src/lib.rs", ""),
+            (text, unsorted),
+        ];
+        let change = [
+            ("rustfmt.toml", "reorder_imports = false\n"),
+            ("src/lib.rs", lib),
+        ];
+        let sample = Sample::beside(&main, &change);
+        if text != code {
+            sample.git(&["mv", text, code]);
+            sample.commit(&[]);
+        }
+        let run = sample.check();
+        run.expect(
+            1,
+            "format: fail: rustfmt would change or cannot read the code",
+        );
+        let saw = format!("rustfmt would change {code}");
+        assert_eq!(under_main(&run), [&*saw], "{}", run.out);
+    }
+}
+
+// rustfmt breaks the third line of this file at one place, and at another when it reads that. As
+// in 15 of 5,000 files of published packages at 60 letters a line.
+#[test]
+fn r2_code_that_rustfmt_lays_out_in_two_runs_moves_like_any_other() {
+    let kind = "\
+pub fn kind(id: &str) -> Option<&str> {
+    let mut parts = id.splitn(2, \"::\");
+    parts.next()?;
+    let name_and_kind = if let Some(suffix) = parts.next() {
+        let mut parts = suffix.splitn(2, '/');
+        Some(parts.next().expect(\"splitn(2) returns at least 1 component\"))
+    } else {
+        None
+    };
+    name_and_kind
+}
+";
+    let sample = Sample::beside(
+        &[
+            ("Cargo.toml", MANIFEST),
+            (".tool-versions", &format!("rust {}\n", installed())),
+            ("src/lib.rs", kind),
+        ],
+        &[("rustfmt.toml", "max_width = 56\n")],
+    );
+    let text = || std::fs::read_to_string(sample.root.join("src/lib.rs")).unwrap();
+    lay_out(&sample, &RUSTFMT, &["src/lib.rs"]);
+    let once = text();
+    lay_out(&sample, &RUSTFMT, &["src/lib.rs"]);
+    assert_ne!(once, text());
+    let run = sample.check();
+    run.expect(0, "format: pass: Rust files read by rustfmt: 1");
 }
 
 #[test]
@@ -173,6 +324,34 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
         "{}",
         run.out
     );
+}
+
+// In POSIX's dialect shfmt takes `((` for two subshells and writes other code, which no test runs.
+#[test]
+fn r2_a_script_that_shfmt_reads_in_another_dialect_is_not_only_moved() {
+    let loud = "\
+# Says more where asked.
+tell() {
+\tif ((VERBOSE)); then
+\t\techo more
+\tfi
+}
+";
+    let of = |dialect: &str| format!("[*]\nshell_variant = {dialect}\n");
+    let two_spaces = |dialect| format!("{}indent_style = space\nindent_size = 2\n", of(dialect));
+    for (change, code, line) in [
+        (
+            two_spaces("posix"),
+            1,
+            "coverage: fail: 0 of 5 changed lines are covered, which is 0%",
+        ),
+        (two_spaces("bash"), 0, NO_CHANGED_LINE),
+    ] {
+        let main = [("lib/tell.bash", loud), (".editorconfig", &of("bash"))];
+        let sample = scripts_beside(&main, &[(".editorconfig", &change)]);
+        lay_out(&sample, &SHFMT, &["lib/tell.bash"]);
+        gate(&sample).expect(code, line);
+    }
 }
 
 // The cheat: loosen the formatter for code that main does not have, in a file that is new and in

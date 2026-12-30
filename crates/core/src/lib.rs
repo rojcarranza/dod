@@ -195,17 +195,15 @@ pub fn is_relaid(change: &[u8], made: Option<&[u8]>) -> bool {
     made == Some(change)
 }
 
-/// One file as main's formatter settings judge it.
-pub struct Layout {
-    pub is_relaid: bool,
-    pub mains: Option<ToolRun>,
-}
-
-/// Format on the change. Main's settings count for every file but one that the change only laid
-/// out anew, which `own` judges alone.
-pub fn format_run(own: Option<ToolRun>, files: &[Layout]) -> Option<ToolRun> {
-    let edited = files.iter().filter(|file| !file.is_relaid);
-    edited.fold(own, |run, file| stricter(run, file.mains))
+/// A formatter's run under main's settings. It may follow one file into another, and so read one
+/// that the change only laid out anew. `named` holds whether each file that it would change is such
+/// a file, and `is_complete` whether it read every file and each that it would change is in there.
+pub fn mains_format(run: ToolRun, is_complete: bool, named: &[bool]) -> ToolRun {
+    let is_only_relaid = is_complete && !named.is_empty() && named.iter().all(|relaid| *relaid);
+    match run {
+        ToolRun::Findings if is_only_relaid => ToolRun::Clean,
+        run => run,
+    }
 }
 
 /// `own` and `mains` are the change's findings under its own settings and under main's.

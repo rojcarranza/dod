@@ -5,16 +5,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Output;
 
-use dod_core::{Language, Pin, ToolRun};
+use dod_core::{File, Language, Pin, ToolRun, mains_format};
 
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
+use crate::included::Included;
+use crate::languages;
 use crate::pins;
 use crate::relaid;
 use crate::settings::RUSTFMT;
 use crate::sides::Tree;
 use crate::toml_text::table;
 use crate::toolchain::{Toolchain, text};
+
+/// The project's own rustfmt.toml may turn every file off, and a check that read nothing would pass.
+const ALL: &str = "disable_all_formatting=false";
 
 pub const RULE: Rule<Toolchain> = Rule {
     name: format::RULE,
@@ -33,37 +38,58 @@ fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
     if let Err(why) = &rust.sides.main {
         return rust.no_main(pin, why);
     }
-    let own = check(
-        &rust.tools,
-        &rust.sides.change.tree,
-        &rust.files,
-        &BTreeSet::new(),
-    );
+    let own = check(&rust.tools, &rust.sides.change.tree, &rust.files, |_| false);
     let mains = rust
         .sides
         .under_main
         .as_ref()
         .filter(|under_main| under_main.format)
-        .map(|under_main| check(&rust.tools, &under_main.tree, &rust.files, &rust.relaid));
+        .map(|under_main| {
+            let is_relaid = |file: &str| rust.is_relaid(file);
+            check(&rust.tools, &under_main.tree, &rust.files, is_relaid)
+        });
     let stops = "rustfmt, or reading the edition it needs,";
     format::judge(rust, pin, "rustfmt", own, mains, stops)
 }
 
-/// The files that hold only main's code, laid out as the change's settings ask.
+/// The files that hold only main's code, laid out as the change's settings ask. rustfmt follows a
+/// `mod` line to a file of any name, so one that the code takes in counts too. Such a line says the
+/// whole name.
 pub fn relaid(rust: &Code<Toolchain>) -> Result<BTreeSet<String>, String> {
-    relaid::read(rust.sides, &rust.files, "rust-relaid", |tree, files| {
-        for (edition, files) in by_edition(&tree.root, files).unwrap_or_default() {
-            // One that rustfmt cannot read stays as main has it, so it is no layout of the
-            // change's.
-            let _ = rust
-                .tools
-                .command(&tree.root, "rustfmt")
-                .args(["--quiet", "--edition", &edition])
-                .args(["--config", "disable_all_formatting=false"])
-                .args(files)
-                .output();
-        }
-    })
+    let Ok(main) = &rust.sides.main else {
+        return Ok(BTreeSet::new());
+    };
+    let code = |tree: &Tree, tracked: &[File]| -> Vec<String> {
+        let included = Included::in_tree(tree, tracked);
+        let is_code = |file: &&File| {
+            Language::Rust.holds(file) || included.how(&file.path).is_some_and(|how| how.is_certain)
+        };
+        let code = tracked.iter().filter(is_code);
+        code.map(|file| file.path.clone()).collect()
+    };
+    let files = code(&rust.sides.change.tree, rust.tracked);
+    let main = &main.side.tree;
+    let on_main = code(main, &languages::read(&main.root, &main.tracked));
+    let on_main = on_main.into_iter().collect();
+    relaid::read(
+        rust.sides,
+        &files,
+        &on_main,
+        "rust-relaid",
+        |tree, files| {
+            for (edition, files) in by_edition(&tree.root, files).unwrap_or_default() {
+                // One that rustfmt cannot read stays as main has it, so it is no layout of the
+                // change's.
+                let _ = rust
+                    .tools
+                    .command(&tree.root, "rustfmt")
+                    .args(["--quiet", "--edition", &edition])
+                    .args(["--config", ALL])
+                    .args(files)
+                    .output();
+            }
+        },
+    )
 }
 
 /// The files that share an edition, as rustfmt takes them.
@@ -78,21 +104,16 @@ fn by_edition(root: &Path, files: &[String]) -> Result<BTreeMap<String, Vec<Stri
     Ok(editions)
 }
 
-/// `relaid` names the files that these settings do not judge. rustfmt follows a `mod` line to one
-/// all the same.
+/// `is_relaid` says which files these settings do not judge. rustfmt gets those too, since it may
+/// follow a `mod` line of one to a file that they do judge.
 fn check(
     toolchain: &Toolchain,
     tree: &Tree,
     files: &[String],
-    relaid: &BTreeSet<String>,
+    is_relaid: impl Fn(&str) -> bool,
 ) -> Formatted {
     let root = &tree.root;
-    let judged: Vec<String> = files
-        .iter()
-        .filter(|file| !relaid.contains(*file))
-        .cloned()
-        .collect();
-    let editions = match by_edition(root, &judged) {
+    let editions = match by_edition(root, files) {
         Ok(editions) => editions,
         Err(why) => return Formatted::unavailable(why),
     };
@@ -103,9 +124,9 @@ fn check(
             .is_ok_and(|text| text.contains("disable_all_formatting"))
     });
     let config = if off {
-        " --config disable_all_formatting=false"
+        format!(" --config {ALL}")
     } else {
-        ""
+        String::new()
     };
     let mut formatted = Formatted {
         run: ToolRun::Clean,
@@ -115,23 +136,23 @@ fn check(
         changes: Vec::new(),
         log: String::new(),
     };
+    let mut named = Vec::new();
     for (edition, files) in editions {
         match run(toolchain, root, &edition, &files, &[]) {
             Ok(out) => match out.status.code() {
                 Some(0) => {}
                 Some(1) => {
-                    // The code that would change may hold the word too, and stands in the output.
-                    let errors = String::from_utf8_lossy(&out.stderr);
-                    let mut listed = listed(toolchain, root, &edition, &files);
-                    formatted.is_complete &= !errors.contains("error") && !listed.is_empty();
-                    listed.retain(|file| !relaid.contains(file));
+                    let (mut listed, is_whole) = listed(toolchain, root, &edition, &files);
                     formatted.run = ToolRun::Findings;
-                    let of_relaid = |file: &str| {
-                        let name = Path::new(file).strip_prefix(root).ok();
-                        name.and_then(Path::to_str)
-                            .is_some_and(|name| relaid.contains(name))
+                    formatted.is_complete &= is_whole && read_all(&out) && !listed.is_empty();
+                    named.extend(listed.iter().map(|file| is_relaid(file)));
+                    listed.retain(|file| !is_relaid(file));
+                    let prefix = prefix(root);
+                    let is_kept = |path: &str| {
+                        let file = path.strip_prefix(&prefix);
+                        !file.is_some_and(&is_relaid)
                     };
-                    let (log, parts) = once(&text(&out), of_relaid);
+                    let (log, parts) = once(&text(&out), is_kept);
                     formatted.log.push_str(&log);
                     if !listed.is_empty() {
                         formatted.commands.push(format!(
@@ -154,7 +175,16 @@ fn check(
             Err(why) => return Formatted::unavailable(format!("rustfmt did not start: {why}")),
         }
     }
+    formatted.run = mains_format(formatted.run, formatted.is_complete, &named);
     formatted
+}
+
+/// Whether rustfmt read every file and every setting. Each other thing that it says is an error,
+/// and not all of those hold that word.
+fn read_all(out: &Output) -> bool {
+    let said = String::from_utf8_lossy(&out.stderr).to_lowercase();
+    let mut lines = said.lines().filter(|line| !line.trim().is_empty());
+    lines.all(|line| line.starts_with("warning"))
 }
 
 fn run(
@@ -164,20 +194,19 @@ fn run(
     files: &[String],
     more: &[&str],
 ) -> std::io::Result<Output> {
-    // The project's own rustfmt.toml may turn every file off, and a check that read nothing
-    // would pass.
     toolchain
         .command(root, "rustfmt")
         .args(["--check", "--color", "never", "--edition", edition])
-        .args(["--config", "disable_all_formatting=false"])
+        .args(["--config", ALL])
         .args(more)
         .args(files)
         .output()
 }
 
-/// The log with each difference once, and what would change in each file as rustfmt names it. It
-/// follows a `mod` line to a file that it was given by name too, and then prints that one twice.
-fn once(log: &str, is_left_out: impl Fn(&str) -> bool) -> (String, Vec<(String, Part)>) {
+/// The log with each difference of the files to keep once, and what would change in each as rustfmt
+/// names it. It follows a `mod` line to a file that it was given by name too, and then prints that
+/// one twice.
+fn once(log: &str, is_kept: impl Fn(&str) -> bool) -> (String, Vec<(String, Part)>) {
     let mut kept = String::new();
     let mut parts: Vec<(String, Part)> = Vec::new();
     let mut open: Option<(String, Part)> = None;
@@ -185,7 +214,7 @@ fn once(log: &str, is_left_out: impl Fn(&str) -> bool) -> (String, Vec<(String, 
         let Some((file, part)) = open.take() else {
             return;
         };
-        if !is_left_out(&file) && !parts.contains(&(file.clone(), part.clone())) {
+        if is_kept(&file) && !parts.contains(&(file.clone(), part.clone())) {
             let lines = part.lines.join("\n");
             kept.push_str(&format!("Diff in {file}:{}:\n{lines}\n", part.start));
             parts.push((file, part));
@@ -220,19 +249,35 @@ fn of_file(root: &Path, file: &str, parts: &[(String, Part)]) -> Vec<Part> {
     own.map(|(_, part)| part.clone()).collect()
 }
 
-/// The files rustfmt would change, each once and from the root. One it cannot read is in no list.
-fn listed(toolchain: &Toolchain, root: &Path, edition: &str, files: &[String]) -> Vec<String> {
-    let prefix = format!("{}/", root.display());
-    run(toolchain, root, edition, files, &["--files-with-diff"])
-        .map(|out| {
-            let mut files: Vec<String> = Vec::new();
-            for line in String::from_utf8_lossy(&out.stdout).lines() {
-                let file = line.strip_prefix(&prefix).map(String::from);
-                files.extend(file.filter(|file| !files.contains(file)));
-            }
-            files
-        })
-        .unwrap_or_default()
+/// How each path that rustfmt prints starts.
+fn prefix(root: &Path) -> String {
+    format!("{}/", root.display())
+}
+
+/// The files rustfmt would change, each once and from the root, and whether every line that it
+/// wrote names one, as no name with a line end in it does. One it cannot read is in no list.
+fn listed(
+    toolchain: &Toolchain,
+    root: &Path,
+    edition: &str,
+    files: &[String],
+) -> (Vec<String>, bool) {
+    let prefix = prefix(root);
+    let Ok(out) = run(toolchain, root, edition, files, &["--files-with-diff"]) else {
+        return (Vec::new(), false);
+    };
+    let mut files: Vec<String> = Vec::new();
+    let mut is_whole = true;
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        // It names a file that differs in its line ends alone in a sentence.
+        let path = line.strip_prefix("Incorrect newline style in ");
+        match path.unwrap_or(line).strip_prefix(&prefix) {
+            Some(file) if files.iter().any(|name| name == file) => {}
+            Some(file) => files.push(file.into()),
+            None => is_whole = false,
+        }
+    }
+    (files, is_whole)
 }
 
 /// The edition of the package that holds the file. rustfmt alone assumes 2015, which refuses

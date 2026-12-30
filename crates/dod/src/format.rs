@@ -1,7 +1,7 @@
 //! The format rule for any formatter: the code has to be laid out as the pinned formatter writes
 //! it, under the change's settings and under main's.
 
-use dod_core::{Layout, Pin, Status, ToolRun, format_run};
+use dod_core::{Pin, Status, ToolRun, stricter};
 
 use crate::check::{Code, Outcome, counts};
 use crate::issues::Issue;
@@ -72,16 +72,6 @@ impl Formatted {
         }
     }
 
-    /// What it gave for one file. An error names no file for certain, so it counts against each.
-    fn run_of(&self, file: &String) -> ToolRun {
-        match self.run {
-            ToolRun::Findings if self.is_complete && !self.would_change.contains(file) => {
-                ToolRun::Clean
-            }
-            run => run,
-        }
-    }
-
     fn fix(&self, tool: &str) -> Fix {
         let (saw, write) = if self.commands.is_empty() {
             (format!("{tool} could not read the code"), UNREAD.into())
@@ -144,12 +134,8 @@ pub fn judge<T>(
     mains: Option<Formatted>,
     stops: &str,
 ) -> Outcome {
-    let files = code.files.iter().map(|file| Layout {
-        is_relaid: code.relaid.contains(file),
-        mains: Some(mains.as_ref().unwrap_or(&own).run_of(file)),
-    });
-    let run = format_run(Some(own.run), &files.collect::<Vec<_>>());
-    let status = code.status(pin, run);
+    let mains_run = mains.as_ref().map_or(own.run, |mains| mains.run);
+    let status = code.status(pin, stricter(Some(own.run), Some(mains_run)));
 
     let mut under = "";
     let (ran, fix) = match mains {

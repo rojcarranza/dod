@@ -196,8 +196,10 @@ impl Sides {
 
     /// One more copy of the change, for a tool whose settings the other copies leave as they are.
     pub fn copy_of_change(&self, name: &str) -> Result<Tree, String> {
-        let tree = Tree::new(self.folder.0.join(name), self.change.tree.tracked.clone());
+        let mut tree = Tree::new(self.folder.0.join(name), self.change.tree.tracked.clone());
         copy(&self.change.tree.root, &tree)?;
+        // A link such as `../change/a.rs` stays inside the first copy and leads out of this one.
+        keep_inside(&mut tree)?;
         self.copies().push(name.into());
         Ok(tree)
     }

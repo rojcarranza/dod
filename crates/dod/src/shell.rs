@@ -57,6 +57,22 @@ impl Shell {
         Ok(self)
     }
 
+    /// Whether shfmt reads a script in the dialect that it has on main. In another one `((a))` may
+    /// be a subshell in a subshell, and shfmt then writes other code. The ending of a script's name
+    /// says its dialect too, and a section of an `.editorconfig` names places.
+    pub fn keeps_dialect(&self, script: &str) -> bool {
+        let Some(mains) = self.settled.settings_on_main() else {
+            return false;
+        };
+        let dialects = mains.dialects();
+        let ending = |name: &str| Path::new(name).extension().map(ToOwned::to_owned);
+        let stays = self
+            .settled
+            .old_name(script)
+            .is_none_or(|old| dialects.is_empty() && ending(old) == ending(script));
+        stays && self.settled.change.dialects() == dialects
+    }
+
     fn program(&self, tool: Tool) -> &Result<PathBuf, String> {
         match tool {
             Tool::Shfmt => &self.shfmt,

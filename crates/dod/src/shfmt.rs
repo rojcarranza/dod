@@ -11,6 +11,7 @@ use crate::pins;
 use crate::relaid;
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
+use crate::sides::Tree;
 use crate::toolchain::text;
 use crate::under_main::{Batch, Settles, named};
 
@@ -36,7 +37,7 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
     let own = check(&shell.tools, &[shell.own()]);
     let mut mains = shell.under_main(Tool::Shfmt);
     for batch in &mut mains {
-        batch.files.retain(|_, name| !shell.relaid.contains(name));
+        batch.files.retain(|_, name| !shell.is_relaid(name));
     }
     mains.retain(|batch| !batch.files.is_empty());
     let mains = (!mains.is_empty()).then(|| check(&shell.tools, &mains));
@@ -45,13 +46,27 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
 
 /// The scripts that hold only main's code, laid out as the change's settings ask.
 pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
-    relaid::read(shell.sides, &shell.files, "shell-relaid", |tree, files| {
-        let places = files.iter().map(|place| named(place));
-        // One that shfmt cannot read stays as main has it, so it is no layout of the change's.
-        if let Ok(mut shfmt) = shell.tools.command(Tool::Shfmt, &tree.root) {
+    let on_main = shell
+        .tools
+        .settled()
+        .files_on_main()
+        .iter()
+        .cloned()
+        .collect();
+    let format = |tree: &Tree, files: &[String]| {
+        // One that is not laid out stays as main has it, so it is no layout of the change's. That
+        // is so for a script that shfmt cannot read, too.
+        let files = files.iter().filter(|name| shell.tools.keeps_dialect(name));
+        let places: Vec<String> = files.map(|place| named(place)).collect();
+        // Without a name shfmt would read what it is given to read.
+        if let (Ok(mut shfmt), false) = (
+            shell.tools.command(Tool::Shfmt, &tree.root),
+            places.is_empty(),
+        ) {
             let _ = shfmt.arg("-w").args(places).output();
         }
-    })
+    };
+    relaid::read(shell.sides, &shell.files, &on_main, "shell-relaid", format)
 }
 
 fn check(shell: &Shell, batches: &[Batch]) -> Formatted {

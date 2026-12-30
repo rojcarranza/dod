@@ -109,7 +109,7 @@ impl ShellSettings {
                 directives(&text)
             } else {
                 let keys = properties(&text);
-                keys.filter_map(|(key, value)| {
+                keys.filter_map(|(_, key, value)| {
                     Some((key.strip_prefix(SHELLCHECK_KEY)?.to_string(), value))
                 })
                 .collect()
@@ -137,11 +137,11 @@ impl ShellSettings {
     pub fn looser_formats(&self) -> Vec<Listed> {
         let mut looser = Vec::new();
         for (_, File { name, text }) in self.of(Tool::Shfmt) {
-            for (key, value) in properties(&String::from_utf8_lossy(text)) {
+            for (_, key, value) in properties(&String::from_utf8_lossy(text)) {
                 let key = key.to_ascii_lowercase();
                 let is_looser = match key.as_str() {
                     "keep_padding" | "minify" => !value.eq_ignore_ascii_case("false"),
-                    "language_dialect" | "shell_variant" => !value.eq_ignore_ascii_case("auto"),
+                    key if DIALECT.contains(&key) => !value.eq_ignore_ascii_case("auto"),
                     _ => false,
                 };
                 if is_looser {
@@ -153,7 +153,27 @@ impl ShellSettings {
         }
         looser.into_iter().map(listed).collect()
     }
+
+    /// What says to shfmt in which dialect a script is written: the file, the section, the key and
+    /// the value. Empty where no file names one, since `root` then takes none away.
+    pub fn dialects(&self) -> Vec<[String; 4]> {
+        let mut found = Vec::new();
+        for (path, file) in self.of(Tool::Shfmt) {
+            for (section, key, value) in properties(&String::from_utf8_lossy(&file.text)) {
+                found.push([path.clone(), section, key.to_ascii_lowercase(), value]);
+            }
+        }
+        let names_one = |key: &String| DIALECT.contains(&key.as_str());
+        if !found.iter().any(|[_, _, key, _]| names_one(key)) {
+            return Vec::new();
+        }
+        found.retain(|[_, _, key, _]| names_one(key) || key == "root");
+        found
+    }
 }
+
+/// The keys of `.editorconfig` that name a dialect to shfmt.
+const DIALECT: [&str; 2] = ["language_dialect", "shell_variant"];
 
 /// How `.editorconfig` names what it says to shellcheck.
 const SHELLCHECK_KEY: &str = "shellcheck.";
@@ -175,14 +195,19 @@ fn directives(text: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The `key = value` lines of an `.editorconfig`, whatever files their section names.
-fn properties(text: &str) -> impl Iterator<Item = (String, String)> {
-    text.lines().filter_map(|line| {
+/// The `key = value` lines of an `.editorconfig`, each behind the line of its section, which says
+/// what files it is for.
+fn properties(text: &str) -> impl Iterator<Item = (String, String, String)> {
+    let mut section = String::new();
+    text.lines().filter_map(move |line| {
         let line = line.trim();
+        if line.starts_with('[') {
+            section = line.into();
+        }
         if line.starts_with(['#', ';', '[']) {
             return None;
         }
         let (key, value) = line.split_once('=')?;
-        Some((key.trim().into(), value.trim().into()))
+        Some((section.clone(), key.trim().into(), value.trim().into()))
     })
 }

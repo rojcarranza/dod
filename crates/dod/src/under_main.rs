@@ -81,6 +81,20 @@ impl<S: Settings> Settled<S> {
         Self::of_change(sides).beside_main(language, sides, files)
     }
 
+    /// The files of the language that main tracks, by the names they have there.
+    pub fn files_on_main(&self) -> &[String] {
+        self.main.as_ref().map_or(&[], |main| &main.files)
+    }
+
+    pub fn settings_on_main(&self) -> Option<&S> {
+        self.main.as_ref().map(|main| &main.settings)
+    }
+
+    /// The name on main of a file that moved.
+    pub fn old_name(&self, name: &str) -> Option<&String> {
+        self.main.as_ref()?.old_names.get(name)
+    }
+
     pub fn beside_main(
         mut self,
         language: Language,
@@ -159,9 +173,7 @@ impl<T: Settles> Code<'_, T> {
     }
 
     pub fn on_main<'a>(&'a self, main: &'a Main) -> Batch<'a> {
-        let files = self.tools.settled().main.as_ref();
-        let files = files.map(|main| &main.files[..]);
-        Batch::whole(&main.side.tree.root, files.unwrap_or_default())
+        Batch::whole(&main.side.tree.root, self.tools.settled().files_on_main())
     }
 
     /// The files for which main's settings differ from the change's own, where main's count. A
