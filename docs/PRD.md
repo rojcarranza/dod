@@ -17,6 +17,7 @@ They came after that approval, so they needed a second one, and the owner gave i
 The owner later dropped one of those parts, the scan for the owner's own names ([decision 0007](decisions/0007-drop-the-scan-for-the-owners-names.md)).
 On Dec 25, 2026 the owner settled which tests count for coverage and when Python joins if dod is written in it, and approved the wording of RUN-3, SET-5 and section 11.
 On Dec 26, 2026 the owner moved the start of Swift and of private projects forward to the roj pilot, and section 12 says what changed. The owner approves it by merging the pull request that holds it.
+On Dec 29, 2026 the owner added work support: Java, Python and Go, projects on Bitbucket, and Windows through WSL. Section 12 says what changed, and the owner approves it by merging the pull request that holds it.
 A `[NEEDS CLARIFICATION]` marker in this document now names a point the design settles, and section 11 lists each one.
 
 ## 1. The problem
@@ -143,6 +144,13 @@ Swift and private projects are no part of it.
 Their pieces start once the roj pilot has begun, as the owner chose on Dec 26, 2026, and PraiseLineup, a private Swift app, is the first project of both.
 Before that choice, Swift waited until the first version was done.
 dod runs on macOS and Linux, and a Swift project that needs Xcode is judged on macOS alone.
+On Windows it runs in WSL, which is Linux to dod.
+
+Work support is no part of the first version either, and it comes after the first release.
+It is Java with Maven or Gradle first, then Python, then Go, and projects whose host is Bitbucket.
+A work project starts with `dod report`, which refuses nothing.
+It adds two files, `mise.toml` and `AGENTS.md`, and no gate, push hook or job on the host.
+WRK-1 to WRK-7 hold it.
 
 | Check | Rust | Shell | Swift |
 |---|---|---|---|
@@ -153,10 +161,20 @@ dod runs on macOS and Linux, and a Swift project that needs Xcode is judged on m
 | Coverage | cargo-llvm-cov | kcov or bashcov, the design picks | llvm-cov and Xcode's coverage |
 | Function length | clippy | dod's own count | dod's own count |
 
+| Check | Java | Python | Go |
+|---|---|---|---|
+| Format | The formatter the project's Spotless setup names, else google-java-format | Black where pinned, else ruff | gofmt |
+| Lint | PMD | ruff | golangci-lint and `go vet` |
+| Types and build | the compiler | mypy | the compiler |
+| Tests | JUnit, run by Maven or Gradle | pytest | `go test` |
+| Coverage | JaCoCo | coverage.py | `go test`'s cover profile |
+| Function length | Checkstyle | dod's own count | golangci-lint |
+
 The table names the tools that [research.md](research.md) found for each check, and the design confirms each pick.
 No tool was found that measures the length of a Shell function.
 The owner answered on Dec 22, 2026 that dod then counts it itself, as it already counts a file's lines, so a missing tool never makes a check read as not applying.
 The Swift column joined on Dec 26, 2026. SwiftLint's own rule for function length passes over computed properties, so dod counts Swift functions too ([decision 0009](decisions/0009-swift-tools.md)).
+The Java, Python and Go columns joined on Dec 29, 2026 ([decision 0012](decisions/0012-work-languages.md)).
 
 All six test layers are required since Dec 19, 2026, and this table predates that.
 `[NEEDS CLARIFICATION: the property tool for each first language, and how the model checker is pinned. The standard cites proptest for Rust and names no tool for Shell]`
@@ -192,7 +210,7 @@ In the From column, a question with no place named is one of the decisions in [i
 
 Each requirement starts as "not built".
 The pull request that builds one changes its state here and links the proof.
-A state of "built" says what is built for Rust and Shell. The pieces for Swift and private projects add to it.
+A state of "built" says what is built for Rust and Shell. The pieces for Swift, private projects and work support add to it.
 
 ### The program
 
@@ -294,9 +312,23 @@ None of them is a rule that a project answers to, so the first version still has
 | TST-6 | For each release, faults are planted in dod's own code, and a record says how many were planted and how many dod's tests caught. The number refuses nothing. | Real run: the record of the first release. | Rattle 7 in section 13 | partly built: [the count for the first release](trials/attack.md#planted-faults) |
 | TST-7 | Each rule in section 10.1 of the [design](ARCHITECTURE.md) has a proof that passes on every pull request: TLA+ for a state machine and Lean 4 for core logic, each tied to the shipped program. A piece that names a rule is not done without it. | Real run: the proof check on dod's main. Sample: a finished piece whose proof is missing is refused. | The owner's ask of Dec 25, 2026: no claim of success without a formal proof | partly built: [R1 to R9 and R13 to R15](../proofs/Rules/), and [R10 to R12](../proofs/tla/) |
 
+### Work projects
+
+A work project here is one on Bitbucket, or in Java, Python or Go. It answers to the same 14 rules.
+
+| ID | Requirement | Shown by | From | State |
+|---|---|---|---|---|
+| WRK-1 | dod judges Java, with Maven or Gradle, Python and Go by the same rules as Rust and Shell. Each language is named as unjudged until it is built. | Sample: for each language and rule, a project with a planted fault beside one without it, with the real tools. | The owner's choice of Dec 29, 2026 | not built |
+| WRK-2 | The team's own formatter counts where the project pins it: the one its Spotless setup names for Java, and Black for Python. Without one, google-java-format and `ruff format` judge the layout, and gofmt judges Go. Where the build sets up a formatter plugin other than Spotless, or a Python project pins another formatter, such as yapf or autopep8, Format reads as not run. | Sample: a project with each pinned formatter, whose layout the default would change, and one with none. | The owner's choice of Dec 29, 2026 | not built |
+| WRK-3 | Each tool's version comes from a tracked file that names it exactly: the tool manager's files, and the files of Maven, Gradle, Python and Go that [checks](design/checks.md#pins) lists. A file that states a range or a minimum pins nothing. | Sample: each kind of pin file, and a range in one. | SET-2 | not built |
+| WRK-4 | For a project whose `origin` is not on github.com, dod reads main's name and newest commit with `git ls-remote`, with no token and no prompt. With no answer, Proven merge reads as not run and the other checks take main from this computer. It lists the merge rule as not known. | Sample: recorded answers, with and without one. Real run: a public project on Bitbucket. | The owner's choice of Dec 29, 2026 | not built |
+| WRK-5 | With no push guard, Proven merge there refuses a branch that lacks main's newest commit, and else reads as not run. What was asked for reads as not run and says why. Neither ever reads as a pass, so the project cannot read as done. A rule that reads as not run there is no gap that the hand-over asks an agent to close. The refusal of a branch behind main states its fix, which is to take in main. A `dod:` mark there may name an issue key, such as `ABC-123`, and dod does not ask whether the issue exists. | Sample: a branch behind main, one that holds it, and the hand-over of each. An exception that names an issue key and one that names none. | RUN-1, and the owner's choice of Dec 29, 2026 | not built |
+| WRK-6 | On Windows, dod runs in WSL, on a checkout in WSL or on the Windows drive. A file that differs from Git's own copy in its line endings alone is no edited file. | Sample: both sides of line endings. Real run: a Windows test computer. | The owner's choice of Dec 29, 2026 | partly built: [samples](../crates/dod/tests/int_line_endings.rs) of line endings |
+| WRK-7 | A work project starts with `dod report`, which refuses nothing, and two files, `mise.toml` and `AGENTS.md`. The two files are enough to start the report, with no change to its build files, its merge rule or its hooks. Where only the project's own files can name a version, as for pytest and coverage.py, or a Maven plugin that an outside parent sets, the checks that need it read as not run until they do. | Real run: a public project, from a terminal and from a coding agent. | The owner's choice of Dec 29, 2026 | not built |
+
 ## 7. When the first version is done
 
-1. Every requirement in section 6 has its proof linked. MRG-4 to MRG-6, and what the other rows ask for Swift, are no part of the first version.
+1. Every requirement in section 6 has its proof linked. MRG-4 to MRG-6, WRK-1 to WRK-7, and what the other rows ask for Swift, Java, Python and Go, are no part of the first version.
 2. dod's main passes all 14 rules, and a person has read dod against the standard's other four rules and found each one met.
 3. dod is then piloted on a real project and judged on whether it helps that project get ready to ship. roj is the first pilot, as the owner chose on Dec 22, 2026, and PraiseLineup follows with Swift once the pieces for Swift and private projects are released, which no longer waits for the first version. A rule does not leave the standard because a pilot found no fault with it.
 4. dod's repository and the pilot have the host's merge rule, and the host refused a planted fault in each. Both are public projects on GitHub, where the rule can be set. A private pilot waits for the stored proof and the push guard, which are no part of the first version.
@@ -323,8 +355,8 @@ dod's own repository cannot pass that rule until it has a guard, so it gets one 
 | Four rules: documents (a decision log among them), dependencies, workflow files, and the agent guard | The first version is done. A person reads dod itself against them before the first pilot, as OPN-2 says |
 | A change's new or changed tests run against main's code, control T15 | After the first version, because it adds a job to the program |
 | Packs: an owner's own tools, which may bring plug-ins | After the first version |
-| Python, then other languages | Python follows Swift. Each other language joins with the first project that uses it. Where the design picks Python for dod itself, Python joins with the first version |
-| Windows | The first project that needs it |
+| Java, Python, Go, then other languages | Java, Python and Go join with work support, after the first release. Each other language joins with the first project that uses it |
+| Windows itself, without WSL | A project whose computer may not run WSL |
 | Seven more kinds of test from the pre-production list: a pass or fail for mutation tests, benchmark tests, performance tests, UI/UX tests, threat modeling, usability tests and penetration tests | After the first version |
 | Agents attack dod's own gate as a repeating job, and not only before a release, as TST-5 says | The first version is done |
 | Projects move over from today's baseline | The owner, once the first version is done |
@@ -385,7 +417,8 @@ A change whose lines no coverage file held passed the 95% floor.
 | A covered line is not a checked line. One study found weak checks or none in [80.2% of agents' test changes](https://arxiv.org/abs/2606.18168). | Tests that check nothing are listed, and mutation testing runs on demand. |
 | In a change under 20 lines, one untested line is enough to refuse it, even a line with a good reason. | Nothing. The owner chose this in question 20. A pass then never rests on a line that a change excused for itself, as CHG-3 says. 13 of baseline's 47 code changes added fewer than 20 lines. |
 | A refactor that moves untested code is refused. | The agent adds the tests first, in a change of their own. |
-| A change that is mostly code for a system dod does not run on is refused, because such a line counts as untested. | Nothing, until dod runs on that system. The owner chose this on Dec 22, 2026, and Windows joins with the first project that needs it. |
+| A change that is mostly code for a system dod does not run on is refused, because such a line counts as untested. | Nothing, until dod runs on that system. The owner chose this on Dec 22, 2026. In WSL dod runs as on Linux, so code for Windows itself counts as untested. |
+| A project on Bitbucket cannot read as done, and nothing holds a merge to its report. | The report says which two rules it could not read. The owner chose to start with the report alone on Dec 29, 2026. |
 | The tool manager rests on one main author. | dod only reads its files, so another can replace it. |
 | The gate itself can be wrong. | A planted fault for every rule, and a clean twin beside it. The easiest cheat for each rule, a round of attack before each release, and a record of every wrong pass. |
 | One end date that passes refuses every change to the project, an urgent fix among them. | The report lists each end date before it passes, and the refusal says what to write. |
@@ -439,6 +472,17 @@ The owner approved a plan for Swift and private projects, and chose when its pie
 |---|---|---|
 | Question 3: Swift joins after the first version. | Its pieces start once the roj pilot has begun. It is still no part of what makes the first version done. | Swift is built on a dod that has not yet shown its 30 right verdicts, and may still change under it. |
 | Question 16 in [idea.md](idea.md): the stored proof comes after the first version. | It starts with the roj pilot, because the first Swift project is private. | The same. |
+
+### What changed on Dec 29, 2026
+
+The owner asked to use dod on the code they write at work, and approved a plan for it. Merging the pull request that holds this approves it here.
+
+| Before | Now | What it gives up |
+|---|---|---|
+| Question 3: each other language joins with the first project that needs it, and Python follows Swift. | Java, Python and Go join with work support, in that order, after the first release. None waits for Swift. | Work support and Swift change some of the same files, so they can wait for each other's merges. |
+| The host is GitHub. | A project on Bitbucket is read with plain Git ([decision 0013](decisions/0013-bitbucket.md)). | Its merge rule is not known, its issues are not read, and it cannot read as done. |
+| Windows joins with the first project that needs it. | It joins through WSL ([decision 0014](decisions/0014-report-first-and-wsl.md)). | dod does not run on Windows itself. |
+| Each project gets a gate. | A work project starts with `dod report`, which refuses nothing. | A failing change can still go out. |
 
 ### The twelve questions
 

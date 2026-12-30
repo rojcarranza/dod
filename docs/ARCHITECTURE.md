@@ -37,7 +37,7 @@ The design adds three:
 
 ## 3. Constraints
 
-- macOS and Linux. Rust, Shell and Swift projects, and a Swift project that needs Xcode on macOS alone. GitHub as the host.
+- macOS and Linux, and Windows through WSL, which is Linux to dod. Rust, Shell, Swift, Java, Python and Go projects, and a Swift project that needs Xcode on macOS alone. GitHub as the host, and Bitbucket as a second one, read with plain Git.
 - No model and no question. dod judges with no typed input, and reads keys only once the verdict is there, to move through the list of issues.
 - Existing tools do the checking.
 - Every system a project names must give its own pass.
@@ -46,7 +46,7 @@ The design adds three:
 
 1. **Gather, then judge.** One part of dod runs tools, reads files and asks the host, and turns all of it into facts. A second part turns facts into results and a verdict, and touches nothing outside its arguments.
 2. **Two sides.** Where settings or findings are compared, dod works on two exports: the change, and main's newest commit that the change holds.
-3. **One command is the gate.** `dod check` runs on an agent's computer and on the host. On the host, `dod join` then answers once for every system. A private project has no run on the host: `dod check` stores a proof, and `dod guard` holds each push to it.
+3. **One command is the gate.** `dod check` runs on an agent's computer and on the host. On the host, `dod join` then answers once for every system. A private project has no run on the host: `dod check` stores a proof, and `dod guard` holds each push to it. A work project on Bitbucket has no gate yet, and starts with `dod report`.
 4. **dod owns the standard.** One release of dod is one version of the standard: the program, the rules' words, the block for the rule file and the skill.
 
 ## 5. Building blocks
@@ -60,9 +60,9 @@ flowchart TB
     render[Report and hand-over]
   end
   cli --> gather --> judge --> render
-  gather --> adapters[Language adapters: Rust, Shell, Swift]
+  gather --> adapters[Language adapters: Rust, Shell, Swift, Java, Python, Go]
   adapters --> tools[Pinned tools]
-  gather --> host[GitHub API]
+  gather --> host[GitHub API, or plain Git for another host]
   standard[The standard's words and block] --> render
 ```
 
@@ -77,6 +77,8 @@ flowchart TB
 dod is written in Rust, as [decision 0001](decisions/0001-rust.md) records.
 A language joins as an adapter inside the program.
 The Swift adapter runs Apple's and SwiftLint's tools, as [decision 0009](decisions/0009-swift-tools.md) records.
+The Java, Python and Go adapters run the tools of [decision 0012](decisions/0012-work-languages.md).
+A language joins in one place: the code that is shared names no language of its own.
 A plug-in, after the first version, is a program of its own that reads and writes JSON.
 
 ### 5.1 Code structure
@@ -191,6 +193,33 @@ sequenceDiagram
   Note over D,H: a later run lists each commit on main that no proof holds
 ```
 
+### A project on Bitbucket
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant D as dod
+  participant G as Git
+  participant B as Bitbucket
+  participant H as GitHub
+  A->>D: dod report
+  D->>G: git ls-remote --symref origin HEAD
+  G->>B: ask for main, with the user's own sign-in
+  B-->>D: main's name and newest commit
+  D->>H: dod's own newest release
+  D-->>A: report, which refuses nothing
+```
+
+The merge rule is listed as not known.
+Proven merge refuses a branch that lacks main's newest commit, and else reads as not run.
+What was asked for reads as not run.
+With no answer from the host, Proven merge reads as not run, and the other checks take main from this computer.
+The hand-over lists a not-run reading of either as not read on this host, with no fix, so fixing and checking again still comes to an end (R12).
+The refusal of a branch that lacks main's newest commit states its fix, which is to take in main.
+The hand-over and the skill name no `gh` command for such a project.
+Any other host that is not GitHub is read the same way, and none was tried.
+[Decision 0013](decisions/0013-bitbucket.md) records why.
+
 ## 7. Data and interfaces
 
 ### What a project writes
@@ -222,7 +251,8 @@ Systems: linux, macos
 | contract | `cargo nextest run --test 'contract_*'` | gate |
 ```
 
-A test layer's command starts with a runner dod knows: `cargo nextest`, `cargo semver-checks`, `bats`, `tlc`, `dod prop`, `swift test`, `xcodebuild` or `swift package diagnose-api-breaking-changes`.
+A test layer's command starts with a runner dod knows: `cargo nextest`, `cargo semver-checks`, `bats`, `tlc`, `dod prop`, `swift test`, `xcodebuild`, `swift package diagnose-api-breaking-changes`, `mvn`, `gradle`, `pytest` or `go test`.
+A wrapper script such as `mvnw` is no runner, because it downloads one.
 Those report how many tests ran or what they compared, so dod never takes a command's exit code as proof that a test ran.
 A Swift project may name one command that goes before `xcodebuild`, to pick its simulator.
 
@@ -253,7 +283,8 @@ The JSON holds the commit, the main commit, dod's version, the system, whether t
 It also holds the checksum of each answer the host gave and of the text of each GitHub issue that the change names, and each issue to fix once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
 
 An issue to fix is a single thing, such as one finding, one file to format or one failed test.
-The verdict reads not done exactly when there is an issue or a rule that waits for another.
+The verdict reads not done exactly when there is an issue, a rule that waits for another or, on a host that is not GitHub, a rule that this host cannot answer.
+Such a rule is named with no number and no command that would show it done.
 A bounded check in [issues.rs](../crates/dod/src/issues.rs) holds dod to that, and to numbers that each open the issue that carries them.
 
 How the text looks depends on where it goes:
@@ -275,6 +306,7 @@ dod itself posts nothing.
 
 A release of dod is a tag, one binary for each of macOS and Linux on each of x86-64 and ARM, their checksums, and the skill.
 A project installs dod and every other tool with mise, from `mise.toml` and `mise.lock`.
+On Windows, mise and dod are installed inside WSL, and dod is the Linux program ([decision 0014](decisions/0014-report-first-and-wsl.md)).
 The host job installs the newest release of dod, which is the one tool a project does not hold at a version, because every project answers to the latest standard.
 From the first release on, dod's last release and the change's own build both judge each change to dod.
 [Release dod](releasing.md) says how a release is made and how the two judge.
@@ -286,7 +318,7 @@ From the first release on, dod's last release and the change's own build both ju
 - **The host job.** It runs the workflow file of the change. A change can therefore replace the gate's steps and keep the check's name, and dod cannot stop that from inside the run. dod lists a changed gate workflow in the report, and the project's owner reads that difference before merging.
 - **Secrets.** The scanner's findings are reported with file and line, never with the secret.
 - **The push guard.** A stored proof is a file on the computer, which whoever runs dod can write by hand or skip by turning the hook off. [What a pass leaves out](pass-leaves-out.md#a-private-project) lists these ways round.
-- **Network.** dod only reads from the host: main's newest commit, the merge rule, an issue, the newest release and the runs of a layer that runs after the merge. A private project needs a token for this, and without one those checks read as not run. It asks through `curl` ([decision 0008](decisions/0008-curl-asks-the-host.md)), and sends no project content. Cargo asks the registries a project names for a package that the computer does not hold yet.
+- **Network.** dod only reads from the host: main's newest commit, the merge rule, an issue, the newest release and the runs of a layer that runs after the merge. A private project needs a token for this, and without one those checks read as not run. It asks GitHub through `curl` ([decision 0008](decisions/0008-curl-asks-the-host.md)), and sends no project content. For another host it asks for main alone, through `git ls-remote` with the user's own Git sign-in. Cargo asks the registries a project names for a package that the computer does not hold yet, and Maven, Gradle and Go do the same.
 - **Accessibility.** The report is plain text, and no result is shown by color alone. The full-screen list opens only on a terminal, and `dod show` gives the same words without it. dod uses no color with `NO_COLOR` set or on a terminal called `dumb`.
 - **Languages of the text.** English.
 
@@ -329,13 +361,16 @@ Each is tied to the program by a replay of the order its broken setup finds:
 
 R10 also rests on two settings of GitHub's merge rule, the required check and the up-to-date branch, which dod can read and cannot set.
 Its replay shows what dod answers, not what GitHub then does.
+R10 holds while GitHub requires both, so it claims nothing for a project on another host, such as Bitbucket.
+dod's side of its replay is the same there: a branch that lacks part of main is refused.
 
 ## 11. Rollout and rollback
 
 1. dod passes its own standard, and its own merge rule refuses a planted fault (OPN-2).
 2. roj is the first pilot, with its own merge rule and a planted fault.
 3. Swift and private projects start once that pilot has begun, and PraiseLineup is their pilot, with its push guard and a planted fault.
-4. The first version is done as section 7 of the PRD says, which Swift and private projects are no part of.
+4. The first version is done as section 7 of the PRD says, which Swift, private projects and work support are no part of.
+5. Work support starts after the first release. Its first release holds Java and Bitbucket, and is tried on a Windows test computer before the work computer. Python and Go follow.
 
 A release that gives wrong verdicts is mended by a newer release, since every project takes the newest.
 Deleting the bad release on GitHub makes the one before it the newest again.
@@ -350,6 +385,8 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | A joining job | A required check for each system | A project would change its merge rule each time it adds a system, and coverage could not be joined |
 | Asking the host for the newest release | A version named in each project | The owner chose the latest version for every project |
 | A stored proof and a push guard for a private project | GitHub's own merge rule, which a paid plan gives a private repository | The owner chose the proof and guard ([decision 0010](decisions/0010-private-proof.md)). The plan can be bought later without undoing them |
+| Plain Git for Bitbucket | An adapter for each of Bitbucket's APIs | Each needs a token, and what stops a merge there depends on the plan ([decision 0013](decisions/0013-bitbucket.md)) |
+| dod in WSL on Windows | dod on Windows itself | Links, file modes, process groups and Bash tools would each need a Windows answer ([decision 0014](decisions/0014-report-first-and-wsl.md)) |
 | Fetching the plan check scripts at one named commit | Copies of them in dod, updated with their tests or with the gate lifted | dod's gate wants tests of changed lines, and the plan check refuses any other file beside a change to itself ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
 | Lean for the judging code | Tests and properties alone | The owner asks that no rule of this kind reads as met without a proof ([decision 0002](decisions/0002-prove-dods-own-rules.md)) |
 
@@ -365,6 +402,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | The Swift parser's printed form, and Xcode's result bundle, change with a release | Output dod cannot read makes the check read as not run, never as a pass |
 | A stored proof can be written by hand, and a push can skip the hook | Nothing for the first. The second shows afterwards, when dod compares main's commits with the proofs |
 | The host can be changed or bypassed by its owner | The report shows a missing or weaker merge rule |
+| Maven, Gradle and Python projects set versions, plugins and settings in code or in files outside the project | What dod cannot read from tracked files reads as not run, never as a pass |
 | A change edits the gate's workflow so that dod never runs | Nothing on the host. The owner reads a changed workflow before merging. Running main's workflow on a change's code was rejected, because it gives that code a way into main's caches |
 
 Points left open for the piece that builds them:
@@ -376,6 +414,8 @@ Points left open for the piece that builds them:
 | Which files hold Swift's end-to-end, fuzz, smoke and contract tests, whose own changed lines Coverage counts once the gate ran them | 33, 34 |
 | What the Runs column holds in a private project for a layer after the merge, and which command stores that layer's proof | 35, 36 |
 | From which commit on main dod lists unproven commits, a merge that keeps a branch's earlier commits included | 36 |
+| How a Java project's test layers are told apart, in Maven and in Gradle | 63 |
+| How dod reads a Java or Python file that no build compiled or imported | 63, 67 |
 
 ## 14. Glossary
 

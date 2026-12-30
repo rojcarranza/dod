@@ -323,3 +323,16 @@ They are no part of the first version.
 |---|---|
 | T9, T13, L1 to L3 and M2 | Swift is judged with Apple's tools and SwiftLint, dod counts its function lines, and its property tests need no library ([decision 0009](decisions/0009-swift-tools.md)). |
 | W1 and W2 | A private project's proof is stored in the clone, and `dod guard` refuses a push of a branch whose newest commit has none. The report lists the ways round it ([decision 0010](decisions/0010-private-proof.md)). |
+
+## Work projects, added on Dec 29, 2026
+
+The owner chose to use dod on work projects: Java, Python and Go, on Bitbucket, on a Windows computer.
+They are no part of the first version, and they answer to the same controls and the same 14 rules.
+
+| Control | What it means now |
+|---|---|
+| T9, T13, L1 to L3 and M2 | Java, Python and Go are judged with the tools of [decision 0012](decisions/0012-work-languages.md). The team's own formatter counts where the project pins it. |
+| X5 and W1 | On Bitbucket dod reads main with plain Git and knows no merge rule, so Proven merge never reads as a pass there ([decision 0013](decisions/0013-bitbucket.md)). |
+| What was asked for | dod reads no issue on Bitbucket, so the rule reads as not run there. |
+| The gate | A work project starts with the report alone, which refuses nothing, and on Windows dod runs in WSL ([decision 0014](decisions/0014-report-first-and-wsl.md)). |
+
