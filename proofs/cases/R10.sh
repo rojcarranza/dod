@@ -1,6 +1,7 @@
 #!/bin/sh
 # Replays the order that R10.broken.cfg finds on the shipped program, against recorded answers.
 set -eu
+. proofs/cases/own-program.sh
 stop() {
 	echo "$1"
 	exit 1

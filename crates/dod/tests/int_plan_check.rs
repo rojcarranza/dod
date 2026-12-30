@@ -1,14 +1,21 @@
 //! Piece 44 of the build plan: what dod needs from its plan check scripts, whether they are the
 //! skill's own text or fetch it (decision 0011). A change to the scripts may bring no test, so
 //! these have to hold on both, and to run the lines of the ones that fetch.
+//!
+//! Piece 75: the case scripts of `proofs/cases/`, which the proof check runs side by side.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
-use std::fs::Permissions;
+use std::fs::{File, Permissions};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 
 const SCRIPTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts");
+const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../proofs/cases");
 /// Stands in for curl: whatever it is asked for, it gives a script that says it ran.
 const SWAP: &str = "\
 #!/bin/sh
@@ -24,6 +31,16 @@ const NOTES: &str = "\
 #!/bin/sh
 echo \"$(pwd -P): $*\" >>\"$(dirname \"$0\")/calls\"
 ";
+
+/// Stands in for cargo: it notes the folder that it was given for its programs, and says what cargo
+/// says of a replay that passed.
+const REPLAYED: &str = "\
+#!/bin/sh
+cd \"$CARGO_TARGET_DIR\" && pwd -P >>\"$(dirname \"$0\")/calls\"
+echo '1 passed'
+";
+/// How long a case script may take. The first ones wait here while cargo compiles, on a busy computer.
+const PATIENCE: Duration = Duration::from_secs(120);
 
 /// An empty Git repository. `name` keeps those of tests that run at the same time apart.
 fn repository(name: &str) -> PathBuf {
@@ -59,6 +76,33 @@ fn with_programs(root: &Path, programs: &[(&str, &str)]) -> OsString {
     let path = std::env::var_os("PATH").unwrap();
     let path = [bin].into_iter().chain(std::env::split_paths(&path));
     std::env::join_paths(path).unwrap()
+}
+
+/// The rules with a case script: the ones that answer a file of cases, or the ones that replay an order.
+fn rules(answer_cases: bool) -> Vec<String> {
+    let files = std::fs::read_dir(CASES).unwrap();
+    let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    names
+        .filter_map(|name| Some(name.strip_suffix(".sh")?.to_string()))
+        .filter(|rule| rule.starts_with('R'))
+        .filter(|rule| Path::new(&format!("{CASES}/{rule}.txt")).exists() == answer_cases)
+        .collect()
+}
+
+/// The case script of a rule, started where the proof check starts it.
+fn case_script(rule: &str) -> Command {
+    let mut bash = Command::new("bash");
+    bash.arg(format!("proofs/cases/{rule}.sh"));
+    bash.current_dir(format!("{CASES}/../.."));
+    // The gate that runs this test has settings for its own builds, and the proof check has none.
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        let is_set = |start: &&str| text.starts_with(start);
+        if text != "CARGO_HOME" && ["CARGO", "RUSTC", "RUSTFLAGS"].iter().any(is_set) {
+            bash.env_remove(&name);
+        }
+    }
+    bash
 }
 
 /// Whether it ended well, and all that it printed.
@@ -126,4 +170,64 @@ fn the_setup_installs_the_rust_of_the_project_before_a_proof_needs_it() {
     let here = root.canonicalize().unwrap();
     let install = format!("{}: toolchain install", here.display());
     assert!(calls.starts_with(&install), "{calls}");
+}
+
+// A bug this guards: all case scripts had cargo put their program in one place, where cargo on macOS
+// replaces it at each call. The proof check runs them side by side, so it refused a rule whose proof
+// holds, or never ended.
+#[test]
+fn case_scripts_that_run_side_by_side_answer_every_case() {
+    let rules = rules(true);
+    assert!(rules.len() > 1, "{rules:?}");
+    // With the bug a round went well now and then, and never this many in a row.
+    for round in 1..=5 {
+        let (done, ended) = mpsc::channel();
+        let mut open = BTreeMap::new();
+        for rule in &rules {
+            let mut script = case_script(rule);
+            script.stdin(File::open(format!("{CASES}/{rule}.txt")).unwrap());
+            script.stdout(Stdio::piped()).stderr(Stdio::piped());
+            let script = script.process_group(0).spawn().unwrap();
+            open.insert(rule, script.id());
+            let (rule, done) = (rule.clone(), done.clone());
+            std::thread::spawn(move || done.send((rule, script.wait_with_output().unwrap())));
+        }
+        let outs = std::iter::from_fn(|| ended.recv_timeout(PATIENCE).ok());
+        let outs: BTreeMap<String, Output> = outs.take(rules.len()).collect();
+        open.retain(|rule, _| !outs.contains_key(*rule));
+        // What never ended would outlive the test. When all ended, kill is given no group.
+        let groups = open.values().map(|group| format!("-{group}"));
+        let mut end = Command::new("kill");
+        end.args(["-KILL", "--"]).args(groups);
+        assert!(end.output().is_ok());
+        assert!(open.is_empty(), "round {round}: {open:?} never ended");
+        for (rule, out) in outs {
+            let cases = std::fs::read_to_string(format!("{CASES}/{rule}.txt")).unwrap();
+            let (how, said) = (out.status, String::from_utf8_lossy(&out.stderr));
+            assert!(how.success(), "round {round}: {rule}: {how}: {said}");
+            let answers = String::from_utf8_lossy(&out.stdout);
+            let (answers, cases) = (answers.lines().count(), cases.lines().count());
+            assert_eq!(answers, cases, "round {round}: {rule}: {said}");
+        }
+    }
+}
+
+// The same bug, for the scripts whose program is dod itself.
+#[test]
+fn each_replay_has_a_folder_for_dod_that_no_other_run_uses() {
+    // Of its own, since a second run of the test may go on beside it.
+    let root = repository(&format!("replays-{}", std::process::id()));
+    let path = with_programs(&root, &[("cargo", REPLAYED)]);
+    let rules = rules(false);
+    assert!(rules.len() > 1, "{rules:?}");
+    for rule in rules.iter().chain(&rules) {
+        let (passed, printed) = run(case_script(rule).env("PATH", &path));
+        assert!(passed, "{rule}: {printed}");
+    }
+    let calls = std::fs::read_to_string(root.join("bin/calls")).unwrap();
+    let folders: BTreeSet<&str> = calls.lines().collect();
+    assert_eq!(folders.len(), 2 * rules.len(), "{calls}");
+    let left: Vec<_> = folders.iter().filter(|at| Path::new(at).exists()).collect();
+    assert!(left.is_empty(), "{left:?}");
+    std::fs::remove_dir_all(root).ok();
 }

@@ -331,7 +331,9 @@ pub fn dod(at: &Path, args: &[&str]) -> Command {
             .into_iter()
             .chain(std::env::split_paths(&path)),
     );
-    let mut dod = Command::new(env!("CARGO_BIN_EXE_dod"));
+    // Asked for while the test runs, since a replay in `proofs/cases/` has a dod of its own. The path
+    // known when the test was compiled may lead to an older dod, or to a folder that is gone.
+    let mut dod = Command::new(std::env::var_os("CARGO_BIN_EXE_dod").unwrap());
     dod.current_dir(at)
         .args(args)
         .env("PATH", path.unwrap())
