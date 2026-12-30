@@ -5,6 +5,7 @@
 
 mod common;
 mod json;
+mod links;
 mod under;
 
 use std::os::unix::fs::symlink;
@@ -12,6 +13,7 @@ use std::process::Command;
 
 use common::*;
 use json::{check_of, with_json};
+use links::link;
 use under::{by, under};
 
 /// What the first stage says under a rule that this tool checks.
@@ -167,16 +169,6 @@ fn types_run_no_documentation_example() {
     ];
     assert_eq!(types(&files), ["pass: Rust files built by cargo check: 4"]);
     assert!(!mark.exists());
-}
-
-/// Adds links to the change, each from its own name to the place it leads to.
-fn link(sample: &Sample, links: &[(&str, &str)]) {
-    for (from, to) in links {
-        let from = sample.root.join(from);
-        std::fs::create_dir_all(from.parent().unwrap()).unwrap();
-        symlink(to, from).unwrap();
-    }
-    sample.commit(&[]);
 }
 
 /// Rust of this many lines, as a generator writes a table.

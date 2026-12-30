@@ -46,21 +46,24 @@ struct Reader<'s> {
 
 /// Where a node of the tree stands.
 #[derive(Clone, Copy, Default)]
-struct Place {
+struct Place<'t> {
     /// What the smallest statement around it spans.
     statement: Option<Range>,
     /// Whether a statement here runs whenever that one does.
     is_part: bool,
     /// The first line of what Bash may pass over although that one runs, such as `${2:+...}`.
     optional: Option<usize>,
-    /// Whether it is in a substitution that Bash may pass over. Bash says nothing of one that it
-    /// ran either, so each line after the first of `optional` stands alone.
+    /// Whether it is in a substitution that Bash may pass over, or in one of more than one command.
+    /// Bash says nothing of what it ran there either, and may give the command around it the number
+    /// of a line in there. So each line after the first of `optional` stands alone.
     is_unnamed: bool,
+    /// The command that a substitution of more than one always runs, so it is no part of that.
+    opening: Option<&'t Value>,
 }
 
-impl Reader<'_> {
+impl<'t> Reader<'_> {
     /// `None` where the tree does not say what dod asks of it.
-    fn node(&mut self, node: &Value, mut at: Place) -> Option<()> {
+    fn node(&mut self, node: &'t Value, mut at: Place<'t>) -> Option<()> {
         let fields = match node {
             Value::Object(fields) => fields,
             Value::Array(nodes) => {
@@ -73,15 +76,27 @@ impl Reader<'_> {
                 return self.node(fields.get("Body")?, Place::default());
             }
             Some("CmdSubst" | "ProcSubst") => {
+                let (first, last) = span(fields)?;
                 at.is_part = is_one_command(fields)?;
+                if !at.is_part && at.optional.is_none() {
+                    at.optional = Some(first);
+                    at.opening = opening(fields)?;
+                }
                 at.is_unnamed = at.optional.is_some();
-                if at.is_unnamed || !at.is_part {
-                    self.lines.unnamed.push(span(fields)?);
+                if at.is_unnamed {
+                    self.lines.unnamed.push((first, last));
                 }
             }
             Some("ParamExp") => at.optional = at.optional.or(Some(span(fields)?.0)),
             // A statement carries no type.
             None if fields.contains_key("Cmd") => {
+                if at
+                    .opening
+                    .is_some_and(|opening| std::ptr::eq(opening, node))
+                {
+                    at.optional = None;
+                    at.is_unnamed = false;
+                }
                 if !at.is_part {
                     let (first, last) = span(fields)?;
                     at.statement = Some((first, last));
@@ -189,6 +204,21 @@ fn is_one_command(substitution: &Map<String, Value>) -> Option<bool> {
         [one] => is_simple(one)?,
         _ => false,
     })
+}
+
+/// The command or the pipeline that a substitution of more than one starts with, as in
+/// `$(first || second)`. One that chooses what it runs, such as `if`, is none.
+fn opening(substitution: &Map<String, Value>) -> Option<Option<&Value>> {
+    let statements = substitution.get("Stmts").and_then(Value::as_array);
+    let Some(mut statement) = statements.and_then(|statements| statements.first()) else {
+        return Some(None);
+    };
+    while let Some(command) = statement.get("Cmd")
+        && let Some("&&" | "||") = command.get("Op").and_then(Value::as_str)
+    {
+        statement = command.get("X")?;
+    }
+    Some(is_simple(statement)?.then_some(statement))
 }
 
 fn is_simple(statement: &Value) -> Option<bool> {

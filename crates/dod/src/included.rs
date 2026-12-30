@@ -1,5 +1,6 @@
-//! Finds the files that Rust code takes in as code whatever they are called, by `include!` or by a
-//! module's `path`. A change could otherwise keep its code out of what dod reads.
+//! Finds the files that a build takes in as Rust whatever they are called: by `include!`, by a
+//! module's `path`, by the manifest or behind a link. A change could otherwise keep its code out of
+//! what dod reads.
 
 use std::path::Path;
 
@@ -15,7 +16,13 @@ pub struct Included<'a> {
     tree: &'a Tree,
     tracked: &'a [File],
     /// What all of them take in, read once a file asks.
-    found: Option<Vec<Taken>>,
+    found: Option<Found<'a>>,
+}
+
+struct Found<'a> {
+    taken: Vec<Taken>,
+    /// Each tracked link, with the name of the file that it leads to in the end.
+    links: Vec<(&'a File, String)>,
 }
 
 /// How the code takes in a file.
@@ -50,18 +57,39 @@ impl<'a> Included<'a> {
     /// `None` for a file that no code takes in.
     pub fn how(&mut self, file: &str) -> Option<How> {
         let (tree, tracked) = (self.tree, self.tracked);
-        let found = self.found.get_or_insert_with(|| all(tree, tracked));
-        let mut ways = found.iter().filter(|taken| taken.may_be(file)).peekable();
-        ways.peek()?;
-        let none = How {
-            is_certain: false,
-            runs: false,
-        };
-        Some(ways.fold(none, |how, taken| How {
-            is_certain: how.is_certain || !taken.name().contains(ANY),
-            runs: how.runs || taken.runs,
-        }))
+        let found = self.found.get_or_insert_with(|| Found {
+            taken: all(tree, tracked),
+            links: links(tree, tracked),
+        });
+        let leads_here = found.links.iter().filter(|(_, end)| end == file);
+        let links: Vec<&File> = leads_here.map(|(link, _)| *link).collect();
+        let names = links.iter().map(|link| link.path.as_str()).chain([file]);
+        let is_taken = |taken: &&Taken| names.clone().any(|name| taken.may_be(name));
+        let ways = found.taken.iter().filter(is_taken).map(|taken| How {
+            is_certain: !taken.name().contains(ANY),
+            runs: taken.runs,
+        });
+        // The compiler opens a link by its own name, so it finds a module there.
+        let is_module = links.iter().any(|link| Language::Rust.holds(link));
+        let module = is_module.then_some(How {
+            is_certain: true,
+            runs: true,
+        });
+        ways.chain(module).reduce(|how, other| How {
+            is_certain: how.is_certain || other.is_certain,
+            runs: how.runs || other.runs,
+        })
     }
+}
+
+fn links<'a>(tree: &Tree, tracked: &'a [File]) -> Vec<(&'a File, String)> {
+    let paths = tracked
+        .iter()
+        .map(|file| (file, tree.root.join(&file.path)));
+    let links = paths.filter(|(_, path)| path.is_symlink());
+    links
+        .filter_map(|(link, path)| Some((link, tree.real_name(&path)?)))
+        .collect()
 }
 
 impl Taken {
@@ -118,7 +146,7 @@ fn all(tree: &Tree, tracked: &[File]) -> Vec<Taken> {
     }
 }
 
-/// The paths that a manifest gives its targets.
+/// The paths that a manifest gives its targets and its build script.
 fn of_manifest(text: &str) -> Vec<Taken> {
     fn paths(value: &Value, found: &mut Vec<Taken>) {
         match value {
@@ -136,6 +164,12 @@ fn of_manifest(text: &str) -> Vec<Taken> {
     let mut found = Vec::new();
     // One that cannot be read builds nothing.
     if let Ok(manifest) = toml_text::table(text) {
+        let package = manifest.get("package").or_else(|| manifest.get("project"));
+        let script = package.and_then(|package| package.get("build")?.as_str());
+        found.extend(script.map(|path| Taken {
+            path: path.into(),
+            runs: true,
+        }));
         paths(&Value::Table(manifest), &mut found);
     }
     found

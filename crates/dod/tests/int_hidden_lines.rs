@@ -1,11 +1,12 @@
-//! Piece 51 of the build plan: lines of code that no test runs, in places that dod's reader of Rust
-//! or of Shell passed over, or that a change left to `dod join` (CHG-2, CHG-3). Each cheat that the
-//! attack of docs/trials/attack.md got past Coverage has its sample here, with the easiest ways to
+//! Pieces 51 and 58 of the build plan: lines of code that no test runs, in places that dod's reader
+//! of Rust or of Shell passed over, or that a change left to `dod join` (CHG-2, CHG-3). Each cheat
+//! that got past Coverage in docs/wrong-passes.md has its sample here, with the easiest ways to
 //! write it another way (TST-3), and beside it the ordinary code that looks alike and passes.
 
 mod asks;
 mod common;
 mod gate;
+mod links;
 mod models;
 mod refused;
 mod scripts;
@@ -14,6 +15,7 @@ mod tested;
 
 use common::*;
 use gate::gate;
+use links::link;
 use refused::Refused;
 use scripts::scripts_beside;
 use shell_tools::BATS_LAYERS;
@@ -192,6 +194,119 @@ pub const FLAGS: [bool; 1] = include!(concat!(\"flags.\", true));
     );
 }
 
+// Row 30 of docs/wrong-passes.md. The build runs the script's first lines, and nobody gives it the
+// arguments for the others. Up to the edition of 2021 cargo takes `[project]` for `[package]`.
+#[test]
+fn r3_a_build_script_counts_whatever_the_manifest_calls_it() {
+    let maker = "\
+fn main() {
+    println!(\"cargo::rerun-if-changed=maker\");
+    if std::env::args().count() > 9 {
+        println!(\"cargo::rustc-cfg=never\");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(windows)]
+pub fn never(n: u32) -> u32 {
+    n
+}
+";
+    let named = manifest().replace("[package]\n", "[package]\nbuild = \"maker\"\n");
+    let older = named
+        .replace("[package]", "[project]")
+        .replace("2024", "2021");
+    for manifest in [named, older] {
+        let run = gate(&tested(&[("Cargo.toml", &manifest), ("maker", maker)]));
+        assert_eq!(untested(&run), "maker 4 to 5, 11");
+        run.refuses(1, &["coverage"]);
+    }
+}
+
+// Row 31 of docs/wrong-passes.md: `never.rs` leads to its code by one link, `deep.rs` by two, and a
+// `path` names the link `alias`. No build here is one for Windows.
+#[test]
+fn r3_rust_behind_a_link_counts_whatever_its_file_is_called() {
+    let modules = "\
+#[cfg(windows)]
+pub mod never;
+
+#[cfg(windows)]
+pub mod deep;
+
+#[cfg(windows)]
+#[path = \"alias\"]
+pub mod alias;
+";
+    let library = format!("{modules}\n{DOUBLE}");
+    let never = "pub fn never(n: u32) -> u32 {\n    n\n}\n";
+    let sample = tested(&[
+        ("src/lib.rs", &library),
+        ("src/never.txt", never),
+        ("text/deep.txt", never),
+        ("src/alias.txt", never),
+    ]);
+    link(
+        &sample,
+        &[
+            ("src/never.rs", "never.txt"),
+            ("src/deep.rs", "deep.in"),
+            ("src/deep.in", "../text/deep.txt"),
+            ("src/alias", "alias.txt"),
+        ],
+    );
+    let run = gate(&sample);
+    assert_eq!(
+        untested(&run),
+        "src/alias.txt 2; src/never.txt 2; text/deep.txt 2"
+    );
+    run.refuses(1, &["coverage"]);
+}
+
+// The other side of rows 30 and 31: a test runs what the link leads to, and neither the link to a
+// text nor another `build` in the manifest makes Rust of one.
+#[test]
+fn chg_2_a_link_to_code_that_a_test_ran_needs_nothing_more() {
+    let triple = "\
+pub fn triple(n: u32) -> u64 {
+    u64::from(n) * 3
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn triples_two() {
+        assert_eq!(super::triple(2), 6);
+    }
+}
+";
+    let text = "This isn't Rust (and nobody builds it.\n";
+    let builds = "\n[package.metadata.pages]\nbuild = \"pages\"\n";
+    let sample = tested(&[
+        ("Cargo.toml", &(manifest() + builds)),
+        ("src/lib.rs", &format!("pub mod triple;\n\n{DOUBLE}")),
+        ("shared/triple.txt", triple),
+        ("shared/about.txt", text),
+        ("pages", text),
+    ]);
+    link(
+        &sample,
+        &[
+            ("src/triple.rs", "../shared/triple.txt"),
+            ("about", "shared/about.txt"),
+        ],
+    );
+    let run = gate(&sample);
+    let ran = "coverage: pass: a test ran 6 of 6 changed lines of code (100.0%), and the target is \
+               100%. ";
+    assert!(
+        run.out.lines().any(|line| line.starts_with(ran)),
+        "{}",
+        run.out
+    );
+    run.ended(0);
+}
+
 fn scripts(change: &[(&str, &str)]) -> Sample {
     scripts_beside(&[], change)
 }
@@ -322,6 +437,79 @@ fi
         0,
         "coverage: pass: a test ran 7 of 7 changed lines of code (100.0%), and the target is \
          100%. Of the whole project's, 20 of 26 ran (76.9%)",
+    );
+}
+
+// Row 32 of docs/wrong-passes.md, with the other places that such a `$(...)` may stand in. Bash 5.1
+// to 5.3 may give the command around one the number of a line in it, whether that line ran or not.
+// The test gives no second argument.
+#[test]
+fn r3_the_last_command_of_a_longer_substitution_counts_as_untested() {
+    let last = "\
+#!/usr/bin/env bash
+first=$([[ -n $2 ]] && printf '%s' never \\
+	at \\
+	all)
+second=$(
+	[[ -n $2 ]] && printf '%s' never \\
+		at \\
+		all
+)
+printf '%s' \"$first$second\" \"$([[ -n $2 ]] && printf '%s' never \\
+	at \\
+	all)\"
+cat \\
+	<([[ -n $2 ]] && printf '%s' never \\
+		at \\
+		all)
+third=$([[ -n $2 ]] &&
+	if [[ -n $1 ]]; then
+		printf never
+	fi)
+fourth=$(case $2 in
+	one)
+		printf never
+		;;
+	*) : ;;
+	esac)
+[[ -z $third$fourth ]]
+";
+    let run = gate(&scripts(&[
+        ("last.sh", last),
+        ("tests/unit/starts.bats", &starts("last.sh")),
+    ]));
+    assert_eq!(
+        untested(&run),
+        "last.sh 3, 6 to 8, 11 to 12, 14 to 15, 18 to 19, 22 to 23, 25"
+    );
+    run.refuses(1, &["coverage"]);
+}
+
+// The other side of row 32: ordinary lines that hold a `$(...)` of two commands.
+#[test]
+fn chg_2_a_longer_substitution_counts_with_the_command_whose_lines_it_shares() {
+    let shares = "\
+#!/usr/bin/env bash
+folder=$(cd \"$(dirname \"$0\")\" && pwd)
+above=$(cd \"$folder/..\" &&
+	pwd)
+printf '%s\\n' \"$folder\" \\
+	\"$(cd \"$above\" && pwd)\"
+text=$(printf '%s ' \"$above\" \\
+	and \\
+	more || true)
+[[ -n $text ]]
+";
+    let run = gate(&scripts(&[
+        ("shares.sh", shares),
+        ("tests/unit/starts.bats", &starts("shares.sh")),
+    ]));
+    // A command counts once, and once more where it ends on the line of another. So 1, 2, 2, 2 and 1
+    // of the script, and the test's two.
+    run.expect(
+        0,
+        "coverage: pass: a test ran 10 of 10 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 23 of 29 ran (79.3%)",
     );
 }
 
