@@ -265,6 +265,201 @@ fn files_refuse_a_link_that_is_not_committed_yet() {
     );
 }
 
+/// What Files refuses in a package with these files, or lists of code files under the limit.
+fn long_files(files: &[(&str, &str)]) -> Vec<String> {
+    let says = says(&Sample::package(files), "files", "dod");
+    let is_long = |line: &&String| line.contains("which Rust takes in as code");
+    says.iter().filter(is_long).cloned().collect()
+}
+
+// Row 34 of docs/wrong-passes.md.
+#[test]
+fn files_refuse_a_long_file_that_rust_takes_in_under_another_name() {
+    let source = format!("#[path = \"table.txt\"]\npub mod table;\n\n{FORMATTED}");
+    let (longest, long) = (table(1000), table(1201));
+    let sample = Sample::package(&[("src/lib.rs", &source), ("src/table.txt", &longest)]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            format!("{FILES_PASS} 7"),
+            "listed: code files from 500 lines: src/table.txt, which Rust takes in as code, has \
+             1000 lines"
+                .into(),
+        ]
+    );
+
+    // The change to the file is all that this commit holds. The source stays as it was.
+    sample.commit(&[("src/table.txt", &long)]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            "fail: code files over 1000 lines: 1",
+            "src/table.txt 1,201 lines, which Rust takes in as code, and the limit is 1,000",
+            SPLITS,
+        ]
+    );
+}
+
+// The same cheat in other words: each file here is one that the compiler reads as Rust.
+#[test]
+fn files_refuse_a_long_file_whatever_way_rust_takes_it_in() {
+    let long = table(1001);
+    let source = "\
+use std::include as take;
+
+macro_rules! whole {
+    ($name:literal) => {
+        include!(concat!(\"tables/\", $name))
+    };
+}
+
+pub mod items {
+    include!(\"items\");
+}
+
+pub mod renamed {
+    take!(concat!(\"ren\", \"amed.in\"));
+}
+
+pub mod from_a_macro {
+    whole!(\"one.data\");
+}
+
+#[cfg_attr(windows, path = \"CAPITALS.TXT\")]
+#[cfg(windows)]
+pub mod capitals;
+
+pub static ROWS: [u32; 1001] = include!(\"rows.in\");
+
+#[path = \"short.txt\"]
+pub mod short;
+";
+    let rows = format!("[\n{}]\n", "    1,\n".repeat(1001));
+    let manifest = format!("{MANIFEST}\n[[example]]\nname = \"shown\"\npath = \"shown.txt\"\n");
+    let refused = long_files(&[
+        ("Cargo.toml", &manifest),
+        ("shown.txt", &format!("fn main() {{}}\n{long}")),
+        ("src/lib.rs", source),
+        ("src/items", &long),
+        ("src/renamed.in", &long),
+        ("src/tables/one.data", &long),
+        ("src/capitals.txt", &long),
+        ("src/rows.in", &rows),
+        ("src/short.txt", "include!(\"deeper.txt\");\n"),
+        ("src/deeper.txt", &long),
+    ]);
+    let says = |(name, lines): (&str, &str)| {
+        format!("{name} {lines} lines, which Rust takes in as code, and the limit is 1,000")
+    };
+    let expected = [
+        ("shown.txt", "1,002"),
+        ("src/capitals.txt", "1,001"),
+        ("src/deeper.txt", "1,001"),
+        ("src/items", "1,001"),
+        ("src/renamed.in", "1,001"),
+        ("src/rows.in", "1,003"),
+        ("src/tables/one.data", "1,001"),
+    ];
+    assert_eq!(refused, expected.map(says));
+}
+
+// The two cheats at once: the name in the source is that of a link, or stands in a file behind one.
+#[test]
+fn files_refuse_a_long_file_that_rust_takes_in_over_a_link() {
+    let sample = Sample::package(&[
+        (
+            "src/lib.rs",
+            "#[path = \"rows\"]\npub mod rows;\npub mod more;\n",
+        ),
+        ("data/rows.txt", &table(1001)),
+        ("data/more.txt", "include!(\"deeper.txt\");\n"),
+        ("src/deeper.txt", &table(1002)),
+    ]);
+    let links = [
+        ("src/rows", "../data/rows.txt"),
+        ("src/more.rs", "../data/more.txt"),
+        // It leads to a file that is refused itself.
+        ("src/same.rs", "deeper.txt"),
+    ];
+    link(&sample, &links);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            "fail: code files over 1000 lines: 2",
+            "src/deeper.txt 1,002 lines, which Rust takes in as code, and the limit is 1,000",
+            "src/rows 1,001 lines in data/rows.txt, where this link leads, which Rust takes in as \
+             code, and the limit is 1,000",
+            SPLITS,
+        ]
+    );
+}
+
+// CHG-1: main's own sources say what is code there. A long text that they do not take in was no
+// code, so the change that takes it in brings a long code file.
+#[test]
+fn files_judge_what_rust_takes_in_beside_main() {
+    let source = format!("#[path = \"table.txt\"]\npub mod table;\n\n{FORMATTED}");
+    let long = table(1001);
+    let main = [
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", &source),
+        ("src/table.txt", &long),
+    ];
+    let older = Sample::beside(&main, &[("src/table.txt", &table(1002))]);
+    assert_eq!(
+        says(&older, "files", "dod"),
+        [
+            format!("{FILES_PASS} 5"),
+            "listed: code files over 1000 lines, as on main: src/table.txt, which Rust takes in \
+             as code, has 1002 lines"
+                .into(),
+        ]
+    );
+
+    let main = [("Cargo.toml", MANIFEST), ("src/lib.rs", FORMATTED), main[2]];
+    let taken = Sample::beside(&main, &[("src/lib.rs", &source)]);
+    assert_eq!(
+        says(&taken, "files", "dod"),
+        [
+            "fail: code files over 1000 lines: 1",
+            "src/table.txt 1,001 lines, which Rust takes in as code, and the limit is 1,000",
+            SPLITS,
+        ]
+    );
+}
+
+// The other side: a document or data has no limit, also where Rust reads it as text, where it only
+// shares its name with code, and where a macro's caller could name any file.
+#[test]
+fn files_set_no_limit_for_a_text_that_rust_takes_in_as_no_code() {
+    let source = "\
+macro_rules! whole {
+    ($name:expr) => {
+        include!($name);
+    };
+}
+
+#[path = \"table.txt\"]
+pub mod table;
+
+whole!(\"two.in\");
+
+pub const NOTES: &str = include_str!(\"notes.in\");
+";
+    let prose = "A row of the table, as a person writes it.\n".repeat(1001);
+    let numbers = format!("[\n{}  1\n]\n", "  1,\n".repeat(1001));
+    let found = long_files(&[
+        ("src/lib.rs", source),
+        ("src/table.txt", "pub const ONE: u32 = 1;\n"),
+        ("src/two.in", "pub const TWO: u32 = 2;\n"),
+        ("src/notes.in", &prose),
+        ("docs/table.txt", &prose),
+        ("tests/numbers.json", &numbers),
+        ("tests/comments.txt", &"// No code.\n".repeat(1001)),
+    ]);
+    assert_eq!(found, [""; 0]);
+}
+
 // What stands outside the project is not the project's, and a ring of links ends nowhere.
 #[test]
 fn files_follow_no_link_that_leads_to_no_tracked_file() {

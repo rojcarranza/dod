@@ -7,10 +7,11 @@ use dod_core::{FileState, Held, LISTED_LINES, MOST_LINES, Status, file_state, fi
 use crate::check::Outcome;
 use crate::contents::{Content, Contents, File, Main, Reader};
 use crate::files::Project;
+use crate::included::Included;
 use crate::issues::Issue;
 use crate::links::Links;
 use crate::report::{Check, Fix, Listed, timed};
-use crate::{binaries, languages};
+use crate::{binaries, languages, rust_lines};
 
 /// What the report calls the rule, and what judges it.
 pub const RULE: (&str, &str) = ("files", "dod");
@@ -31,9 +32,52 @@ pub fn check(project: &Project, contents: &Contents) -> Result<Check, String> {
 #[derive(Clone)]
 struct Read {
     held: Held,
+    /// Every line, also of a file that is no code by its name.
+    lines: usize,
     built: Option<String>,
-    /// For a link with the name of a code file: the file whose lines count for it.
+    /// For a link that stands for code: the file whose lines count for it.
     behind: Option<String>,
+    /// Whether Rust takes it in as code under a name that says nothing of it.
+    is_taken: bool,
+}
+
+/// The files of the change or of main.
+struct Side<'a> {
+    files: &'a [File],
+    links: Links<'a>,
+    /// Read once a long file asks.
+    included: Option<Included<'a>>,
+}
+
+impl<'a> Side<'a> {
+    fn of(files: &'a [File]) -> Self {
+        Self {
+            files,
+            links: Links::of(files),
+            included: None,
+        }
+    }
+
+    /// Whether the compiler reads a file of this name as Rust. dod knows it by its name alone,
+    /// which a document may share, so what it holds has to be Rust too.
+    fn takes_in(&mut self, name: &str, content: &[u8], reader: &mut Reader) -> bool {
+        let (files, links) = (self.files, &self.links);
+        let included = self.included.get_or_insert_with(|| {
+            let by_name = by_name(files);
+            let names = files.iter().map(|file| dod_core::File {
+                path: file.name.clone(),
+                program: None,
+            });
+            Included::under_own_names(&names.collect::<Vec<_>>(), |name| {
+                let text = by_name.get(name).map(|file| source(links, file, reader));
+                text.unwrap_or_default()
+            })
+        });
+        let Some(how) = included.how(name) else {
+            return false;
+        };
+        std::str::from_utf8(content).is_ok_and(|text| rust_lines::is_rust(text, !how.is_certain))
+    }
 }
 
 fn judge(project: &Project, contents: &Contents) -> Result<Outcome, String> {
@@ -43,14 +87,14 @@ fn judge(project: &Project, contents: &Contents) -> Result<Outcome, String> {
     };
     let mut reader = Reader::open(project)?;
     let mut known = HashMap::new();
-    let (links, mains_links) = (Links::of(&contents.change), Links::of(&main.files));
-    let on_main: HashMap<&str, &File> = main.files.iter().map(|f| (f.name.as_str(), f)).collect();
+    let (mut changes, mut mains) = (Side::of(&contents.change), Side::of(&main.files));
+    let on_main = by_name(&main.files);
     let mut files = Vec::new();
     for file in &contents.change {
-        let change = shown(&mut reader, &mut known, &links, file)?;
+        let change = shown(&mut reader, &mut known, &mut changes, file)?;
         let old = on_main.get(old_name(main, &file.name));
         let old = old
-            .map(|old| shown(&mut reader, &mut known, &mains_links, old))
+            .map(|old| shown(&mut reader, &mut known, &mut mains, old))
             .transpose()?;
         files.push((file.name.as_str(), change, old));
     }
@@ -80,42 +124,68 @@ fn judge(project: &Project, contents: &Contents) -> Result<Outcome, String> {
     Ok(outcome)
 }
 
+fn by_name(files: &[File]) -> HashMap<&str, &File> {
+    files
+        .iter()
+        .map(|file| (file.name.as_str(), file))
+        .collect()
+}
+
+/// The text that the compiler finds under a file's name. One that cannot be read takes in nothing.
+fn source(links: &Links, file: &File, reader: &mut Reader) -> String {
+    let end = match file.is_link {
+        true => links.end(file, reader).ok().flatten(),
+        false => Some(file),
+    };
+    let text = end.and_then(|end| reader.read(end).ok());
+    String::from_utf8_lossy(&text.unwrap_or_default()).into_owned()
+}
+
 /// What the file is called on main.
 fn old_name<'a>(main: &'a Main, name: &'a str) -> &'a str {
     main.moved.get(name).map_or(name, String::as_str)
 }
 
 /// A file as whoever opens it by its name finds it. The compiler takes a link named `table.rs` for
-/// code, whatever the file that it leads to is called.
+/// code, whatever the file that it leads to is called, and any file that `#[path]` names.
 fn shown(
     reader: &mut Reader,
     known: &mut HashMap<File, Read>,
-    links: &Links,
+    side: &mut Side,
     file: &File,
 ) -> Result<Read, String> {
     let own = read(reader, known, file)?;
-    if !file.is_link {
-        return Ok(own);
-    }
-    let Some(end) = links.end(file, reader)? else {
-        return Ok(own);
+    let (end, there) = if file.is_link {
+        let Some(end) = side.links.end(file, reader)? else {
+            return Ok(own);
+        };
+        (end, read(reader, known, end)?)
+    } else {
+        (file, own.clone())
     };
-    // Code and built files are judged under the name they have themselves.
-    let there = read(reader, known, end)?;
-    if there.built.is_some() || there.held.code_lines.is_some() {
+    // Code and built files are judged under the name they have themselves, and a short file is fine
+    // whatever it holds.
+    let is_judged = there.built.is_some() || there.held.code_lines.is_some();
+    if is_judged || there.lines < LISTED_LINES {
         return Ok(own);
     }
     let content = reader.read(end)?;
-    if !languages::is_code(&file.name, &content) {
+    if file.is_link && side.takes_in(&end.name, &content, reader) {
+        return Ok(own);
+    }
+    let is_named = file.is_link && languages::is_code(&file.name, &content);
+    let is_taken = !is_named && side.takes_in(&file.name, &content, reader);
+    if !is_named && !is_taken {
         return Ok(own);
     }
     Ok(Read {
         held: Held {
-            code_lines: Some(lines(&content)),
+            code_lines: Some(there.lines),
             is_built: false,
         },
-        built: None,
-        behind: Some(end.name.clone()),
+        behind: file.is_link.then(|| end.name.clone()),
+        is_taken,
+        ..there
     })
 }
 
@@ -127,13 +197,16 @@ fn read(reader: &mut Reader, known: &mut HashMap<File, Read>, file: &File) -> Re
     let content = reader.read(file)?;
     let built = binaries::kind(&file.name, &content);
     let is_code = built.is_none() && languages::is_code(&file.name, &content);
+    let lines = lines(&content);
     let read = Read {
         held: Held {
-            code_lines: is_code.then(|| lines(&content)),
+            code_lines: is_code.then_some(lines),
             is_built: built.is_some(),
         },
+        lines,
         built,
         behind: None,
+        is_taken: false,
     };
     known.insert(file.clone(), read.clone());
     Ok(read)
@@ -161,7 +234,13 @@ fn place((name, read): (&str, &Read)) -> String {
         (None, lines) => {
             let link = read.behind.as_ref();
             let link = link.map_or(String::new(), |end| format!(", a link to {end},"));
-            format!("{name}{link} has {} lines", lines.unwrap_or_default())
+            let taken = match (read.is_taken, link.is_empty()) {
+                (false, _) => "",
+                (true, true) => ", which Rust takes in as code,",
+                (true, false) => " which Rust takes in as code,",
+            };
+            let lines = lines.unwrap_or_default();
+            format!("{name}{link}{taken} has {lines} lines")
         }
     }
 }
@@ -189,7 +268,11 @@ fn issue((name, read): (&str, &Read)) -> Issue {
             let there = read.behind.as_ref().map_or(String::new(), |end| {
                 format!(" in {end}, where this link leads")
             });
-            let words = format!("{lines} lines{there}, and the limit is {most}");
+            let taken = match read.is_taken {
+                true => ", which Rust takes in as code",
+                false => "",
+            };
+            let words = format!("{lines} lines{there}{taken}, and the limit is {most}");
             (words, GREW, SHORTEN)
         }
     };

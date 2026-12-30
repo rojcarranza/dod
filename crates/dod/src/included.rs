@@ -13,13 +13,7 @@ use crate::sides::Tree;
 use crate::{languages, rust_lines, toml_text};
 
 pub struct Included<'a> {
-    tree: &'a Tree,
-    tracked: &'a [File],
-    /// What all of them take in, read once a file asks.
-    found: Option<Found<'a>>,
-}
-
-struct Found<'a> {
+    /// What the manifests and the Rust files take in.
     taken: Vec<Taken>,
     /// Each tracked link, with the name of the file that it leads to in the end.
     links: Vec<(&'a File, String)>,
@@ -46,26 +40,33 @@ const ANY: char = '\0';
 const MANIFEST: &str = "Cargo.toml";
 
 impl<'a> Included<'a> {
-    pub fn new(tree: &'a Tree, tracked: &'a [File]) -> Self {
+    pub fn in_tree(tree: &Tree, tracked: &'a [File]) -> Self {
+        let read = |name: &str| {
+            let text = std::fs::read(tree.root.join(name)).unwrap_or_default();
+            String::from_utf8_lossy(&text).into_owned()
+        };
         Self {
-            tree,
-            tracked,
-            found: None,
+            links: links(tree, tracked),
+            ..Self::under_own_names(tracked, read)
+        }
+    }
+
+    /// The same where a file behind a link counts for nothing under the link's name. `read` gives
+    /// the text of a tracked file, or nothing for one that cannot be read.
+    pub fn under_own_names(tracked: &[File], read: impl FnMut(&str) -> String) -> Self {
+        Self {
+            taken: all(tracked, read),
+            links: Vec::new(),
         }
     }
 
     /// `None` for a file that no code takes in.
-    pub fn how(&mut self, file: &str) -> Option<How> {
-        let (tree, tracked) = (self.tree, self.tracked);
-        let found = self.found.get_or_insert_with(|| Found {
-            taken: all(tree, tracked),
-            links: links(tree, tracked),
-        });
-        let leads_here = found.links.iter().filter(|(_, end)| end == file);
+    pub fn how(&self, file: &str) -> Option<How> {
+        let leads_here = self.links.iter().filter(|(_, end)| end == file);
         let links: Vec<&File> = leads_here.map(|(link, _)| *link).collect();
         let names = links.iter().map(|link| link.path.as_str()).chain([file]);
         let is_taken = |taken: &&Taken| names.clone().any(|name| taken.may_be(name));
-        let ways = found.taken.iter().filter(is_taken).map(|taken| How {
+        let ways = self.taken.iter().filter(is_taken).map(|taken| How {
             is_certain: !taken.name().contains(ANY),
             runs: taken.runs,
         });
@@ -111,18 +112,14 @@ impl Taken {
 }
 
 /// What the manifests and the Rust files take in, and the files that these take in in turn.
-fn all(tree: &Tree, tracked: &[File]) -> Vec<Taken> {
-    let read = |name: &String| {
-        let text = std::fs::read(tree.root.join(name)).unwrap_or_default();
-        String::from_utf8_lossy(&text).into_owned()
-    };
+fn all(tracked: &[File], mut read: impl FnMut(&str) -> String) -> Vec<Taken> {
     let is_manifest = |file: &&File| Path::new(&file.path).ends_with(MANIFEST);
     let manifests = tracked.iter().filter(is_manifest);
     let mut found: Vec<Taken> = manifests
         .flat_map(|file| of_manifest(&read(&file.path)))
         .collect();
     let rust = languages::only(Language::Rust, tracked);
-    let mut texts: Vec<String> = rust.iter().map(read).collect();
+    let mut texts: Vec<String> = rust.iter().map(|name| read(name)).collect();
     let others = tracked.iter().map(|file| &file.path);
     let mut others: Vec<&String> = others.filter(|name| !rust.contains(name)).collect();
     loop {
@@ -141,7 +138,7 @@ fn all(tree: &Tree, tracked: &[File]) -> Vec<Taken> {
             found.extend(calls);
             return found;
         }
-        texts.extend(more.into_iter().map(read));
+        texts.extend(more.into_iter().map(|name| read(name)));
         others = left;
     }
 }

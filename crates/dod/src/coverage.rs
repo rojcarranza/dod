@@ -2,6 +2,7 @@
 //! lines of code that the change adds or edits. The layers' own run notes which lines those are. The
 //! end-to-end, fuzz, smoke and contract layers count for the lines of their own tests alone.
 
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
@@ -128,7 +129,7 @@ impl<'a> Coverage<'a> {
             files.into_iter().collect()
         };
         let (rust, scripts) = (only(Language::Rust), only(Language::Shell));
-        let mut included = Included::new(tree, project.tracked);
+        let included = LazyCell::new(|| Included::in_tree(tree, project.tracked));
         let tests = TestFiles::new(tree, project.tracked);
         let (mut of_rust, mut of_shell) = (Vec::new(), Vec::new());
         for edited in changed_lines::read(sides)? {
