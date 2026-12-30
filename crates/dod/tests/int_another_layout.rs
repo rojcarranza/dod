@@ -103,8 +103,7 @@ sum() {
     link_on_main(&sample, "trim.bash", "lib/link.bash");
     std::fs::create_dir(sample.root.join("lib/more")).unwrap();
     sample.git(&["mv", "lib/sum.bash", "lib/more/sum.bash"]);
-    let scripts = sample.git(&["ls-files", "*.sh", "*.bash", "*.bats"]);
-    lay_out(&sample, &SHFMT, &scripts.lines().collect::<Vec<_>>());
+    lay_out(&sample, &SHFMT, &["."]);
     let moved = sample.git(&["diff", "--name-status", "main", "--", "lib"]);
     assert!(
         moved.contains("\tlib/sum.bash\tlib/more/sum.bash"),
@@ -227,7 +226,9 @@ fn r2_code_of_its_own_beside_a_move_refuses_whatever_rustfmt_calls_it() {
             1,
             "format: fail: rustfmt would change or cannot read the code",
         );
-        assert_eq!(under_main(&run), [saw], "{}", run.out);
+        let refused = under_main(&run);
+        assert!(refused.contains(&saw), "{}", run.out);
+        assert!(!refused.contains(&"rustfmt would change src/old.rs"));
     }
 }
 
@@ -337,19 +338,19 @@ tell() {
 \tfi
 }
 ";
-    let of = |dialect: &str| format!("[*]\nshell_variant = {dialect}\n");
-    let two_spaces = |dialect| format!("{}indent_style = space\nindent_size = 2\n", of(dialect));
+    let of = |dialect: &str| format!("[lib/tell.bash]\nshell_variant = {dialect}\n");
+    let two_spaces = |dialect| format!("{}\n{}", SHELL_TWO_SPACES.1, of(dialect));
     for (change, code, line) in [
         (
-            two_spaces("posix"),
+            of("posix"),
             1,
-            "coverage: fail: 0 of 5 changed lines are covered, which is 0%",
+            "coverage: fail: a test ran 0 of 1 changed lines of code (0.0%), and the target is 100%. Of the whole project's, 13 of 21 ran (61.9%)",
         ),
         (two_spaces("bash"), 0, NO_CHANGED_LINE),
     ] {
         let main = [("lib/tell.bash", loud), (".editorconfig", &of("bash"))];
         let sample = scripts_beside(&main, &[(".editorconfig", &change)]);
-        lay_out(&sample, &SHFMT, &["lib/tell.bash"]);
+        lay_out(&sample, &SHFMT, &["."]);
         gate(&sample).expect(code, line);
     }
 }

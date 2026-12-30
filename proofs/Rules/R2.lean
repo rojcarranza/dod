@@ -122,24 +122,23 @@ theorem R2 :
     fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_,
     fun mains change commit main runs passed => ?_⟩
   · rw [both]
-    by_cases only : mains = ToolRun.findings ∧ isComplete = true ∧ named ≠ [] ∧
-        ∀ file ∈ named, file.made = some file.change
-    · have clean : mainsFormat mains isComplete named = ToolRun.clean := by
-        simpa [mainsFormat, isRelaid, and_assoc] using only
-      simp only [clean, only, or_true, and_true, and_iff_left_iff_imp, true_and, ne_eq,
-        not_false_eq_true]
-      intro passed
+    have read : mainsFormat mains isComplete named = if mains = ToolRun.findings ∧
+        isComplete = true ∧ named ≠ [] ∧ ∀ file ∈ named, file.made = some file.change
+        then ToolRun.clean else mains := by
+      cases named <;> simp [mainsFormat, isRelaid, and_assoc]
+    rw [read]
+    split
+    · rename_i excused
+      refine ⟨fun passed => ⟨passed.1, .inr excused⟩, fun passed => ⟨passed.1, ?_⟩⟩
+      replace passed := passed.1
       unfold toolStatus ranStatus at passed ⊢
       split
       · rename_i applies
-        simp only [applies, if_true] at passed
+        simp only [applies, ite_true] at passed
         cases pin <;> simp_all [done, passing]
       · simp [done, passing]
-    · have stands : mainsFormat mains isComplete named = mains := by
-        simpa [mainsFormat, isRelaid, and_assoc] using fun findings complete some all =>
-          absurd ⟨findings, complete, some, all⟩ only
-      rw [stands]
-      simp only [only, or_false]
+    · rename_i judged
+      simp only [judged, or_false]
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)
