@@ -38,6 +38,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | [trials/skill.md](trials/skill.md) | Recorded sessions of coding agents with the `/dod` skill, and a run of its mutation testing |
 | [trials/own-standard.md](trials/own-standard.md) | A dated reading of dod against the rules no program checks yet, and the planted fault that GitHub refused |
 | [trials/attack.md](trials/attack.md) | Agents that tried to get a faulty change past dod, the easiest cheat for each rule, and how many planted faults dod's tests caught |
+| [trials/first-release.md](trials/first-release.md) | The first release: how it installs, its reports on four computers, and both verdicts on one change |
 | [prototype/model/](prototype/model/README.md) | A TLA+ model of the gate, the fix loop and the settings |
 | [prototype/coverage/](prototype/coverage/README.md) | A trial of the 95% coverage gate on real changes |
 | [prototype/layers/](prototype/layers/README.md) | A trial of the six test layers on roj, done by hand |

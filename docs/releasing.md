@@ -36,6 +36,9 @@ When only GitHub failed, "Re-run failed jobs" is enough.
 
 Do not write a release on GitHub's website: the workflow publishes no tag that has one.
 
+Once the release is out, run the install line of its notes in an empty home folder. Nothing can try it before, because mise finds only what is out.
+mise also hides each release for 24 hours, unless the line holds `[minimum_release_age=0s]`. The first release's notes [lacked that](trials/first-release.md#installing-it).
+
 The same run on a pull request also starts when it edits the workflow, the gate to copy, a `Cargo.toml`, `Cargo.lock` or the pinned Rust.
 
 ## Take one back
@@ -67,7 +70,7 @@ A pull request from a branch of dod itself waits up to five hours for a result f
 
 From dod's first release on, [its own gate](../.github/workflows/gate.yml) judges each change twice on every system: with the dod that the change makes, and with dod's last release.
 Both have to pass, so a change cannot loosen dod and be judged by the looser dod alone.
-Until there is a release, the page of the run says that only the change's own build judged it.
+When no release is out, the page of the run says that only the change's own build judged it.
 
 - Each gives its own answer over all systems with `dod join`, and [one script](../scripts/two-judges.sh) writes one comment for both.
 - The comment reads Passed only when both passed. While they agree it says nothing of them. Where only the last release refuses, it says so and lists what that one asks to fix under its name.
