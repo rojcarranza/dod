@@ -18,8 +18,7 @@ pub struct Code<'a, T> {
     pub files: Vec<String>,
     pub sides: &'a Sides,
     pub tools: T,
-    /// The files that hold only main's code, laid out as the change's settings ask. A link to one
-    /// is not among them.
+    /// The files that hold only main's code, laid out as the change's settings ask.
     pub relaid: BTreeSet<String>,
 }
 

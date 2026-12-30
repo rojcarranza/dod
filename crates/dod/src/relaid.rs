@@ -16,17 +16,17 @@ const MOST_RUNS: usize = 4;
 
 /// Those of `files` that hold only main's code, laid out as the change's settings ask.
 ///
-/// `on_main` are the files that were code in the same language there, so that a text which was none
-/// is judged once it turns into code. `lay_out` gives what the formatter makes of a
-/// text at a file's place in the change, and writes to none of dod's copies, where it could reach
-/// the change's own code before a check does. `is_same_code` compares a file with the one it was on
-/// main, for a formatter that also writes other code.
+/// `on_main` are the files that the formatter read as code there, so a text that turns into code is
+/// not among those. `lay_out` gives what the formatter makes of a text at a file's place in the
+/// change, and writes to none of dod's copies, where it could reach the change's own code before a
+/// check does. `is_same_code` compares the text of a file on main, by its name there, with the
+/// change's, for a formatter that also writes other code.
 pub fn read(
     sides: &Sides,
     files: &[String],
     on_main: &BTreeSet<String>,
     lay_out: impl Fn(&str, &[u8]) -> Option<Vec<u8>>,
-    is_same_code: impl Fn(&str, &str) -> bool,
+    is_same_code: impl Fn(&str, &[u8], &[u8]) -> bool,
 ) -> BTreeSet<String> {
     let Ok(main) = &sides.main else {
         return BTreeSet::new();
@@ -37,18 +37,21 @@ pub fn read(
         if !on_main.contains(old) {
             return false;
         }
-        let own = held(&sides.change.tree, name);
-        let mains = held(&main.side.tree, old);
-        let (Some(own), Some(mains)) = (own, mains) else {
+        let read = |tree: &Tree, name: &str| std::fs::read(tree.root.join(name));
+        let own = read(&sides.change.tree, name);
+        let mains = read(&main.side.tree, old);
+        let (Ok(own), Ok(mains)) = (own, mains) else {
             return false;
         };
         // Where the formatter would change main's text, the change's own settings refuse it.
-        own == mains || is_made(&own, mains, |text| lay_out(name, text)) && is_same_code(name, old)
+        own == mains
+            || is_made(&own, &mains, |text| lay_out(name, text)) && is_same_code(old, &mains, &own)
     };
     files.iter().filter(is_only_moved).cloned().collect()
 }
 
-fn is_made(own: &[u8], mut text: Vec<u8>, lay_out: impl Fn(&[u8]) -> Option<Vec<u8>>) -> bool {
+fn is_made(own: &[u8], mains: &[u8], lay_out: impl Fn(&[u8]) -> Option<Vec<u8>>) -> bool {
+    let mut text = mains.to_vec();
     for _ in 0..MOST_RUNS {
         let made = lay_out(&text);
         if is_relaid(own, made.as_deref()) {
@@ -60,13 +63,4 @@ fn is_made(own: &[u8], mut text: Vec<u8>, lay_out: impl Fn(&[u8]) -> Option<Vec<
         }
     }
     false
-}
-
-/// The text of a file, and none for a link, since what it leads to is a file of its own.
-fn held(tree: &Tree, name: &str) -> Option<Vec<u8>> {
-    let path = tree.root.join(name);
-    let is_file = path
-        .symlink_metadata()
-        .is_ok_and(|found| found.file_type().is_file());
-    is_file.then(|| std::fs::read(&path).ok()).flatten()
 }

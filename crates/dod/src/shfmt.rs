@@ -12,7 +12,7 @@ use crate::relaid;
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
 use crate::shell_tree;
-use crate::sides::{Tree, put};
+use crate::sides::put;
 use crate::toolchain::text;
 use crate::under_main::{Batch, Settings, Settles, make_way, named};
 
@@ -68,13 +68,12 @@ pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
         out.status.success().then_some(out.stdout)
     };
     // In another dialect shfmt takes `((` for two subshells, and `simplify` has it write other
-    // arithmetic.
-    let is_same_code = |name: &str, old: &str| {
-        let commands = |tree: &Tree, name: &str| {
-            shell_tree::read(&shell.tools, &tree.root, name, shell_tree::commands).ok()
-        };
-        let mains = commands(&main.side.tree, old);
-        mains.is_some() && mains == commands(&sides.change.tree, name)
+    // arithmetic. Main's settings name the dialect of its code, so they read both texts.
+    let is_same_code = |old: &str, mains: &[u8], own: &[u8]| {
+        let commands = |text| shell_tree::commands(&shell.tools, &main.side.tree.root, old, text);
+        // It leaves out the `\r` of a line end, which bash hands to the command.
+        let has_returns = mains.windows(2).any(|end| end == b"\r\n");
+        !has_returns && commands(mains).is_ok_and(|mains| commands(own) == Ok(mains))
     };
     let on_main = shell
         .tools

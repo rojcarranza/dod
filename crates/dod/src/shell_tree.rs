@@ -1,7 +1,6 @@
 //! Reads the syntax tree that shfmt gives of a script.
 
 use std::collections::HashSet;
-use std::fs::File;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -9,7 +8,7 @@ use serde_json::Value;
 
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
-use crate::toolchain::text;
+use crate::toolchain::{on_text, text};
 use crate::under_main::named;
 
 /// What `ask` finds in the tree of a script, or why there is no tree.
@@ -19,14 +18,33 @@ pub fn read<T: Send>(
     name: &str,
     ask: impl FnOnce(&Value) -> Option<T> + Send,
 ) -> Result<T, String> {
-    let script = File::open(root.join(name)).map_err(|why| why.to_string())?;
-    // It writes the tree of what it reads from its input alone. An option that names the dialect
-    // keeps `.editorconfig` from naming another.
-    let out = shell
-        .command(Tool::Shfmt, root)?
-        .args(["--to-json", "-ln=auto", "--filename", &named(name)])
-        .stdin(script)
-        .output()
+    let script = std::fs::read(root.join(name)).map_err(|why| why.to_string())?;
+    // An option that names the dialect keeps `.editorconfig` from naming another.
+    in_tree(shell, root, name, &["-ln=auto"], &script, ask)
+}
+
+/// What a text holds but for its layout and its comments, as shfmt reads it at the place of a script
+/// with the settings that count there. Two texts that share this hold the same commands to shfmt.
+pub fn commands(shell: &Shell, root: &Path, name: &str, text: &[u8]) -> Result<String, String> {
+    in_tree(shell, root, name, &[], text, |tree| {
+        let mut commands = String::new();
+        note_commands(tree, None, &mut commands);
+        Some(commands)
+    })
+}
+
+fn in_tree<T: Send>(
+    shell: &Shell,
+    root: &Path,
+    name: &str,
+    options: &[&str],
+    script: &[u8],
+    ask: impl FnOnce(&Value) -> Option<T> + Send,
+) -> Result<T, String> {
+    let mut shfmt = shell.command(Tool::Shfmt, root)?;
+    // It writes the tree of what it reads from its input alone.
+    shfmt.args(["--to-json", "--filename", &named(name)]);
+    let out = on_text(shfmt.args(options), script)
         .map_err(|why| format!("shfmt did not start: {why}"))?;
     if !out.status.success() {
         return Err(text(&out));
@@ -49,31 +67,43 @@ pub fn read<T: Send>(
     })
 }
 
-/// What a script holds but for its layout and its comments. Two scripts that share this hold the
-/// same commands.
-pub fn commands(tree: &Value) -> Option<String> {
-    let mut fields = tree.as_object()?.clone();
-    // The script's own name may differ.
-    fields.remove("Name");
-    let mut commands = String::new();
-    note_commands(&Value::Object(fields), &mut commands);
-    Some(commands)
+/// A here-document behind `<<-`, where the shell drops each tab that starts a line.
+#[derive(Clone, Copy)]
+struct Here<'a> {
+    /// Where its text starts.
+    start: Option<&'a Value>,
+    /// Whether the shell first joins a line to one that ends in `\`, whose tabs it then keeps. It
+    /// does not behind a quoted word.
+    joins: bool,
 }
 
-fn note_commands(node: &Value, commands: &mut String) {
+/// `here` is the here-document that holds this node.
+fn note_commands(node: &Value, here: Option<Here>, commands: &mut String) {
     match node {
         Value::Object(fields) => {
             let drops_tabs = fields.get("Op").is_some_and(|op| op == "<<-");
             commands.push('{');
             for (field, value) in fields {
-                // shfmt writes `$(` for a backquote.
-                if field == "Backquotes" || is_position(value) || holds_comments(value) {
+                // The older or longer ways to write the same: a backquote, `${a}`, `$[1]` and a
+                // loop in braces.
+                let is_way = ["Backquotes", "Short", "Bracket", "Braces"].contains(&&**field);
+                if is_way || is_position(value) || holds_comments(value) {
                     continue;
                 }
                 commands.push_str(field);
-                match value.get("Parts").and_then(Value::as_array) {
-                    Some(parts) if drops_tabs && field == "Hdoc" => note_here(parts, commands),
-                    _ => note_commands(value, commands),
+                match (value, here) {
+                    (Value::String(text), Some(here)) if field == "Value" => {
+                        let text = without_tabs(text, fields.get("Pos") == here.start, here.joins);
+                        note_commands(&text.into(), None, commands);
+                    }
+                    (text, _) if drops_tabs && field == "Hdoc" => {
+                        let here = Here {
+                            start: text.get("Pos"),
+                            joins: !fields.get("Word").is_some_and(is_quoted),
+                        };
+                        note_commands(text, Some(here), commands);
+                    }
+                    _ => note_commands(value, here, commands),
                 }
             }
             commands.push('}');
@@ -81,7 +111,7 @@ fn note_commands(node: &Value, commands: &mut String) {
         Value::Array(nodes) => {
             commands.push('[');
             for node in nodes {
-                note_commands(node, commands);
+                note_commands(node, here, commands);
             }
             commands.push(']');
         }
@@ -89,26 +119,33 @@ fn note_commands(node: &Value, commands: &mut String) {
     }
 }
 
-/// The text of a here-document behind `<<-`, where the shell drops each tab that starts a line. It
-/// first joins a line to one that ends in `\`, and then keeps its tabs. shfmt starts another part
-/// there.
-fn note_here(parts: &[Value], commands: &mut String) {
-    for (at, part) in parts.iter().enumerate() {
-        match part.get("Value").and_then(Value::as_str) {
-            Some(text) => {
-                let lines = text.split('\n').enumerate().map(|(line, text)| {
-                    if at > 0 && line == 0 {
-                        text
-                    } else {
-                        text.trim_start_matches('\t')
-                    }
-                });
-                let lines: Vec<&str> = lines.collect();
-                note_commands(&lines.join("\n").into(), commands);
-            }
-            None => note_commands(part, commands),
-        }
+/// Whether the word that ends a here-document is quoted, in part or as a whole.
+fn is_quoted(word: &Value) -> bool {
+    let parts = word.get("Parts").and_then(Value::as_array);
+    let is_quote = |part: &Value| match part["Type"].as_str() {
+        Some("SglQuoted" | "DblQuoted") => true,
+        _ => part["Value"]
+            .as_str()
+            .is_some_and(|text| text.contains('\\')),
+    };
+    parts.is_some_and(|parts| parts.iter().any(is_quote))
+}
+
+/// The text with no tab at the start of a line. A pair of `\` stands for one and joins nothing.
+fn without_tabs(text: &str, starts_line: bool, joins: bool) -> String {
+    let mut kept = String::new();
+    let mut is_start = starts_line;
+    for line in text.split_inclusive('\n') {
+        kept.push_str(if is_start {
+            line.trim_start_matches('\t')
+        } else {
+            line
+        });
+        let line = line.trim_end_matches('\n');
+        let backslashes = line.len() - line.trim_end_matches('\\').len();
+        is_start = !(joins && backslashes % 2 == 1);
     }
+    kept
 }
 
 fn is_position(value: &Value) -> bool {

@@ -207,9 +207,9 @@ fn mains_fix(tool: &str, fix: Fix) -> Fix {
     Fix {
         saw: format!("under main's settings, {}", fix.saw),
         cause: format!(
-            "the change sets {tool} otherwise than main, and a file with lines of its own has to \
-             pass under both. Only a change that does nothing else in a file moves it to another \
-             layout"
+            "the change sets {tool} otherwise than main, and a file has to pass under both. Only \
+             one that holds main's code and nothing else moves to another layout, and not where \
+             {tool} wrote other code than it read"
         ),
         write: format!("put main's {tool} settings back, then {}", fix.write),
     }

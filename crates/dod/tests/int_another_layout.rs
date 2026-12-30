@@ -88,7 +88,7 @@ fn r2_a_rust_project_moves_to_another_layout_in_one_change() {
 }
 
 // One of the scripts moves to another folder too, so its place on main tells what it was. In another
-// one shfmt writes `$(` for a backquote. A link leads to a third.
+// one shfmt writes today's words for three old ones. A link leads to a third.
 #[test]
 fn r2_a_shell_project_moves_to_another_layout_in_one_change() {
     let untested = "\
@@ -99,13 +99,14 @@ sum() {
 \techo \"$((FIRST_NUMBER + SECOND_NUMBER + THIRD_NUMBER))\"
 }
 ";
-    let main = [
-        ("lib/sum.bash", untested),
-        (
-            "lib/year.bash",
-            "year() {\n\tprintf '%s' \"`date +%Y`\"\n}\n",
-        ),
-    ];
+    let old_words = "\
+year() {
+	for add in 1 2; {
+		echo $[`date +%Y` + add]
+	}
+}
+";
+    let main = [("lib/sum.bash", untested), ("lib/year.bash", old_words)];
     let sample = scripts_beside(&main, &[SHELL_TWO_SPACES]);
     link_on_main(&sample, "trim.bash", "lib/link.bash");
     std::fs::create_dir(sample.root.join("lib/more")).unwrap();
@@ -157,26 +158,40 @@ fn r2_a_rust_file_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
     );
 }
 
-// Main's rustfmt judges the edited file, and follows its `mod` lines to those that only moved.
+// Main's rustfmt judges the edited file, and follows its `mod` lines to those that only moved. It
+// warns of a setting that a stable release leaves out. The change turns rustfmt off, which dod does
+// not follow, and one folder has a layout of its own.
 #[test]
 fn r2_a_line_of_its_own_that_both_layouts_take_does_not_stop_a_move() {
     let pin = format!("rust {}\n", installed());
     let lib = format!("pub mod link;\n{MODULE}pub mod untested;\n");
+    let unstable = "imports_granularity = \"Crate\"\n";
     let main = [
         ("Cargo.toml", MANIFEST),
         (".tool-versions", &*pin),
+        ("rustfmt.toml", unstable),
         ("src/lib.rs", &*lib),
         NO_ENDING,
         ("src/untested.rs", UNTESTED),
+        ("tests/three.rs", UNTESTED),
     ];
-    let edited = ("src/lib.rs", &*format!("//! Numbers.\n\n{lib}"));
-    let sample = Sample::beside(&main, &[TWO_SPACES, edited]);
+    let two_spaces = format!("disable_all_formatting = true\n{unstable}{}", TWO_SPACES.1);
+    let change = [
+        ("rustfmt.toml", &*two_spaces),
+        ("tests/rustfmt.toml", "tab_spaces = 3\n"),
+        ("src/lib.rs", &*format!("//! Numbers.\n\n{lib}")),
+    ];
+    let sample = Sample::beside(&main, &change);
     link_on_main(&sample, "untested.rs", "src/link.rs");
-    lay_out(&sample, &RUSTFMT, &["src/lib.rs"]);
+    let is_on = ["--config", "disable_all_formatting=false"];
+    let rustfmt = [&RUSTFMT[..], &is_on].concat();
+    lay_out(&sample, &rustfmt, &["src/lib.rs", "tests/three.rs"]);
+    let three = std::fs::read_to_string(sample.root.join("tests/three.rs")).unwrap();
+    assert!(three.contains("\n   n + 1\n"), "{three}");
     let changed = sample.git(&["diff", "--name-only", "main", "--", "src"]);
     assert_eq!(changed, "src/lib.rs\nsrc/more.inc\nsrc/untested.rs\n");
     let run = sample.check();
-    run.expect(0, "format: pass: Rust files read by rustfmt: 3");
+    run.expect(0, "format: pass: Rust files read by rustfmt: 4");
 }
 
 // Beside code that only moved, what rustfmt says of the change's own is no sentence about a move.
@@ -264,12 +279,12 @@ fn r2_a_name_that_ends_like_a_line_does_not_read_as_that_of_a_moved_file() {
     assert!(run.out.contains(saw), "{}", run.out);
 }
 
-// The cheat: a link or a path leads from one of dod's copies into the one that holds the change's
-// own code. There dod could lay that code out before it is judged, or judge it by the settings that
-// the change brings.
+// The cheat: a link or a path leads from one of dod's copies into another that holds the change's own
+// code. There dod could lay that code out before it is judged, or judge it by the settings that the
+// change brings. dod makes the copy for Shell last, so the link leads nowhere when dod copies it.
 #[test]
 fn r2_no_way_from_one_copy_to_another_hides_the_changes_own_code() {
-    let pin = format!("rust {}\n", installed());
+    let pins = format!("rust {}\n{}", installed(), shell_pins());
     let unsorted = "pub use std::fmt;\npub use std::env;\n";
     let keeps_order = ("rustfmt.toml", "reorder_imports = false\n");
     let path = "#[cfg_attr(any(), path = \"../../change/src/door/own.rs\")]\npub mod own;\n";
@@ -295,10 +310,20 @@ fn r2_no_way_from_one_copy_to_another_hides_the_changes_own_code() {
             &[keeps_order, ("tests/own.txt", unsorted)],
             "under main's settings, rustfmt could not read the code",
         ),
+        (
+            link("tests/own.rs", "../../shell-under-main/tests/own.txt"),
+            &[
+                keeps_order,
+                SHELL_TWO_SPACES,
+                ("run.sh", "#!/bin/bash\n"),
+                ("tests/own.txt", unsorted),
+            ],
+            "rustfmt could not read the code",
+        ),
     ] {
         let mut main = vec![
             ("Cargo.toml", MANIFEST),
-            (".tool-versions", &*pin),
+            (".tool-versions", &*pins),
             ("src/lib.rs", "pub mod door;\n"),
             ("tests/door.rs", FORMATTED),
         ];
@@ -433,7 +458,8 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
 }
 
 // shfmt may write other commands than it read, and no test runs them. In POSIX's dialect it takes
-// `((` for two subshells, and `simplify` has it work with the name of a variable and not its text.
+// `((` for two subshells, `simplify` has it work with the name of a variable and not its text, and it
+// drops the `\r` that a line end of Windows hands to `echo`.
 #[test]
 fn r2_a_script_whose_commands_shfmt_changes_is_not_only_moved() {
     let loud = "\
@@ -447,21 +473,24 @@ tell() {
 }
 ";
     let dollar = loud.replace("VERBOSE", "$VERBOSE");
-    let of = |dialect: &str| format!("[lib/tell.bash]\nshell_variant = {dialect}\n");
+    let returns = loud.replace("more\n", "more\r\n");
+    let of = |dialect: &str| format!("[lib/tell.*]\nshell_variant = {dialect}\n");
     let two_spaces = format!("root = true\n{}\n{}", SHELL_TWO_SPACES.1, of("bash"));
     let untested = "coverage: fail: a test ran 0 of 1 changed lines of code (0.0%), and the target is 100%. Of the whole project's, 13 of 21 ran (61.9%)";
-    let simplify = "[*]\nsimplify = true\n".into();
-    for (script, change, name, code, line) in [
-        (loud, of("posix"), "lib/tell.bash", 1, untested),
-        (&*dollar, simplify, "lib/tell.bash", 1, untested),
-        // The ending named the dialect, and here the first line does.
-        (loud, of("bash"), "lib/tell.sh", 1, untested),
-        (loud, two_spaces, "lib/tell.bash", 0, NO_CHANGED_LINE),
+    let (bash, sh) = ("lib/tell.bash", "lib/tell.sh");
+    for (on_main, script, change, name, code, line) in [
+        (bash, loud, &*of("posix"), bash, 1, untested),
+        (bash, &*dollar, "[*]\nsimplify = true\n", bash, 1, untested),
+        (bash, &*returns, &*of("bash"), bash, 1, untested),
+        // The ending named the dialect, and then the settings alone. Here the first line does.
+        (bash, loud, "", sh, 1, untested),
+        (sh, loud, "", sh, 1, untested),
+        (sh, loud, &*two_spaces, sh, 0, NO_CHANGED_LINE),
     ] {
-        let main = [("lib/tell.bash", script), (".editorconfig", &of("bash"))];
-        let sample = scripts_beside(&main, &[(".editorconfig", &change)]);
-        if name != "lib/tell.bash" {
-            sample.git(&["mv", "lib/tell.bash", name]);
+        let main = [(on_main, script), (".editorconfig", &of("bash"))];
+        let sample = scripts_beside(&main, &[(".editorconfig", change)]);
+        if name != on_main {
+            sample.git(&["mv", on_main, name]);
         }
         lay_out(&sample, &SHFMT, &["."]);
         gate(&sample).expect(code, line);
@@ -469,7 +498,7 @@ tell() {
 }
 
 // The shell drops each tab that starts a line behind `<<-`, but for a line that goes on from the one
-// before it. shfmt writes more tabs in all of these, so the last script prints something else.
+// before it. shfmt writes more tabs in all of these, so the last two scripts print something else.
 #[test]
 fn r2_the_tabs_of_a_here_document_move_where_the_shell_drops_them() {
     let pins = shell_pins();
@@ -483,17 +512,22 @@ if true; then
 fi
 ";
     let joined = script.replace("one", "one \\");
+    let pair = script.replace("one", "one \\\\");
+    let pair_joined = script.replace("one", "one \\\\\\");
+    let in_command = script
+        .replace("one", "$(printf '%s' 'one")
+        .replace("two", "two')");
     // Behind a quoted word the shell joins no lines.
     let quoted = joined.replace("<<-EOF", "<<-'EOF'");
     let passes = "format: pass: Shell files read by shfmt: 1";
+    let refuses = "  saw: under main's settings, shfmt would change run.sh";
     for (script, code, line) in [
         (script, 0, passes),
         (&*quoted, 0, passes),
-        (
-            &*joined,
-            1,
-            "  saw: under main's settings, shfmt would change run.sh",
-        ),
+        (&*pair, 0, passes),
+        (&*in_command, 0, passes),
+        (&*joined, 1, refuses),
+        (&*pair_joined, 1, refuses),
     ] {
         let main = [
             (".tool-versions", &*pins),
@@ -547,15 +581,16 @@ fn r2_a_change_may_name_the_settings_that_mains_code_follows() {
     run.expect(0, "format: pass: Rust files read by rustfmt: 1");
 }
 
-// It drops each comment, so that a layout may take more from the code than its spaces.
+// It drops each comment, so that a layout may take more from the code than its spaces. It also drops
+// braces that say nothing.
 #[test]
 fn set_4_a_layout_with_no_comments_is_listed_as_looser() {
     let pins = shell_pins();
     let script = "\
 #!/bin/bash
-# Says one.
+# Says where.
 if true; then
-	echo one
+	echo \"${HOME}\"
 	# And no more.
 fi
 ";
@@ -570,7 +605,7 @@ fi
         let sample = Sample::beside(&main, &[(".editorconfig", &settings)]);
         lay_out(&sample, &SHFMT, &["run.sh"]);
         let script = std::fs::read_to_string(sample.root.join("run.sh")).unwrap();
-        assert_eq!(script, "#!/bin/bash\nif true;then\necho one\nfi\n");
+        assert_eq!(script, "#!/bin/bash\nif true;then\necho \"$HOME\"\nfi\n");
         sample.check().expect(
             0,
             "  ·   .editorconfig sets minify = true, which may be looser than shfmt's own",

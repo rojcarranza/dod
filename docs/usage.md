@@ -449,7 +449,7 @@ Each file that is exactly what the formatter makes of main's copy answers to the
 None of its lines counts as changed, so old code that no test runs does not stop the move.
 
 - A file with an edit of your own has to pass under main's settings too, and so does a new one. Bring those in a change of their own, before or after.
-- Set another Shell dialect, as `shell_variant` does, or `simplify` in a change of its own. shfmt then writes other commands in some scripts, and those lines count as changed.
+- Set another Shell dialect, as `shell_variant` does, or `simplify` or `minify` in a change of its own. shfmt then writes other commands in some scripts, and such a script answers to main's settings and to Coverage like one with an edit. So does one that had the line ends of Windows.
 - Split a function first when the new layout takes it over 100 lines, and a file when it takes it over 1,000.
 - Mend older findings of clippy and shellcheck first. One on a line that now breaks elsewhere can read as new.
 - When main's code already follows the settings and no file names them, the change that adds the file passes too.

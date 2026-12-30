@@ -2,22 +2,20 @@
 //! includes is judged too, which `cargo fmt` would pass over.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::Path;
-use std::process::{Output, Stdio};
+use std::process::Output;
 
-use dod_core::{File, Language, Pin, ToolRun, mains_format};
+use dod_core::{Language, Pin, ToolRun, mains_format};
 
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
-use crate::included::Included;
 use crate::languages;
 use crate::pins;
 use crate::relaid;
 use crate::settings::RUSTFMT;
 use crate::sides::Tree;
 use crate::toml_text::table;
-use crate::toolchain::{Toolchain, text};
+use crate::toolchain::{Toolchain, on_text, text};
 
 /// The project's own rustfmt.toml may turn every file off, and a check that read nothing would pass.
 const ALL: &str = "disable_all_formatting=false";
@@ -58,55 +56,42 @@ pub fn relaid(rust: &Code<Toolchain>) -> BTreeSet<String> {
     let Ok(main) = &rust.sides.main else {
         return BTreeSet::new();
     };
-    let main = &main.side.tree;
-    let on_main = code(main, &languages::read(&main.root, &main.tracked));
-    let on_main = on_main.into_iter().collect();
+    let on_main = code(&rust.tools, &main.side.tree);
     let change = &rust.sides.change.tree;
-    let files = code(change, rust.tracked);
     let lay_out = |name: &str, text: &[u8]| laid_out(&rust.tools, change, name, text);
-    relaid::read(rust.sides, &files, &on_main, lay_out, |_, _| true)
+    relaid::read(rust.sides, &change.tracked, &on_main, lay_out, |_, _, _| {
+        true
+    })
 }
 
-/// The files that rustfmt reads as code. It follows a `mod` line to a file of any name, so one that
-/// the code takes in counts too, where dod knows which one that is. Such a line gives the whole
-/// name, and dod compares the last part alone.
-fn code(tree: &Tree, tracked: &[File]) -> Vec<String> {
-    // macOS finds a file by its name in any capitals.
-    let last = |file: &File| {
-        let name = file.path.rsplit('/').next().unwrap_or(&file.path);
-        name.to_lowercase()
-    };
-    let mut named: BTreeMap<String, usize> = BTreeMap::new();
-    for file in tracked {
-        *named.entry(last(file)).or_default() += 1;
+/// The files that rustfmt reads as code. It follows a `mod` line to a file of any name, and says
+/// which ones it takes in.
+fn code(toolchain: &Toolchain, tree: &Tree) -> BTreeSet<String> {
+    let tracked = languages::read(&tree.root, &tree.tracked);
+    let rust = tracked.iter().filter(|file| Language::Rust.holds(file));
+    let rust: Vec<String> = rust.map(|file| file.path.clone()).collect();
+    let mut code: BTreeSet<String> = rust.iter().cloned().collect();
+    for (edition, files) in by_edition(&tree.root, &rust).unwrap_or_default() {
+        let Ok(out) = run(toolchain, &tree.root, &edition, &files, &["-v"]) else {
+            continue;
+        };
+        let said = String::from_utf8_lossy(&out.stdout);
+        let read = said
+            .lines()
+            .filter_map(|line| line.strip_prefix("Formatting "));
+        code.extend(read.filter_map(|path| tree.real_name(Path::new(path))));
     }
-    let included = Included::in_tree(tree, tracked);
-    let is_taken = |file: &File| {
-        named.get(&last(file)) == Some(&1)
-            && included.how(&file.path).is_some_and(|how| how.is_certain)
-    };
-    let code = tracked
-        .iter()
-        .filter(|file| Language::Rust.holds(file) || is_taken(file));
-    code.map(|file| file.path.clone()).collect()
+    code
 }
 
 /// What rustfmt makes of a text at the place of a file, and none where it cannot read the text. From
 /// its input alone it follows no `mod` line. It takes the settings of the folder that it runs in.
 fn laid_out(toolchain: &Toolchain, tree: &Tree, name: &str, given: &[u8]) -> Option<Vec<u8>> {
     let edition = edition(&tree.root, Path::new(name)).ok()?;
-    let mut rustfmt = toolchain
-        .command(tree.root.join(name).parent()?, "rustfmt")
-        .args(["--quiet", "--edition", &edition, "--config", ALL])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    // It writes nothing before it has read all, so neither of the two waits for the other.
-    let all_given = rustfmt.stdin.take()?.write_all(given).is_ok();
-    let out = rustfmt.wait_with_output().ok()?;
-    (all_given && out.status.success()).then_some(out.stdout)
+    let mut rustfmt = toolchain.command(tree.root.join(name).parent()?, "rustfmt");
+    rustfmt.args(["--quiet", "--edition", &edition, "--config", ALL]);
+    let out = on_text(&mut rustfmt, given).ok()?;
+    out.status.success().then_some(out.stdout)
 }
 
 /// The files that share an edition, as rustfmt takes them.

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, symlink};
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -300,9 +300,8 @@ fn copy(from: &Path, to: &mut Tree) -> Result<(), String> {
 /// file written through one would land there.
 fn keep_inside(tree: &mut Tree) -> Result<(), String> {
     let leads_out = |name: &String| {
-        let path = tree.root.join(name);
-        let leads = path.canonicalize();
-        path.is_symlink() && leads.is_ok_and(|leads| !leads.starts_with(&tree.root))
+        let leads = leads_to(&tree.root.join(name));
+        leads.is_some_and(|leads| !leads.starts_with(&tree.root))
     };
     let (out, inside): (Vec<String>, _) = tree.tracked.iter().cloned().partition(leads_out);
     tree.tracked = inside;
@@ -310,6 +309,21 @@ fn keep_inside(tree: &mut Tree) -> Result<(), String> {
         std::fs::remove_file(tree.root.join(&name)).map_err(|why| format!("{name}: {why}"))?;
     }
     Ok(())
+}
+
+/// Where a link leads, whether something is there or not: another copy may be made later.
+fn leads_to(path: &Path) -> Option<PathBuf> {
+    let link = std::fs::read_link(path).ok()?;
+    let mut place = path.parent()?.canonicalize().ok()?;
+    for part in link.components() {
+        if part == Component::ParentDir {
+            place.pop();
+        } else {
+            place.push(part);
+        }
+        place = place.canonicalize().unwrap_or(place);
+    }
+    Some(place)
 }
 
 /// Writes one file of a copy. A link is replaced and never followed, and a folder that is a link
