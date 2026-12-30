@@ -17,29 +17,29 @@ use steady::without_times;
 use tested::{INTEGRATION, pins, tested};
 
 /// A project of documents alone needs one tool, so its whole report can be typed by hand.
-/// `{commit}`, `{main}`, `{system}` and `{betterleaks}` differ between runs and computers.
+/// `{commit}`, `{main}`, `{system}`, `{betterleaks}` and `{dod}` differ between runs, computers and releases.
 const DOCUMENTS_ONLY: &str = "\
 rule file: pass: both markers of the standard's block stand in order in AGENTS.md
-  dod 0.0.0 read 1 file
+  dod {dod} read 1 file
 proven merge: pass: the checked-out commit holds main's newest commit on GitHub, {main}, and a merge there \
 needs the check plan-first
-  dod 0.0.0 read 4 answers from GitHub
+  dod {dod} read 4 answers from GitHub
 format: does not apply: no Rust or Shell file is tracked
 lint: does not apply: no Rust or Shell file is tracked
 types: does not apply: no Rust file is tracked
 files: pass: tracked files read by dod: 4
-  dod 0.0.0 read 4 files
+  dod {dod} read 4 files
 secrets: pass: tracked files given to betterleaks: 4, and commits: 1
   betterleaks {betterleaks} read 4 files
 release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change
 honest tests: does not apply: no code is tracked
 fixes bring tests: does not apply: the change edits no code
 exceptions: pass: silenced checks: 0
-  dod 0.0.0 read 0 files
+  dod {dod} read 0 files
 tests run: does not apply: no code is tracked
 coverage: does not apply: the change adds no line of code in Rust or Shell
 what was asked for: fail: tests that issue #1 names and that no layer ran: doubles_two
-  dod 0.0.0 read 1 answer from GitHub
+  dod {dod} read 1 answer from GitHub
 
 not checked yet, and no part of the verdict: 4 rules
   documents, dependencies, workflow files, agent guard
@@ -55,7 +55,7 @@ rules for agents, not checked:
 what a pass leaves out: https://github.com/rojcarranza/dod/blob/main/docs/pass-leaves-out.md
 text of issue #1, by its SHA-256: d7040332ef12561f0d98ea196c68e39bd09cfca9b6cf9086d834f6028a11fc20
 newest release of dod: none yet
-dod 0.0.0 on {system}, commit {commit}, main {main}
+dod {dod} on {system}, commit {commit}, main {main}
 
 what was asked for  1 to fix
 1 of 1  doubles_two
@@ -95,6 +95,7 @@ fn r9_a_project_of_documents_alone_is_judged_on_what_applies() {
     let main = sample.git(&["rev-parse", "main"]);
     let system = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     let expected = DOCUMENTS_ONLY
+        .replace("{dod}", env!("CARGO_PKG_VERSION"))
         .replace("{system}", &system)
         .replace("{short commit}", &commit[..7])
         .replace("{short main}", &main[..7])

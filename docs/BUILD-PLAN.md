@@ -52,7 +52,7 @@ A Check is run from the root of the repository.
 | [x] | 22 | dod passes its own gate | 19, 20, 39, 40 | R10, R11 | `cargo run -p dod -- check`, `proofs` | independent | dod's repository holds the block and all six layers, its gate passes the 14 rules on both systems, GitHub requires it and has refused a planted fault, cc-safety-net guards agents, and a dated reading of the other four rules finds each met |
 | [x] | 23 | Attack dod before its first release | 22 | none | `cargo nextest run --workspace` | independent | Each rule has its cheat sample, every command and option still refuses a failing sample, agents on another model have tried to pass a faulty change, the record of wrong passes and the page on what a pass leaves out are current, and the count of planted faults caught is written |
 | [x] | 24 | The release workflow, and the last release's second verdict | 23 | R10, R12 | `proofs`, and the release workflow's dry run on the pull request | independent | The dry run gives the binaries, checksums and skill, the workflow a project copies installs the newest release, and a job judges each change to dod with the last release and the new build, saying so where there is no release yet |
-| [ ] | 25 | The first release | 24 | none | `mise install` of the tag in an empty project | normal | The tag is published, mise installs it, the reports of two macOS and two Linux computers differ only in times, system and logs, a change to dod shows both verdicts, and the record of all this is in dod's documents |
+| [ ] | 25 | The first release | 24, 80 | none | `mise install` of the tag in an empty project | normal | The tag is published, mise installs it, the reports of two macOS and two Linux computers differ only in times, system and logs, a change to dod shows both verdicts, and the record of all this is in dod's documents |
 | [ ] | 26 | The roj pilot begins | 25 | none | `dod check` in a clone of roj | normal | roj has its six layers, its gate runs dod, GitHub requires it and has refused a planted fault, and dod holds the record where each verdict is reviewed |
 | [x] | 27 | The names scan answers no fork, removed by piece 28 | 21 | none | none | independent | Nothing: the owner dropped the scan ([decision 0007](decisions/0007-drop-the-scan-for-the-owners-names.md)) |
 | [x] | 28 | Drop the scan for the owner's names | 27 | none | `cargo nextest run --workspace --locked`, and `git grep DOD_NAMES -- . ':!docs'` finds nothing | normal | No workflow, script or sample of the scan is left, and the requirements, design and README no longer ask for it |
@@ -106,6 +106,7 @@ A Check is run from the root of the repository.
 | [x] | 76 | Files counts a long Shell file under any name that a script reads it by | 6, 53, 73 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 41 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `.`, `source` or `load` of bats reads it, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file. The record has a row for each other rule that passes over such a file |
 | [x] | 77 | A Mac of the owner judges a change to dod before its merge | 22, 24, 74 | R10, R11 | `cargo nextest run -p dod --test int_mac_check --test int_two_judges`, `e2e join`, `proofs`, and dod's own pull request | independent | `scripts/mac-check.sh` runs the gate on a commit of dod's own that holds main's newest one, with a home of its own, four tests at once and four jobs in each build, and sends the result files as a branch, never one that names the computer, the account or a home folder. The gate waits up to five hours for it, refuses a missing, a failed and an old one, and passes a good one. A fork's change gets GitHub's Mac. GitHub's Mac runs every test on main, a release waits for it, and a job that runs no code of dod deletes the results that are done with |
 | [x] | 79 | dod drops its workaround for the install of bats | 55, 72 | none | `cargo nextest run -p dod --bins pins` | normal | The gate, the run on main and the Mac check install their tools with mise 2026.12.22, `mise.toml` holds no `url_replacements` rule for bats and the usage guide names that release. With the first two requests to github.com lost, mise installs bats at its pinned checksum |
+| [x] | 80 | dod's own files name its first release | 24 | none | `dod release v0.1.0`, `e2e host`, `e2e join`, `e2e report`, `proofs`, and the release workflow's dry run on the pull request | normal | `Cargo.toml` gives the version 0.1.0, the changelog has its entry, and the notes say how to install dod and how to go back. The dry run makes every file of the release and accepts it as `v0.1.0`, and publishes nothing. No test of dod depends on the version that dod has |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -202,6 +203,7 @@ flowchart TB
   p16 --> p74[74 Readable comment]
   p24 --> p74
   p74 --> p77[77 The owner's Mac]
+  p24 --> p80[80 Release files] --> p25
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -259,7 +261,7 @@ flowchart TB
 | MRG-3 | 13, 36 |
 | MRG-4, MRG-5 | 35 |
 | MRG-6 | 36 |
-| REL-1 | 15, 24, 53, 63, 67 |
+| REL-1 | 15, 24, 53, 63, 67, 80 |
 | RPT-1, RPT-8 | 3, 38, then each rule's piece, finished at 18 |
 | RPT-4 | 3, 15 |
 | RPT-6 | 3 |
