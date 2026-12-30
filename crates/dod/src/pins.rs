@@ -592,6 +592,8 @@ mod tests {
     const OWN: &str = include_str!("../../../mise.toml");
     const GUIDE: &str = include_str!("../../../docs/usage.md");
     const GATE: &str = include_str!("../../../.github/workflows/gate.yml");
+    const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
+    const MAC_CHECK: &str = include_str!("../../../scripts/mac-check.sh");
     /// Every tool that mise installs. rustup installs Rust.
     const FROM_MISE: [&Pinned; 9] = [
         &SHFMT,
@@ -678,7 +680,7 @@ mod tests {
         );
     }
 
-    // Issue #137: an older mise can fail the install of bats, and dod's own gate installs bats.
+    // Issue #137: an older mise can fail the install of bats, and dod's own gate and Mac check install bats.
     #[test]
     fn the_gate_installs_with_the_mise_that_the_guide_asks_for() {
         let release = |text: &str, before: &str| -> Vec<u32> {
@@ -690,10 +692,20 @@ mod tests {
                 .collect()
         };
         let asked = release(GUIDE, "keeps a `mise.lock` needs mise ");
-        let (_, step) = GATE
-            .split_once("jdx/mise-action@")
-            .expect("no step for mise");
-        let installed = release(step, "version: ");
-        assert!(installed >= asked, "{installed:?} is older than {asked:?}");
+        let step = |workflow: &'static str| {
+            let step = workflow.split_once("jdx/mise-action@");
+            step.expect("no step for mise").1
+        };
+        let installs = [
+            ("gate.yml", release(step(GATE), "version: ")),
+            ("main.yml", release(step(MAIN), "version: ")),
+            ("mac-check.sh", release(MAC_CHECK, "\nmise=")),
+        ];
+        for (file, installed) in installs {
+            assert!(
+                installed >= asked,
+                "{file}: {installed:?} is older than {asked:?}"
+            );
+        }
     }
 }
