@@ -89,6 +89,7 @@ mod shell_tree;
 mod shellcheck;
 mod shfmt;
 mod sides;
+mod sourced;
 mod sources;
 mod standard;
 mod systems;
@@ -606,7 +607,7 @@ fn judged(
             proven.listed.extend(workflows::listed(project, &contents)?);
         }
         progress::on(limits::RULE.0, limits::RULE.1);
-        checks.push(limits::check(project, &contents)?);
+        checks.push(limits::check(project, &contents, shell)?);
         progress::on(secrets::RULE.0, secrets::RULE.1);
         let (secrets, seen) = secrets::check(project, &contents, files)?;
         checks.push(secrets);

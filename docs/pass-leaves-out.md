@@ -82,7 +82,7 @@ It shows them after the change is on main, and refuses nothing then.
 
 - A language dod cannot judge is named in the report with its share of the code. The verdict can still read done, for the languages checked.
 - Files and secrets are checked whatever the language.
-- A language dod does not know by its extension or its `#!` line is not counted at all, and its files may have any length. That covers a file of Shell code with neither, which other scripts read.
+- A language dod does not know by its extension or its `#!` line is not counted at all, and its files may have any length. Of a file of Shell code with neither, which other scripts read, dod counts the lines and judges nothing else that it asks of Shell.
 - A submodule's files are not read.
 
 ## What a covered line does not prove
@@ -100,6 +100,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Rule file | A setup or single-file command that does not work, since dod only looks for its line |
 | Rule file | A path that is gone, where it stands in plain text or in fenced code with no line number. It is not listed |
 | Format | Code in a file that `include!` reads and whose name does not end in `.rs` |
+| Format, lint, honest tests, coverage | What stands in a file of Shell code that a script reads, as in `. ./lib.txt`, where neither its name nor its first line says that it is Shell: a layout that shfmt would change, a finding of shellcheck, a function over 100 lines, a skip with no reason and lines that no test ran. None is listed. shellcheck does report the line that reads the file, unless `# shellcheck source=/dev/null` stands above it |
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
 | Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
 | Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
@@ -143,6 +144,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Files | A new build of a built file that main has. It is listed |
 | Files | A Rust file over 1,000 lines whose name ends in something else, where dod does not see what takes it in: a procedural macro, a macro of another crate or a build script does so, or a macro of the project is handed the word `include`. dod counts one that a `path` or `include!` names, or that a link named like code leads to ([samples](../crates/dod/tests/int_unread_faults.rs): `files_refuse_a_long_file_whatever_way_rust_takes_it_in`, `files_refuse_a_long_code_file_behind_a_link`) |
 | Files | A long list of plain values or of comments, where `include!` gets its name from a macro's caller or from the build. It could be data that no code takes in, so it is not listed |
+| Files | A file of Shell code over 1,000 lines where neither its name nor its first line says that it is Shell, and dod does not see what reads it: a script starts it, as in `bash lib.txt`, only a run tells its name, as in `. "$1"`, the command that reads it stands in a text for `eval` or `bash -c`, or no Shell file reads it but a workflow does. dod counts one that `.`, `source` or `load` of bats names, also over a link ([samples](../crates/dod/tests/int_unread_faults.rs): `files_refuse_a_long_file_whatever_way_a_script_reads_it`, `files_refuse_a_long_file_that_a_script_reads_over_a_link`) |
+| Files | A long list of plain commands or values that a script reads, where dod knows a part of the file's name alone, as in `. "./parts/$1.conf"`, or where another file stands at the path that dod follows. It could be data that no script reads, so it is not listed |
 | Files | A built file that one commit of the change adds and a later one takes out |
 | Files | A long or built file that is staged, where the working copy has another content |
 | Files | A program inside an archive such as a `.zip`, or written out as text |

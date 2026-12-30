@@ -130,7 +130,7 @@ impl<'f> Project<'f> {
 }
 
 /// A path from the project's root. `None` where it leads out of the project.
-fn joined(folder: &str, path: &str) -> Option<String> {
+pub fn joined(folder: &str, path: &str) -> Option<String> {
     let mut parts: Vec<&str> = Vec::new();
     if path.starts_with('/') {
         return None;

@@ -14,10 +14,15 @@ const RETRIES: &str = "BATS_TEST_RETRIES";
 /// Whether a script may hold something that `read` looks for, so that shfmt need not read the ones
 /// that do not.
 pub fn may_hold(text: &str) -> bool {
-    ["load", "shellcheck", "skip", "sleep", "source", RETRIES]
-        .iter()
-        .any(|word| text.contains(word))
-        || text.split_whitespace().any(|word| word == ".")
+    let words = ["shellcheck", "skip", "sleep", RETRIES];
+    words.iter().any(|word| text.contains(word)) || may_read(text)
+}
+
+/// Whether a script may read another file as Shell.
+pub fn may_read(text: &str) -> bool {
+    // As in `'.' ./lib.sh` or `{ :;. ./lib.sh; }`.
+    let is_dot = |word: &str| word.trim_matches(|c| "'\"\\`;&|(){}!".contains(c)) == ".";
+    text.contains("load") || text.contains("source") || text.split_whitespace().any(is_dot)
 }
 
 /// `is_bats` tells a file of tests from another script.
@@ -517,7 +522,7 @@ fn expects_code(words: &[Option<String>]) -> bool {
 }
 
 /// The text of a word that holds no variable and no command.
-fn literal(word: &Value) -> Option<String> {
+pub fn literal(word: &Value) -> Option<String> {
     let mut text = String::new();
     for part in word["Parts"].as_array()? {
         match part["Type"].as_str()? {
