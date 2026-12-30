@@ -82,6 +82,7 @@ A Check is run from the root of the repository.
 | [x] | 52 | dod sees which shell a script is for, and a script of tests that no longer runs | 5, 10, 23 | R9, R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 2 and 6 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck shell=` that names another shell than the `#!` line is a silenced check, and one that names the same shell is none. Bash behind an option of `env` that takes a value is formatted and linted. A property or fuzz script that main ran and the change does not, since it lost its `#!` line or moved, is listed |
 | [x] | 53 | dod sees a fault that its tool never read: in a documentation example, behind a link, in a text named like an archive, and under a changelog's title | 4, 6, 15, 23 | R1, R5 | `cargo nextest run -p dod --test int_unread_faults`, `e2e files`, `e2e release`, `proofs` | normal | Rows 8 to 11 and 28 of the [record of wrong passes](wrong-passes.md) each name a sample. A documentation example that does not compile refuses, and none is run. A link with the name of a code file counts the lines of the file it leads to. A script that Zsh compiled is a built file. A token in a text file refuses whatever archive the file is named like. A changelog whose title alone names the new version refuses, and an entry with smaller headings of its own passes |
 | [x] | 55 | The pinned tools install when github.com loses a request | 46 | none | `cargo nextest run -p dod --bins pins` | normal | With the first two requests to github.com lost, mise installs bats at its pinned checksum. A test fails when `mise.lock` names a source archive whose second address leads to another file |
+| [x] | 56 | dod sees a script that turns shellcheck's analysis off | 5, 23, 52 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Rows 33 and 37 of the [record of wrong passes](wrong-passes.md) each name a sample. A `# shellcheck extended-analysis=` that turns the analysis off or limits it is a silenced check, and one that leaves it on is none. dod reads the keys of a directive as shellcheck does, so a quote hides none of them |
 | [x] | 57 | The rule file's check lists what it missed, and two sound texts are no longer refused | 7, 14, 23 | none | `e2e block`, `e2e asked` | normal | Five lines of the [record of the attack](trials/attack.md) each name a sample. A second rule file in the folders of Cline and Windsurf, a command that stands only in an HTML comment and a gone path with a line number are listed. A sound block after a byte order mark is accepted, and so is a full stop after `Test: <name>` |
 | [x] | 58 | Coverage counts the lines of a build script, of Rust behind a link and at the end of a `$(...)` whatever hides them | 51 | R3, R4 | `cargo nextest run -p dod --test int_hidden_lines`, `e2e coverage`, `e2e shell_coverage`, `proofs` | normal | Rows 30 to 32 of the [record of wrong passes](wrong-passes.md) each name a sample. A build script that the manifest names by another ending, Rust for Windows behind a link to such a file, and a command over several lines at the end of a `$(...)` of more than one count as untested where no test ran them. Code behind a link that a test ran, and an ordinary `$(first || true)` over several lines, are not refused |
 | [x] | 60 | A file that differs only in its line endings is no edit | 23 | R3, R4, R5 | `cargo nextest run -p dod --test int_line_endings`, `e2e coverage`, `e2e lint`, `e2e files`, `e2e exceptions`, `proofs`, and a run in WSL on a Windows test computer | independent | A clone made with `core.autocrlf=true` and read by Linux Git counts no edited file where nothing changed, a real edit in such a file counts whole, no setting of the clone loosens a verdict, and `docs/usage.md` says how to use dod in WSL on a checkout on the Windows drive |
@@ -175,6 +176,9 @@ flowchart TB
   p15 --> p53
   p23 --> p60[60 Line endings]
   p50 --> p70[70 Build settings]
+  p5 --> p56[56 Shell analysis]
+  p23 --> p56
+  p52 --> p56
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -226,7 +230,7 @@ flowchart TB
 | CHG-1 | 4, 5, 6, 10, 30, 32, 53, 62, 63, 66, 67, 68, 69 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69 |
-| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 61, 63, 67, 69 |
+| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69 |
 | CHG-6 | 14, 57, 61 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |

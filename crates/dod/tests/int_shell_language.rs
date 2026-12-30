@@ -131,6 +131,170 @@ fn r15_the_shell_of_the_first_line_for_shellcheck_is_no_exception() {
     );
 }
 
+/// Says yes for a file that is not there, since the `$?` is the one of the `echo`.
+fn looks(above: &str) -> String {
+    let looks = "is_there() {\n\t[ -e \"$1\" ]\n\techo \"looked at $1\"\n\treturn $?\n}\n";
+    format!("{above}\n\n{looks}\nis_there \"$1\"\n")
+}
+
+// Row 33 of docs/wrong-passes.md, and CHG-7: an exception names an issue and an end date.
+#[test]
+fn r15_less_analysis_by_shellcheck_needs_a_mark() {
+    let told = |words: &str| looks(&format!("#!/bin/sh\n# shellcheck {words}"));
+    let off = told("extended-analysis=false");
+    let main = [(".tool-versions", &*shell_pins()), ("older", &off)];
+    let change = [
+        ("a_off", &*off),
+        ("b_none", &told("extended-analysis='none' # It is slow")),
+        // It follows no value into a sourced file.
+        ("c_local", &told("extended-analysis=local")),
+        (
+            "d_glued",
+            &told("source=\"a # b\"extended-analysis=false# why"),
+        ),
+        ("e_quote", &told("source=it's extended-analysis=false")),
+        (
+            "f_first",
+            &told("extended-analysis=false\n# shellcheck extended-analysis=true"),
+        ),
+        (
+            "g_library.sh",
+            &looks("# shellcheck shell=sh extended-analysis=false"),
+        ),
+        (
+            "marked",
+            &looks("#!/bin/sh\n# dod: #7 until 2061-07-01\n# shellcheck extended-analysis=false"),
+        ),
+        // Its first command changes, and the directive is still the one of main.
+        ("older", &off.replace("is_there", "is_here")),
+    ];
+    let report = first("less-analysis", &main, &change);
+    let none = "names no issue and no end date";
+    let of = |place: &str, value: &str| {
+        format!("{place} `# shellcheck extended-analysis={value}` on the whole script")
+    };
+    assert_eq!(
+        under(&report, "exceptions"),
+        [
+            "fail: silenced checks that do not hold: 7",
+            &format!("{} {none}", of("a_off:2", "false")),
+            &format!("{} {none}", of("b_none:2", "none")),
+            &format!("{} {none}", of("c_local:2", "local")),
+            &format!("{} {none}", of("d_glued:2", "false")),
+            &format!("{} {none}", of("e_quote:2", "false")),
+            &format!("{} {none}", of("f_first:2", "false")),
+            &format!("{} {none}", of("g_library.sh:1", "false")),
+            "write: `# dod: #123 until 2061-12-12` on the line right above it, with the issue \
+             that ends it and no later date",
+            &format!("listed: {}: #7 until 2061-07-01", of("marked:3", "false")),
+            &format!("listed: {}: {none}, as on main", of("older:2", "false")),
+        ]
+    );
+    // Only `local` still says so, which shows that the others do hide it.
+    let mut found = by(&report, "lint", "shellcheck");
+    found.retain(|line| line.contains("$?"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("c_local:7 "), "{found:?}");
+}
+
+// Row 33 the other way round: each of these leaves shellcheck's own analysis on, so lint still
+// refuses the script and there is nothing to mark.
+#[test]
+fn r15_the_whole_analysis_by_shellcheck_is_no_exception() {
+    let told = |words: &str| looks(&format!("#!/bin/sh\n# shellcheck {words}"));
+    let main = [(".tool-versions", &*shell_pins())];
+    let change = [
+        ("a_true", &*told("extended-analysis=true")),
+        ("b_full", &told("extended-analysis=\"full\"")),
+        (
+            "c_first_counts",
+            &told("extended-analysis=true\n# shellcheck extended-analysis=false"),
+        ),
+        (
+            "d_too_late",
+            &looks("#!/bin/sh\n:\n# shellcheck extended-analysis=false"),
+        ),
+        (
+            "e_only_said",
+            &told("source=a # mode=slow extended-analysis=false"),
+        ),
+        ("f_unknown", &told("extended-analysis=no")),
+    ];
+    let report = first("whole-analysis", &main, &change);
+    assert_eq!(
+        under(&report, "exceptions"),
+        ["pass: silenced checks: 0"],
+        "{report:#}"
+    );
+    let mut found = by(&report, "lint", "shellcheck");
+    found.retain(|line| line.contains("$?"));
+    let files: Vec<_> = found
+        .iter()
+        .filter_map(|line| line.split(':').next())
+        .collect();
+    assert_eq!(
+        files,
+        [
+            "a_true",
+            "b_full",
+            "c_first_counts",
+            "d_too_late",
+            "e_only_said",
+            "f_unknown"
+        ],
+    );
+}
+
+// Row 33 with a quote that never ends: shellcheck then reads nothing of the script, so there is
+// nothing to mark, and the change is refused for that.
+#[test]
+fn r15_a_directive_that_shellcheck_cannot_read_leaves_lint_not_run() {
+    let open = looks("#!/bin/sh\n# shellcheck extended-analysis='false");
+    let main = [(".tool-versions", &*shell_pins())];
+    let report = first("open-quote", &main, &[("open", &open)]);
+    assert_eq!(
+        under(&report, "exceptions"),
+        ["pass: silenced checks: 0"],
+        "{report:#}"
+    );
+    let mut checks = report["checks"].as_array().unwrap().iter();
+    let lint = checks.find(|check| check["rule"] == "lint" && check["tool"] == "shellcheck");
+    let lint = lint.unwrap();
+    assert_eq!(lint["result"], "not run", "{lint:#}");
+}
+
+// Found with row 33: a key right behind a quoted value, or after a quote inside one, silenced its
+// check unseen.
+#[test]
+fn r15_a_silenced_check_behind_a_quote_needs_a_mark() {
+    let told = |words: &str| looks(&format!("#!/bin/sh\n# shellcheck {words}"));
+    let main = [(".tool-versions", &*shell_pins())];
+    let change = [
+        ("a_glued", &*told("source=\"a\"disable=SC2320")),
+        ("b_quote", &told("source=it's disable=SC2320# why")),
+    ];
+    let report = first("behind-a-quote", &main, &change);
+    let of = |file: &str| {
+        format!(
+            "{file}:2 `# shellcheck disable=SC2320` on is_there() {{ names no issue and no end date"
+        )
+    };
+    assert_eq!(
+        under(&report, "exceptions"),
+        [
+            "fail: silenced checks that do not hold: 2",
+            &of("a_glued"),
+            &of("b_quote"),
+            "write: `# dod: #123 until 2061-12-12` on the line right above it, with the issue \
+             that ends it and no later date",
+        ]
+    );
+    assert_eq!(
+        by(&report, "lint", "shellcheck"),
+        ["pass: Shell files read by shellcheck: 2"]
+    );
+}
+
 // Row 2 of docs/wrong-passes.md. shellcheck does not follow `-u LANG` either. It asks for a
 // directive, and with that one the script is judged as Bash.
 #[test]
