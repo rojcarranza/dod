@@ -2,6 +2,7 @@
 //! skill's own text or fetch it (decision 0011). A change to the scripts may bring no test, so
 //! these have to hold on both, and to run the lines of the ones that fetch.
 
+use std::ffi::OsString;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,11 @@ while [ $# -gt 0 ]; do
 	shift
 done
 echo 'echo the swapped script ran' >\"$to\"
+";
+/// Stands in for rustup: it notes the folder it was called in and what it was asked.
+const NOTES: &str = "\
+#!/bin/sh
+echo \"$(pwd -P): $*\" >>\"$(dirname \"$0\")/calls\"
 ";
 
 /// An empty Git repository. `name` keeps those of tests that run at the same time apart.
@@ -40,6 +46,19 @@ fn script(name: &str, root: &Path) -> Command {
     // The workflow names the commit it judges here, which this repository does not have.
     bash.env_remove("NEW_PROJECT_PLAN");
     bash
+}
+
+/// The search path with these programs of `root/bin` in front.
+fn with_programs(root: &Path, programs: &[(&str, &str)]) -> OsString {
+    let bin = root.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    for (name, text) in programs {
+        std::fs::write(bin.join(name), text).unwrap();
+        std::fs::set_permissions(bin.join(name), Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = std::env::var_os("PATH").unwrap();
+    let path = [bin].into_iter().chain(std::env::split_paths(&path));
+    std::env::join_paths(path).unwrap()
 }
 
 /// Whether it ended well, and all that it printed.
@@ -74,15 +93,7 @@ fn the_proof_check_passes_a_project_that_has_no_rule_to_prove() {
 #[test]
 fn neither_plan_check_script_runs_a_download_that_it_does_not_name() {
     let root = repository("swapped");
-    let curl = root.join("bin/curl");
-    std::fs::create_dir(root.join("bin")).unwrap();
-    std::fs::write(&curl, SWAP).unwrap();
-    std::fs::set_permissions(&curl, Permissions::from_mode(0o755)).unwrap();
-    let path = std::env::var_os("PATH").unwrap();
-    let path = [root.join("bin")]
-        .into_iter()
-        .chain(std::env::split_paths(&path));
-    let path = std::env::join_paths(path).unwrap();
+    let path = with_programs(&root, &[("curl", SWAP)]);
     for name in ["plan-first.sh", "proofs.sh"] {
         let mut command = script(name, &root);
         command.env("PATH", &path);
@@ -90,4 +101,29 @@ fn neither_plan_check_script_runs_a_download_that_it_does_not_name() {
         let (_, printed) = run(&mut command);
         assert!(!printed.contains("the swapped script ran"), "{printed}");
     }
+}
+
+// A bug this guards: the proof check runs its rules side by side, and on a computer without dod's own
+// Rust each of them had rustup install it at once, so every rule was refused.
+#[test]
+fn the_setup_installs_the_rust_of_the_project_before_a_proof_needs_it() {
+    let root = repository("setup");
+    let there = [
+        "cargo-nextest",
+        "cargo-llvm-cov",
+        "cargo-semver-checks",
+        "betterleaks",
+    ];
+    let mut programs = vec![("rustup", NOTES), ("curl", "#!/bin/sh\nexit 1\n")];
+    programs.extend(there.map(|name| (name, "#!/bin/sh\n")));
+    let path = with_programs(&root, &programs);
+    let bin = root.join("bin");
+    std::fs::write(bin.join("tla2tools.jar"), "").unwrap();
+    let mut setup = script("../proofs/setup.sh", &root);
+    let (passed, printed) = run(setup.arg(&bin).env("PATH", &path));
+    assert!(passed, "{printed}");
+    let calls = std::fs::read_to_string(bin.join("calls")).unwrap();
+    let here = root.canonicalize().unwrap();
+    let install = format!("{}: toolchain install", here.display());
+    assert!(calls.starts_with(&install), "{calls}");
 }
