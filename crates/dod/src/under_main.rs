@@ -90,11 +90,6 @@ impl<S: Settings> Settled<S> {
         self.main.as_ref().map(|main| &main.settings)
     }
 
-    /// The name on main of a file that moved.
-    pub fn old_name(&self, name: &str) -> Option<&String> {
-        self.main.as_ref()?.old_names.get(name)
-    }
-
     pub fn beside_main(
         mut self,
         language: Language,
@@ -272,7 +267,7 @@ fn replace<S: Settings>(tree: &Tree, change: &S, main: &S) -> Result<(), String>
 }
 
 /// Clears a place in a copy for a file, and makes the folders above it.
-fn make_way(root: &Path, name: &str) -> std::io::Result<()> {
+pub fn make_way(root: &Path, name: &str) -> std::io::Result<()> {
     let mut path = root.to_path_buf();
     let folders = Path::new(name).parent().into_iter().flatten();
     for folder in folders {

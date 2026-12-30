@@ -12,25 +12,30 @@ settings, those settings alone judge its layout.
 Covers `stricter`, `is_relaid`, `mains_format`, `lint_run`, `lint_status`, `secret_run`,
 `secret_status`, `tool_status`, `left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies`
 in `crates/core/src/kinds.rs`, `waits` and `source` in `crates/core/src/after_merge.rs`, and
-`exception_states` and `exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each language each
-check of Format and Lint, run under the change's settings and under main's, and the gate lets the
-pair through exactly when it would let each through alone. Format's run under main's settings also
-counts as clean where it read every file and names each one that it would change, and each of those
-is byte for byte what the formatter made of main's. Six things about that run no proof shows, but
-the samples in `crates/dod/tests/int_another_layout.rs`: that dod gives it every file with a line of
-the change's own, that `made` comes from main's copy and the change's settings, that a run is only
-called complete when it is, that a text which was no code on main is judged, that a Shell script of
-another dialect is not `made`, and that Coverage leaves out those same files and no other.
+`exception_states` and `exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each
+language each check of Format and Lint, run under the change's settings and under main's, and the
+gate lets the pair through exactly when it would let each through alone. Format's run under main's
+settings also counts as clean where it read every file and names each one that it would change, and
+each of those is byte for byte what the formatter made of main's. That clause states the run of
+rustfmt, which follows one file into another. shfmt follows none, so dod leaves the scripts that
+only moved out of its run and reads the rest of it as it is. Nine things about these runs no proof
+shows, but the samples in `crates/dod/tests/int_another_layout.rs`: that dod gives them every file
+with a line of the change's own, and that file as the change holds it, that `made` comes from main's
+copy and the change's settings, that a run is only called complete when it is, that a name it prints
+is that of the file whose bytes dod compares, that a file which stays as it is counts as `made`,
+that a text which was no code on main is judged, that a Shell script whose commands shfmt changes is
+not `made`, and that Coverage leaves out those same files and no other.
 A test layer reads as pass only when it would with main's command left out of account, and when each
 test that main's command finds on the change is one the change's commands run, a property or fuzz
-test in its own layer, and one that main runs in the gate in a layer of the gate. A package that main lets a registry take still needs its
-smoke test, and its contract test where it has a library, when the change's manifest keeps it from
-the registry. main's newest run after a merge counts only where main names the same workflow for
-that layer. The proof takes the runs and the tests found as given: that dod runs the tool under
-main's settings, and asks for the tests of main's command, is shown by the samples in
-`crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs` for Shell, `e2e_files.rs` for Secrets,
-`e2e_layers.rs` for the layers, `e2e_kinds.rs` for the fuzz, smoke and contract tests and
-`e2e_after_merge.rs` for those that may wait for the merge. Files reads no setting.
+test in its own layer, and one that main runs in the gate in a layer of the gate. A package that
+main lets a registry take still needs its smoke test, and its contract test where it has a library,
+when the change's manifest keeps it from the registry. main's newest run after a merge counts only
+where main names the same workflow for that layer. The proof takes the runs and the tests found as
+given: that dod runs the tool under main's settings, and asks for the tests of main's command, is
+shown by the samples in `crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs` for Shell,
+`e2e_files.rs` for Secrets, `e2e_layers.rs` for the layers, `e2e_kinds.rs` for the fuzz, smoke and
+contract tests and `e2e_after_merge.rs` for those that may wait for the merge. Files reads no
+setting.
 The mark above a skip or a silenced check is a setting that a change can write itself. So one passes
 only under a whole mark, or where main has as many under the very same mark, and what main holds
 frees none that would pass beside an empty main from being judged.

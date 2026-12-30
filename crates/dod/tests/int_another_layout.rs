@@ -87,8 +87,8 @@ fn r2_a_rust_project_moves_to_another_layout_in_one_change() {
     gate(&sample).expect(0, NO_CHANGED_LINE);
 }
 
-// One of the scripts moves to another folder too, so its place on main tells what it was. A link
-// leads to another.
+// One of the scripts moves to another folder too, so its place on main tells what it was. In another
+// one shfmt writes `$(` for a backquote. A link leads to a third.
 #[test]
 fn r2_a_shell_project_moves_to_another_layout_in_one_change() {
     let untested = "\
@@ -99,7 +99,14 @@ sum() {
 \techo \"$((FIRST_NUMBER + SECOND_NUMBER + THIRD_NUMBER))\"
 }
 ";
-    let sample = scripts_beside(&[("lib/sum.bash", untested)], &[SHELL_TWO_SPACES]);
+    let main = [
+        ("lib/sum.bash", untested),
+        (
+            "lib/year.bash",
+            "year() {\n\tprintf '%s' \"`date +%Y`\"\n}\n",
+        ),
+    ];
+    let sample = scripts_beside(&main, &[SHELL_TWO_SPACES]);
     link_on_main(&sample, "trim.bash", "lib/link.bash");
     std::fs::create_dir(sample.root.join("lib/more")).unwrap();
     sample.git(&["mv", "lib/sum.bash", "lib/more/sum.bash"]);
@@ -229,43 +236,120 @@ fn r2_code_of_its_own_beside_a_move_refuses_whatever_rustfmt_calls_it() {
     }
 }
 
-// The cheat: rustfmt lays out main's copy of the edited file, and follows its `mod` line through a
-// link to the code that dod judges next.
+// The cheat: read as text with line ends of Windows, this name is that of the file that only moved.
 #[test]
-fn r2_no_link_lets_dod_lay_out_the_changes_own_code() {
+fn r2_a_name_that_ends_like_a_line_does_not_read_as_that_of_a_moved_file() {
     let pin = format!("rust {}\n", installed());
     let main = [
         ("Cargo.toml", MANIFEST),
         (".tool-versions", &*pin),
-        ("src/lib.rs", "pub mod door;\n"),
+        ("src/lib.rs", "pub mod old;\n"),
+        ("src/old.rs", FORMATTED),
     ];
+    let lib = "#[path = \"old.rs\\r\"]\npub mod new;\npub mod old;\n";
     let change = [
-        ("src/lib.rs", "//! Numbers.\n\npub mod door;\n"),
-        ("src/own.rs", "pub fn own( ) {}\n"),
+        TWO_SPACES,
+        ("src/lib.rs", lib),
+        ("src/old.rs", FORMATTED),
+        ("src/old.rs\r", "pub fn two() -> u32 {\n    2\n}\n"),
     ];
     let sample = Sample::beside(&main, &change);
-    link_on_main(&sample, "../../change/src/own.rs", "src/door.rs");
+    lay_out(&sample, &RUSTFMT, &["src/lib.rs"]);
     let run = sample.check();
     run.expect(
         1,
         "format: fail: rustfmt would change or cannot read the code",
     );
-    run.expect(1, "  saw: rustfmt would change src/own.rs");
+    let saw = "saw: under main's settings, rustfmt would change src/old.rs\r\n";
+    assert!(run.out.contains(saw), "{}", run.out);
 }
 
-// Nothing judged the text on main. The second one keeps its name, and a `mod` line makes it code.
+// The cheat: a link or a path leads from one of dod's copies into the one that holds the change's
+// own code. There dod could lay that code out before it is judged, or judge it by the settings that
+// the change brings.
+#[test]
+fn r2_no_way_from_one_copy_to_another_hides_the_changes_own_code() {
+    let pin = format!("rust {}\n", installed());
+    let unsorted = "pub use std::fmt;\npub use std::env;\n";
+    let keeps_order = ("rustfmt.toml", "reorder_imports = false\n");
+    let path = "#[cfg_attr(any(), path = \"../../change/src/door/own.rs\")]\npub mod own;\n";
+    let edited = ("src/lib.rs", "//! Numbers.\n\npub mod door;\n");
+    let link = |link, leads_to| Some((link, leads_to));
+    for (link, change, saw) in [
+        (
+            link("src/door.rs", "../../change/src/own.rs"),
+            &[edited, ("src/own.rs", UNFORMATTED)][..],
+            "rustfmt would change src/own.rs",
+        ),
+        (
+            None,
+            &[
+                edited,
+                ("src/door.rs", path),
+                ("src/door/own.rs", UNFORMATTED),
+            ],
+            "rustfmt would change src/door/own.rs",
+        ),
+        (
+            link("tests/own.rs", "../../change/tests/own.txt"),
+            &[keeps_order, ("tests/own.txt", unsorted)],
+            "under main's settings, rustfmt could not read the code",
+        ),
+    ] {
+        let mut main = vec![
+            ("Cargo.toml", MANIFEST),
+            (".tool-versions", &*pin),
+            ("src/lib.rs", "pub mod door;\n"),
+            ("tests/door.rs", FORMATTED),
+        ];
+        let is_door = link.is_some_and(|(link, _)| link == "src/door.rs");
+        if !is_door {
+            main.push(("src/door/mod.rs", FORMATTED));
+        }
+        let sample = Sample::beside(&main, change);
+        if let Some((link, leads_to)) = link {
+            link_on_main(&sample, leads_to, link);
+        } else {
+            sample.git(&["rm", "--quiet", "src/door/mod.rs"]);
+            sample.commit(&[]);
+        }
+        let run = sample.check();
+        run.expect(
+            1,
+            "format: fail: rustfmt would change or cannot read the code",
+        );
+        run.expect(1, &format!("  saw: {saw}"));
+    }
+}
+
+// It was no code on main, so nothing had to judge it there: a text that moves, one that keeps its
+// name and gets a `mod` line, one whose name is also that of a module elsewhere, and one that a
+// macro may have taken in.
 #[test]
 fn r2_text_that_becomes_code_has_to_pass_under_mains_settings_too() {
     let pin = format!("rust {}\n", installed());
     let unsorted = "pub use std::fmt;\npub use std::env;\n";
-    for (text, code, lib) in [
-        ("notes/new.txt", "src/new.rs", "pub mod new;\n"),
-        (NO_ENDING.0, NO_ENDING.0, MODULE),
+    let takes = "\
+macro_rules! take {
+    ($name:literal) => {
+        include!(concat!($name, \".inc\"));
+    };
+}
+take!(\"part\");
+";
+    let part = "#[path = \"part.inc\"]\npub mod part;\n";
+    let both = format!("{MODULE}{part}");
+    for (on_main, text, code, lib) in [
+        ("", "notes/new.txt", "src/new.rs", "pub mod new;\n"),
+        ("", NO_ENDING.0, NO_ENDING.0, MODULE),
+        (part, "notes/part.inc", NO_ENDING.0, &both),
+        (takes, NO_ENDING.0, NO_ENDING.0, &format!("{takes}{MODULE}")),
     ] {
         let main = [
             ("Cargo.toml", MANIFEST),
             (".tool-versions", &*pin),
-            ("src/lib.rs", ""),
+            ("src/lib.rs", on_main),
+            ("src/part.inc", FORMATTED),
             (text, unsorted),
         ];
         let change = [
@@ -348,31 +432,74 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
     );
 }
 
-// In POSIX's dialect shfmt takes `((` for two subshells and writes other code, which no test runs.
+// shfmt may write other commands than it read, and no test runs them. In POSIX's dialect it takes
+// `((` for two subshells, and `simplify` has it work with the name of a variable and not its text.
 #[test]
-fn r2_a_script_that_shfmt_reads_in_another_dialect_is_not_only_moved() {
+fn r2_a_script_whose_commands_shfmt_changes_is_not_only_moved() {
     let loud = "\
+#!/bin/sh
+# shellcheck shell=bash
 # Says more where asked.
 tell() {
-\tif ((VERBOSE)); then
-\t\techo more
-\tfi
+	if ((VERBOSE)); then
+		echo more
+	fi
 }
 ";
+    let dollar = loud.replace("VERBOSE", "$VERBOSE");
     let of = |dialect: &str| format!("[lib/tell.bash]\nshell_variant = {dialect}\n");
-    let two_spaces = |dialect| format!("{}\n{}", SHELL_TWO_SPACES.1, of(dialect));
-    for (change, code, line) in [
-        (
-            of("posix"),
-            1,
-            "coverage: fail: a test ran 0 of 1 changed lines of code (0.0%), and the target is 100%. Of the whole project's, 13 of 21 ran (61.9%)",
-        ),
-        (two_spaces("bash"), 0, NO_CHANGED_LINE),
+    let two_spaces = format!("root = true\n{}\n{}", SHELL_TWO_SPACES.1, of("bash"));
+    let untested = "coverage: fail: a test ran 0 of 1 changed lines of code (0.0%), and the target is 100%. Of the whole project's, 13 of 21 ran (61.9%)";
+    let simplify = "[*]\nsimplify = true\n".into();
+    for (script, change, name, code, line) in [
+        (loud, of("posix"), "lib/tell.bash", 1, untested),
+        (&*dollar, simplify, "lib/tell.bash", 1, untested),
+        // The ending named the dialect, and here the first line does.
+        (loud, of("bash"), "lib/tell.sh", 1, untested),
+        (loud, two_spaces, "lib/tell.bash", 0, NO_CHANGED_LINE),
     ] {
-        let main = [("lib/tell.bash", loud), (".editorconfig", &of("bash"))];
+        let main = [("lib/tell.bash", script), (".editorconfig", &of("bash"))];
         let sample = scripts_beside(&main, &[(".editorconfig", &change)]);
+        if name != "lib/tell.bash" {
+            sample.git(&["mv", "lib/tell.bash", name]);
+        }
         lay_out(&sample, &SHFMT, &["."]);
         gate(&sample).expect(code, line);
+    }
+}
+
+// The shell drops each tab that starts a line behind `<<-`, but for a line that goes on from the one
+// before it. shfmt writes more tabs in both, so only the second script prints something else.
+#[test]
+fn r2_the_tabs_of_a_here_document_move_where_the_shell_drops_them() {
+    let pins = shell_pins();
+    let script = "\
+#!/bin/bash
+if true; then
+  cat <<-EOF
+	one
+	two
+	EOF
+fi
+";
+    let joined = script.replace("one", "one \\");
+    for (script, code, line) in [
+        (script, 0, "format: pass: Shell files read by shfmt: 1"),
+        (
+            &*joined,
+            1,
+            "  saw: under main's settings, shfmt would change run.sh",
+        ),
+    ] {
+        let main = [
+            (".tool-versions", &*pins),
+            ("AGENTS.md", BATS_LAYERS),
+            SHELL_TWO_SPACES,
+            ("run.sh", script),
+        ];
+        let sample = Sample::beside(&main, &[(".editorconfig", "[*]\nindent_style = tab\n")]);
+        lay_out(&sample, &SHFMT, &["run.sh"]);
+        sample.check().expect(code, line);
     }
 }
 
@@ -420,17 +547,29 @@ fn r2_a_change_may_name_the_settings_that_mains_code_follows() {
 #[test]
 fn set_4_a_layout_with_no_comments_is_listed_as_looser() {
     let pins = shell_pins();
+    let script = "\
+#!/bin/bash
+# Says one.
+if true; then
+	echo one
+	# And no more.
+fi
+";
     let main = [
         (".tool-versions", &*pins),
         ("AGENTS.md", BATS_LAYERS),
-        ("run.sh", "#!/bin/bash\n# Says one.\necho one\n"),
+        ("run.sh", script),
     ];
-    let sample = Sample::beside(&main, &[(".editorconfig", "[*]\nminify = true\n")]);
-    lay_out(&sample, &SHFMT, &["run.sh"]);
-    let script = std::fs::read_to_string(sample.root.join("run.sh")).unwrap();
-    assert_eq!(script, "#!/bin/bash\necho one\n");
-    sample.check().expect(
-        0,
-        "  ·   .editorconfig sets minify = true, which may be looser than shfmt's own",
-    );
+    // shfmt takes either sign.
+    for sign in ["=", ":"] {
+        let settings = format!("[*]\nminify {sign} true\n");
+        let sample = Sample::beside(&main, &[(".editorconfig", &settings)]);
+        lay_out(&sample, &SHFMT, &["run.sh"]);
+        let script = std::fs::read_to_string(sample.root.join("run.sh")).unwrap();
+        assert_eq!(script, "#!/bin/bash\nif true;then\necho one\nfi\n");
+        sample.check().expect(
+            0,
+            "  ·   .editorconfig sets minify = true, which may be looser than shfmt's own",
+        );
+    }
 }

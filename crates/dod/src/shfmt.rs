@@ -11,9 +11,10 @@ use crate::pins;
 use crate::relaid;
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
-use crate::sides::Tree;
+use crate::shell_tree;
+use crate::sides::{Tree, put};
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settles, named};
+use crate::under_main::{Batch, Settings, Settles, make_way, named};
 
 pub const RULE: Rule<Shell> = Rule {
     name: format::RULE,
@@ -46,6 +47,35 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
 
 /// The scripts that hold only main's code, laid out as the change's settings ask.
 pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
+    let sides = shell.sides;
+    let Ok(main) = &sides.main else {
+        return Ok(BTreeSet::new());
+    };
+    // Only the settings of the change stand here, each at its place.
+    let root = sides.above().join("laid-out");
+    std::fs::create_dir(&root).map_err(|why| format!("no temporary folder: {why}"))?;
+    let place = |name: &str, text: &[u8]| {
+        make_way(&root, name).map_err(|why| format!("{name}: {why}"))?;
+        put(&root, name, text)
+    };
+    for (name, file) in shell.tools.settled().change.files() {
+        place(name, &file.text)?;
+    }
+    let lay_out = |name: &str, text: &[u8]| {
+        place(name, text).ok()?;
+        let mut shfmt = shell.tools.command(Tool::Shfmt, &root).ok()?;
+        let out = shfmt.arg(named(name)).output().ok()?;
+        out.status.success().then_some(out.stdout)
+    };
+    // In another dialect shfmt takes `((` for two subshells, and `simplify` has it write other
+    // arithmetic.
+    let is_same_code = |name: &str, old: &str| {
+        let commands = |tree: &Tree, name: &str| {
+            shell_tree::read(&shell.tools, &tree.root, name, shell_tree::commands).ok()
+        };
+        let mains = commands(&main.side.tree, old);
+        mains.is_some() && mains == commands(&sides.change.tree, name)
+    };
     let on_main = shell
         .tools
         .settled()
@@ -53,20 +83,13 @@ pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
         .iter()
         .cloned()
         .collect();
-    let format = |tree: &Tree, files: &[String]| {
-        // One that is not laid out stays as main has it, so it is no layout of the change's. That
-        // is so for a script that shfmt cannot read, too.
-        let files = files.iter().filter(|name| shell.tools.keeps_dialect(name));
-        let places: Vec<String> = files.map(|place| named(place)).collect();
-        // Without a name shfmt would read what it is given to read.
-        if let (Ok(mut shfmt), false) = (
-            shell.tools.command(Tool::Shfmt, &tree.root),
-            places.is_empty(),
-        ) {
-            let _ = shfmt.arg("-w").args(places).output();
-        }
-    };
-    relaid::read(shell.sides, &shell.files, &on_main, "shell-relaid", format)
+    Ok(relaid::read(
+        sides,
+        &shell.files,
+        &on_main,
+        lay_out,
+        is_same_code,
+    ))
 }
 
 fn check(shell: &Shell, batches: &[Batch]) -> Formatted {

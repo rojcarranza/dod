@@ -46,7 +46,7 @@ impl<'a> Adapters<'a> {
         }
         let mut rust = Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?;
         if let Some(rust) = &mut rust {
-            rust.relaid = rustfmt::relaid(rust)?;
+            rust.relaid = rustfmt::relaid(rust);
         }
         Ok(Self {
             tracked: files,
