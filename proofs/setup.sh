@@ -79,6 +79,10 @@ if [ ! -f "$to/tla2tools.jar" ]; then
 	mv "$folder/tla2tools.jar" "$to/"
 fi
 
+# rustup installs dod's own Rust at the first call that needs it. The proof check runs the rules side by
+# side, and two such installs at once break each other.
+rustup toolchain install --no-self-update
+
 # The samples run whichever Rust a project with no toolchain file gets here, and not dod's own.
 cd "$folder"
 rustup component add llvm-tools
