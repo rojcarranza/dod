@@ -160,18 +160,23 @@ fn r2_a_rust_file_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
 
 // Main's rustfmt judges the edited file, and follows its `mod` lines to those that only moved. It
 // warns of a setting that a stable release leaves out. The change turns rustfmt off, which dod does
-// not follow, and one folder has a layout of its own.
+// not follow, and one folder has a layout of its own. A module lies in a folder beside the code.
 #[test]
 fn r2_a_line_of_its_own_that_both_layouts_take_does_not_stop_a_move() {
     let pin = format!("rust {}\n", installed());
-    let lib = format!("pub mod link;\n{MODULE}pub mod untested;\n");
+    let lib = "\
+pub mod link;
+#[path = \"../notes/more.inc\"]
+pub mod more;
+pub mod untested;
+";
     let unstable = "imports_granularity = \"Crate\"\n";
     let main = [
         ("Cargo.toml", MANIFEST),
         (".tool-versions", &*pin),
         ("rustfmt.toml", unstable),
-        ("src/lib.rs", &*lib),
-        NO_ENDING,
+        ("src/lib.rs", lib),
+        ("notes/more.inc", NO_ENDING.1),
         ("src/untested.rs", UNTESTED),
         ("tests/three.rs", UNTESTED),
     ];
@@ -188,8 +193,8 @@ fn r2_a_line_of_its_own_that_both_layouts_take_does_not_stop_a_move() {
     lay_out(&sample, &rustfmt, &["src/lib.rs", "tests/three.rs"]);
     let three = std::fs::read_to_string(sample.root.join("tests/three.rs")).unwrap();
     assert!(three.contains("\n   n + 1\n"), "{three}");
-    let changed = sample.git(&["diff", "--name-only", "main", "--", "src"]);
-    assert_eq!(changed, "src/lib.rs\nsrc/more.inc\nsrc/untested.rs\n");
+    let changed = sample.git(&["diff", "--name-only", "main", "--", "notes", "src"]);
+    assert_eq!(changed, "notes/more.inc\nsrc/lib.rs\nsrc/untested.rs\n");
     let run = sample.check();
     run.expect(0, "format: pass: Rust files read by rustfmt: 4");
 }
