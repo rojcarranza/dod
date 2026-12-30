@@ -284,8 +284,13 @@ fn own_mac_what_dod_found_is_sent_as_the_branch_of_the_commit() {
 fn own_mac_a_commit_that_may_not_run_here_is_refused_before_any_of_its_code_runs() {
     let mac = Mac::new("own-mac-refused");
     let good = mac.pushed(PASSED, "0");
-    // As one that was fetched from a fork.
+    // A stranger's pull request, which this clone fetches as if it were a branch of the project.
     let fork = mac.commit(PASSED, "0");
+    mac.git(&["push", "--quiet", "origin", "HEAD:refs/pull/5/head"]);
+    let pulls = "+refs/pull/*/head:refs/remotes/origin/pr/*";
+    mac.git(&["config", "--add", "remote.origin.fetch", pulls]);
+    mac.git(&["fetch", "--quiet", "origin"]);
+    assert_eq!(mac.git(&["rev-parse", "origin/pr/5"]), fork);
     let refuses = |args: &[&str], why: &str| {
         ended(&mac.run(CHECK, args), 2, why);
         assert_eq!(mac.read("ran"), "", "{why}");

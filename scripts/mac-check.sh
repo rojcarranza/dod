@@ -51,12 +51,6 @@ esac
 origin=$(git config --get remote.origin.url) || cannot "this is no clone with an origin"
 origin=${origin%.git}
 [[ $origin = *[:/]"$project" ]] || cannot "origin is $origin, and not $project"
-git fetch --quiet --prune --tags origin || cannot "origin does not answer"
-commit=$(git rev-parse --verify --quiet "$1^{commit}") || cannot "there is no commit $1"
-[ -n "$(git for-each-ref --contains "$commit" refs/remotes/origin)" ] ||
-	cannot "$commit is on no branch of $project. Push it first. A fork's commit is never run here"
-git merge-base --is-ancestor origin/main "$commit" ||
-	cannot "$commit lacks main's newest commit, so the gate refuses it whatever this Mac finds"
 
 scratch=$(mktemp -d)
 # Of its real path, since macOS keeps this folder behind a link and cargo names files by the real one.
@@ -67,6 +61,24 @@ ln -s "$BASH" "$scratch/bin/bash"
 for tool in rustup cargo cargo-clippy cargo-fmt clippy-driver rustc rustdoc rustfmt; do
 	ln -s "$rustup" "$scratch/bin/$tool"
 done
+
+# A repository of its own, so that the commit's code can leave no hook or setting in this one, whose
+# next push has your sign-in. Its branches come from the project's address, and those of this clone
+# decide nothing: a clone may fetch the pull requests of strangers into refs/remotes/origin.
+start=$PWD
+address=https://github.com/$project.git
+git init --quiet --template= "$scratch/dod"
+git -C "$scratch/dod" remote add origin "$address"
+git -C "$scratch/dod" fetch --quiet --tags origin || cannot "$address does not answer"
+commit=$(git rev-parse --verify --quiet "$1^{commit}") ||
+	commit=$(git -C "$scratch/dod" rev-parse --verify --quiet "$1^{commit}") ||
+	cannot "there is no commit $1"
+cd "$scratch/dod"
+[ -n "$(git for-each-ref --contains "$commit" refs/remotes/origin 2>/dev/null)" ] ||
+	cannot "$commit is on no branch of $project. Push it first. A fork's commit is never run here"
+git merge-base --is-ancestor origin/main "$commit" ||
+	cannot "$commit lacks main's newest commit, so the gate refuses it whatever this Mac finds"
+git checkout --quiet --detach "$commit"
 
 clean() {
 	env -i CI=true LANG=en_US.UTF-8 HOME="$scratch/home" TMPDIR="$scratch/tmp" \
@@ -100,17 +112,6 @@ echo "$sum  $scratch/bin/mise" | shasum -a 256 -c - >/dev/null ||
 	cannot "the mise that was downloaded has another checksum"
 chmod +x "$scratch/bin/mise"
 
-# A repository of its own, so that the commit's code can leave no hook or setting in this one, whose
-# next push has your sign-in.
-clone=$(git rev-parse --path-format=absolute --git-common-dir)
-git init --quiet --template= "$scratch/dod"
-start=$PWD
-cd "$scratch/dod"
-git remote add origin "https://github.com/$project.git"
-git fetch --quiet "$clone" "$commit" '+refs/remotes/origin/main:refs/remotes/origin/main' \
-	'+refs/tags/*:refs/tags/*'
-git checkout --quiet --detach "$commit"
-
 clean rustup toolchain install || cannot "the pinned Rust cannot be installed"
 clean mise install || cannot "the pinned tools cannot be installed"
 clean scripts/share-builds.sh "$jobs"
@@ -140,10 +141,11 @@ for judge in "${judges[@]}"; do
 done >"$scratch/files"
 tree=$(git mktree <"$scratch/files")
 # A second run for one commit adds to the branch, so that no push has to be forced.
-git fetch --quiet --prune origin || cannot "origin does not answer"
+held=$(git ls-remote origin "refs/heads/$branch") || cannot "origin does not answer"
 before=()
-if git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null; then
-	before=(-p "refs/remotes/origin/$branch")
+if [ -n "$held" ]; then
+	git fetch --quiet --no-tags origin "refs/heads/$branch" || cannot "origin does not answer"
+	before=(-p "${held%%[[:space:]]*}")
 fi
 result=$(git commit-tree "${before[@]}" -m "What dod found on a Mac at $commit" "$tree")
 git push --quiet origin "$result:refs/heads/$branch" || cannot "the result could not be sent"
