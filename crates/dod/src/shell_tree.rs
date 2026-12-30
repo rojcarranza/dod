@@ -56,16 +56,13 @@ pub fn commands(tree: &Value) -> Option<String> {
     // The script's own name may differ.
     fields.remove("Name");
     let mut commands = String::new();
-    note_commands(&Value::Object(fields), None, &mut commands);
+    note_commands(&Value::Object(fields), &mut commands);
     Some(commands)
 }
 
-/// `here` is where the text of the here-document behind `<<-` starts that holds this node. The shell
-/// drops each tab that starts a line of it.
-fn note_commands(node: &Value, here: Option<&Value>, commands: &mut String) {
+fn note_commands(node: &Value, commands: &mut String) {
     match node {
         Value::Object(fields) => {
-            let start = fields.get("Pos");
             let drops_tabs = fields.get("Op").is_some_and(|op| op == "<<-");
             commands.push('{');
             for (field, value) in fields {
@@ -74,15 +71,9 @@ fn note_commands(node: &Value, here: Option<&Value>, commands: &mut String) {
                     continue;
                 }
                 commands.push_str(field);
-                match (field.as_str(), value) {
-                    ("Value", Value::String(text)) if here.is_some() => {
-                        let text = without_tabs(text, start == here);
-                        note_commands(&text.into(), None, commands);
-                    }
-                    ("Hdoc", text) if drops_tabs => {
-                        note_commands(text, text.get("Pos"), commands);
-                    }
-                    (_, value) => note_commands(value, here, commands),
+                match value.get("Parts").and_then(Value::as_array) {
+                    Some(parts) if drops_tabs && field == "Hdoc" => note_here(parts, commands),
+                    _ => note_commands(value, commands),
                 }
             }
             commands.push('}');
@@ -90,11 +81,33 @@ fn note_commands(node: &Value, here: Option<&Value>, commands: &mut String) {
         Value::Array(nodes) => {
             commands.push('[');
             for node in nodes {
-                note_commands(node, here, commands);
+                note_commands(node, commands);
             }
             commands.push(']');
         }
         value => commands.push_str(&format!("{value},")),
+    }
+}
+
+/// The text of a here-document behind `<<-`, where the shell drops each tab that starts a line. It
+/// first joins a line to one that ends in `\`, and then keeps its tabs. shfmt starts another part
+/// there.
+fn note_here(parts: &[Value], commands: &mut String) {
+    for (at, part) in parts.iter().enumerate() {
+        match part.get("Value").and_then(Value::as_str) {
+            Some(text) => {
+                let lines = text.split('\n').enumerate().map(|(line, text)| {
+                    if at > 0 && line == 0 {
+                        text
+                    } else {
+                        text.trim_start_matches('\t')
+                    }
+                });
+                let lines: Vec<&str> = lines.collect();
+                note_commands(&lines.join("\n").into(), commands);
+            }
+            None => note_commands(part, commands),
+        }
     }
 }
 
@@ -108,22 +121,6 @@ fn is_position(value: &Value) -> bool {
 fn holds_comments(value: &Value) -> bool {
     let nodes = value.as_array().filter(|nodes| !nodes.is_empty());
     nodes.is_some_and(|nodes| nodes.iter().all(|node| node.get("Hash").is_some()))
-}
-
-/// The text with no tab at the start of a line. A line behind one that ends in `\` goes on from it,
-/// so the shell keeps its tabs. Where it joins the two, the tree has a text for each.
-fn without_tabs(text: &str, starts_line: bool) -> String {
-    let mut kept = String::new();
-    let mut is_start = starts_line;
-    for line in text.split_inclusive('\n') {
-        kept.push_str(if is_start {
-            line.trim_start_matches('\t')
-        } else {
-            line
-        });
-        is_start = !line.ends_with("\\\n");
-    }
-    kept
 }
 
 /// Where a position is in the script, in bytes.

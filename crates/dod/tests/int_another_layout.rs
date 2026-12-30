@@ -469,7 +469,7 @@ tell() {
 }
 
 // The shell drops each tab that starts a line behind `<<-`, but for a line that goes on from the one
-// before it. shfmt writes more tabs in both, so only the second script prints something else.
+// before it. shfmt writes more tabs in all of these, so the last script prints something else.
 #[test]
 fn r2_the_tabs_of_a_here_document_move_where_the_shell_drops_them() {
     let pins = shell_pins();
@@ -483,8 +483,12 @@ if true; then
 fi
 ";
     let joined = script.replace("one", "one \\");
+    // Behind a quoted word the shell joins no lines.
+    let quoted = joined.replace("<<-EOF", "<<-'EOF'");
+    let passes = "format: pass: Shell files read by shfmt: 1";
     for (script, code, line) in [
-        (script, 0, "format: pass: Shell files read by shfmt: 1"),
+        (script, 0, passes),
+        (&*quoted, 0, passes),
         (
             &*joined,
             1,

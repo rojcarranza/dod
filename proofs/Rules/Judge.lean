@@ -90,7 +90,7 @@ def isRelaid (change : List UInt8) (made : Option (List UInt8)) : Bool :=
   decide (made = some change)
 
 /-- A file that the formatter would change under main's settings. -/
-structure Named where
+structure WouldChange where
   /-- What it holds in the change. -/
   change : List UInt8
   /-- What the formatter makes of main's copy under the change's settings. -/
@@ -98,7 +98,7 @@ structure Named where
 
 /-- A formatter's run under main's settings, given whether it read every file and each file that it
 would change is in `named`. -/
-def mainsFormat (run : ToolRun) (isComplete : Bool) (named : List Named) : ToolRun :=
+def mainsFormat (run : ToolRun) (isComplete : Bool) (named : List WouldChange) : ToolRun :=
   if run = .findings && isComplete && !named.isEmpty &&
       named.all (fun file => isRelaid file.change file.made) then .clean
   else run

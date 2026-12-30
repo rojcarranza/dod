@@ -49,7 +49,7 @@ theorem R2 :
       done [toolStatus language tracked pin (stricter own mains)] = true ↔
         done [toolStatus language tracked pin own] = true ∧ done [toolStatus language tracked pin mains] = true) ∧
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own : Option ToolRun)
-        (mains : ToolRun) (isComplete : Bool) (named : List Named),
+        (mains : ToolRun) (isComplete : Bool) (named : List WouldChange),
       done [toolStatus language tracked pin
           (stricter own (some (mainsFormat mains isComplete named)))] = true ↔
         done [toolStatus language tracked pin own] = true ∧

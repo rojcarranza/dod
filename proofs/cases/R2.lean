@@ -69,7 +69,7 @@ def text : String → Option (List UInt8)
   | "_" => some []
   | word => some word.toUTF8.toList
 
-def named : String → IO (List Named)
+def named : String → IO (List WouldChange)
   | "-" => pure []
   | word => (word.splitOn ",").mapM fun file => do
     let [change, made] := file.splitOn "/" | throw <| IO.userError s!"no file reads {file}"
