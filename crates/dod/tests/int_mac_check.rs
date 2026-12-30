@@ -7,6 +7,7 @@ mod workflow;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 use toml::Table;
@@ -181,12 +182,15 @@ impl Mac {
 
     /// A commit of which each judge finds this result, with this exit code.
     fn commit(&self, result: &str, code: &str) -> String {
+        // Two with one parent and one message, made in the same second, would be one commit to Git.
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let message = format!("change {}", MADE.fetch_add(1, Ordering::Relaxed));
         for judge in ["new", "last"] {
             self.write(&format!("clone/{judge}.json"), result);
             self.write(&format!("clone/{judge}.code"), code);
         }
         self.git(&["add", "."]);
-        self.git(&["commit", "--quiet", "--allow-empty", "-m", "a change"]);
+        self.git(&["commit", "--quiet", "--allow-empty", "-m", &message]);
         self.git(&["rev-parse", "HEAD"])
     }
 
