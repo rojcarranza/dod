@@ -425,6 +425,34 @@ fn r15_a_script_of_the_project_that_shellcheck_is_kept_from_needs_a_mark() {
     assert_eq!(told_to_quote(&report), [""; 0], "{report:#}");
 }
 
+// Rows 38 and 43 of docs/wrong-passes.md: a script of the project is one under any name.
+#[test]
+fn r15_a_directive_that_hides_a_script_under_another_name_needs_a_mark() {
+    let main = [
+        (".tool-versions", &*shell_pins()),
+        ("lib/folder.txt", FOLDER.trim_start_matches("#!/bin/sh\n")),
+    ];
+    let reads = ". ./lib/folder.txt";
+    let change = [
+        ("hidden", &*clears(NULL, reads)),
+        ("led", &clears("# shellcheck source=lib/folder.txt", reads)),
+        // No shell runs it, so the directive hides nothing.
+        ("only_named", &clears(NULL, "cat ./notes.txt")),
+        ("notes.txt", "A note.\n"),
+    ];
+    let report = first("kept-from-another-name", &main, &change);
+    assert_eq!(
+        under(&report, "exceptions"),
+        [
+            "fail: silenced checks that do not hold: 1",
+            &format!("hidden:3 `{NULL}` on {reads} names no issue and no end date"),
+            "write: `# dod: #123 until 2061-12-12` on the line right above it, with the issue \
+             that ends it and no later date",
+        ]
+    );
+    assert_eq!(told_to_quote(&report), ["led"], "{report:#}");
+}
+
 // Row 38 the other way round: shellcheck asks for this directive where it cannot find a script by
 // itself, so refusing one that says where it is, or that the project has none, would refuse sound
 // changes.
