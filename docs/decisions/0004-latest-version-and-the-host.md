@@ -22,7 +22,7 @@ With no network it runs, says that the version was not checked and lists no chan
 The host job always installs the newest release, so its answer is the one that counts.
 
 The same need for facts from the host holds for an issue and for a layer that runs after the merge.
-So one commit can get another verdict when the host's answer changes. The report records a checksum of each answer.
+So one commit can get another verdict when the host's answer changes. The report records a checksum of what dod read in each answer.
 
 ## Consequences
 

@@ -17,7 +17,7 @@ use host::{OFFLINE, answer, go_offline};
 use json::{check_of, with_json};
 use path::{on_path, only_git};
 use refused::Refused;
-use serde_json::json;
+use serde_json::{Value, json};
 use tested::{DOUBLE, tested, tested_beside};
 
 const BLOCK: &str = include_str!("../../../standard/block.md");
@@ -769,6 +769,57 @@ fn run_3_the_json_holds_the_checksum_of_each_answer() {
         (&answer["status"], &answer["sha256"]),
         (&json!(null), &json!(null))
     );
+}
+
+/// The recorded answer with these fields as well, which GitHub sends and the record leaves out.
+fn with_fields(recorded: &str, fields: &Value) -> String {
+    let mut answer: Value = serde_json::from_str(recorded).unwrap();
+    let first = match &mut answer {
+        Value::Array(all) => &mut all[0],
+        one => one,
+    };
+    for (name, value) in fields.as_object().unwrap() {
+        first[name] = value.clone();
+    }
+    answer.to_string()
+}
+
+// RUN-3, which found this at the first release: GitHub's Linux and a Mac judged one commit, and
+// GitHub's words about the project held another time of the last push.
+#[test]
+fn run_3_only_what_dod_reads_in_an_answer_counts_in_its_checksum() {
+    const ISSUE_1: &str = "sample/sample/issues/1";
+    let sample = Sample::new(&[("notes.md", "Words only.\n")]);
+    let answers = || with_json(&sample, &["check"]).1["answers"].take();
+    let out = releases(OWN);
+    let asked = issue(ASKED);
+    answer(&sample, DOD_RELEASES, 200, &out);
+    let before = answers();
+
+    let downloads = json!({"assets": [{"name": "dod-Linux-x86_64.tar.gz", "download_count": 6}]});
+    let pushed = json!({"pushed_at": "2026-12-30T19:11:06Z", "size": 2236, "open_issues": 8});
+    let talk = json!({"comments": 2, "updated_at": "2026-12-30T19:11:06Z"});
+    answer(&sample, DOD_RELEASES, 200, &with_fields(&out, &downloads));
+    answer(&sample, PROJECT_THERE, 200, &with_fields(PROJECT, &pushed));
+    answer(&sample, ISSUE_1, 200, &with_fields(&asked, &talk));
+    assert_eq!(answers(), before);
+
+    // Each as it stands in the list of answers. One that ends what dod asks after it comes later.
+    let one_more = format!("{ASKED}\nOne more line.");
+    let moved = branch(BRANCH, "fec9592b046df676f7c268af67bdcfcd6b6f56fa");
+    let renamed = with_fields(PROJECT, &json!({"default_branch": "trunk"}));
+    for (place, path, body) in [
+        (0, DOD_RELEASES, releases("v0.0.1")),
+        (4, ISSUE_1, issue(&one_more)),
+        (3, RULES_ON_MAIN, RULES_NO_CHECK.to_string()),
+        (2, MAIN, moved),
+        (1, PROJECT_THERE, renamed),
+    ] {
+        answer(&sample, path, 200, &body);
+        let now = answers();
+        assert_eq!(now[place]["asked"], before[place]["asked"]);
+        assert_ne!(now[place]["sha256"], before[place]["sha256"], "{path}");
+    }
 }
 
 // The order that `proofs/tla/R10.broken.cfg` finds: a change passes beside a loose main, main

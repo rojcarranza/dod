@@ -309,7 +309,7 @@ A layer that runs after the merge stores a proof of its own, for the commit it r
 
 One run gives one JSON file and one text report from the same data.
 The JSON holds the commit, the main commit, dod's version, the system, whether the run judged every stage or the first alone, and for each check its rule, its test layer where it has one, tool, tool version, result, passed and failed counts, start, duration, log, the log's checksum, what it lists and each older finding.
-It also holds the checksum of each answer the host gave and of the text of each GitHub issue that the change names, and each issue to fix once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
+It also holds the checksum of what dod read in each answer of the host and of the text of each GitHub issue that the change names, and each issue to fix once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
 In a report of `dod join`, an issue also names the systems that gave it, or the one system that gave no result and why.
 
 An issue to fix is a single thing, such as one finding, one file to format or one failed test.
