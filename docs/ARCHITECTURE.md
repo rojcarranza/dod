@@ -184,7 +184,7 @@ sequenceDiagram
 ```
 
 - **What holds.** `dod join` reads the Mac's file as any other. So a file that is missing, of another commit, beside an older main or not a pass refuses (R11).
-- **What the script runs.** Only a commit on a branch of dod that holds main's newest one. It has a home of its own, none of the owner's variables and four processors, and no sandbox.
+- **What the script runs.** Only a commit on a branch of dod that holds main's newest one. It has a home of its own and none of the owner's variables, but no sandbox. At most four tests run at once, and each build runs at most four jobs.
 - **What it sends.** The result files alone, as a branch that everyone can read. It sends nothing that names the computer, the account or a home folder.
 - **What becomes of the branches.** A job that checks out nothing deletes those of merged changes and of older commits, on each push to main.
 

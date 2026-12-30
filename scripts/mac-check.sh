@@ -12,8 +12,9 @@
 set -euo pipefail
 
 project=rojcarranza/dod
-# What runs at once, so that the Mac keeps room for other work. .config/nextest.toml says it for tests.
-processors=4
+# How many jobs each build of cargo starts, so that the Mac keeps room for other work. As many tests
+# run at once, by .config/nextest.toml, and each of them may start such a build.
+jobs=4
 # The one that the gate installs on GitHub's computers.
 mise=2026.12.19
 
@@ -21,6 +22,18 @@ cannot() {
 	echo "mac-check: $1" >&2
 	exit 2
 }
+
+scratch='' sent=''
+# Any step can end the script with a code of its own, and 1 would say that a result was sent.
+leave() {
+	local code=$?
+	[ -z "$scratch" ] || rm -rf "$scratch"
+	[ -z "$sent" ] || exit "$code"
+	[ "$code" = 2 ] || echo "mac-check: a step failed, so nothing was sent" >&2
+	exit 2
+}
+trap leave EXIT
+trap 'exit 2' INT TERM HUP
 
 [ "$(uname -s)" = Darwin ] || cannot "this is not a Mac"
 [ $# = 1 ] || cannot "name one commit"
@@ -48,8 +61,6 @@ git merge-base --is-ancestor origin/main "$commit" ||
 scratch=$(mktemp -d)
 # Of its real path, since macOS keeps this folder behind a link and cargo names files by the real one.
 scratch=$(cd "$scratch" && pwd -P)
-trap 'rm -rf "$scratch"' EXIT
-trap 'exit 2' INT TERM HUP
 mkdir "$scratch"/{bin,home,tmp,cargo,rustup,results}
 ln -s "$BASH" "$scratch/bin/bash"
 # rustup takes the tool to start from the name it is called by.
@@ -102,7 +113,7 @@ git checkout --quiet --detach "$commit"
 
 clean rustup toolchain install || cannot "the pinned Rust cannot be installed"
 clean mise install || cannot "the pinned tools cannot be installed"
-clean scripts/share-builds.sh "$processors"
+clean scripts/share-builds.sh "$jobs"
 clean mise exec -- cargo build --quiet --locked -p dod || cannot "dod does not build at $commit"
 
 refuses=0
@@ -136,9 +147,11 @@ if git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null; then
 fi
 result=$(git commit-tree "${before[@]}" -m "What dod found on a Mac at $commit" "$tree")
 git push --quiet origin "$result:refs/heads/$branch" || cannot "the result could not be sent"
+sent=yes
 if [ "$refuses" = 0 ]; then
 	echo "dod passed $commit on this Mac. Its result is the branch $branch."
 else
 	echo "dod refused $commit on this Mac. Its result is the branch $branch."
 fi
-exit "$refuses"
+# Which is also what the script ends with.
+[ "$refuses" = 0 ]

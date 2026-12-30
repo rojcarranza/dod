@@ -30,7 +30,8 @@ while :; do
 	sleep "${OWN_MAC_ASK_SECONDS:-60}"
 done
 
-git fetch --quiet --depth 1 origin "$branch"
+# With a depth, git would cut the history of the whole clone, and dod could not see that main moved on.
+git fetch --quiet origin "$branch"
 result=$(git rev-parse FETCH_HEAD)
 for judge in new last; do
 	# By its name alone, so that nothing else on the branch reaches this computer.

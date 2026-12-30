@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::{Value, json};
+use toml::Table;
 use workflow::{Folder, start, step};
 
 const CHECK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/mac-check.sh");
@@ -358,23 +359,47 @@ fn own_mac_a_result_that_names_the_computer_the_account_or_a_home_folder_is_not_
     ended(&mac.run(CHECK, &[&commit]), 1, "dod refused");
 }
 
-/// The number that a line of a settings file gives a name.
-fn number(text: &str, name: &str) -> u32 {
-    let (_, rest) = text.split_once(name).unwrap_or_else(|| panic!("{text}"));
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse().unwrap()
-}
-
 #[test]
-fn own_mac_builds_and_tests_keep_to_four_processors() {
-    let mac = Mac::new("own-mac-processors");
+fn own_mac_four_tests_run_at_once_and_each_build_runs_four_jobs() {
+    let mac = Mac::new("own-mac-jobs");
     let commit = mac.pushed(PASSED, "0");
     ended(&mac.run(CHECK, &[&commit]), 0, "dod passed");
-    let builds = mac.read("config.toml");
-    let (_, of_build) = builds.split_once("[build]\n").unwrap();
-    assert_eq!(number(of_build, "jobs = "), 4, "{builds}");
+    let builds: Table = mac.read("config.toml").parse().unwrap();
+    assert_eq!(builds["build"]["jobs"].as_integer(), Some(4), "{builds}");
     // dod starts a test layer with none of cargo-nextest's variables, so only its file reaches it.
-    assert_eq!(number(NEXTEST, "own-mac = { max-threads = "), 4);
+    let tests: Table = NEXTEST.parse().unwrap();
+    let groups = tests["test-groups"].as_table().unwrap();
+    let overrides = &tests["profile"]["default"]["overrides"];
+    let grouped = overrides
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|one| one.get("test-group").is_some());
+    let grouped: Vec<_> = grouped.collect();
+    // The first override that names a group for a test is the one that counts.
+    let [every_test] = grouped[..] else {
+        panic!("{overrides}");
+    };
+    assert_eq!(
+        every_test["platform"].as_str(),
+        Some("cfg(target_os = \"macos\")")
+    );
+    assert_eq!(every_test["filter"].as_str(), Some("all()"));
+    let group = every_test["test-group"].as_str().unwrap();
+    assert_eq!(groups[group]["max-threads"].as_integer(), Some(4));
+}
+
+// With 1 the script would say that dod refused the commit and that its result was sent.
+#[test]
+fn own_mac_a_step_that_fails_ends_with_the_code_for_nothing_sent() {
+    let mac = Mac::new("own-mac-fails");
+    let commit = mac.pushed(REFUSED, "1");
+    // After dod judged the commit, and before anything is sent.
+    mac.0.program("scutil", "#!/bin/sh\nexit 1\n");
+    ended(&mac.run(CHECK, &[&commit]), 2, "nothing was sent");
+    assert!(mac.read("ran").ends_with("new dod\n"));
+    assert_eq!(mac.sent(), "");
+    assert_eq!(files(mac.root().join("tmp")), 0);
 }
 
 /// Sends a result as another computer would, with one file too many.
@@ -417,6 +442,18 @@ fn own_mac_the_gate_takes_the_result_of_its_commit_alone_and_waits_no_longer_tha
     assert_eq!(mac.read("results/new/own-mac/result.json"), REFUSED);
     assert_eq!(files(results.join("new/own-mac")), 1);
     assert_eq!(files(results.clone()), 1);
+    // dod reads from the same clone whether the commit holds main.
+    assert_eq!(mac.git(&["rev-parse", "--is-shallow-repository"]), "false");
+
+    // Linux refused, so the step of the gate waits for nothing, and takes what is there.
+    std::fs::remove_dir_all(&results).unwrap();
+    let scripts = Path::new(WAIT).parent().unwrap().display();
+    let wait = step(GATE, "- name: Wait for the own Mac").replace("scripts/", "../scripts/");
+    std::os::unix::fs::symlink(scripts.to_string(), mac.root().join("scripts")).unwrap();
+    let set = [("HEAD_SHA", &*commit), ("MINUTES", "0")];
+    let out = start(&format!("cd clone\n{wait}"), mac.root(), &set);
+    ended(&out, 0, "The own Mac gave a result of the new dod.");
+    assert_eq!(mac.read("results/new/own-mac/result.json"), REFUSED);
 
     // No result of a commit that lacks main can pass, so nothing is left to wait for.
     mac.0.program("sleep", never);

@@ -171,12 +171,15 @@ jobs:
           pattern: last-*
           path: ${{ runner.temp }}/results/last
 
-      # Nothing that Linux refused can pass, so its author hears of that at once.
+      # Nothing that Linux refused can pass, so its author hears of that at once, with what the own Mac
+      # found by then.
       - name: Wait for the own Mac
-        if: env.OWN_MAC && needs.check.result == 'success'
+        if: env.OWN_MAC
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: scripts/own-mac-result.sh "$HEAD_SHA" "$RUNNER_TEMP/results" 300
+          MINUTES: ${{ needs.check.result == 'success' && 300 || 0 }}
+        run: |
+          scripts/own-mac-result.sh "$HEAD_SHA" "$RUNNER_TEMP/results" "$MINUTES"
 
       - name: Judge the change over every system
         if: always()
