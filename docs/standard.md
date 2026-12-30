@@ -269,7 +269,7 @@ Revised T2: no focus marker, and no skip without a condition and a reason. Skips
 
 The owner was told and may disagree.
 
-- A project may loosen a setting, and the report lists each looser setting as a gap. It counts only after it has merged, because main's stricter setting still judges the change that lowers it. **Dec 22, 2026:** the coverage floor is no such setting. It is fixed at 95%, and no setting lowers it.
+- A project may loosen a setting, and the report lists each looser setting as a gap. It counts only after it has merged, because main's stricter setting still judges the change that lowers it. **Dec 22, 2026:** the coverage floor is no such setting. It is fixed at 95%, and no setting lowers it. **Dec 30, 2026:** a file that a change only lays out anew answers to the change's formatter settings alone ([decision 0016](decisions/0016-another-layout.md)).
 - A project answers to the version of the standard it names. With a version per computer, the fix loop never ends. **Changed Dec 21, 2026:** the owner disagreed. Every project answers to the latest version, and none stays behind on an old one. `[NEEDS CLARIFICATION: how every computer and the host agree on which version is the latest, so that the fix loop the model found cannot start]`
 
 ## Owed since the owner's answers of Dec 21, 2026

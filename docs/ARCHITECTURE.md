@@ -350,7 +350,7 @@ From the first release on, dod's last release and the change's own build both ju
 
 - **Untrusted changes.** The gate runs a project's own tests, so it runs the change's code. The workflow gives the gate jobs a read-only token and no secret. The job that comments runs no code of the change.
 - **The owner's Mac.** Whoever can push to dod can also write a result by hand, and no program can tell it from a real one. So GitHub's Mac runs every test again on main, and a release is published only from a commit that passed there. The change's code runs under the owner's account, so the script never takes a fork's commit.
-- **Settings in a change.** A change cannot loosen its own verdict, because main's settings are applied too (R2). [design/checks.md](design/checks.md#settings) says how for each setting.
+- **Settings in a change.** A change cannot loosen its own verdict, because main's settings are applied too (R2). A file that the change only lays out anew holds no code of its own, so the change's formatter settings alone judge that layout. [design/checks.md](design/checks.md#settings) says how for each setting.
 - **The host job.** It runs the workflow file of the change. A change can therefore replace the gate's steps and keep the check's name, and dod cannot stop that from inside the run. dod lists a changed gate workflow in the report, and the project's owner reads that difference before merging.
 - **Secrets.** The scanner's findings are reported with file and line, never with the secret.
 - **The push guard.** A stored proof is a file on the computer, which whoever runs dod can write by hand or skip by turning the hook off. [What a pass leaves out](pass-leaves-out.md#a-private-project) lists these ways round.
@@ -369,7 +369,7 @@ The samples of TST-1 to TST-3 are the end-to-end layer: each is a throwaway Git 
 | Rule | In plain words | Tool |
 |---|---|---|
 | R1 | The gate never passes while one of its checks failed or did not run. | Lean |
-| R2 | A change is never judged more loosely than main's settings or its own would judge it. | Lean |
+| R2 | A change is never judged more loosely than main's settings or its own would judge it. One exception: where a file is exactly what the pinned formatter makes of main's under the change's settings, those settings alone judge its layout. | Lean |
 | R3 | A changed line of code that no run reached counts as untested, even when it is marked or left out of the build. | Lean |
 | R4 | A change passes coverage only when at least 95% of its changed lines of code ran. | Lean |
 | R5 | A change's finding counts as old only when it pairs one to one with a finding on main of the same check, file and line text. | Lean |
@@ -425,6 +425,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | dod in WSL on Windows | dod on Windows itself | Links, file modes, process groups and Bash tools would each need a Windows answer ([decision 0014](decisions/0014-report-first-and-wsl.md)) |
 | Fetching the plan check scripts at one named commit | Copies of them in dod, updated with their tests or with the gate lifted | dod's gate wants tests of changed lines, and the plan check refuses any other file beside a change to itself ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
 | The owner's Mac before a merge, for dod alone | A runner of GitHub Actions on that Mac | Such a runner takes the jobs of any workflow a pull request brings, and GitHub advises against one in a public project ([decision 0015](decisions/0015-the-owners-mac-before-a-merge.md)) |
+| A file's own text as the proof that only its layout moved | A list of formatter settings that are not looser | One missing key would let a change loosen its own verdict, and old code with no test would still be refused ([decision 0016](decisions/0016-another-layout.md)) |
 | Lean for the judging code | Tests and properties alone | The owner asks that no rule of this kind reads as met without a proof ([decision 0002](decisions/0002-prove-dods-own-rules.md)) |
 
 ## 13. Risks and open questions

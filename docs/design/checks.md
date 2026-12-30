@@ -98,7 +98,7 @@ A project sets no number: every limit is the standard's. What it can set is judg
 
 | Setting | How the stricter one counts |
 |---|---|
-| Linter, formatter and scanner settings files | The tool runs under main's and under the change's, and the findings of both count |
+| Linter, formatter and scanner settings files | The tool runs under main's and under the change's, and the findings of both count. A file that the change only lays out anew is the one exception, as [Another layout](#another-layout) says |
 | The `Systems:` line | The systems of main and of the change together |
 | A layer's command | Every test that main's command finds on the change must also run under the change's commands, and one that main runs in the gate must run in a layer of the gate. A test the change deletes is listed |
 | A layer's Runs column | `gate` wins over `after merge`. A layer waits only once main names the same workflow for it |
@@ -237,7 +237,7 @@ A project with a published library and a program has two rows for `contract`: th
 - **Lines that ran and still count as untested.** The coverage file never holds them, so dod cannot tell: the body of a function under `#[async_trait]`, what `include!` puts inside a function, what a macro takes apart token by token, and a `const fn` that only the compiler calls. Moved into a plain function that this code calls, they count as run.
 - **One run.** The unit, integration and property tests that Tests run judges are the ones that note what they reached, each of Rust with the build of its own command. cargo-llvm-cov makes the build do so and reads the notes, so the tests run once. They run without `cfg(coverage)`, since the project ships the code without it. A test's own lines count like any other. bats and `dod prop` note no line of Rust, so one that only they reach counts as untested.
 - With a cargo-llvm-cov or a bashcov that is not the pinned one, the tests run without its notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
-- **The changed lines** are those Git shows between main's copy and the change's, found after renames. No attribute or setting of Git hides a file. A file that a build takes in is read as Rust whatever its name: by `include!`, by a `path`, as the build script that the manifest's `build` names, or behind a link that ends in `.rs` or is taken in so itself.
+- **The changed lines** are those Git shows between main's copy and the change's, found after renames. A file that the change only [lays out anew](#another-layout) has none. No attribute or setting of Git hides a file. A file that a build takes in is read as Rust whatever its name: by `include!`, by a `path`, as the build script that the manifest's `build` names, or behind a link that ends in `.rs` or is taken in so itself.
 - **The name that `include!` is given** is read from the tokens, also where `concat!` puts it together or an import calls `include!` something else. Where a macro's caller or a build gives a part of it, each changed file whose name may fit counts as Rust when it reads as Rust.
 - dod takes out of its copy, and lists, each setting of cargo that would send the notes elsewhere or file one source's lines under another's name, such as `--remap-path-prefix`.
 - The whole project's figure covers the lines that the coverage file holds, and for Shell the lines of code of every tracked script. It is printed and compared with nothing.
@@ -284,8 +284,20 @@ A project with a published library and a program has two rows for `contract`: th
 - For Java, PMD is the linter, with the rule set that the project names, else its quickstart set. Checkstyle counts `MethodLength` at 100 lines, without blank lines and comments, under a config of dod's own.
 - For Python, `ruff check` is the linter and dod counts function lines from the end line that `ast` gives each function. mypy checks every tracked Python file.
 - For Go, golangci-lint runs with `funlen` at 100 lines, and `go vet` with it. Types is the compiler, on each package and its tests.
-- Code has to be laid out as main's settings and the change's both ask. So a change cannot move code to another layout by setting the formatter anew, even one as strict as the old.
+- Code has to be laid out as main's settings and the change's both ask, but for a file that the change only lays out anew.
 - A code file over 1,000 lines refuses and one from 500 is listed. Files, below, says how dod counts.
+
+### Another layout
+
+A project moves its code to another layout, such as two spaces in place of four, in one change that sets the formatter anew and runs it.
+
+- dod takes main's copy of each file that the formatter judges and lays it out with the pinned formatter under the change's settings, again where one run is not enough. A file of the change that equals the result byte for byte holds only main's code.
+- The change's settings alone judge the layout of such a file (R2), and Coverage counts none of its lines as changed. So old code that no test runs does not stop the move.
+- Main's settings still judge every other file: one with a line of the change's own, a new one, and one that moved and that Git no longer pairs with main's. So a change that loosens the formatter for code of its own refuses, and a move with other work in it refuses for the files that hold that work.
+- A file that the change leaves alone counts as laid out anew when the change's settings would not alter it. So a change can also name the settings that main's code already follows.
+- It is the same whatever makes the layout differ: a setting, a newer release of the formatter, or a main that was never laid out.
+- A looser layout, such as a wider line, can be moved to as well. Every report then lists the looser setting. shfmt's `minify`, which drops comments, is one of those.
+- Every other rule judges the change as before. A lint finding on a line that now breaks elsewhere reads as new, and a narrower layout can take a function over 100 lines or a file over 1,000. Such code is mended on main first.
 
 ### The two sides
 
@@ -322,7 +334,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - dod names every script to both tools, so no `ignore` in a settings file takes one out.
 - Nothing from outside the project counts: no settings file in the home folder or above the copies, and no `SHELLCHECK_OPTS`.
 - A script that shfmt cannot read refuses, and leaves Lint not run. So does one that shellcheck cannot read, such as a `.sh` file for Zsh. On main such a script gives the findings it can, and the report says so.
-- Listed as looser: each shellcheck setting but `enable`, unless it holds shellcheck's own default, and for shfmt `keep_padding` and a dialect that a file names.
+- Listed as looser: each shellcheck setting but `enable`, unless it holds shellcheck's own default, and for shfmt `keep_padding`, `minify` and a dialect that a file names.
 
 ### The lines of a Shell function
 
