@@ -298,6 +298,11 @@ fn r15_a_silenced_check_behind_a_quote_needs_a_mark() {
 /// Gives the folder to clear a name with a space in it.
 const FOLDER: &str = "#!/bin/sh\nfolder=\"My builds\"\nexport folder\n";
 
+/// Reads [`FOLDER`], where the project keeps it in `lib`.
+const READS: &str = ". ./lib/folder.sh";
+
+const NULL: &str = "# shellcheck source=/dev/null";
+
 /// Clears another folder than the one that is meant, unless `$folder` is quoted. shellcheck says so
 /// only once it has read [`FOLDER`].
 fn clears(above: &str, reads: &str) -> String {
@@ -316,8 +321,6 @@ fn told_to_quote(report: &serde_json::Value) -> Vec<String> {
 // Row 38 of docs/wrong-passes.md, and CHG-7: an exception names an issue and an end date.
 #[test]
 fn r15_a_script_of_the_project_that_shellcheck_is_kept_from_needs_a_mark() {
-    const NULL: &str = "# shellcheck source=/dev/null";
-    const READS: &str = ". ./lib/folder.sh";
     let older = clears(NULL, READS);
     let main = [
         (".tool-versions", &*shell_pins()),
@@ -389,39 +392,33 @@ fn r15_a_script_of_the_project_that_shellcheck_is_kept_from_needs_a_mark() {
     ];
     let report = first("kept-from", &main, &change);
     let none = "names no issue and no end date";
-    let of = |place: &str, reads: &str| format!("{place} `{NULL}` on {reads}");
+    let of = |place: &str, reads: &str| format!("{place} `{NULL}` on {reads} {none}");
     assert_eq!(
         under(&report, "exceptions"),
         [
             "fail: silenced checks that do not hold: 18",
-            &format!("{} {none}", of("a_null:3", READS)),
+            &of("a_null:3", READS),
             &format!("b_other:3 `# shellcheck source=lib/other.sh` on {READS} {none}"),
-            &format!(
-                "{} {none}",
-                of("bin/e_beside:3", ". \"$1/../lib/folder.sh\"")
-            ),
+            &of("bin/e_beside:3", ". \"$1/../lib/folder.sh\""),
             &format!("c_itself:3 `# shellcheck source=c_itself` on {READS} {none}"),
-            &format!(
-                "{} {none}",
-                of("d_variable:3", ". \"$(dirname \"$0\")/lib/folder.sh\"")
-            ),
-            &format!("{} {none}", of("f_link:3", ". ./link.sh")),
-            &format!("{} {none}", of("g_dots:3", ". .//lib/./folder.sh")),
-            &format!("{} {none}", of("h_installed:3", ". /lib/folder.sh")),
-            &format!("{} {none}", of("i_dashes:3", "source -- ./lib/folder.sh")),
-            &format!("{} {none}", of("j_path:3", "source -p lib folder.sh")),
-            &format!("{} {none}", of("k_first:3", READS)),
-            &format!("{} {none}", of("l_nearest:4", READS)),
-            &format!("{} {none}", of("m_block:3", READS)),
-            &format!("{} {none}", of("n_whole:2", READS)),
-            &format!("{} {none}", of("n_whole:2", ". ./lib/other.sh")),
-            &format!("{} {none}", of("o_two_lines:3", READS)),
-            &format!("{} {none}", of("p_in_order:3", READS)),
+            &of("d_variable:3", ". \"$(dirname \"$0\")/lib/folder.sh\""),
+            &of("f_link:3", ". ./link.sh"),
+            &of("g_dots:3", ". .//lib/./folder.sh"),
+            &of("h_installed:3", ". /lib/folder.sh"),
+            &of("i_dashes:3", "source -- ./lib/folder.sh"),
+            &of("j_path:3", "source -p lib folder.sh"),
+            &of("k_first:3", READS),
+            &of("l_nearest:4", READS),
+            &of("m_block:3", READS),
+            &of("n_whole:2", READS),
+            &of("n_whole:2", ". ./lib/other.sh"),
+            &of("o_two_lines:3", READS),
+            &of("p_in_order:3", READS),
             &format!("p_in_order:5 `# shellcheck disable=SC2115` on rm -r $folder {none}"),
             "write: `# dod: #123 until 2061-12-12` on the line right above it, with the issue \
              that ends it and no later date",
-            &format!("listed: {}: #7 until 2061-07-01", of("marked:4", READS)),
-            &format!("listed: {}: {none}, as on main", of("older:3", READS)),
+            &format!("listed: marked:4 `{NULL}` on {READS}: #7 until 2061-07-01"),
+            &format!("listed: older:3 `{NULL}` on {READS}: {none}, as on main"),
         ]
     );
     // shellcheck says so of none of them, though each clears the wrong folder.
@@ -433,8 +430,6 @@ fn r15_a_script_of_the_project_that_shellcheck_is_kept_from_needs_a_mark() {
 // changes.
 #[test]
 fn r15_a_script_that_shellcheck_is_led_to_or_cannot_find_is_no_exception() {
-    const NULL: &str = "# shellcheck source=/dev/null";
-    const READS: &str = ". ./lib/folder.sh";
     let main = [
         (".tool-versions", &*shell_pins()),
         ("lib/folder.sh", FOLDER),
