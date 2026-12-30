@@ -25,6 +25,7 @@ The trial ran google-java-format 1.28.0, Spotless 2.46.1, PMD 7.17.0, Checkstyle
 It did not run Black, and it wrote no fuzz test in Java or Python.
 
 The team's own formatter counts where the project pins it.
+Where it pins one that dod does not run, such as another formatter plugin of the build, or yapf or autopep8 for Python, Format reads as not run.
 On SnakeYAML, a public Java project with a formatter of its own, google-java-format would change each of its 664 Java files.
 
 jqwik, the best-known library for Java property tests, is left out.
@@ -42,7 +43,9 @@ The trial settled how to read each tool:
 ## Consequences
 
 Each tool can be replaced behind its adapter.
-A project adds `mise.toml` and `AGENTS.md`, and dod runs from them each tool that its build does not set up.
+A project adds `mise.toml` and `AGENTS.md`, which is enough to start the report.
+Some versions can come only from the project's own files: those of pytest, its plugins, coverage.py and Hypothesis, and of a Maven plugin whose version a parent outside the project gives.
+The checks that need one read as not run until those files name it.
 
 ## How we will check that it holds
 

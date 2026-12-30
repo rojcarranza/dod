@@ -193,6 +193,7 @@ A project with a published library and a program has two rows for `contract`: th
 - **Counting.** dod counts each test case of a JUnit file and never its total, which for Maven said 1 where 257 ran. A `flakyFailure` element is a retry. Go's tests are counted from `go test -json`, run with `-count=1` so that no cached result counts.
 - The same runners serve the unit, integration, end-to-end, smoke and contract layers.
 - **pytest** runs with `-p no:rerunfailures`.
+- **The project's settings.** As for cargo-nextest, dod takes out of its copy, and lists, each setting that would leave out a test or count a failed one as passed. Among them are `--deselect` and `--ignore` in pytest's `addopts`, the `excludes`, `skipTests` and `testFailureIgnore` of Surefire, a test filter or `ignoreFailures` of Gradle, and `-run` or `-skip` in `GOFLAGS`.
 - **Property layer.** Java: a JUnit parameterized test whose arguments are dod's seeds. Python: a test that `parametrize` gives the seeds, or a Hypothesis test under a profile of 256 examples and a fixed seed that dod sets. Go: rapid, with 256 checks and a fixed seed. Fewer than 256 is a fail. jqwik is not used.
 - **Fuzz.** Java and Python: a test that takes bytes made from dod's seeds, which no trial has run yet. Go: dod writes its 256 inputs to `testdata/fuzz` in its own copy.
 - **Smoke and contract.** A named test command. Contract applies wherever own code of the language is tracked. So does smoke for Java and Python, and for Go it is set aside where `go list` shows no `main` package and no tracked script starts with `#!`.
@@ -277,7 +278,7 @@ A project with a published library and a program has two rows for `contract`: th
 - Settings that a linter or formatter reads from a file are applied twice, main's and the change's, and the findings of both runs count (R2). For a number in dod's own settings, the stricter value counts.
 - Types and Format judge the whole project. Lint judges the change against main. A function over 100 lines is a lint finding: clippy's `too_many_lines` for Rust, for Shell the lines of each function in shfmt's syntax tree, and for Swift dod's own count from the parser, because SwiftLint's passes over computed properties.
 - For Swift, swift-format is the formatter, SwiftLint the linter and the compiler the type check. Lint leaves `.build` folders out, which hold generated code. A setting of either tool that turns a rule off or raises a limit is listed as looser.
-- **The team's own formatter counts where the project pins it.** For Java it is the one that the project's Spotless setup names, such as google-java-format, Palantir's or Eclipse's with the team's settings file, run through Maven or Gradle. With no Spotless setup, google-java-format as the tool manager files pin it judges the layout. A build that sets up a formatter plugin other than Spotless leaves Format not run, so dod's own pick never overrules the team's. For Python it is Black where the project pins Black, and `ruff format` where it does not. For Go it is gofmt.
+- **The team's own formatter counts where the project pins it.** For Java it is the one that the project's Spotless setup names, such as google-java-format, Palantir's or Eclipse's with the team's settings file, run through Maven or Gradle. With no Spotless setup, google-java-format as the tool manager files pin it judges the layout. A build that sets up a formatter plugin other than Spotless leaves Format not run, so dod's own pick never overrules the team's. For Python it is Black where the project pins Black, and `ruff format` where it pins no other formatter. One that pins another, such as yapf or autopep8, leaves Format not run. For Go it is gofmt.
 - A Spotless setting that leaves files out is listed as looser. One that checks changed files alone, as `ratchetFrom` does, is taken out of dod's copy and listed.
 - For Java, PMD is the linter, with the rule set that the project names, else its quickstart set. Checkstyle counts `MethodLength` at 100 lines, without blank lines and comments, under a config of dod's own.
 - For Python, `ruff check` is the linter and dod counts function lines from the end line that `ast` gives each function. mypy checks every tracked Python file.
@@ -287,7 +288,7 @@ A project with a published library and a program has two rows for `contract`: th
 
 ### The two sides
 
-- For a project on another host, main is what `git ls-remote --symref origin HEAD` answers, as [Proven merge on another host](#proven-merge-on-another-host) says.
+- For a project on another host, `git ls-remote --symref origin HEAD` stands for GitHub in the next line, as [Proven merge on another host](#proven-merge-on-another-host) says. Where it does not answer, main is found on this computer in the same way.
 - Main is the project's default branch on GitHub, whatever its name and whatever branch the change is meant for. Where GitHub does not say, main is `origin/main`, `origin/master` or the default branch of `origin`, and without those the local `main` or `master`. dod takes GitHub's newest commit of it where the change holds that, and otherwise the newest commit known here that the change holds. With none, Format, Lint, Files and Secrets read as not run.
 - Each side is a copy of its tracked files in the temporary folder, so a settings file that Git does not track counts for nothing. A link that leads out of the project is left out of the copy.
 - Both sides run on the toolchain that the change pins. Each has a build folder of its own, because cargo takes two copies of one package for the same package.
@@ -470,18 +471,18 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 - `git ls-remote --symref origin HEAD` gives main's name and newest commit, with the user's own Git sign-in. It asks for nothing on a terminal or in a window, and has a time limit.
 - A checked-out commit that lacks that commit refuses.
 - A commit that holds it reads as not run: nothing dod can read stops a merge there. It never reads as a pass.
-- No answer reads as not run.
+- With no answer, Proven merge reads as not run, and the other checks take main from this computer.
 - The merge rule is listed as not known.
 - dod's newest release is still read from GitHub.
 - With Proven merge and What was asked for not run, `dod check` refuses every change there and the verdict is never done. Such a project runs `dod report`.
-- The hand-over names both as not read on this host, with no fix to make, and no `gh` command.
+- Where either reads as not run, the hand-over names it as not read on this host, with no fix to make. A branch that lacks main's newest commit is refused with its fix, which is to take in main. The hand-over names no `gh` command.
 - The report lives where the user keeps it. dod posts nothing.
 - A project that is not on GitHub has no host run, so it names one system, as a private project does.
 
 ## Proven merge and Exceptions on the host
 
 - The project is the one that the remote `origin` names on github.com, and main is its default branch there. A pushed branch that is named main is not taken for it.
-- An address counts as it is written, and otherwise as Git's settings rewrite it. dod does not read SSH's settings, so a short name for GitHub counts only where Git's `url.<address>.insteadOf` spells it out. Any other remote, or none, leaves Proven merge not run.
+- An address counts as it is written, and otherwise as Git's settings rewrite it. dod does not read SSH's settings, so a short name for GitHub counts only where Git's `url.<address>.insteadOf` spells it out. With no remote `origin`, Proven merge reads as not run. Any other remote is on another host and is read as [Proven merge on another host](#proven-merge-on-another-host) says. Its not-run words still name `git remote set-url origin` with the address on github.com, for a short name of GitHub.
 - A checked-out commit that lacks main's newest commit on GitHub refuses. One that holds it is judged beside that commit, whatever `origin/main` says on this computer. A parent that `git replace` or a graft gives a commit on this computer alone does not count.
 - On GitHub, a run may check out a merge of the change and main that GitHub made. That merge holds main, and is then what dod judges.
 - With a history that is cut short, dod cannot tell, and Proven merge reads as not run.
@@ -551,6 +552,7 @@ The report names them. The hand-over holds what each asks.
 
 - **Order.** The gaps stand in the order and under the numbers of the list. A broken rule file comes first and Proven merge second, since a branch that takes in main's newest commit can bring more to fix. The rules of the first stage follow, then the tests, the coverage and what was asked for.
 - **Done when.** Each gap names the quickest command that lists it while it stands: `dod check` for the tests, the coverage and what was asked for, and `dod check --static` for any other. That one refuses nothing for Proven merge, and lists it all the same. A tag's gaps name `dod release <tag>`. The gaps of several systems name `dod join`, since no single system can show that they are closed.
+- **What this host cannot answer.** A rule that reads as not run because the host is not GitHub is no gap. It is named after the gaps, with no number and no command, and the verdict still reads not done.
 - **The end.** The rules for agents come after the gaps, each with what it asks. The never list of [the standard](../../standard/rules.md#never) comes last, also when nothing is left to fix.
 - A bounded check in [issues.rs](../../crates/dod/src/issues.rs) holds dod to one place for each gap, in order and with its command, and to the never list as the end.
 - A report that dod cannot keep has no `dod show`. `dod check` then prints the hand-over before the report.

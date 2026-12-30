@@ -213,7 +213,9 @@ sequenceDiagram
 The merge rule is listed as not known.
 Proven merge refuses a branch that lacks main's newest commit, and else reads as not run.
 What was asked for reads as not run.
-The hand-over lists both as not read on this host, with no fix, so fixing and checking again still comes to an end (R12).
+With no answer from the host, Proven merge reads as not run, and the other checks take main from this computer.
+The hand-over lists a not-run reading of either as not read on this host, with no fix, so fixing and checking again still comes to an end (R12).
+The refusal of a branch that lacks main's newest commit states its fix, which is to take in main.
 The hand-over and the skill name no `gh` command for such a project.
 Any other host that is not GitHub is read the same way, and none was tried.
 [Decision 0013](decisions/0013-bitbucket.md) records why.
@@ -281,7 +283,8 @@ The JSON holds the commit, the main commit, dod's version, the system, whether t
 It also holds the checksum of each answer the host gave and of the text of each GitHub issue that the change names, and each issue to fix once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
 
 An issue to fix is a single thing, such as one finding, one file to format or one failed test.
-The verdict reads not done exactly when there is an issue or a rule that waits for another.
+The verdict reads not done exactly when there is an issue, a rule that waits for another or, on a host that is not GitHub, a rule that this host cannot answer.
+Such a rule is named with no number and no command that would show it done.
 A bounded check in [issues.rs](../crates/dod/src/issues.rs) holds dod to that, and to numbers that each open the issue that carries them.
 
 How the text looks depends on where it goes:

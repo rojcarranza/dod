@@ -20,10 +20,11 @@ Cloud's own issue tracker is gone.
 
 The first.
 
-- For each project whose `origin` is not on github.com, `git ls-remote --symref origin HEAD` gives the default branch and its newest commit, with the user's own Git sign-in. It asks nothing on the terminal, and no answer reads as not run.
+- For each project whose `origin` is not on github.com, `git ls-remote --symref origin HEAD` gives the default branch and its newest commit, with the user's own Git sign-in. It asks nothing on the terminal. With no answer, Proven merge reads as not run, and the other checks take main from this computer.
 - The merge rule is listed as not known.
 - Proven merge refuses a branch that lacks main's newest commit. A branch that holds it reads as not run, because nothing that dod can read stops a merge. It never reads as a pass.
 - What was asked for reads as not run and says why.
+- A `dod:` mark may name an issue key, such as `ABC-123`, because there is no GitHub issue to number.
 - dod's own newest release still comes from GitHub.
 - R10 names GitHub's merge rule, so it claims nothing on another host. Its replay, that dod refuses a branch that lacks part of main, holds there too.
 

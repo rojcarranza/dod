@@ -5,6 +5,7 @@ Status: approved 2026-12-25
 This plan cuts [the design](ARCHITECTURE.md) into pieces.
 Each piece is one pull request, and it starts once the pieces under Needs are merged.
 The order is that of the numbers wherever two pieces could run either way.
+Pieces 61 to 69 and 71 are the exception: they do not wait for pieces 30 to 37 and 42.
 
 ## What every piece does
 
@@ -84,15 +85,15 @@ A Check is run from the root of the repository.
 | [x] | 57 | The rule file's check lists what it missed, and two sound texts are no longer refused | 7, 14, 23 | none | `e2e block`, `e2e asked` | normal | Five lines of the [record of the attack](trials/attack.md) each name a sample. A second rule file in the folders of Cline and Windsurf, a command that stands only in an HTML comment and a gone path with a line number are listed. A sound block after a byte order mark is accepted, and so is a full stop after `Test: <name>` |
 | [x] | 58 | Coverage counts the lines of a build script, of Rust behind a link and at the end of a `$(...)` whatever hides them | 51 | R3, R4 | `cargo nextest run -p dod --test int_hidden_lines`, `e2e coverage`, `e2e shell_coverage`, `proofs` | normal | Rows 30 to 32 of the [record of wrong passes](wrong-passes.md) each name a sample. A build script that the manifest names by another ending, Rust for Windows behind a link to such a file, and a command over several lines at the end of a `$(...)` of more than one count as untested where no test ran them. Code behind a link that a test ran, and an ordinary `$(first || true)` over several lines, are not refused |
 | [x] | 60 | A file that differs only in its line endings is no edit | 23 | R3, R4, R5 | `cargo nextest run -p dod --test int_line_endings`, `e2e coverage`, `e2e lint`, `e2e files`, `e2e exceptions`, `proofs`, and a run in WSL on a Windows test computer | independent | A clone made with `core.autocrlf=true` and read by Linux Git counts no edited file where nothing changed, a real edit in such a file counts whole, no setting of the clone loosens a verdict, and `docs/usage.md` says how to use dod in WSL on a checkout on the Windows drive |
-| [ ] | 61 | A project on Bitbucket | 25 | R1, R10, R12 | `e2e bitbucket`, `proofs`, and one real read of a public project on Bitbucket outside the gate | independent | Against recorded answers: main comes from plain Git with no token and no prompt, a branch behind main refuses, a branch that holds it and What was asked for read as not run and never as a pass, no answer reads as not run, the merge rule is listed as not known, and the hand-over and the skill ask an agent for neither rule and name no `gh` command. R10 stays as it is, as the design says |
-| [ ] | 62 | Java pins, format, lint, types and function length | 25 | R1, R2, R5, R9 | `e2e java`, `proofs` | independent | The tools of decision 0012 judge a Maven and a Gradle project as piece 4 judges Rust, the team's formatter counts where Spotless pins it, a missing or other version reads as not run, an older finding is listed and a new one refuses, each planted fault has a sample with the real tool, the gate installs those tools on Linux and macOS, and a language now joins in one place |
-| [ ] | 63 | Java tests, skips, exceptions and coverage of changed lines | 62 | R1, R2, R3, R4, R7, R9, R13, R15 | `e2e java_layers`, `e2e java_exceptions`, `e2e java_coverage`, `e2e java_kinds`, `proofs` | independent | Each test case is counted and never a total, a retry refuses, a property test tries 256 inputs from dod's seeds, a method that JaCoCo leaves out counts as untested, 94% refuses and 95% passes, the Java version files are read for a release, and a file dod cannot read leaves its rule not run |
+| [ ] | 61 | A project on Bitbucket | 25 | R1, R10, R12, R14, R15 | `e2e bitbucket`, `proofs`, and one real read of a public project on Bitbucket outside the gate | independent | Against recorded answers: main comes from plain Git with no token and no prompt, a branch behind main refuses, a branch that holds it and What was asked for read as not run and never as a pass, with no answer Proven merge reads as not run and the other checks take main from this computer, the merge rule is listed as not known, an exception may name an issue key there and one that names no issue refuses, a key counts for nothing on GitHub, the hand-over gives a branch behind main its fix, names a not-run rule with no number or command and asks an agent for none, and neither it nor the skill names a `gh` command. R10 stays as it is, as the design says |
+| [ ] | 62 | Java pins, format, lint, types and function length | 25 | R1, R2, R5, R9 | `e2e java`, `proofs` | independent | The tools of decision 0012 judge a Maven and a Gradle project as piece 4 judges Rust, the team's formatter counts where Spotless pins it and another formatter plugin leaves Format not run, a missing or other version reads as not run, an older finding is listed and a new one refuses, each planted fault has a sample with the real tool, the gate installs those tools on Linux and macOS, and a language now joins in one place |
+| [ ] | 63 | Java tests, skips, exceptions and coverage of changed lines | 62 | R1, R2, R3, R4, R7, R9, R13, R15 | `e2e java_layers`, `e2e java_exceptions`, `e2e java_coverage`, `e2e java_kinds`, `proofs` | independent | Each test case is counted and never a total, a retry refuses, a property test tries 256 inputs from dod's seeds, a method that JaCoCo leaves out counts as untested, no setting of the project leaves a failing test out, 94% refuses and 95% passes, the Java version files are read for a release, and a file dod cannot read leaves its rule not run |
 | [ ] | 64 | Attack Java and Bitbucket, then release them | 60, 61, 63 | none | `cargo nextest run --workspace`, and the release workflow's dry run | independent | Each new rule has its cheat sample, agents on another model have tried to pass a faulty change, every new command and option still refuses a failing sample, the skill covers Java and Bitbucket, the page on what a pass leaves out is current, and the release is out after the owner's yes |
 | [ ] | 65 | Try the released dod on Windows for work | 64 | none | `dod report` in a clone of a public Java project on Bitbucket, on a Windows test computer | normal | With the released dod in WSL, on a checkout in WSL and on one on the Windows drive, the report names each planted gap and an unchanged checkout shows no edited file, from a terminal, from a coding agent in VS Code and from a terminal in IntelliJ. dod's documents hold the record and the tested steps for a work computer |
-| [ ] | 66 | Python pins, format, lint, types and function length | 63 | R1, R2, R5, R9 | `e2e python`, `proofs` | independent | ruff, Black where pinned, mypy and dod's count judge a Python project as piece 4 judges Rust, each planted fault has a sample with the real tool, and the gate installs those tools |
-| [ ] | 67 | Python tests, skips, exceptions and coverage of changed lines | 66 | R1, R2, R3, R4, R7, R9, R13, R15 | `e2e python_layers`, `e2e python_exceptions`, `e2e python_coverage`, `e2e python_kinds`, `proofs` | independent | pytest's cases are counted with reruns off, a property test tries 256 inputs, no exclusion mark takes a line out, 94% refuses and 95% passes, and the Python version file is read for a release |
+| [ ] | 66 | Python pins, format, lint, types and function length | 63 | R1, R2, R5, R9 | `e2e python`, `proofs` | independent | ruff, Black where pinned, mypy and dod's count judge a Python project as piece 4 judges Rust, another pinned formatter leaves Format not run, each planted fault has a sample with the real tool, and the gate installs those tools |
+| [ ] | 67 | Python tests, skips, exceptions and coverage of changed lines | 66 | R1, R2, R3, R4, R7, R9, R13, R15 | `e2e python_layers`, `e2e python_exceptions`, `e2e python_coverage`, `e2e python_kinds`, `proofs` | independent | pytest's cases are counted with reruns off, a property test tries 256 inputs, no exclusion mark takes a line out, no setting of the project leaves a failing test out, 94% refuses and 95% passes, and the Python version file is read for a release |
 | [ ] | 68 | Go pins, format, lint, types and function length | 67 | R1, R2, R5, R9 | `e2e go`, `proofs` | independent | gofmt, golangci-lint, `go vet` and the compiler judge a Go project as piece 4 judges Rust, each planted fault has a sample with the real tool, and the gate installs those tools |
-| [ ] | 69 | Go tests, skips, exceptions and coverage of changed lines | 68 | R1, R2, R3, R4, R7, R9, R13, R15 | `e2e go_layers`, `e2e go_exceptions`, `e2e go_coverage`, `e2e go_kinds`, `proofs` | independent | Each case of `go test -json` is counted, rapid tries 256 inputs from a fixed seed, dod's fuzz inputs run, the lines of a file built for another system count as untested, and 94% refuses and 95% passes |
+| [ ] | 69 | Go tests, skips, exceptions and coverage of changed lines | 68 | R1, R2, R3, R4, R7, R9, R13, R15 | `e2e go_layers`, `e2e go_exceptions`, `e2e go_coverage`, `e2e go_kinds`, `proofs` | independent | Each case of `go test -json` is counted, rapid tries 256 inputs from a fixed seed, dod's fuzz inputs run, the lines of a file built for another system count as untested, no setting of the project or of Go leaves a failing test out, and 94% refuses and 95% passes |
 | [x] | 70 | dod sees a setting of the build that hides a failing test | 50 | none | `cargo nextest run -p dod --test int_runner_settings` | normal | Row 29 of the [record of wrong passes](wrong-passes.md) names a sample. A setting of the project that has cargo build the tests without the checks of a debug build is listed in every report until it is back: `overflow-checks`, `debug-assertions`, `opt-level` or an inherited release profile in `Cargo.toml` or in cargo's configuration, and a flag of rustc such as `-C overflow-checks=off` |
 | [ ] | 71 | Attack Python and Go, then release them | 69 | none | `cargo nextest run --workspace`, and the release workflow's dry run | independent | Each new rule has its cheat sample, agents on another model have tried to pass a faulty change, the skill covers Python and Go, the page on what a pass leaves out is current, and the release is out after the owner's yes |
 
@@ -201,7 +202,7 @@ flowchart TB
   p25 --> p62[62 Java static] --> p63[63 Java tests] --> p64[64 Java release] --> p65[65 Windows trial]
   p60 --> p64
   p61 --> p64
-  p63 --> p66[66 Python static] --> p67[67 Python tests] --> p68[68 Go static] --> p69[69 Go tests] --> p70[70 Python and Go release]
+  p63 --> p66[66 Python static] --> p67[67 Python tests] --> p68[68 Go static] --> p69[69 Go tests] --> p71[71 Python and Go release]
 ```
 
 ## Where each requirement is built
@@ -217,34 +218,36 @@ flowchart TB
 | RUN-7 | 8 |
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
-| SET-2 | 2, 30 |
-| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 70 |
+| SET-2 | 2, 30, 62, 66, 68 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 62, 66, 68, 70 |
 | SET-5 | 7, 57 |
-| SET-6 | 8, 9, 17, 31, 34, 36, 50 |
-| SET-7 | 18, 34 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53 |
-| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60 |
-| CHG-3 | 11, 12, 16, 33, 51, 58 |
-| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52 |
-| CHG-6 | 14, 57 |
+| SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
+| SET-7 | 18, 34, 63, 67, 69 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 62, 63, 66, 67, 68, 69 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69 |
+| CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69 |
+| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 61, 63, 67, 69 |
+| CHG-6 | 14, 57, 61 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |
 | MRG-4, MRG-5 | 35 |
 | MRG-6 | 36 |
-| REL-1 | 15, 24, 53 |
+| REL-1 | 15, 24, 53, 63, 67 |
 | RPT-1, RPT-8 | 3, 38, then each rule's piece, finished at 18 |
 | RPT-4 | 3, 15 |
 | RPT-6 | 3 |
 | RPT-7 | 3, 4 |
-| RPT-2, RPT-3 | 19, 37 |
+| RPT-2 | 19, 37, 61 |
+| RPT-3 | 19, 37 |
 | RPT-5 | 3, 16 |
-| RPT-9 | 3, 23, 36, 37 |
-| SKL-1 to SKL-4 | 20, 37 |
+| RPT-9 | 3, 23, 36, 37, 64, 71 |
+| SKL-1 | 20, 37, 61, 64, 71 |
+| SKL-2 to SKL-4 | 20, 37, 64, 71 |
 | OPN-1 | 29 |
 | OPN-2 | 22, 24, 25 |
 | OPN-3 | 7 |
 | TST-1, TST-2 | 1, then every piece |
-| TST-3 | Every piece, checked whole in 23 and 37 |
+| TST-3 | Every piece, checked whole in 23, 37, 64 and 71 |
 | TST-4, TST-5, TST-6 | 23 and 37, then before each release |
 | TST-7 | 1, then every piece that names a rule |
 | WRK-1 | 62, 63, 66, 67, 68, 69, checked whole in 64 and 71 |
@@ -284,7 +287,7 @@ flowchart TB
 
 ## Cut first
 
-Every requirement of section 6 is part of the first version but MRG-4 to MRG-6, which join with Swift and private projects. None is marked.
+Every requirement of section 6 is part of the first version but MRG-4 to MRG-6, which join with Swift and private projects, and WRK-1 to WRK-7, which are work support. None is marked.
 These two come from the design alone, and cutting one changes the design in a pull request with documents alone.
 
 - ~ The comment on the pull request that dod keeps up to date. The job's summary holds the same report.

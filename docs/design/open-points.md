@@ -13,7 +13,7 @@ One row for each point of section 11 of the [product requirements](../PRD.md), i
 | Where slow tests, end-to-end tests and the model run | The Runs column of the layer table: `gate` or `after merge: <workflow>` |
 | Repairing a main that fails the gate | By an ordinary change. Older lint and coverage gaps do not refuse it. Where tests, types or format fail on main, the repair makes them pass |
 | kcov or bashcov, betterleaks or gitleaks | bashcov and betterleaks ([decision 0003](../decisions/0003-tools.md)) |
-| Property tools, checking property tests, pinning the model checker | proptest for Rust, `dod prop` for Shell and a test that takes a list of seeds for Swift, judged by their case count. TLC by version and checksum in `mise.lock` |
+| Property tools, checking property tests, pinning the model checker | proptest for Rust, `dod prop` for Shell and a test that takes a list of seeds for Swift, judged by their case count. A JUnit parameterized test over seeds for Java, `parametrize` or Hypothesis for Python and rapid for Go ([decision 0012](../decisions/0012-work-languages.md)). TLC by version and checksum in `mise.lock` |
 | Six program jobs | Seven: asking the host joins them |
 | Folder of the decision log | dod accepts `docs/adr/` or `docs/decisions/`. dod itself uses `docs/decisions/` |
 | Exclusion marks, code left out of the coverage build, code no build holds | dod marks the executable lines itself (Checks, Coverage) |
