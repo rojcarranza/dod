@@ -3,12 +3,13 @@
 # system, and fails unless both pass it. So no build of dod is the only judge of itself.
 #
 # scripts/two-judges.sh <comment> <whole> <new dod> <its results> <last release> <its dod> <its results>
+#     [<the system whose result comes from an own computer, and from no job>]
 #
 # <last release> is a tag, or "none" once GitHub said that there is none yet. <comment> gets the
 # comment for the pull request, and <whole> the reports for the page of the run.
 set -u
 
-comment=$1 whole=$2 new=$3 of_new=$4 release=$5 last=$6 of_last=$7
+comment=$1 whole=$2 new=$3 of_new=$4 release=$5 last=$6 of_last=$7 by_hand=${8-}
 kept=$(mktemp -d)
 trap 'rm -rf "$kept"' EXIT
 
@@ -16,7 +17,7 @@ judge() { # name, dod, results, the part of its report that is for the reader, w
 	# Of its own, so that a judge with no report never shows the other one's.
 	local cache code=0
 	cache=$(mktemp -d "$kept/cache.XXXXXX")
-	XDG_CACHE_HOME=$cache "$2" join "$3" >/dev/null || code=1
+	XDG_CACHE_HOME=$cache "$2" join ${by_hand:+--own "$by_hand"} "$3" >/dev/null || code=1
 	echo "$1:"
 	{ XDG_CACHE_HOME=$cache "$2" show "$4" || echo "No report. The log of this job says why."; } |
 		tee "$kept/shown"

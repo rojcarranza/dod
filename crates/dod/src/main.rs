@@ -126,7 +126,7 @@ use toolchain::Toolchain;
 use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
-                     dod join [--json <file>] <folder or file>..., dod release <tag>, \
+                     dod join [--own <system>] [--json <file>] <folder or file>..., dod release <tag>, \
                      dod show [<number, rule, file, noted, rules, handover, comment or all>], dod prop [--bytes] <file or folder>..., dod block, \
                      or dod --version";
 /// The run could not judge, which is neither a pass nor a refusal.
@@ -152,8 +152,8 @@ fn main() -> ExitCode {
     }
     let code = if let Some(tag) = tag(&args) {
         judge_tag(tag)
-    } else if let Some((paths, json)) = results_of(&args) {
-        judge_systems(&paths, json)
+    } else if let Some(results) = results_of(&args) {
+        judge_systems(&results)
     } else if let Some(paths) = args.strip_prefix(&["prop".into()]) {
         property_tests(paths)
     } else if let Some(asked) = parse(&args) {
@@ -180,23 +180,33 @@ fn tag(args: &[OsString]) -> Option<&str> {
     }
 }
 
-/// The files and folders that `dod join` is to read, and where its JSON goes.
-fn results_of(args: &[OsString]) -> Option<(Vec<PathBuf>, Option<&Path>)> {
+/// What `dod join` is asked.
+struct Results<'a> {
+    /// The files and folders that it is to read.
+    paths: Vec<PathBuf>,
+    json: Option<&'a Path>,
+    /// The system whose result comes from a computer of the project's own.
+    own: Option<&'a str>,
+}
+
+fn results_of(args: &[OsString]) -> Option<Results<'_>> {
     let (_, rest) = args
         .split_first()
         .filter(|(command, _)| *command == "join")?;
-    let (mut paths, mut json) = (Vec::new(), None);
+    let (mut paths, mut json, mut own) = (Vec::new(), None, None);
     let mut rest = rest.iter();
     while let Some(word) = rest.next() {
         if word == "--json" && json.is_none() {
             json = Some(Path::new(rest.next()?));
+        } else if word == "--own" && own.is_none() {
+            own = Some(rest.next()?.to_str()?);
         } else if word.to_string_lossy().starts_with('-') {
             return None;
         } else {
             paths.push(word.into());
         }
     }
-    (!paths.is_empty()).then_some((paths, json))
+    (!paths.is_empty()).then_some(Results { paths, json, own })
 }
 
 /// Opens a part of the last report, and judges nothing.
@@ -411,7 +421,7 @@ fn write(json: Option<PathBuf>, report: &Report) -> Result<(), String> {
 }
 
 /// Judges the results of every system, and reads no more of the project than its commit.
-fn judge_systems(paths: &[PathBuf], json: Option<&Path>) -> Result<u8, String> {
+fn judge_systems(results: &Results) -> Result<u8, String> {
     let progress = Progress::start();
     let Opened {
         project,
@@ -422,7 +432,7 @@ fn judge_systems(paths: &[PathBuf], json: Option<&Path>) -> Result<u8, String> {
         holds,
         main,
         ..
-    } = Opened::new(json)?;
+    } = Opened::new(results.json)?;
     let commit = project.commit();
     let named = commit.as_deref();
     let named = named.map(|commit| Systems::read_at(&project, commit, &main).named);
@@ -434,6 +444,7 @@ fn judge_systems(paths: &[PathBuf], json: Option<&Path>) -> Result<u8, String> {
         named: &named.unwrap_or_default(),
         commit: commit.as_deref(),
         main: &main,
+        own: results.own,
     };
     let run = report::Run {
         commit: commit.clone(),
@@ -446,7 +457,7 @@ fn judge_systems(paths: &[PathBuf], json: Option<&Path>) -> Result<u8, String> {
         only_static: false,
         code: 1,
     };
-    let (mut report, code) = join::report(&beside, results::read(paths), run, proven);
+    let (mut report, code) = join::report(&beside, results::read(&results.paths), run, proven);
     run_jobs::explain(&mut report);
     write(json, &report)?;
     drop(progress);

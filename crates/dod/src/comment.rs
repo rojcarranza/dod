@@ -133,6 +133,7 @@ impl Comment<'_> {
             Some(Why::Skipped) if is_one => "was skipped",
             Some(Why::Skipped) => "were skipped",
             Some(Why::Ended) => "ended before dod did",
+            Some(Why::OwnComputer) => return became(self.missing[0]),
             None => "gave no result",
         };
         format!("{} {became}", and(&checks))
@@ -241,22 +242,31 @@ impl Comment<'_> {
         if self.passes() {
             return "review the change. This check no longer blocks the merge.".into();
         }
-        let gone: Vec<String> = self.missing.iter().map(|gone| check_of(gone)).collect();
+        let is_own = |gone: &&&Missing| gone.why == Some(Why::OwnComputer);
+        let own = self.missing.iter().find(is_own);
         if !self.to_fix.is_empty() {
-            let too = match gone.is_empty() {
+            let jobs = self.missing.iter().filter(|gone| !is_own(gone));
+            let jobs: Vec<String> = jobs.map(|gone| check_of(gone)).collect();
+            let too = match jobs.is_empty() {
                 true => String::new(),
-                false => format!(", {} too", and(&gone)),
+                false => format!(", {} too", and(&jobs)),
             };
+            let by_hand = own.map_or(String::new(), |gone| {
+                format!(
+                    " The own {} has to check the new commit too.",
+                    computer(gone)
+                )
+            });
             if self.lacks_main_alone() {
-                return format!("do that and push. Every check then starts again{too}.");
+                return format!("do that and push. Every check then starts again{too}.{by_hand}");
             }
             let them = if self.to_fix.len() == 1 { "it" } else { "them" };
             return format!(
-                "fix {them} and push. The checks then start again by themselves{too}. For a coding \
-                 agent: run `dod check`, then `dod show handover`."
+                "fix {them} and push. The checks then start again by themselves{too}.{by_hand} For a \
+                 coding agent: run `dod check`, then `dod show handover`."
             );
         }
-        if gone.is_empty() {
+        if self.missing.is_empty() {
             return match self.report.stages.as_str() {
                 "static" => "run `dod check`, which runs every stage.",
                 _ => "give `dod join` the results of every system. The gate's workflow does that.",
@@ -267,6 +277,14 @@ impl Comment<'_> {
             Some(run) => format!("Open [the run]({run})"),
             None => "Open its run on GitHub".into(),
         };
+        if let ([gone], Some(_)) = (&self.missing[..], own) {
+            return format!(
+                "have the own {} check this commit and send its result. {open} and choose \
+                 **Re-run failed jobs**. No code has to change.",
+                computer(gone)
+            );
+        }
+        let gone: Vec<String> = self.missing.iter().map(|gone| check_of(gone)).collect();
         let gone = and(&gone);
         let is = |kind: fn(&Why) -> bool| {
             let mut all = self.missing.iter();
@@ -639,11 +657,15 @@ fn waits_for(missing: &[&Missing]) -> String {
     format!("waits for {}", and(&names.collect::<Vec<_>>()))
 }
 
-fn no_computer(gone: &Missing, minutes: u64) -> String {
-    let computer = match gone.system.as_str() {
+fn computer(gone: &Missing) -> String {
+    match gone.system.as_str() {
         "macos" => "Mac".into(),
         system => format!("{} computer", known(system)),
-    };
+    }
+}
+
+fn no_computer(gone: &Missing, minutes: u64) -> String {
+    let computer = computer(gone);
     let minutes = match minutes {
         0 => "under a minute".into(),
         minutes => count(minutes, "minute"),
@@ -657,6 +679,7 @@ fn became(gone: &Missing) -> String {
         Some(Why::NoComputer { minutes }) => no_computer(gone, minutes),
         Some(Why::Skipped) => format!("GitHub skipped {check}"),
         Some(Why::Ended) => format!("{check} ended before dod did"),
+        Some(Why::OwnComputer) => format!("no result came from the own {}", computer(gone)),
         None => format!("{check} gave no result"),
     }
 }
@@ -670,6 +693,7 @@ fn became_too(gone: &Missing) -> String {
         }
         Some(Why::Skipped) => format!("{check} was also skipped."),
         Some(Why::Ended) => format!("{check} also ended before dod did."),
+        Some(Why::OwnComputer) => format!("No result came from the own {}.", computer(gone)),
         None => format!("{check} also gave no result."),
     }
 }

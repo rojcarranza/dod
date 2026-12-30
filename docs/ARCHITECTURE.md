@@ -159,6 +159,35 @@ On a computer, such a project's coverage is listed and not refused, the one diff
 A private project has no host run, so there a named system that did not run reads as not run, and no passing proof is stored. Such a project names one system for now.
 A project with one system runs the same job, with one result file.
 
+### The gate of dod itself, with a Mac of its owner
+
+GitHub gives a project few Macs at once, so a change to dod waits for one longer than its check takes.
+The change of a fork still gets GitHub's Mac. A branch of dod itself gets its result from a Mac of the owner ([decision 0015](decisions/0015-the-owners-mac-before-a-merge.md)).
+
+```mermaid
+sequenceDiagram
+  participant P as Pull request
+  participant L as Job on Linux
+  participant O as Mac of the owner
+  participant B as Branch mac-result/commit
+  participant J as Joining job
+  participant G as GitHub's Mac
+  P->>L: the head commit
+  O->>O: scripts/mac-check.sh on that commit
+  O->>B: result file for this commit
+  L-->>J: result file for this commit
+  J->>B: ask for up to five hours
+  B-->>J: result file, or none
+  J-->>P: the one required check
+  P->>G: the commit on main, after the merge
+  G-->>G: the first stage and every test, which a release waits for
+```
+
+- **What holds.** `dod join` reads the Mac's file as any other. So a file that is missing, of another commit, beside an older main or not a pass refuses (R11).
+- **What the script runs.** Only a commit on a branch of dod that holds main's newest one. It has a home of its own, none of the owner's variables and four processors, and no sandbox.
+- **What it sends.** The result files alone, as a branch that everyone can read. It sends nothing that names the computer, the account or a home folder.
+- **What becomes of the branches.** A job that checks out nothing deletes those of merged changes and of older commits, on each push to main.
+
 ### Fixing
 
 ```mermaid
@@ -320,6 +349,7 @@ From the first release on, dod's last release and the change's own build both ju
 ## 9. Security, privacy, accessibility and languages
 
 - **Untrusted changes.** The gate runs a project's own tests, so it runs the change's code. The workflow gives the gate jobs a read-only token and no secret. The job that comments runs no code of the change.
+- **The owner's Mac.** Whoever can push to dod can also write a result by hand, and no program can tell it from a real one. So GitHub's Mac runs every test again on main, and a release is published only from a commit that passed there. The change's code runs under the owner's account, so the script never takes a fork's commit.
 - **Settings in a change.** A change cannot loosen its own verdict, because main's settings are applied too (R2). [design/checks.md](design/checks.md#settings) says how for each setting.
 - **The host job.** It runs the workflow file of the change. A change can therefore replace the gate's steps and keep the check's name, and dod cannot stop that from inside the run. dod lists a changed gate workflow in the report, and the project's owner reads that difference before merging.
 - **Secrets.** The scanner's findings are reported with file and line, never with the secret.
@@ -394,6 +424,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | Plain Git for Bitbucket | An adapter for each of Bitbucket's APIs | Each needs a token, and what stops a merge there depends on the plan ([decision 0013](decisions/0013-bitbucket.md)) |
 | dod in WSL on Windows | dod on Windows itself | Links, file modes, process groups and Bash tools would each need a Windows answer ([decision 0014](decisions/0014-report-first-and-wsl.md)) |
 | Fetching the plan check scripts at one named commit | Copies of them in dod, updated with their tests or with the gate lifted | dod's gate wants tests of changed lines, and the plan check refuses any other file beside a change to itself ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
+| The owner's Mac before a merge, for dod alone | A runner of GitHub Actions on that Mac | Such a runner takes the jobs of any workflow a pull request brings, and GitHub advises against one in a public project ([decision 0015](decisions/0015-the-owners-mac-before-a-merge.md)) |
 | Lean for the judging code | Tests and properties alone | The owner asks that no rule of this kind reads as met without a proof ([decision 0002](decisions/0002-prove-dods-own-rules.md)) |
 
 ## 13. Risks and open questions
@@ -407,6 +438,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | GitHub's API limits requests with no sign-in | dod uses a token where one is given, in `GH_TOKEN` or `GITHUB_TOKEN`, and a refused request reads as not run |
 | The Swift parser's printed form, and Xcode's result bundle, change with a release | Output dod cannot read makes the check read as not run, never as a pass |
 | A stored proof can be written by hand, and a push can skip the hook | Nothing for the first. The second shows afterwards, when dod compares main's commits with the proofs |
+| The result of the owner's Mac can be written by hand by anyone who can push to dod | GitHub's Mac runs every test on main, and a release waits for it. A fault that only a Mac shows can be on main until then |
 | The host can be changed or bypassed by its owner | The report shows a missing or weaker merge rule |
 | Maven, Gradle and Python projects set versions, plugins and settings in code or in files outside the project | What dod cannot read from tracked files reads as not run, never as a pass |
 | A change edits the gate's workflow so that dod never runs | Nothing on the host. The owner reads a changed workflow before merging. Running main's workflow on a change's code was rejected, because it gives that code a way into main's caches |

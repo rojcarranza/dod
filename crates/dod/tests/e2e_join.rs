@@ -149,6 +149,53 @@ fn replay_r11_a_system_with_no_passing_result_for_the_commit_refuses() {
     );
 }
 
+// Issue #126, and the orders that proofs/tla/R11.absent.cfg and R11.older.cfg find: a Mac outside
+// GitHub sends its result beside the run, so it may be missing or of an older commit.
+#[test]
+fn replay_r11_a_result_from_an_own_computer_counts_for_its_own_commit_alone() {
+    let rules = on_systems("linux, macos", LAYERS);
+    let sample = tested_beside(&[("AGENTS.md", &rules)], &[("notes.md", "# Notes\n")]);
+    let (passed, older) = gate_on(&sample, "macos");
+    passed.expect(0, "pass");
+    sample.commit_as("more\n\nCloses #1\n", &[("more.md", "# More\n")]);
+    let (_, linux) = gate_on(&sample, "linux");
+    let macos = as_on("macos", &linux);
+    let own = |results: &[&Value]| {
+        let folder = kept(&sample, "results", results);
+        let args = ["join", "--own", "macos", folder.to_str().unwrap()];
+        run(&sample.root, &args, &[])
+    };
+
+    own(&[&linux, &macos]).expect(0, "done  12 of 12 rules met");
+
+    let run = own(&[&linux]);
+    run.refuses(1, &["proven merge"]);
+    run.expect(
+        1,
+        "   1  no result of the gate on macos came from the project's own computer",
+    );
+    let run = own(&[&linux, &older]);
+    run.refuses(1, &["proven merge"]);
+    let judged = commit(&sample, "HEAD~1");
+    let saw = format!("does not count: it judged {}", &judged[..7]);
+    assert!(run.out.contains(&saw), "{}", run.out);
+
+    let mut failed = macos.clone();
+    failed["checks"][0]["result"] = "fail".into();
+    assert_eq!(failed["checks"][0]["rule"], "rule file");
+    let run = own(&[&linux, &failed]);
+    run.expect(1, "refused");
+    assert!(
+        run.out.contains("\nrule file on macos: fail: "),
+        "{}",
+        run.out
+    );
+
+    // The other system still has to come from its job.
+    let run = own(&[&macos]);
+    run.expect(1, &format!("   1  {}", no_result("linux")));
+}
+
 // R11, and TST-7's twin of it in the core.
 #[test]
 fn r11_a_result_that_is_no_whole_run_of_this_dod_on_this_commit_refuses() {
@@ -692,6 +739,38 @@ fn rpt_5_the_comment_names_each_system_and_why_one_gave_no_result() {
         told.contains("1. `src/lib.rs:1`: `a fault` on Linux."),
         "{told}"
     );
+}
+
+// Issue #126. GitHub has a job for the Mac here, and what became of it is no reason: none was to
+// give this result.
+#[test]
+fn rpt_5_the_comment_says_that_no_result_came_from_the_own_mac() {
+    let rules = on_systems("linux, macos", LAYERS);
+    let sample = tested_beside(&[("AGENTS.md", &rules)], &[("notes.md", "# Notes\n")]);
+    let (_, linux) = gate_on(&sample, "linux");
+    let jobs = format!("200\n{}", include_str!("github/run-jobs.json"));
+    std::fs::write(github(&sample.root).join(JOBS), jobs).unwrap();
+    let folder = kept(&sample, "results", &[&linux]);
+    let args = ["join", "--own", "macos", folder.to_str().unwrap()];
+    let (run, report) = with_json_in(&sample, &args, &IN_RUN);
+    run.refuses(1, &["proven merge"]);
+    assert_eq!(report["issues"][0]["missing"]["why"], "own-computer");
+    let comment = comment(&sample);
+    assert_eq!(
+        heading(&comment),
+        "⏳ Not finished: no result came from the own Mac"
+    );
+    for line in [
+        "Nothing to fix so far. No result came from the own Mac, so dod checked this change on \
+         Linux only."
+            .into(),
+        format!(
+            "**Next step:** have the own Mac check this commit and send its result. Open [the \
+             run]({PAGE}) and choose **Re-run failed jobs**. No code has to change."
+        ),
+    ] {
+        assert!(comment.lines().any(|l| l == line), "{comment}");
+    }
 }
 
 // The easiest way to have a comment call for people: the name of a test, which GitHub mails to

@@ -163,7 +163,7 @@ Tell the owner when one of these is at stake in the change, since a `pass` says 
 |---|---|
 | `dod check [--static] [--json <file>]` | Judges the project. `--static` runs only the checks that need no test, and is no gate |
 | `dod report [--json <file>]` | Judges the project the same way, and always ends with 0 |
-| `dod join [--json <file>] <folder or file>...` | Gives one answer for the results of several systems |
+| `dod join [--own <system>] [--json <file>] <folder or file>...` | Gives one answer for the results of several systems |
 | `dod release <tag>` | Judges the checked-out commit as the release of that tag |
 | `dod show [<number, rule, file, noted, rules, handover, comment or all>]` | Opens a part of the last report. It judges nothing |
 | `dod prop [--bytes] <file or folder>...` | Runs property or fuzz tests that are scripts |

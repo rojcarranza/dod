@@ -70,16 +70,18 @@ impl Judged {
 /// The script on what the jobs of each judge kept.
 fn judge(sample: &Sample, new: &[&Value], release: &str, last: &[&Value]) -> Judged {
     let own = dod(&sample.root, &[]);
-    judge_with(sample, new, release, own.get_program().as_ref(), last)
+    judge_with(sample, new, release, own.get_program().as_ref(), last, "")
 }
 
-/// The same, with another program for the last release.
+/// The same, with another program for the last release, and the system whose result comes from an own
+/// computer.
 fn judge_with(
     sample: &Sample,
     new: &[&Value],
     release: &str,
     last_dod: &Path,
     last: &[&Value],
+    by_hand: &str,
 ) -> Judged {
     let own = dod(&sample.root, &[]);
     let (new, last) = (kept(sample, "new", new), kept(sample, "last", last));
@@ -88,7 +90,7 @@ fn judge_with(
     let mut script = Command::new(SCRIPT);
     script.current_dir(&sample.root).args([&comment, &whole]);
     script.arg(own.get_program()).arg(new);
-    script.arg(release).arg(last_dod).arg(last);
+    script.arg(release).arg(last_dod).arg(last).arg(by_hand);
     for (name, value) in own.get_envs() {
         match value {
             Some(value) => script.env(name, value),
@@ -209,6 +211,27 @@ fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
     );
 }
 
+// Issue #126: the Mac's result comes from no job, so the comment asks nobody to look for one.
+#[test]
+fn opn_2_both_judges_hear_which_system_has_no_job() {
+    let sample = change();
+    let (_, linux) = gate_on(&sample, "linux");
+    let both = [&linux, &as_on("macos", &linux)];
+    let own = dod(&sample.root, &[]);
+    let own = Path::new(own.get_program());
+    judge_with(&sample, &both, "v0.0.0", own, &both, "macos")
+        .run
+        .ended(0);
+    let judged = judge_with(&sample, &both[..1], "v0.0.0", own, &both[..1], "macos");
+    judged.run.ended(1);
+    let title = "⏳ Not finished: no result came from the own Mac";
+    assert_eq!(judged.heading(), title);
+    let gone = "no result of the gate on macos came from the project's own computer";
+    for judge in [NEW, LAST] {
+        assert!(judged.under(judge).contains(gone), "{}", judged.whole);
+    }
+}
+
 // RPT-5: a last release that cannot judge, or that is older than the comment, still refuses and has
 // its reason told.
 #[test]
@@ -216,7 +239,7 @@ fn rpt_5_a_judge_with_no_comment_reads_as_not_finished() {
     let sample = change();
     let (_, linux) = gate_on(&sample, "linux");
     let both = [&linux, &as_on("macos", &linux)];
-    let judged = judge_with(&sample, &both, "v0.0.0", Path::new("false"), &both);
+    let judged = judge_with(&sample, &both, "v0.0.0", Path::new("false"), &both, "");
     judged.run.ended(1);
     assert_eq!(
         judged.heading(),
@@ -284,7 +307,7 @@ fn rpt_5_two_judges_that_ask_for_the_same_read_as_one_whatever_their_scores() {
     );
     std::fs::write(&older, script).unwrap();
     std::fs::set_permissions(&older, Permissions::from_mode(0o755)).unwrap();
-    let judged = judge_with(&sample, &[&refused], "v0.0.0", &older, &[&refused]);
+    let judged = judge_with(&sample, &[&refused], "v0.0.0", &older, &[&refused], "");
     judged.run.ended(1);
     assert!(judged.heading().starts_with("❌ "), "{}", judged.comment);
     let scores = |text: &str| text.matches(" of 11 rules met").count();

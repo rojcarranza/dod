@@ -2,12 +2,12 @@
 //! of them on a pull request. They are run as they stand in the two workflow files, with GitHub's
 //! own `gh` stood in for by a script that keeps the comments in a file.
 
-use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod workflow;
+
+use std::path::Path;
 
 use serde_json::{Value, json};
+use workflow::{Folder, step};
 
 /// The one that a project copies.
 const STANDARD: &str = include_str!("../../../standard/gate.yml");
@@ -68,71 +68,24 @@ esac
 echo "$method $id" >>"$HOME/calls"
 "#;
 
-/// The script of the step whose text holds `mark`, without the spaces that YAML puts before it.
-fn step(workflow: &str, mark: &str) -> String {
-    let start = workflow.find(mark).expect("the step");
-    let (_, script) = workflow[start..].split_once("run: |\n").unwrap();
-    let spaces = script.len() - script.trim_start_matches(' ').len();
-    let own = script
-        .lines()
-        .take_while(|line| line.is_empty() || line.len() - line.trim_start().len() >= spaces);
-    let own: Vec<&str> = own.map(|line| line.get(spaces..).unwrap_or("")).collect();
-    own.join("\n").trim_end().to_string() + "\n"
-}
-
 /// The last step of the job that keeps the comment.
 fn keep(workflow: &str) -> String {
     step(workflow, "          COMMENTS: ")
 }
 
-/// An empty folder for one test, with a program in `bin`. It goes with the test.
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str, program: &str, text: &str) -> Self {
-        // Two runs of the tests may share the folder of cargo.
-        let name = format!("comment-{name}-{}", std::process::id());
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-        std::fs::remove_dir_all(&root).ok();
-        std::fs::create_dir_all(root.join("bin")).unwrap();
-        let program = root.join("bin").join(program);
-        std::fs::write(&program, text).unwrap();
-        std::fs::set_permissions(program, Permissions::from_mode(0o755)).unwrap();
-        Self(root)
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        std::fs::remove_dir_all(&self.0).ok();
-    }
-}
-
-/// Runs the script as GitHub runs a step.
+/// Runs the script in the run 77 of the sample's pull request 7.
 fn start(script: &str, root: &Path) {
-    let path = std::env::var("PATH").unwrap();
-    let out = Command::new("bash")
-        .args([
-            "--noprofile",
-            "--norc",
-            "-e",
-            "-o",
-            "pipefail",
-            "-c",
-            script,
-        ])
-        .current_dir(root)
-        .env("PATH", format!("{}/bin:{path}", root.display()))
-        .env("HOME", root)
-        .env("RUNNER_TEMP", root)
-        .env("GITHUB_STEP_SUMMARY", root.join("summary.md"))
-        .env("GITHUB_SERVER_URL", "https://github.com")
-        .env("GITHUB_REPOSITORY", "sample/sample")
-        .env("GITHUB_RUN_ID", "77")
-        .env("COMMENTS", "repos/sample/sample/issues/7/comments")
-        .env("COMMENT", "repos/sample/sample/issues/comments")
-        .output()
-        .unwrap();
+    let out = workflow::start(
+        script,
+        root,
+        &[
+            ("GITHUB_SERVER_URL", "https://github.com"),
+            ("GITHUB_REPOSITORY", "sample/sample"),
+            ("GITHUB_RUN_ID", "77"),
+            ("COMMENTS", "repos/sample/sample/issues/7/comments"),
+            ("COMMENT", "repos/sample/sample/issues/comments"),
+        ],
+    );
     assert!(out.status.success(), "{out:?}");
 }
 
@@ -144,7 +97,7 @@ fn by(login: &str, id: u64, body: &str) -> Value {
 fn rpt_5_a_pull_request_keeps_one_comment_and_a_new_one_says_that_the_answer_changed() {
     let script = keep(STANDARD);
     assert_eq!(script, keep(OWN), "both workflows keep it the same way");
-    let folder = Folder::new("keep", "gh", GH);
+    let folder = Folder::new("comment-keep", "gh", GH);
     let root = &folder.0;
 
     let person = by("octocat", 1, "<!-- dod -->\n### ✅ Passed: by hand");
@@ -204,7 +157,7 @@ fn rpt_5_a_pull_request_keeps_one_comment_and_a_new_one_says_that_the_answer_cha
 fn rpt_5_the_page_of_the_run_gets_the_comment_and_the_whole_report() {
     let script = step(STANDARD, "- name: Write the comment");
     let dod = "#!/bin/sh\ncat \"$HOME/$2\"\n";
-    let folder = Folder::new("write", "dod", dod);
+    let folder = Folder::new("comment-write", "dod", dod);
     let root = &folder.0;
     std::fs::write(root.join("comment"), PASSED).unwrap();
     std::fs::write(root.join("all"), "a <T> & more\n").unwrap();

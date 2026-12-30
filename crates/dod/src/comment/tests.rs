@@ -8,11 +8,12 @@ use crate::issues::tests::{Names, check, every_case, report};
 use crate::report::Check;
 use crate::standard;
 
-const WHYS: [Option<Why>; 4] = [
+const WHYS: [Option<Why>; 5] = [
     None,
     Some(Why::NoComputer { minutes: 25 }),
     Some(Why::Skipped),
     Some(Why::Ended),
+    Some(Why::OwnComputer),
 ];
 
 const PASSED: &str = include_str!("../../tests/comments/passed.json");
@@ -90,7 +91,11 @@ fn tells_all(checks: Vec<Check>, case: &str) {
                     other => panic!("{other}"),
                 };
                 let before_steps = comment.split("**Next step:**").next().unwrap();
-                let told = before_steps.contains(&format!("{system} check"));
+                let source = match why {
+                    Some(Why::OwnComputer) => format!("the own {system}"),
+                    _ => format!("{system} check"),
+                };
+                let told = before_steps.contains(&source);
                 assert!(told, "{system} is not told, {case}");
             }
             let count = to_fix.len();
@@ -192,6 +197,15 @@ fn rpt_5_the_comment_says_why_a_system_gave_no_result() {
             format!(
                 "find out what skipped the Mac check. Open {run}, and mend the job that it needs \
                  or the condition that leaves it out."
+            ),
+        ),
+        (
+            Some(Why::OwnComputer),
+            "no result came from the own Mac",
+            "No result came from the own Mac, so dod checked this change on Linux only.",
+            format!(
+                "have the own Mac check this commit and send its result. Open {run} and choose \
+                 **Re-run failed jobs**. No code has to change."
             ),
         ),
         (

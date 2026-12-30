@@ -1,0 +1,40 @@
+# Deletes the branches mac-result/<commit> that no gate will read again: those of a change that is
+# merged, and those of a commit that is no branch's newest any more.
+name: mac-results
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # It may write, so it checks out nothing and runs no code of the project.
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # The branches of results, and nothing else.
+      pull-requests: read # Which commits are merged.
+    steps:
+      # When GitHub does not answer, the step ends there and deletes no more.
+      - name: Delete the results that no gate will read again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+        run: |
+          results=$(gh api --paginate "$REPO/git/matching-refs/heads/mac-result/" --jq '.[].ref')
+          newest=$(gh api --paginate "$REPO/branches?per_page=100" --jq '.[].commit.sha')
+          for ref in $results; do
+            commit=${ref##*/}
+            if grep -qxF "$commit" <<<"$newest"; then
+              merged=$(gh api "$REPO/commits/$commit/pulls" --jq 'any(.[]; .merged_at) and all(.[]; .state == "closed")')
+              [ "$merged" = true ] || continue
+            fi
+            gh api --silent --method DELETE "$REPO/git/$ref"
+            echo "Deleted ${ref#refs/heads/}."
+          done

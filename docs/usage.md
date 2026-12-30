@@ -488,6 +488,7 @@ Then commit it, and start it by its name:
 |---|---|---|
 | `--static` | `dod check` | Refuses only on the rules that need neither a test nor GitHub |
 | `--json <file>` | `dod check`, `dod join`, `dod report` | Also writes the report as JSON, to a file outside the project |
+| `--own <system>` | `dod join` | Says that the result of this system comes from a computer of the project's own and not from a job on GitHub, so that a missing one is told as that. The verdict stays the same |
 
 `dod check`, `dod join` and `dod release` exit 0 on a pass, 1 on a refusal and 2 when dod could not judge.
 `dod prop` exits 0 when every script held for every input, 1 when one did not or none was there, and 2 when it could not start.

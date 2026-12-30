@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Judges a commit of dod on this Mac, as GitHub's Mac did before, and sends what dod found as the
+# branch mac-result/<commit>. The gate of the commit's pull request takes it from there.
+#
+# scripts/mac-check.sh <commit>
+#
+# It ends with 0 where dod passed the commit and 1 where it refused it, and either result is sent.
+# With 2 nothing was sent.
+#
+# The commit's code runs under your account, in a scratch home and with none of your variables, but
+# in no sandbox. So this takes a commit from a branch of dod itself, and never one of a fork.
+set -euo pipefail
+
+project=rojcarranza/dod
+# What runs at once, so that the Mac keeps room for other work. .config/nextest.toml says it for tests.
+processors=4
+# The one that the gate installs on GitHub's computers.
+mise=2026.12.19
+
+cannot() {
+	echo "mac-check: $1" >&2
+	exit 2
+}
+
+[ "$(uname -s)" = Darwin ] || cannot "this is not a Mac"
+[ $# = 1 ] || cannot "name one commit"
+# bashcov needs 4.3, macOS has 3.2, and before 4.4 an empty array counts as unset.
+((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404)) ||
+	cannot "this is Bash $BASH_VERSION. Put 4.4 or later first on the search path"
+rustup=$(type -P rustup) || rustup=${CARGO_HOME:-$HOME/.cargo}/bin/rustup
+[ -x "$rustup" ] || cannot "rustup is not on the search path"
+case $(uname -m) in
+arm64) build=arm64 sum=e544066519ccc25a8dfd69e6a1904311c646620231e75815f23fca32009604b4 ;;
+x86_64) build=x64 sum=782d4a3bef7d1719a9d941c82ceda6478035cb306f033fe610fe2446d74b4439 ;;
+*) cannot "mise has no build for $(uname -m)" ;;
+esac
+
+origin=$(git config --get remote.origin.url) || cannot "this is no clone with an origin"
+origin=${origin%.git}
+[[ $origin = *[:/]"$project" ]] || cannot "origin is $origin, and not $project"
+git fetch --quiet --prune --tags origin || cannot "origin does not answer"
+commit=$(git rev-parse --verify --quiet "$1^{commit}") || cannot "there is no commit $1"
+[ -n "$(git for-each-ref --contains "$commit" refs/remotes/origin)" ] ||
+	cannot "$commit is on no branch of $project. Push it first. A fork's commit is never run here"
+git merge-base --is-ancestor origin/main "$commit" ||
+	cannot "$commit lacks main's newest commit, so the gate refuses it whatever this Mac finds"
+
+scratch=$(mktemp -d)
+# Of its real path, since macOS keeps this folder behind a link and cargo names files by the real one.
+scratch=$(cd "$scratch" && pwd -P)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 2' INT TERM HUP
+mkdir "$scratch"/{bin,home,tmp,cargo,rustup,results}
+ln -s "$BASH" "$scratch/bin/bash"
+# rustup takes the tool to start from the name it is called by.
+for tool in rustup cargo cargo-clippy cargo-fmt clippy-driver rustc rustdoc rustfmt; do
+	ln -s "$rustup" "$scratch/bin/$tool"
+done
+
+clean() {
+	env -i CI=true LANG=en_US.UTF-8 HOME="$scratch/home" TMPDIR="$scratch/tmp" \
+		CARGO_HOME="$scratch/cargo" RUSTUP_HOME="$scratch/rustup" \
+		MISE_YES=1 MISE_TRUSTED_CONFIG_PATHS="$scratch/dod" \
+		PATH="$scratch/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"
+}
+
+fetch() { # address, file
+	curl --proto '=https' --retry 3 -fsSL -o "$2" "$1" || cannot "$1 cannot be read"
+}
+
+releases=https://github.com/$project/releases
+judges=(new)
+# dod's last release judges each change too, from the first one on. With none, GitHub leads to the list.
+latest=$(curl --proto '=https' --retry 3 -fsSL -o /dev/null -w '%{url_effective}' "$releases/latest") ||
+	cannot "GitHub does not say which release of dod is the last"
+case $latest in
+*/releases/tag/v*)
+	mkdir "$scratch/last"
+	fetch "$releases/download/${latest##*/}/dod-Darwin-$(uname -m).tar.gz" "$scratch/last.tar.gz"
+	tar -xzf "$scratch/last.tar.gz" -C "$scratch/last" dod
+	judges+=(last)
+	;;
+*/releases) ;;
+*) cannot "GitHub does not say which release of dod is the last" ;;
+esac
+
+fetch "https://github.com/jdx/mise/releases/download/v$mise/mise-v$mise-macos-$build" "$scratch/bin/mise"
+echo "$sum  $scratch/bin/mise" | shasum -a 256 -c - >/dev/null ||
+	cannot "the mise that was downloaded has another checksum"
+chmod +x "$scratch/bin/mise"
+
+# A repository of its own, so that the commit's code can leave no hook or setting in this one, whose
+# next push has your sign-in.
+clone=$(git rev-parse --path-format=absolute --git-common-dir)
+git init --quiet --template= "$scratch/dod"
+start=$PWD
+cd "$scratch/dod"
+git remote add origin "https://github.com/$project.git"
+git fetch --quiet "$clone" "$commit" '+refs/remotes/origin/main:refs/remotes/origin/main' \
+	'+refs/tags/*:refs/tags/*'
+git checkout --quiet --detach "$commit"
+
+clean rustup toolchain install || cannot "the pinned Rust cannot be installed"
+clean mise install || cannot "the pinned tools cannot be installed"
+clean scripts/share-builds.sh "$processors"
+clean mise exec -- cargo build --quiet --locked -p dod || cannot "dod does not build at $commit"
+
+refuses=0
+for judge in "${judges[@]}"; do
+	program=target/debug/dod
+	[ "$judge" = new ] || program=$scratch/last/dod
+	code=0
+	clean mise exec -- "$program" check --json "$scratch/results/$judge.json" || code=$?
+	[ "$code" -le 1 ] || cannot "dod could not judge $commit"
+	refuses=$((refuses | code))
+done
+
+# Everyone can read the branch.
+names=$(id -un && hostname -s && scutil --get ComputerName && scutil --get LocalHostName)
+if grep -Fiw -e "$names" -e "$HOME" "$scratch"/results/*.json || grep -E '/Users/' "$scratch"/results/*.json; then
+	cannot "the lines above name this computer, your account or a home folder, so nothing was sent"
+fi
+
+cd "$start"
+branch=mac-result/$commit
+for judge in "${judges[@]}"; do
+	file=$(git hash-object -w --stdin <"$scratch/results/$judge.json")
+	printf '100644 blob %s\t%s.json\n' "$file" "$judge"
+done >"$scratch/files"
+tree=$(git mktree <"$scratch/files")
+# A second run for one commit adds to the branch, so that no push has to be forced.
+git fetch --quiet --prune origin || cannot "origin does not answer"
+before=()
+if git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null; then
+	before=(-p "refs/remotes/origin/$branch")
+fi
+result=$(git commit-tree "${before[@]}" -m "What dod found on a Mac at $commit" "$tree")
+git push --quiet origin "$result:refs/heads/$branch" || cannot "the result could not be sent"
+if [ "$refuses" = 0 ]; then
+	echo "dod passed $commit on this Mac. Its result is the branch $branch."
+else
+	echo "dod refused $commit on this Mac. Its result is the branch $branch."
+fi
+exit "$refuses"

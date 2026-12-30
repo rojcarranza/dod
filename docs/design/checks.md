@@ -522,6 +522,7 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 - **What `dod join` reads.** Each file it is given, and each `.json` in a folder it is given, at any depth. It asks GitHub for main's newest commit by itself, builds nothing and runs no test.
 - **Which file counts.** One that this same version of dod wrote in a whole `dod check`, on the checked-out commit beside main's newest one, with no uncommitted change. One that does not count refuses, even beside one of the same system that does, since nothing says which came last.
 - **A system with no file refuses** (R11). A job that was skipped or cancelled, or that broke off, leaves none, so the workflow never reads how a job ended.
+- **A system with no job.** `dod join --own <system>` says that its result comes from a computer of the project's own. That changes no verdict. A missing file then reads as one that this computer did not send, and GitHub is not asked about a job.
 - **Each rule has to be met by each run by itself.** The verdict in a file counts for nothing. `dod join` makes its own from the results of the checks, and a result in words that dod does not write reads as not run.
 - **Coverage is judged once,** over the lines of every file together (R3, R4). A line counts as run only by the hit of a run. The files name each changed file by its path, with any secret in it masked.
 - What every system says is told once. What only some say stands beside the name of the system, as in `on macos`.
@@ -576,7 +577,7 @@ The report names them. The hand-over holds what each asks.
 
 - **The heading** is one of three. Passed, when the gate passes. A number to fix, when an issue is more than a system with no result. Not finished, for the rest. A report of the first stage alone never reads Passed.
 - **A system with no result** is not counted as something to fix, and the gate refuses for it all the same.
-- **Why it gave none** comes from GitHub's own record of the jobs of the run, which `dod join` asks for only then and which needs `actions: read`. No computer took the job, a condition skipped it, or it ended before dod did. Where GitHub does not say, or two jobs of that system differ, the comment says that there was no result. A result file cannot say it, since a job that ran the change's code wrote it.
+- **Why it gave none** comes from GitHub's own record of the jobs of the run, which `dod join` asks for only then and which needs `actions: read`. No computer took the job, a condition skipped it, or it ended before dod did. Where GitHub does not say, or two jobs of that system differ, the comment says that there was no result. With `--own <system>` it says that no result came from the own computer. A result file cannot say it, since a job that ran the change's code wrote it.
 - **What to fix** is a list of at most ten, each with its place, the tool's words and the fix. The rest is a number, with a link to the page of the run.
 - **Words of a change** stand in code marks on one line, and are cut at 240 letters. So a test, a file or a tool's words never mention a person, link, close an issue or become HTML.
 - **An old report** gives no comment and exit code 2, because nobody sees the files beside a comment. The report of a release gives none either.

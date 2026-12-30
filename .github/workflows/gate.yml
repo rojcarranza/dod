@@ -1,5 +1,8 @@
 # dod's own gate, made from standard/gate.yml, which other projects copy. Two builds of dod judge each
 # change to it: the change's own and dod's last release, so that none is the only judge of itself.
+#
+# GitHub's Linux judges every change. Its Mac judges only the change of a fork. For a branch of dod
+# itself, scripts/mac-check.sh does that on a Mac of the owner, and the job `gate` waits for its result.
 name: gate
 
 on:
@@ -27,6 +30,7 @@ jobs:
     outputs:
       release: ${{ steps.last.outputs.release }}
       judges: ${{ steps.last.outputs.judges }}
+      systems: ${{ steps.last.outputs.systems }}
     steps:
       # The one that the workflow of a project installs. When GitHub does not answer, this fails and
       # names none, and then nothing passes.
@@ -34,11 +38,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           release=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
           if [ -n "$release" ]; then judges='["new", "last"]'; else judges='["new"]'; fi
           echo "release=${release:-none}" | tee -a "$GITHUB_OUTPUT"
           echo "judges=$judges" | tee -a "$GITHUB_OUTPUT"
+          # Nobody's own Mac runs the code of a fork.
+          if [ "$HEAD_REPO" = "$GH_REPO" ]; then systems='["linux"]'; else systems='["linux", "macos"]'; fi
+          echo "systems=$systems" | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: ${{ matrix.judge }} dod on ${{ matrix.system }}
@@ -47,14 +55,9 @@ jobs:
       fail-fast: false
       matrix:
         judge: ${{ fromJSON(needs.last.outputs.judges) }}
-        # The same systems as in the line `Systems:` of AGENTS.md.
-        system: [linux, macos]
-        include:
-          - system: linux
-            runner: ubuntu-latest
-          - system: macos
-            runner: macos-latest
-    runs-on: ${{ matrix.runner }}
+        # With an own Mac's result, the same systems as in the line `Systems:` of AGENTS.md.
+        system: ${{ fromJSON(needs.last.outputs.systems) }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -131,12 +134,14 @@ jobs:
     if: always()
     needs: [last, check]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 330 # The wait for the own Mac, and half an hour. GitHub ends a job after 360.
     permissions:
       contents: read
       actions: read # Why a system gave no result.
     env:
       RELEASE: ${{ needs.last.outputs.release }}
+      # Empty for a fork, whose Mac is one of GitHub's jobs.
+      OWN_MAC: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'macos' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,6 +171,13 @@ jobs:
           pattern: last-*
           path: ${{ runner.temp }}/results/last
 
+      # Nothing that Linux refused can pass, so its author hears of that at once.
+      - name: Wait for the own Mac
+        if: env.OWN_MAC && needs.check.result == 'success'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/own-mac-result.sh "$HEAD_SHA" "$RUNNER_TEMP/results" 300
+
       - name: Judge the change over every system
         if: always()
         env:
@@ -174,7 +186,7 @@ jobs:
           code=0
           scripts/two-judges.sh "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/whole.md" \
             "$RUNNER_TEMP/bin/dod" "$RUNNER_TEMP/results/new" \
-            "$RELEASE" "$RUNNER_TEMP/last/dod" "$RUNNER_TEMP/results/last" || code=$?
+            "$RELEASE" "$RUNNER_TEMP/last/dod" "$RUNNER_TEMP/results/last" "$OWN_MAC" || code=$?
           { cat "$RUNNER_TEMP/report.md"; echo; cat "$RUNNER_TEMP/whole.md"; } >>"$GITHUB_STEP_SUMMARY"
           exit "$code"
 

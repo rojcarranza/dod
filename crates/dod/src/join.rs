@@ -10,7 +10,7 @@ use crate::joined::Runs;
 use crate::report::{self, Check, CheckEntry, Fix, Report, Run, timed};
 use crate::results::ResultFile;
 use crate::rule_file::FILE;
-use crate::run_jobs::Missing;
+use crate::run_jobs::{Missing, Why};
 use crate::{coverage, languages, progress, proven_merge, standard};
 
 /// What the results are held against.
@@ -19,6 +19,8 @@ pub struct Beside<'a> {
     pub named: &'a [String],
     pub commit: Option<&'a str>,
     pub main: &'a Result<String, String>,
+    /// The system whose result comes from a computer of the project's own, and from no job.
+    pub own: Option<&'a str>,
 }
 
 /// The report over every system, and the exit code of the gate. `proven` holds what this run
@@ -139,7 +141,11 @@ fn results(beside: &Beside, files: &[ResultFile]) -> Check {
     let mut gone = Vec::new();
     for name in &named {
         if !runs.iter().any(|run| run.system == *name) {
-            gone.push((*name, missing(name)));
+            let fix = match beside.own == Some(*name) {
+                true => missing_own(name),
+                false => missing(name),
+            };
+            gone.push((*name, fix));
         }
     }
     if files.is_empty() && named.is_empty() {
@@ -148,7 +154,7 @@ fn results(beside: &Beside, files: &[ResultFile]) -> Check {
     let of_gone = |(system, fix): &(&str, Fix)| Issue {
         missing: Some(Missing {
             system: (*system).into(),
-            why: None,
+            why: (beside.own == Some(*system)).then_some(Why::OwnComputer),
         }),
         ..Issue::of(fix)
     };
@@ -178,6 +184,20 @@ fn missing(system: &str) -> Fix {
         write: format!(
             "open the job for {system}. Run it again where it was cancelled, mend what ended it, \
              and take out any condition that skips it"
+        ),
+    }
+}
+
+fn missing_own(system: &str) -> Fix {
+    Fix {
+        saw: format!("no result of the gate on {system} came from the project's own computer"),
+        cause: format!(
+            "the gate has to pass on each system that `Systems:` names in {FILE}, on main or in \
+             the change, and no job of this run gives the result for {system}"
+        ),
+        write: format!(
+            "run `dod check --json <file>` for this commit on the project's own computer with \
+             {system}, send the file to where the gate takes it from, and run the gate again"
         ),
     }
 }
