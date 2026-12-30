@@ -281,6 +281,7 @@ A layer that runs after the merge stores a proof of its own, for the commit it r
 One run gives one JSON file and one text report from the same data.
 The JSON holds the commit, the main commit, dod's version, the system, whether the run judged every stage or the first alone, and for each check its rule, its test layer where it has one, tool, tool version, result, passed and failed counts, start, duration, log, the log's checksum, what it lists and each older finding.
 It also holds the checksum of each answer the host gave and of the text of each GitHub issue that the change names, and each issue to fix once: its number, the rules it keeps from being met, its place, the tool's words, the code it quotes, the cause and the fix.
+In a report of `dod join`, an issue also names the systems that gave it, or the one system that gave no result and why.
 
 An issue to fix is a single thing, such as one finding, one file to format or one failed test.
 The verdict reads not done exactly when there is an issue, a rule that waits for another or, on a host that is not GitHub, a rule that this host cannot answer.
@@ -299,7 +300,12 @@ dod keeps the last report of each working copy for `dod show`, in the user's cac
 Only the user can read that file, and it holds no secret, as the JSON holds none.
 Two reports of one commit with the same answers differ only in times, system and logs.
 
-On the host, the workflow puts the text report in the job's summary, and in one comment that it keeps up to date where its token allows.
+On a pull request a person reads the comment, `dod show comment`: Markdown for the host's page and for the mail that the host sends of it.
+It says whether the change passed, what to fix, the next step, and each rule once in seven lines. It too is made from the last report and judges nothing.
+It reads Passed exactly when the gate passes, and each issue is listed, counted as left or named as a system with no result. A bounded check in [comment/tests.rs](../crates/dod/src/comment/tests.rs) holds dod to that.
+[design/checks.md](design/checks.md#the-comment) says how it is written.
+
+On the host, the workflow puts the comment and the whole text report on the page of the run, and keeps one comment on the pull request where its token allows.
 dod itself posts nothing.
 
 ## 8. Deployment

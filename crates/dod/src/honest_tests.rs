@@ -13,6 +13,13 @@ use crate::test_facts;
 
 pub const RULE: &str = "honest tests";
 
+const SKIPS: &str = ", skips: ";
+
+/// How many skips a pass names.
+pub fn skips(detail: &str) -> Option<usize> {
+    detail.split_once(SKIPS)?.1.parse().ok()
+}
+
 pub struct Project<'a> {
     /// Of each tracked file, whether it is code.
     pub code: &'a [bool],
@@ -87,7 +94,7 @@ fn judge(project: &Project) -> Outcome {
             let skips = states.unwrap_or_default().len();
             Outcome {
                 counts: Some((files.len(), 0)),
-                ..Outcome::new(status, format!("tests read: {tests}, skips: {skips}"))
+                ..Outcome::new(status, format!("tests read: {tests}{SKIPS}{skips}"))
             }
         }
     };

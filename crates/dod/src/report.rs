@@ -203,6 +203,9 @@ pub struct Report {
     pub issues: Vec<Issue>,
     /// What the rules wait for that are not met and have nothing to fix yet.
     pub waiting: Vec<String>,
+    /// The page of the run of GitHub Actions that `dod join` is part of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     /// The tag that `dod release` judged, which judges one rule and gives no verdict on the rest.
     #[serde(skip)]
     pub tag: Option<String>,
@@ -350,6 +353,7 @@ impl Report {
             rules: Vec::new(),
             issues: issues::all(&checks),
             waiting: issues::waiting(&checks),
+            run: None,
             checks: checks.into_iter().map(entry).collect(),
             rules_for_agents: standard::rules_for_agents()
                 .into_iter()

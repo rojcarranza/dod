@@ -64,6 +64,16 @@ impl Fault {
     }
 }
 
+/// Whether the report lists a silenced check so that names its issue and an end date.
+pub fn is_named(saw: &str) -> bool {
+    let named = saw.rsplit_once(": #").and_then(|(_, mark)| {
+        let (issue, ends) = mark.split_once(" until ")?;
+        dod_core::date(ends)?;
+        issue.parse::<u64>().ok()
+    });
+    named.is_some()
+}
+
 impl<'a> Marked<'a> {
     pub fn judge(
         change: &'a Files,

@@ -564,6 +564,19 @@ The report names them. The hand-over holds what each asks.
 - A bounded check in [issues.rs](../../crates/dod/src/issues.rs) holds dod to one place for each gap, in order and with its command, and to the never list as the end.
 - A report that dod cannot keep has no `dod show`. `dod check` then prints the hand-over before the report.
 
+## The comment
+
+`dod show comment` writes the last report for a person, as Markdown.
+
+- **The heading** is one of three. Passed, when the gate passes. A number to fix, when an issue is more than a system with no result. Not finished, for the rest. A report of the first stage alone never reads Passed.
+- **A system with no result** is not counted as something to fix, and the gate refuses for it all the same.
+- **Why it gave none** comes from GitHub's own record of the jobs of the run, which `dod join` asks for only then and which needs `actions: read`. No computer took the job, a condition skipped it, or it ended before dod did. Where GitHub does not say, or two jobs of that system differ, the comment says that there was no result. A result file cannot say it, since a job that ran the change's code wrote it.
+- **What to fix** is a list of at most ten, each with its place, the tool's words and the fix. The rest is a number, with a link to the page of the run.
+- **Words of a change** stand in code marks on one line, and are cut at 240 letters. So a test, a file or a tool's words never mention a person, link, close an issue or become HTML.
+- **An old report** gives no comment and exit code 2, because nobody sees the files beside a comment. The report of a release gives none either.
+- **A mail.** GitHub mails a new comment and not an edit. So the workflow edits the comment while its heading stays of one kind. When the kind changes it posts a new one and then deletes the old one.
+- **In dod's own project** Passed needs both judges. The comment is that of the change's own build, and names the last release only where that one refuses for something else. Where only the last release found something to fix, its words lead. [Releasing](../releasing.md#two-builds-judge-each-change-to-dod) says more.
+
 ## Verdict and score
 
 - A listed item does not leave its rule unmet, so the gate's status and the verdict never differ.

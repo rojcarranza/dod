@@ -5,6 +5,7 @@ use dod_core::{Status, done};
 use serde::{Deserialize, Serialize};
 
 use crate::report::{Check, Fix, results};
+use crate::run_jobs::Missing;
 use crate::{coverage, tests_run};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +27,12 @@ pub struct Issue {
     pub code: String,
     pub cause: String,
     pub fix: String,
+    /// The systems that gave it, in a report of `dod join` where not all of them did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub systems: Vec<String>,
+    /// The system that gave no result, where that is all there is to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<Missing>,
 }
 
 impl Issue {
@@ -255,7 +262,7 @@ pub fn and<T: AsRef<str>>(names: &[T]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
@@ -274,7 +281,7 @@ mod tests {
 
     /// What a check names beside its status.
     #[derive(Clone, Copy)]
-    enum Names {
+    pub enum Names {
         Nothing,
         /// This many issues of its own.
         Own(usize),
@@ -284,9 +291,11 @@ mod tests {
         Stopped,
         Gate,
         Join,
+        /// A system that gave `dod join` no result.
+        Missing(&'static str),
     }
 
-    fn check(at: usize, rule: &'static str, status: Status, names: Names) -> Check {
+    pub fn check(at: usize, rule: &'static str, status: Status, names: Names) -> Check {
         let fix = |saw: String| Fix {
             saw,
             cause: "main lacks it".into(),
@@ -311,6 +320,16 @@ mod tests {
             Names::Stopped => check.waits = Some(Wait::Stopped),
             Names::Gate => check.waits = Some(Wait::Gate),
             Names::Join => check.waits = Some(Wait::Join(vec!["linux".into(), "macos".into()])),
+            Names::Missing(system) => {
+                let missing = Missing {
+                    system: system.into(),
+                    why: None,
+                };
+                check.issues = vec![Issue {
+                    missing: Some(missing),
+                    ..Issue::of(&fix(format!("no result of {system}")))
+                }];
+            }
         }
         check
     }
@@ -319,7 +338,7 @@ mod tests {
         lines.iter().map(|line| line.text(false)).collect()
     }
 
-    fn report(checks: Vec<Check>) -> Report {
+    pub fn report(checks: Vec<Check>) -> Report {
         let run = Run {
             commit: None,
             main: None,
@@ -425,7 +444,7 @@ mod tests {
 
     /// Runs one, two and three checks of two rules, with each status, and each thing that a check
     /// can name.
-    fn every_case(holds: fn(Vec<Check>, &str)) {
+    pub fn every_case(holds: fn(Vec<Check>, &str)) {
         let all = [
             Names::Nothing,
             Names::Own(1),
@@ -435,6 +454,8 @@ mod tests {
             Names::Stopped,
             Names::Gate,
             Names::Join,
+            Names::Missing("linux"),
+            Names::Missing("macos"),
         ];
         let kinds = |names: &[Names]| -> Vec<(Status, usize)> {
             let of = |status| (0..names.len()).map(move |name| (status, name));
@@ -475,7 +496,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(cases, 40 + 40 * 40 * 2 + 20 * 20 * 20);
+        assert_eq!(cases, 50 + 50 * 50 * 2 + 20 * 20 * 20);
     }
 
     // The build plan's row 38: the verdict reads not done exactly when the list has a line or a

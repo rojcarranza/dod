@@ -1,0 +1,763 @@
+{
+ "dod": "0.0.0",
+ "newest_release": {
+  "this_dod": "newest",
+  "tag": null
+ },
+ "system": "linux-x86_64",
+ "commit": "d8c4451838c9df98b2e48c6ce04b8811433ca918",
+ "main": "dc4b8ef322916686036f2f7a1f18a22c24f7bd38",
+ "uncommitted": false,
+ "stages": "joined",
+ "checks": [
+  {
+   "rule": "rule file",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "both markers of the standard's block stand in order in AGENTS.md",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": 1798573063858,
+   "duration_ms": 0,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "proven merge",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "the checked-out commit holds main's newest commit on GitHub, dc4b8ef322916686036f2f7a1f18a22c24f7bd38",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": 1798577247955,
+   "duration_ms": 35,
+   "answers": 4,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [
+    {
+     "saw": "no merge rule holds main on GitHub",
+     "write": "set in an active ruleset for main at https://github.com/rojcarranza/dod/settings/rules: Require status checks to pass, with the check that runs dod; Require branches to be up to date before merging; Restrict deletions; Block force pushes"
+    }
+   ],
+   "older_findings": []
+  },
+  {
+   "rule": "proven merge",
+   "layer": null,
+   "language": null,
+   "result": "not run",
+   "detail": "no result of the gate on macos was given to dod join",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": null,
+   "duration_ms": null,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "proven merge",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "the checked-out commit holds main's newest commit on GitHub, dc4b8ef322916686036f2f7a1f18a22c24f7bd38, and a merge there needs the checks gate, plan-first",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": 1798573062532,
+   "duration_ms": 1315,
+   "answers": 4,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "format",
+   "layer": null,
+   "language": "Rust",
+   "result": "pass",
+   "detail": "Rust files read by rustfmt: 163",
+   "tool": "rustfmt",
+   "tool_version": "1.100.1",
+   "files": [],
+   "passed": 163,
+   "failed": 0,
+   "started_ms": 1798573064365,
+   "duration_ms": 709,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "format",
+   "layer": null,
+   "language": "Shell",
+   "result": "pass",
+   "detail": "Shell files read by shfmt: 23",
+   "tool": "shfmt",
+   "tool_version": "3.15.0",
+   "files": [],
+   "passed": 23,
+   "failed": 0,
+   "started_ms": 1798573065076,
+   "duration_ms": 2,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "lint",
+   "layer": null,
+   "language": "Rust",
+   "result": "pass",
+   "detail": "Rust files read by clippy: 163",
+   "tool": "clippy",
+   "tool_version": "1.100.1",
+   "files": [],
+   "passed": 163,
+   "failed": 0,
+   "started_ms": 1798573065108,
+   "duration_ms": 19378,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "lint",
+   "layer": null,
+   "language": "Shell",
+   "result": "pass",
+   "detail": "Shell files read by shellcheck: 23",
+   "tool": "shellcheck",
+   "tool_version": "0.12.0",
+   "files": [],
+   "passed": 23,
+   "failed": 0,
+   "started_ms": 1798573084491,
+   "duration_ms": 277,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "lint",
+   "layer": null,
+   "language": "Shell",
+   "result": "pass",
+   "detail": "Shell functions measured: 14",
+   "tool": "shfmt",
+   "tool_version": "3.15.0",
+   "files": [],
+   "passed": 23,
+   "failed": 0,
+   "started_ms": 1798573084771,
+   "duration_ms": 239,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "types",
+   "layer": null,
+   "language": "Rust",
+   "result": "pass",
+   "detail": "Rust files built by cargo check: 163",
+   "tool": "cargo",
+   "tool_version": "1.100.1",
+   "files": [],
+   "passed": 163,
+   "failed": 0,
+   "started_ms": 1798573085019,
+   "duration_ms": 3664,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "files",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "tracked files read by dod: 332",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": 332,
+   "failed": 0,
+   "started_ms": 1798573088711,
+   "duration_ms": 91,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [
+    {
+     "saw": "code files from 500 lines: crates/core/examples/cases.rs has 884 lines, crates/core/src/lib.rs has 756 lines, crates/dod/src/cargo.rs has 526 lines, crates/dod/src/coverage.rs has 616 lines, crates/dod/src/main.rs has 688 lines, crates/dod/src/pins.rs has 679 lines, crates/dod/src/shell_marks.rs has 672 lines, crates/dod/src/tests_run.rs has 969 lines, crates/dod/src/tlc.rs has 524 lines, crates/dod/src/view.rs has 822 lines, crates/dod/tests/e2e_coverage.rs has 847 lines, crates/dod/tests/e2e_exceptions.rs has 938 lines, crates/dod/tests/e2e_host.rs has 825 lines, crates/dod/tests/e2e_join.rs has 574 lines, crates/dod/tests/e2e_kinds.rs has 539 lines, crates/dod/tests/e2e_layers.rs has 550 lines, crates/dod/tests/e2e_lint.rs has 584 lines, crates/dod/tests/e2e_release.rs has 560 lines, crates/dod/tests/e2e_shell.rs has 677 lines, crates/dod/tests/e2e_shell_coverage.rs has 502 lines, crates/dod/tests/e2e_shell_layers.rs has 505 lines, crates/dod/tests/int_hidden_marks.rs has 504 lines, crates/dod/tests/secrets/mod.rs has 522 lines, proofs/Rules/Judge.lean has 536 lines",
+     "write": "split the file before a change takes it over 1,000 lines"
+    },
+    {
+     "saw": "code files over 1000 lines, as on main: crates/dod/tests/e2e_after_merge.rs has 1030 lines",
+     "write": "split the file by what its parts are for, until each has at most 1,000 lines"
+    }
+   ],
+   "older_findings": []
+  },
+  {
+   "rule": "secrets",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "tracked files given to betterleaks: 332, and commits: 1",
+   "tool": "betterleaks",
+   "tool_version": "2.0.3",
+   "files": [],
+   "passed": 332,
+   "failed": 0,
+   "started_ms": 1798573088816,
+   "duration_ms": 342,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [
+    {
+     "saw": "secrets that main has too: crates/dod/tests/e2e_host.rs:545 (generic-credential-uri)",
+     "write": "replace the secret where it was issued, since whoever has the code has it, and take it out of the file"
+    }
+   ],
+   "older_findings": []
+  },
+  {
+   "rule": "release",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "the change raises no version",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": 1798573089165,
+   "duration_ms": 2,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "honest tests",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "tests read: 445, skips: 0",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": 186,
+   "failed": 0,
+   "started_ms": 1798573089168,
+   "duration_ms": 587,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "fixes bring tests",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "code files that the change edits: 2, changed tests: 1",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": 1798573089759,
+   "duration_ms": 7,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "exceptions",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "silenced checks: 0",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": 186,
+   "failed": 0,
+   "started_ms": 1798573089766,
+   "duration_ms": 10,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "static",
+   "language": null,
+   "result": "pass",
+   "detail": "rules of the first stage that passed: 10",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": 10,
+   "failed": 0,
+   "started_ms": null,
+   "duration_ms": null,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "unit",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 4",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 4,
+   "failed": 0,
+   "started_ms": 1798573090089,
+   "duration_ms": 15742,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "integration",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 44",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 44,
+   "failed": 0,
+   "started_ms": 1798573107613,
+   "duration_ms": 37089,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "property",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 1, each on 256 generated inputs or more",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 1,
+   "failed": 0,
+   "started_ms": 1798573144708,
+   "duration_ms": 2415,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "end-to-end",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 390",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 390,
+   "failed": 0,
+   "started_ms": 1798573173238,
+   "duration_ms": 324870,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "model",
+   "language": null,
+   "result": "pass",
+   "detail": "configs that gave the verdict they declare: 9. Those that break a promise: 5. States that the smallest found: 3",
+   "tool": "TLC",
+   "tool_version": "1.7.4",
+   "files": [],
+   "passed": 9,
+   "failed": 0,
+   "started_ms": 1798573147622,
+   "duration_ms": 8276,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "fuzz",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 1, each on 256 generated inputs or more",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 1,
+   "failed": 0,
+   "started_ms": 1798573155905,
+   "duration_ms": 13676,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "smoke",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 1",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 1,
+   "failed": 0,
+   "started_ms": 1798573169586,
+   "duration_ms": 198,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "tests run",
+   "layer": "contract",
+   "language": "Rust",
+   "result": "pass",
+   "detail": "tests that passed: 4",
+   "tool": "cargo-nextest",
+   "tool_version": "0.9.136",
+   "files": [],
+   "passed": 4,
+   "failed": 0,
+   "started_ms": 1798573169787,
+   "duration_ms": 3447,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  },
+  {
+   "rule": "coverage",
+   "layer": null,
+   "language": "Rust",
+   "result": "not run",
+   "detail": "a test ran 176 of 177 changed lines of code (99.4%), and the target is 100%, on this system alone",
+   "tool": "cargo-llvm-cov",
+   "tool_version": "0.8.7",
+   "files": [],
+   "passed": 176,
+   "failed": 1,
+   "started_ms": 1798573147124,
+   "duration_ms": 435,
+   "answers": null,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [
+    {
+     "saw": "changed lines of code that no test ran on this system: crates/dod/src/shell_marks.rs 463",
+     "write": "a test that runs them on linux and macos, where one that runs a line on either is enough"
+    }
+   ],
+   "older_findings": [],
+   "lines": {
+    "files": [],
+    "whole": []
+   }
+  },
+  {
+   "rule": "what was asked for",
+   "layer": null,
+   "language": null,
+   "result": "pass",
+   "detail": "acceptance lines whose test passed: 3, in issue #107",
+   "tool": "dod",
+   "tool_version": "0.0.0",
+   "files": [],
+   "passed": null,
+   "failed": null,
+   "started_ms": 1798573063862,
+   "duration_ms": 425,
+   "answers": 1,
+   "log": "",
+   "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix": null,
+   "listed": [],
+   "older_findings": []
+  }
+ ],
+ "rules": [
+  {
+   "rule": "rule file",
+   "result": "pass",
+   "asks": "`AGENTS.md` is the project's one rule file for coding agents, and it holds the standard's block word for word between its two markers.",
+   "met_when": "`AGENTS.md` can be read, and each marker stands in it once, the start before the end, or neither does. Listed, and not refused: a missing or changed block, a second rule file, more than 8,192 bytes, a path that Git does not track, a line number of a file, and a missing setup, gate or single-file command."
+  },
+  {
+   "rule": "tests run",
+   "result": "pass",
+   "asks": "The rule file names one command for each test layer that the project needs: static, unit, integration, property, end-to-end, model and fuzz, and smoke and contract once it has a program, a script or a package for a registry.",
+   "met_when": "in each layer the gate runs, at least one test ran and passed and none failed, each property test ran on 256 generated inputs or more, and each fuzz test on one or more. A library that a registry may take keeps main's contract, or raises its version as far as the break asks. An end-to-end or model layer that runs after the merge passed in its newest run on main."
+  },
+  {
+   "rule": "honest tests",
+   "result": "pass",
+   "asks": "No test is focused or retried, and each skip or expected failure names its reason, an issue and an end date.",
+   "met_when": "the tests and their settings hold no focus marker, no retry and no bare skip, and no end date has passed. Listed, and not refused: a test that checks nothing, a test of main that now passes when it panics, a fixed sleep and a unit test that starts a program."
+  },
+  {
+   "rule": "fixes bring tests",
+   "result": "pass",
+   "asks": "A change to code changes a test too.",
+   "met_when": "dod read the change. A change to code with no changed test is listed, and not refused."
+  },
+  {
+   "rule": "coverage",
+   "result": "not run",
+   "asks": "Tests run the lines that a change adds or edits.",
+   "met_when": "the unit, integration and property tests ran at least 95% of the changed lines of code. A line that no run reached counts as untested, whatever mark it carries. An end-to-end, fuzz, smoke or contract test that the gate ran counts for its own lines and for no other."
+  },
+  {
+   "rule": "format",
+   "result": "pass",
+   "asks": "The code is laid out as its language's own formatter writes it.",
+   "met_when": "the pinned formatter would change no tracked file."
+  },
+  {
+   "rule": "lint",
+   "result": "pass",
+   "asks": "A change adds no finding of the linter, and no function over 100 lines.",
+   "met_when": "the pinned linter finds nothing in the change that it does not find on main. Older findings are listed, and not refused."
+  },
+  {
+   "rule": "types",
+   "result": "pass",
+   "asks": "The code builds with no type error, in a language that has types.",
+   "met_when": "the pinned compiler checks the whole project with no error."
+  },
+  {
+   "rule": "files",
+   "result": "pass",
+   "asks": "Code files stay small, and no built binary is kept in the project.",
+   "met_when": "the change takes no code file over 1,000 lines and adds no binary. Listed, and not refused: a code file from 500 lines, and one that was over 1,000 before."
+  },
+  {
+   "rule": "secrets",
+   "result": "pass",
+   "asks": "No password, key or token is in the project's files.",
+   "met_when": "the pinned scanner finds no secret in the change. An `.env` file that Git does not ignore is listed, and not refused."
+  },
+  {
+   "rule": "proven merge",
+   "result": "not run",
+   "asks": "What reaches main has passed the gate together with all of main.",
+   "met_when": "the branch holds all of main's newest commit on GitHub, and dod could read which of its own releases is the newest. Where `Systems:` in `AGENTS.md` names systems, the gate passed on each for this one commit. A check that failed or did not run refuses under its own rule. A merge rule on GitHub that is missing, weaker or cannot be read is listed, and not refused."
+  },
+  {
+   "rule": "exceptions",
+   "result": "pass",
+   "asks": "Each silenced check or skip says which issue ends it, and when.",
+   "met_when": "the line above each new one names an issue and an end date, as in `dod: #123 until 2027-03-01`, and no end date has passed. Every exception, deleted test and looser setting is listed."
+  },
+  {
+   "rule": "what was asked for",
+   "result": "pass",
+   "asks": "A change names its issue, and each acceptance line in that issue names a test.",
+   "met_when": "a commit names the issue, as in `Closes #123`, and each acceptance line ends with `Test: <name>` for a test that ran and passed."
+  },
+  {
+   "rule": "release",
+   "result": "pass",
+   "asks": "A new version tells its users what changed and how to go back.",
+   "met_when": "no earlier tag has the version, and the version has an entry in `CHANGELOG.md`, notes in `docs/releases/`, and text under `## Roll back` in those notes. A release's tag names the version that the files give, and each program that ships prints it."
+  },
+  {
+   "rule": "documents",
+   "result": "unchecked",
+   "asks": "The README, the vision and a decision log are there, and a public project has a license and a security contact.",
+   "met_when": "a person has read them and found them current."
+  },
+  {
+   "rule": "dependencies",
+   "result": "unchecked",
+   "asks": "The lockfile is tracked, install scripts are known, and no dependency has a known vulnerability.",
+   "met_when": "a person has run an audit of the lockfile and read what it found."
+  },
+  {
+   "rule": "workflow files",
+   "result": "unchecked",
+   "asks": "The host's workflow files hold no unsafe pattern.",
+   "met_when": "a person has run a linter for workflow files and read what it found."
+  },
+  {
+   "rule": "agent guard",
+   "result": "unchecked",
+   "asks": "A guard refuses an agent's destructive commands, hook skips and reads of secret files.",
+   "met_when": "a person has seen the guard refuse one of each."
+  }
+ ],
+ "verdict": "not done",
+ "left": [
+  "proven merge",
+  "coverage"
+ ],
+ "score": {
+  "met": 12,
+  "of": 14
+ },
+ "does_not_apply": [],
+ "languages_judged": [
+  "Rust",
+  "Shell"
+ ],
+ "unjudged": [
+  {
+   "language": "Lean",
+   "lines": 4659,
+   "share_percent": 10
+  },
+  {
+   "language": "TLA+",
+   "lines": 297,
+   "share_percent": 1
+  }
+ ],
+ "rules_for_agents": [
+  "a failing test comes before the code",
+  "evidence comes before a claim",
+  "the cause comes before a fix",
+  "a lesson becomes a lint step or a test before a written rule",
+  "secrets live in a named store, never in the project",
+  "a project that needs crash reports has them"
+ ],
+ "leaves_out": "https://github.com/rojcarranza/dod/blob/main/docs/pass-leaves-out.md",
+ "answers": [],
+ "github_issues": [
+  {
+   "number": 107,
+   "text_sha256": "2beaebc5f11c43eb64ee54f6f99aa21a23c94af9cf0e691fb35b3d12a5ba55fc"
+  }
+ ],
+ "issues": [
+  {
+   "number": 1,
+   "rules": [
+    "proven merge"
+   ],
+   "file": null,
+   "line": null,
+   "column": null,
+   "name": null,
+   "words": "no result of the gate on macos was given to dod join",
+   "saw": "no result of the gate on macos was given to dod join",
+   "code": "",
+   "cause": "the gate has to pass on each system that `Systems:` names in AGENTS.md, on main or in the change. A job that was skipped or cancelled, or that ended before dod did, leaves no result",
+   "fix": "open the job for macos. Run it again where it was cancelled, mend what ended it, and take out any condition that skips it",
+   "missing": {
+    "system": "macos",
+    "why": {
+     "no-computer": {
+      "minutes": 25
+     }
+    }
+   }
+  }
+ ],
+ "waiting": [
+  "coverage is judged by dod join, over the runs on linux and macos together"
+ ],
+ "run": "https://github.com/rojcarranza/dod/actions/runs/52597200676"
+}

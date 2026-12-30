@@ -16,6 +16,7 @@ mod check;
 mod clippy;
 mod code_lines;
 mod command_line;
+mod comment;
 mod contents;
 mod contract;
 mod coverage;
@@ -34,6 +35,7 @@ mod handover;
 mod hidden;
 mod honest_tests;
 mod included;
+mod inert;
 mod inputs;
 mod issues;
 mod join;
@@ -64,6 +66,7 @@ mod release;
 mod report;
 mod results;
 mod rule_file;
+mod run_jobs;
 mod runners;
 mod rust_attributes;
 mod rust_functions;
@@ -123,7 +126,7 @@ use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
                      dod join [--json <file>] <folder or file>..., dod release <tag>, \
-                     dod show [<number, rule, file, noted, rules, handover or all>], dod prop [--bytes] <file or folder>..., dod block, \
+                     dod show [<number, rule, file, noted, rules, handover, comment or all>], dod prop [--bytes] <file or folder>..., dod block, \
                      or dod --version";
 /// The run could not judge, which is neither a pass nor a refusal.
 const COULD_NOT_JUDGE: u8 = 2;
@@ -208,6 +211,9 @@ fn show(part: &[OsString]) -> ExitCode {
             return ExitCode::from(COULD_NOT_JUDGE);
         }
     };
+    if part == "comment" {
+        return show_comment(&report, changed);
+    }
     let paper = Paper::of_output();
     let view = View {
         report: &report,
@@ -230,6 +236,22 @@ fn show(part: &[OsString]) -> ExitCode {
     }
     paper.print(&lines);
     ExitCode::SUCCESS
+}
+
+/// Prints the report as a comment on a pull request. That one stands where nobody sees the files,
+/// so an old report gives none.
+fn show_comment(report: &Report, changed: Option<String>) -> ExitCode {
+    let comment = changed.map_or_else(|| comment::of(report), Err);
+    match comment {
+        Ok(comment) => {
+            print!("{comment}");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::from(COULD_NOT_JUDGE)
+        }
+    }
 }
 
 /// Keeps the report for `dod show`, and prints as much of it as the output takes.
@@ -423,7 +445,8 @@ fn judge_systems(paths: &[PathBuf], json: Option<&Path>) -> Result<u8, String> {
         only_static: false,
         code: 1,
     };
-    let (report, code) = join::report(&beside, results::read(paths), run, proven);
+    let (mut report, code) = join::report(&beside, results::read(paths), run, proven);
+    run_jobs::explain(&mut report);
     write(json, &report)?;
     drop(progress);
     tell(&project, report, state);

@@ -3,7 +3,7 @@
 
 use crate::issues::{Issue, and};
 use crate::limits::thousands;
-use crate::report::{CheckEntry, Report};
+use crate::report::{CheckEntry, Report, Unjudged};
 use crate::terminal::{Line, Look, clip, length, wrap};
 
 /// How many issues of one rule the list shows in a window.
@@ -192,13 +192,8 @@ impl View<'_> {
             };
         }
         let mut facts = format!("{} of {} rules met", report.score.met, report.score.of);
-        let unjudged = report.unjudged.iter().map(|unjudged| {
-            let share = match unjudged.share_percent {
-                0 => "under 1".into(),
-                share => share.to_string(),
-            };
-            format!("{} {share}%", unjudged.language)
-        });
+        let unjudged = report.unjudged.iter();
+        let unjudged = unjudged.map(|one| format!("{} {}%", one.language, share(one)));
         let unjudged: Vec<String> = unjudged.collect();
         if !unjudged.is_empty() {
             facts.push_str(&format!(", not judged: {}", unjudged.join(", ")));
@@ -795,6 +790,14 @@ fn rule_and_layer(check: &CheckEntry) -> String {
         name.push_str(&format!(" on {}", and(&check.systems)));
     }
     name
+}
+
+/// The share of the code that a language is, in percent.
+pub fn share(unjudged: &Unjudged) -> String {
+    match unjudged.share_percent {
+        0 => "under 1".into(),
+        share => share.to_string(),
+    }
 }
 
 fn short(commit: &str) -> &str {

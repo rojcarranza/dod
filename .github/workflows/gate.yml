@@ -134,6 +134,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read # Why a system gave no result.
     env:
       RELEASE: ${{ needs.last.outputs.release }}
     steps:
@@ -171,10 +172,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           code=0
-          scripts/two-judges.sh "$RUNNER_TEMP/report.md" \
+          scripts/two-judges.sh "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/whole.md" \
             "$RUNNER_TEMP/bin/dod" "$RUNNER_TEMP/results/new" \
             "$RELEASE" "$RUNNER_TEMP/last/dod" "$RUNNER_TEMP/results/last" || code=$?
-          cat "$RUNNER_TEMP/report.md" >>"$GITHUB_STEP_SUMMARY"
+          { cat "$RUNNER_TEMP/report.md"; echo; cat "$RUNNER_TEMP/whole.md"; } >>"$GITHUB_STEP_SUMMARY"
           exit "$code"
 
       - if: always()
@@ -184,7 +185,8 @@ jobs:
           path: ${{ runner.temp }}/report.md
           overwrite: true
 
-  # Keeps one comment on the pull request up to date. It alone may write, and it checks out nothing.
+  # Keeps one comment on the pull request: it edits the one that is there while the answer stays of one
+  # kind, and puts a new one in its place when that changes. It alone may write, and it checks out nothing.
   comment:
     # GitHub lets no run for a fork or for Dependabot write a comment.
     if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
@@ -205,10 +207,20 @@ jobs:
           COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
           COMMENT: repos/${{ github.repository }}/issues/comments
         run: |
+          # The kind is the mark of the heading, which stands in the second line.
+          kind=$(sed -n 2p "$RUNNER_TEMP/report.md" | cut -d ' ' -f 2)
           own=$(gh api --paginate "$COMMENTS" --jq '
-            .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dod -->"))) | .id')
-          if [ -n "$own" ]; then
-            gh api --silent --method PATCH "$COMMENT/${own%%$'\n'*}" --field body=@"$RUNNER_TEMP/report.md"
+            .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dod -->"))) |
+            "\(.id) \(.body | split("\n")[1] // "" | split(" ")[1] // "")"')
+          newest=${own##*$'\n'}
+          # GitHub mails a new comment and no edit, so a new one says that the answer changed.
+          if [ -n "$own" ] && [ "${newest#* }" = "$kind" ]; then
+            gh api --silent --method PATCH "$COMMENT/${newest%% *}" --field body=@"$RUNNER_TEMP/report.md"
+            own=$(sed '$d' <<<"$own")
           else
             gh api --silent "$COMMENTS" --field body=@"$RUNNER_TEMP/report.md"
           fi
+          # Only once the new one is there, so that there is always one.
+          while read -r id _; do
+            [ -z "$id" ] || gh api --silent --method DELETE "$COMMENT/$id"
+          done <<<"$own"

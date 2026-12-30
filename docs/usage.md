@@ -345,7 +345,10 @@ It runs `dod check` on each system for every pull request. Then its job `gate` r
 GitHub then refuses to merge a change that failed on any system, whose job was skipped or cancelled, or that lacks part of main.
 [A trial project](https://github.com/rojcarranza/dod-gate-trial/pulls) holds a pull request for each of these.
 
-- The report and its score stand in the summary of the run, and in one comment on the pull request that each run brings up to date. A pull request from a fork or from Dependabot gets the summary alone, since GitHub lets its run write nothing.
+- One comment on the pull request says whether the change passed, what to fix and what to do next. GitHub mails it again only when the answer changes between passed, to fix and not finished. The whole report stands on the page of the run, to which the comment links.
+- "Not finished" means that a system gave no result, such as when GitHub had no free computer for it. The comment says why, and what to run again. The gate refuses until it has every result.
+- To get this comment in a project that copied an earlier `gate.yml`, copy the file again. The job `gate` now also asks for `actions: read`, which lets dod read why a system gave no result.
+- A pull request from a fork or from Dependabot gets the summary alone, since GitHub lets its run write nothing.
 - GitHub runs the workflow file that the change itself holds. So a change can replace the gate and keep its name, and dod cannot refuse that. A change that edits a workflow is one to read before you merge it. When dod still runs, it lists that change.
 - main gets no run of its own, because each commit there has passed as part of its pull request.
 - A badge follows the newest run of the gate, of whichever pull request:
@@ -406,6 +409,7 @@ not done  3 to fix, 9 of 14 rules met
 | `dod show noted` | What dod noted and does not refuse |
 | `dod show rules` | Each check, and the rules dod does not check |
 | `dod show handover` | What a coding agent needs to fix it all |
+| `dod show comment` | The report as the workflow writes it on a pull request, in Markdown. It exits 2 when your files changed since |
 | `dod show all` | The whole report |
 
 Where the output is no terminal, such as in a pipe or a log, the whole report prints at once with every issue opened.
@@ -488,6 +492,6 @@ Then commit it, and start it by its name:
 `dod check`, `dod join` and `dod release` exit 0 on a pass, 1 on a refusal and 2 when dod could not judge.
 `dod prop` exits 0 when every script held for every input, 1 when one did not or none was there, and 2 when it could not start.
 `dod report` prints the same report as `dod check` and never exits 1.
-`dod show` exits 0, and 2 when there is no report yet or no such part.
+`dod show` exits 0, and 2 when there is no report yet or no such part. `dod show comment` also exits 2 when the report is old.
 `dod check --static` is quicker, and it is not the gate.
 `dod --version` prints the version, as in `dod 1.2.3`.
