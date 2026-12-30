@@ -325,12 +325,27 @@ fn r2_no_way_from_one_copy_to_another_hides_the_changes_own_code() {
             ],
             "rustfmt could not read the code",
         ),
+        // The same, by way of a link that leads to a folder.
+        (
+            link(
+                "tests/own.rs",
+                "../a/b/c/d/../../shell-under-main/tests/own.txt",
+            ),
+            &[
+                keeps_order,
+                SHELL_TWO_SPACES,
+                ("run.sh", "#!/bin/bash\n"),
+                ("tests/own.txt", unsorted),
+            ],
+            "rustfmt could not read the code",
+        ),
     ] {
         let mut main = vec![
             ("Cargo.toml", MANIFEST),
             (".tool-versions", &*pins),
             ("src/lib.rs", "pub mod door;\n"),
             ("tests/door.rs", FORMATTED),
+            ("a/b/c/note.md", "One.\n"),
         ];
         let is_door = link.is_some_and(|(link, _)| link == "src/door.rs");
         if !is_door {
@@ -338,6 +353,7 @@ fn r2_no_way_from_one_copy_to_another_hides_the_changes_own_code() {
         }
         let sample = Sample::beside(&main, change);
         if let Some((link, leads_to)) = link {
+            link_on_main(&sample, "../../../src", "a/b/c/d");
             link_on_main(&sample, leads_to, link);
         } else {
             sample.git(&["rm", "--quiet", "src/door/mod.rs"]);
@@ -464,7 +480,7 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
 
 // shfmt may write other commands than it read, and no test runs them. In POSIX's dialect it takes
 // `((` for two subshells, `simplify` has it work with the name of a variable and not its text, and it
-// drops the `\r` that a line end of Windows hands to `echo`.
+// drops each `\r`, which bash hands to `echo`.
 #[test]
 fn r2_a_script_whose_commands_shfmt_changes_is_not_only_moved() {
     let loud = "\
@@ -479,22 +495,40 @@ tell() {
 ";
     let dollar = loud.replace("VERBOSE", "$VERBOSE");
     let returns = loud.replace("more\n", "more\r\n");
+    let lone_return = loud.replace("more\n", "more\rless\n");
     let of = |dialect: &str| format!("[lib/tell.*]\nshell_variant = {dialect}\n");
+    let names_it = "[lib/tell.sh]\nshell_variant = bash\n";
+    let simplifies = "[*]\nsimplify = true\n";
     let two_spaces = format!("root = true\n{}\n{}", SHELL_TWO_SPACES.1, of("bash"));
     let untested = "coverage: fail: a test ran 0 of 1 changed lines of code (0.0%), and the target is 100%. Of the whole project's, 13 of 21 ran (61.9%)";
     let (bash, sh) = ("lib/tell.bash", "lib/tell.sh");
-    for (on_main, script, change, name, code, line) in [
-        (bash, loud, &*of("posix"), bash, 1, untested),
-        (bash, &*dollar, "[*]\nsimplify = true\n", bash, 1, untested),
-        (bash, &*returns, &*of("bash"), bash, 1, untested),
+    let is_bash = &*of("bash");
+    for (settings, on_main, script, change, name, code, line) in [
+        (is_bash, bash, loud, &*of("posix"), bash, 1, untested),
+        (is_bash, bash, &*dollar, simplifies, bash, 1, untested),
+        // Main asked for it, and its code never got it.
+        (simplifies, bash, &*dollar, simplifies, bash, 1, untested),
+        (is_bash, bash, &*returns, is_bash, bash, 1, untested),
+        (is_bash, bash, &*lone_return, is_bash, bash, 1, untested),
         // The ending named the dialect, and then the settings alone. Here the first line does.
-        (bash, loud, "", sh, 1, untested),
-        (sh, loud, "", sh, 1, untested),
-        (sh, loud, &*two_spaces, sh, 0, NO_CHANGED_LINE),
+        (is_bash, bash, loud, "", sh, 1, untested),
+        (is_bash, sh, loud, "", sh, 1, untested),
+        (is_bash, sh, loud, &*two_spaces, sh, 0, NO_CHANGED_LINE),
+        // Main's settings name the script at the place that it has there.
+        (
+            names_it,
+            sh,
+            loud,
+            names_it,
+            "lib/more/tell.sh",
+            1,
+            untested,
+        ),
     ] {
-        let main = [(on_main, script), (".editorconfig", &of("bash"))];
+        let main = [(on_main, script), (".editorconfig", settings)];
         let sample = scripts_beside(&main, &[(".editorconfig", change)]);
         if name != on_main {
+            std::fs::create_dir_all(sample.root.join(name).parent().unwrap()).unwrap();
             sample.git(&["mv", on_main, name]);
         }
         lay_out(&sample, &SHFMT, &["."]);
@@ -503,7 +537,7 @@ tell() {
 }
 
 // The shell drops each tab that starts a line behind `<<-`, but for a line that goes on from the one
-// before it. shfmt writes more tabs in all of these, so the last two scripts print something else.
+// before it. shfmt writes more tabs in all of these, so the scripts that refuse print something else.
 #[test]
 fn r2_the_tabs_of_a_here_document_move_where_the_shell_drops_them() {
     let pins = shell_pins();
@@ -522,17 +556,34 @@ fi
     let in_command = script
         .replace("one", "$(printf '%s' 'one")
         .replace("two", "two')");
-    // Behind a quoted word the shell joins no lines.
-    let quoted = joined.replace("<<-EOF", "<<-'EOF'");
+    // Behind a quoted word the shell joins no lines, unless this text stands in one where it does.
+    let quoted =
+        ["'EOF'", "\"EOF\"", "\\EOF"].map(|word| joined.replace("<<-EOF", &format!("<<-{word}")));
+    let within = |outer: &str| {
+        let inner = "\t$(\n\t\tcat <<-'IN'\n\tone \\\n\ttwo\n\tIN\n\t)\n";
+        let script = script.replace("\tone\n\ttwo\n", inner);
+        match outer {
+            "<<-EOF" => script,
+            _ => script.replace("<<-EOF", outer).replace("\tEOF", "EOF"),
+        }
+    };
+    let fills_in = script.replace("\tone", "$0");
+    let empty = script.replace("\tone\n\ttwo\n\tEOF", "EOF");
     let passes = "format: pass: Shell files read by shfmt: 1";
     let refuses = "  saw: under main's settings, shfmt would change run.sh";
     for (script, code, line) in [
         (script, 0, passes),
-        (&*quoted, 0, passes),
+        (&*quoted[0], 0, passes),
+        (&*quoted[1], 0, passes),
+        (&*quoted[2], 0, passes),
         (&*pair, 0, passes),
         (&*in_command, 0, passes),
+        (&*fills_in, 0, passes),
+        (&*empty, 0, passes),
         (&*joined, 1, refuses),
         (&*pair_joined, 1, refuses),
+        (&*within("<<-EOF"), 1, refuses),
+        (&*within("<<EOF"), 1, refuses),
     ] {
         let main = [
             (".tool-versions", &*pins),

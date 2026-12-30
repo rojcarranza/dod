@@ -71,7 +71,7 @@ impl Settings for ShellSettings {
 
 impl ShellSettings {
     /// Those that a tool reads. shellcheck follows only keys of its own in `.editorconfig`.
-    fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
+    pub fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
         self.0.iter().filter(move |(path, file)| match tool {
             Tool::Shfmt => is_editorconfig(path),
             Tool::Shellcheck => {

@@ -2,6 +2,7 @@
 //! `.editorconfig` takes one out.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use dod_core::{Language, Pin, ToolRun};
 
@@ -10,11 +11,11 @@ use crate::format::{self, Change, Formatted, Part, quoted};
 use crate::pins;
 use crate::relaid;
 use crate::shell::Shell;
-use crate::shell_settings::Tool;
+use crate::shell_settings::{ShellSettings, Tool};
 use crate::shell_tree;
 use crate::sides::put;
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settings, Settles, make_way, named};
+use crate::under_main::{Batch, Settles, make_way, named};
 
 pub const RULE: Rule<Shell> = Rule {
     name: format::RULE,
@@ -48,31 +49,26 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
 /// The scripts that hold only main's code, laid out as the change's settings ask.
 pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
     let sides = shell.sides;
-    let Ok(main) = &sides.main else {
+    let Some(mains_settings) = shell.tools.settled().settings_on_main() else {
         return Ok(BTreeSet::new());
     };
-    // Only the settings of the change stand here, each at its place.
-    let root = sides.above().join("laid-out");
-    std::fs::create_dir(&root).map_err(|why| format!("no temporary folder: {why}"))?;
-    let place = |name: &str, text: &[u8]| {
-        make_way(&root, name).map_err(|why| format!("{name}: {why}"))?;
-        put(&root, name, text)
-    };
-    for (name, file) in shell.tools.settled().change.files() {
-        place(name, &file.text)?;
-    }
+    let settled = shell.tools.settled();
+    let laid_out = with_settings(&sides.above().join("laid-out"), &settled.change, "")?;
     let lay_out = |name: &str, text: &[u8]| {
-        place(name, text).ok()?;
-        let mut shfmt = shell.tools.command(Tool::Shfmt, &root).ok()?;
+        place(&laid_out, name, text).ok()?;
+        let mut shfmt = shell.tools.command(Tool::Shfmt, &laid_out).ok()?;
         let out = shfmt.arg(named(name)).output().ok()?;
         out.status.success().then_some(out.stdout)
     };
-    // In another dialect shfmt takes `((` for two subshells, and `simplify` has it write other
-    // arithmetic. Main's settings name the dialect of its code, so they read both texts.
+    // In another dialect shfmt takes `((` for two subshells, so main's settings, which name the
+    // dialect of its code, read both texts. With `simplify` shfmt would first write one arithmetic
+    // for both, and `minify` brings that along.
+    let as_written = "\n[*]\nsimplify = false\nminify = false\n";
+    let read = with_settings(&sides.above().join("read"), mains_settings, as_written)?;
     let is_same_code = |old: &str, mains: &[u8], own: &[u8]| {
-        let commands = |text| shell_tree::commands(&shell.tools, &main.side.tree.root, old, text);
-        // It leaves out the `\r` of a line end, which bash hands to the command.
-        let has_returns = mains.windows(2).any(|end| end == b"\r\n");
+        let commands = |text| shell_tree::commands(&shell.tools, &read, old, text);
+        // shfmt drops each one, and bash hands it to the command.
+        let has_returns = mains.contains(&b'\r');
         !has_returns && commands(mains).is_ok_and(|mains| commands(own) == Ok(mains))
     };
     let on_main = shell
@@ -89,6 +85,21 @@ pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
         lay_out,
         is_same_code,
     ))
+}
+
+/// A new folder that holds nothing but these settings, each at its place, and more at the end of
+/// each file, where it counts before what stands above it.
+fn with_settings(root: &Path, settings: &ShellSettings, more: &str) -> Result<PathBuf, String> {
+    std::fs::create_dir(root).map_err(|why| format!("no temporary folder: {why}"))?;
+    for (name, file) in settings.of(Tool::Shfmt) {
+        place(root, name, &[&file.text, more.as_bytes()].concat())?;
+    }
+    Ok(root.into())
+}
+
+fn place(root: &Path, name: &str, text: &[u8]) -> Result<(), String> {
+    make_way(root, name).map_err(|why| format!("{name}: {why}"))?;
+    put(root, name, text)
 }
 
 fn check(shell: &Shell, batches: &[Batch]) -> Formatted {

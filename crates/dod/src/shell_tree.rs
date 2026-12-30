@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
@@ -67,21 +67,64 @@ fn in_tree<T: Send>(
     })
 }
 
-/// A here-document behind `<<-`, where the shell drops each tab that starts a line.
+/// What the shell does to the lines of a here-document before it reads what stands in them. One that
+/// stands in another has had both done to it there.
 #[derive(Clone, Copy)]
 struct Here<'a> {
     /// Where its text starts.
     start: Option<&'a Value>,
-    /// Whether the shell first joins a line to one that ends in `\`, whose tabs it then keeps. It
-    /// does not behind a quoted word.
+    /// Behind `<<-` it drops each tab that starts a line.
+    drops_tabs: bool,
+    /// Where its word has no quotes it first joins a line to one that ends in `\`, whose tabs it
+    /// then keeps.
     joins: bool,
+}
+
+impl<'a> Here<'a> {
+    /// What it does to the text of this redirection, which may stand in another.
+    fn of(redirection: &'a Map<String, Value>, within: Option<Self>) -> Self {
+        let is_quoted = redirection.get("Word").is_some_and(is_quoted);
+        Self {
+            start: redirection.get("Hdoc").and_then(|text| text.get("Pos")),
+            drops_tabs: within.is_some_and(|here| here.drops_tabs)
+                || redirection.get("Op").is_some_and(|op| op == "<<-"),
+            joins: within.is_some_and(|here| here.joins) || !is_quoted,
+        }
+    }
+
+    /// What the shell keeps of this part of the text.
+    fn keeps(&self, text: &str, start: Option<&Value>) -> String {
+        if !self.drops_tabs {
+            return text.into();
+        }
+        let mut kept = String::new();
+        let mut is_start = start == self.start;
+        for line in text.split_inclusive('\n') {
+            kept.push_str(if is_start {
+                line.trim_start_matches('\t')
+            } else {
+                line
+            });
+            let line = line.trim_end_matches('\n');
+            // A pair of `\` stands for one and joins nothing.
+            let backslashes = line.len() - line.trim_end_matches('\\').len();
+            is_start = !(self.joins && backslashes % 2 == 1);
+        }
+        kept
+    }
+
+    /// Whether this is nothing but tabs that go, in front of what the shell fills in.
+    fn drops(&self, node: &Value) -> bool {
+        let is_dropped =
+            |text: &str| !text.is_empty() && self.keeps(text, node.get("Pos")).is_empty();
+        node["Value"].as_str().is_some_and(is_dropped)
+    }
 }
 
 /// `here` is the here-document that holds this node.
 fn note_commands(node: &Value, here: Option<Here>, commands: &mut String) {
     match node {
         Value::Object(fields) => {
-            let drops_tabs = fields.get("Op").is_some_and(|op| op == "<<-");
             commands.push('{');
             for (field, value) in fields {
                 // The older or longer ways to write the same: a backquote, `${a}`, `$[1]` and a
@@ -90,18 +133,21 @@ fn note_commands(node: &Value, here: Option<Here>, commands: &mut String) {
                 if is_way || is_position(value) || holds_comments(value) {
                     continue;
                 }
+                if field == "Hdoc" {
+                    let mut text = String::new();
+                    note_commands(&value["Parts"], Some(Here::of(fields, here)), &mut text);
+                    // One with no text has no tree either.
+                    if text != "[]" {
+                        commands.push_str(field);
+                        commands.push_str(&text);
+                    }
+                    continue;
+                }
                 commands.push_str(field);
                 match (value, here) {
                     (Value::String(text), Some(here)) if field == "Value" => {
-                        let text = without_tabs(text, fields.get("Pos") == here.start, here.joins);
+                        let text = here.keeps(text, fields.get("Pos"));
                         note_commands(&text.into(), None, commands);
-                    }
-                    (text, _) if drops_tabs && field == "Hdoc" => {
-                        let here = Here {
-                            start: text.get("Pos"),
-                            joins: !fields.get("Word").is_some_and(is_quoted),
-                        };
-                        note_commands(text, Some(here), commands);
                     }
                     _ => note_commands(value, here, commands),
                 }
@@ -111,7 +157,9 @@ fn note_commands(node: &Value, here: Option<Here>, commands: &mut String) {
         Value::Array(nodes) => {
             commands.push('[');
             for node in nodes {
-                note_commands(node, here, commands);
+                if !here.is_some_and(|here| here.drops(node)) {
+                    note_commands(node, here, commands);
+                }
             }
             commands.push(']');
         }
@@ -129,23 +177,6 @@ fn is_quoted(word: &Value) -> bool {
             .is_some_and(|text| text.contains('\\')),
     };
     parts.is_some_and(|parts| parts.iter().any(is_quote))
-}
-
-/// The text with no tab at the start of a line. A pair of `\` stands for one and joins nothing.
-fn without_tabs(text: &str, starts_line: bool, joins: bool) -> String {
-    let mut kept = String::new();
-    let mut is_start = starts_line;
-    for line in text.split_inclusive('\n') {
-        kept.push_str(if is_start {
-            line.trim_start_matches('\t')
-        } else {
-            line
-        });
-        let line = line.trim_end_matches('\n');
-        let backslashes = line.len() - line.trim_end_matches('\\').len();
-        is_start = !(joins && backslashes % 2 == 1);
-    }
-    kept
 }
 
 fn is_position(value: &Value) -> bool {
