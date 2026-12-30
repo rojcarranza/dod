@@ -591,6 +591,7 @@ mod tests {
     /// here is one that mise installs. A test that asked mise itself would need the network.
     const OWN: &str = include_str!("../../../mise.toml");
     const GUIDE: &str = include_str!("../../../docs/usage.md");
+    const GATE: &str = include_str!("../../../.github/workflows/gate.yml");
     /// Every tool that mise installs. rustup installs Rust.
     const FROM_MISE: [&Pinned; 9] = [
         &SHFMT,
@@ -675,5 +676,24 @@ mod tests {
             guide.get(file),
             "the fix for {file} and docs/usage.md"
         );
+    }
+
+    // Issue #137: an older mise can fail the install of bats, and dod's own gate installs bats.
+    #[test]
+    fn the_gate_installs_with_the_mise_that_the_guide_asks_for() {
+        let release = |text: &str, before: &str| -> Vec<u32> {
+            let (_, after) = text.split_once(before).expect(before);
+            let version = after.split_whitespace().next().unwrap();
+            version
+                .split('.')
+                .map(|part| part.parse().unwrap())
+                .collect()
+        };
+        let asked = release(GUIDE, "keeps a `mise.lock` needs mise ");
+        let (_, step) = GATE
+            .split_once("jdx/mise-action@")
+            .expect("no step for mise");
+        let installed = release(step, "version: ");
+        assert!(installed >= asked, "{installed:?} is older than {asked:?}");
     }
 }
