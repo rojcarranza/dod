@@ -67,16 +67,17 @@ fn in_tree<T: Send>(
     })
 }
 
-/// What the shell does to the lines of a here-document before it reads what stands in them. One that
-/// stands in another has had both done to it there.
+/// What a shell does to the lines of a here-document. bash does it before it reads a command that
+/// stands in them, and dash leaves such a command its tabs. Either may run a script, so what has to
+/// hold there holds for both.
 #[derive(Clone, Copy)]
 struct Here<'a> {
     /// Where its text starts.
     start: Option<&'a Value>,
     /// Behind `<<-` it drops each tab that starts a line.
     drops_tabs: bool,
-    /// Where its word has no quotes it first joins a line to one that ends in `\`, whose tabs it
-    /// then keeps.
+    /// Where its word has no quotes, or it stands in one like that, bash first joins a line to one
+    /// that ends in `\`, whose tabs can then stay.
     joins: bool,
 }
 
@@ -86,8 +87,7 @@ impl<'a> Here<'a> {
         let is_quoted = redirection.get("Word").is_some_and(is_quoted);
         Self {
             start: redirection.get("Hdoc").and_then(|text| text.get("Pos")),
-            drops_tabs: within.is_some_and(|here| here.drops_tabs)
-                || redirection.get("Op").is_some_and(|op| op == "<<-"),
+            drops_tabs: redirection.get("Op").is_some_and(|op| op == "<<-"),
             joins: within.is_some_and(|here| here.joins) || !is_quoted,
         }
     }
@@ -125,11 +125,20 @@ impl<'a> Here<'a> {
 fn note_commands(node: &Value, here: Option<Here>, commands: &mut String) {
     match node {
         Value::Object(fields) => {
+            let is_command = fields.get("Type").is_some_and(|kind| kind == "CmdSubst");
+            let here = here.map(|here| Here {
+                drops_tabs: here.drops_tabs && !is_command,
+                ..here
+            });
             commands.push('{');
             for (field, value) in fields {
                 // The older or longer ways to write the same: a backquote, `${a}`, `$[1]` and a
                 // loop in braces.
                 let is_way = ["Backquotes", "Short", "Bracket", "Braces"].contains(&&**field);
+                // Where shfmt finds no end of a here-document, it writes one.
+                if field == "ClosePos" {
+                    commands.push_str(field);
+                }
                 if is_way || is_position(value) || holds_comments(value) {
                     continue;
                 }

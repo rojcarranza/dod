@@ -479,8 +479,8 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
 }
 
 // shfmt may write other commands than it read, and no test runs them. In POSIX's dialect it takes
-// `((` for two subshells, `simplify` has it work with the name of a variable and not its text, and it
-// drops each `\r`, which bash hands to `echo`.
+// `((` for two subshells, and `simplify` has it work with the name of a variable and not its text. It
+// drops a `\r` or writes a space for it, and bash hands each to `echo`.
 #[test]
 fn r2_a_script_whose_commands_shfmt_changes_is_not_only_moved() {
     let loud = "\
@@ -537,7 +537,8 @@ tell() {
 }
 
 // The shell drops each tab that starts a line behind `<<-`, but for a line that goes on from the one
-// before it. shfmt writes more tabs in all of these, so the scripts that refuse print something else.
+// before it, and dash leaves those in a command that stands there. shfmt writes more tabs in all of
+// these, or an end that the text did not have, so the scripts that refuse do something else.
 #[test]
 fn r2_the_tabs_of_a_here_document_move_where_the_shell_drops_them() {
     let pins = shell_pins();
@@ -554,8 +555,10 @@ fi
     let pair = script.replace("one", "one \\\\");
     let pair_joined = script.replace("one", "one \\\\\\");
     let in_command = script
+        .replace("bash", "sh")
         .replace("one", "$(printf '%s' 'one")
         .replace("two", "two')");
+    let with_no_end = format!("{script}cat <<EOF\none\n\\\nEOF\n");
     // Behind a quoted word the shell joins no lines, unless this text stands in one where it does.
     let quoted =
         ["'EOF'", "\"EOF\"", "\\EOF"].map(|word| joined.replace("<<-EOF", &format!("<<-{word}")));
@@ -577,11 +580,12 @@ fi
         (&*quoted[1], 0, passes),
         (&*quoted[2], 0, passes),
         (&*pair, 0, passes),
-        (&*in_command, 0, passes),
         (&*fills_in, 0, passes),
         (&*empty, 0, passes),
         (&*joined, 1, refuses),
         (&*pair_joined, 1, refuses),
+        (&*in_command, 1, refuses),
+        (&*with_no_end, 1, refuses),
         (&*within("<<-EOF"), 1, refuses),
         (&*within("<<EOF"), 1, refuses),
     ] {

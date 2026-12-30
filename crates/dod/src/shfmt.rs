@@ -67,7 +67,7 @@ pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
     let read = with_settings(&sides.above().join("read"), mains_settings, as_written)?;
     let is_same_code = |old: &str, mains: &[u8], own: &[u8]| {
         let commands = |text| shell_tree::commands(&shell.tools, &read, old, text);
-        // shfmt drops each one, and bash hands it to the command.
+        // shfmt drops one or writes a space for it, and bash hands it to the command.
         let has_returns = mains.contains(&b'\r');
         !has_returns && commands(mains).is_ok_and(|mains| commands(own) == Ok(mains))
     };
