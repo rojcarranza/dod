@@ -5,6 +5,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use crate::line_endings;
+use crate::sides::Folder;
+
 pub struct Project {
     pub root: PathBuf,
 }
@@ -33,27 +36,24 @@ impl Project {
         out.ok().map(|commit| commit.trim().to_string())
     }
 
-    /// Whether a tracked file differs from the commit. `dod` judges the files as they are.
+    /// Whether a tracked file differs from the commit, in more than its line endings. `dod` judges
+    /// the files as they are.
     pub fn uncommitted(&self) -> Result<bool, String> {
-        // A plain status refreshes the index, which would write in the project.
-        let status = [
-            "--no-optional-locks",
-            "status",
-            "--porcelain",
-            "--untracked-files=no",
-        ];
-        Ok(!git(Some(&self.root), &status)?.is_empty())
+        let staged = ["diff", "--cached", "--no-ext-diff", "--name-only"];
+        let is_staged = !git(Some(&self.root), &staged)?.is_empty();
+        Ok(is_staged || !line_endings::edited(self)?.is_empty())
     }
 
     /// What differs from the commit, in the files and in what is staged.
     pub fn edits(&self, commit: Option<&str>) -> Result<String, String> {
         // Git knows this tree, which holds nothing, in every repository.
         const EMPTY: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+        let folder = Folder::new().map_err(|why| format!("no temporary folder: {why}"))?;
         let mut edits = String::new();
         for staged in [&[][..], &["--cached"]] {
-            let mut command = command(Some(&self.root));
+            let mut command = self.on_index_copy(&folder.0)?;
             command
-                .args(["--no-optional-locks", "diff", "--no-ext-diff"])
+                .args(["diff", "--no-ext-diff"])
                 .args(["--no-textconv", "--no-color", "--binary"])
                 .args(staged)
                 .arg(commit.unwrap_or(EMPTY));
@@ -64,6 +64,36 @@ impl Project {
             edits.push_str(&String::from_utf8_lossy(&out.stdout));
         }
         Ok(edits)
+    }
+
+    /// Git with a copy of the index in this folder. `git diff` passes over a file that only looks
+    /// touched, and notes in the index that it did. No option for its locks stops that, and without
+    /// the note it would list the file.
+    pub fn on_index_copy(&self, folder: &Path) -> Result<Command, String> {
+        let mut command = command(Some(&self.root));
+        command
+            .env("GIT_INDEX_FILE", self.copy_index(folder)?)
+            // Either would write in the project's `.git`.
+            .args(["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"]);
+        Ok(command)
+    }
+
+    /// Puts a copy of the index in a folder. Before the first `git add` there is none to copy.
+    fn copy_index(&self, folder: &Path) -> Result<PathBuf, String> {
+        let index = git(Some(&self.root), &["rev-parse", "--git-path", "index"])?;
+        let index = self.root.join(index.trim_end_matches('\n'));
+        let copy = folder.join("index");
+        if !index.exists() {
+            return Ok(copy);
+        }
+        let failed = |why: std::io::Error| format!("the index is not copied: {why}");
+        std::fs::copy(&index, &copy).map_err(failed)?;
+        // Git reads a file anew when it is as young as the index, and trusts its date otherwise.
+        let written = index.metadata().and_then(|about| about.modified());
+        let file = std::fs::File::options().append(true).open(&copy);
+        file.and_then(|file| file.set_modified(written?))
+            .map_err(failed)?;
+        Ok(copy)
     }
 
     /// Every tracked file that is still there, relative to the root.
@@ -219,7 +249,12 @@ impl Project {
     /// The files that moved between the commit and another version: the old name, then the new one.
     pub fn renames(&self, commit: &str, to: &At) -> Result<BTreeMap<String, String>, String> {
         let mut diff = vec![
-            "--no-optional-locks",
+            // The share of a file that stayed tells a move, and it counts each byte of a line's end.
+            "-c",
+            "core.autocrlf=input",
+            // Git would note in the project's index which touched files are as staged.
+            "-c",
+            "diff.autoRefreshIndex=false",
             "diff",
             "--no-ext-diff",
             "--no-textconv",
@@ -334,6 +369,23 @@ pub fn command(root: Option<&PathBuf>) -> Command {
     command
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_GRAFT_FILE", "/dev/null");
+    command
+}
+
+/// Git at `at` with no setting of this computer: neither the user's nor the system's, nor any that
+/// the shell hands on. A repository's own still count where there is one.
+pub fn own_settings(at: &Path) -> Command {
+    let mut command = command(Some(&at.to_path_buf()));
+    command
+        .env("GIT_CEILING_DIRECTORIES", at.parent().unwrap_or(at))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        .env_remove("GIT_CONFIG_COUNT")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        .env_remove("GIT_ATTR_SOURCE")
+        // The user's attributes count without any setting that names them.
+        .args(["-c", "core.attributesFile=/dev/null"]);
     command
 }
 

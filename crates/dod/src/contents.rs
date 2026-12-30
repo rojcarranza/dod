@@ -1,13 +1,14 @@
 //! What the tracked files hold, read from Git and not from the working copy. A line-ending setting
 //! or a filter of this computer rewrites the files there, and would give one commit two reports.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use crate::files::{At, Project, command, git, output};
+use crate::line_endings;
 
 /// Which content a file has.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -78,18 +79,7 @@ const LINK: &str = "120000";
 /// staged for those that are.
 fn present(project: &Project) -> Result<(Vec<File>, Vec<File>), String> {
     let index = git(Some(&project.root), &["ls-files", "--stage", "-z"])?;
-    let edited = git(
-        Some(&project.root),
-        &[
-            "--no-optional-locks",
-            "diff",
-            "--no-ext-diff",
-            "--no-renames",
-            "--name-only",
-            "-z",
-        ],
-    )?;
-    let edited: HashSet<&str> = edited.split_terminator('\0').collect();
+    let edited = line_endings::edited(project)?;
     let mut files: Vec<File> = Vec::new();
     let mut staged = Vec::new();
     for entry in index.split_terminator('\0') {
@@ -280,7 +270,7 @@ impl<'a> Reader<'a> {
     pub fn read(&mut self, file: &File) -> Result<Vec<u8>, String> {
         let content = match &file.content {
             Content::Blob(blob) => self.blob(blob),
-            Content::Edited => edited(&self.root.join(&file.name)),
+            Content::Edited => shown(&self.root.join(&file.name)),
         };
         content.map_err(|why| format!("{} cannot be read: {why}", file.name))
     }
@@ -291,11 +281,12 @@ impl<'a> Reader<'a> {
         if file.content == Content::Edited {
             return None;
         }
-        let shown = edited(&self.root.join(&file.name)).ok()?;
+        let shown = shown(&self.root.join(&file.name)).ok()?;
         (shown != content).then_some(shown)
     }
 
-    fn blob(&mut self, blob: &str) -> std::io::Result<Vec<u8>> {
+    /// The content by Git's own name for it.
+    pub fn blob(&mut self, blob: &str) -> std::io::Result<Vec<u8>> {
         let mut ask = self.ask.as_ref().ok_or(std::io::ErrorKind::BrokenPipe)?;
         writeln!(ask, "{blob}")?;
         let mut about = String::new();
@@ -321,8 +312,8 @@ impl Drop for Reader<'_> {
     }
 }
 
-/// A link's content is where it leads, as in Git.
-fn edited(path: &Path) -> std::io::Result<Vec<u8>> {
+/// What the working copy holds at a path. A link's content is where it leads, as in Git.
+pub fn shown(path: &Path) -> std::io::Result<Vec<u8>> {
     let kind = path.symlink_metadata()?;
     if kind.is_symlink() {
         return Ok(std::fs::read_link(path)?.into_os_string().into_vec());

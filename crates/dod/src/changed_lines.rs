@@ -62,14 +62,8 @@ fn regular(tree: &Tree, name: &str) -> Result<Option<Vec<u8>>, String> {
 /// The lines of `to` that `from` lacks. No setting of Git on this computer counts, and `--text` has
 /// it compare a source with a zero byte in a comment, which it takes for a binary otherwise.
 fn added(at: &Path, from: &Path, to: &Path) -> Result<BTreeSet<usize>, String> {
-    let mut diff = files::command(Some(&at.to_path_buf()));
-    diff.env("GIT_CEILING_DIRECTORIES", at.parent().unwrap_or(at))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_ATTR_NOSYSTEM", "1")
-        .env_remove("GIT_CONFIG_COUNT")
-        .env_remove("GIT_CONFIG_PARAMETERS")
-        .env_remove("GIT_DIFF_OPTS")
+    let mut diff = files::own_settings(at);
+    diff.env_remove("GIT_DIFF_OPTS")
         .env_remove("GIT_EXTERNAL_DIFF")
         .args(["diff", "--no-index", "--unified=0", "--text", "--no-color"])
         .args(["--no-ext-diff", "--no-textconv", "--diff-algorithm=myers"])
