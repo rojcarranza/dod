@@ -62,6 +62,13 @@ pub fn read(text: &str, runs: bool) -> Result<Lines, String> {
     Ok(lines)
 }
 
+/// Every line that a token of these stands on but for a comment's.
+pub fn written_on(tokens: TokenStream) -> BTreeSet<usize> {
+    let mut lines = BTreeSet::new();
+    written(tokens, &mut lines, &mut Vec::new());
+    lines
+}
+
 /// Every line that a token stands on but for a comment's, and the tokens that say something:
 /// all but the brackets, `,`, `;` and what stands in an attribute.
 fn written(tokens: TokenStream, lines: &mut BTreeSet<usize>, words: &mut Vec<Span>) {

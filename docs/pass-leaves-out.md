@@ -107,8 +107,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Lint | A lint that main's own settings turned off before. It is listed |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
 | Lint | A Shell function kept short by joining its commands with `&&` or `|` on one line, which shfmt leaves as it is |
-| Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, since clippy counts no line after that |
-| Lint | A Rust closure of over 100 lines outside every function, such as the value of a `static` |
+| Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, where the function stands in the body of a `macro_rules!`, or in a file that `include!` takes in and whose name does not end in `.rs`. clippy counts no line after that text, and dod's own count reads neither place |
+| Lint | A long run of Rust code outside any function that is no closure, such as the block of a `const`, and a closure there that a macro is given in words of its own, as `lazy_static!` is |
 | Lint, exceptions | A `# shellcheck shell=bash` in a script that `sh` runs and whose `#!` line does not say so: one with no such line, or one that starts a program which is no shell, such as `nix-shell`. It keeps every finding about `sh` from being reported, and is not listed |
 | Lint, exceptions | What a `# shellcheck extended-analysis=false` in a script hides, such as a `$?` that is the one of an `echo`, while its mark holds or where main has it too. It is listed ([sample](../crates/dod/tests/int_shell_language.rs): `r15_less_analysis_by_shellcheck_needs_a_mark`) |
 | Lint, exceptions | What a `# shellcheck source=` that names another file than the one a script reads hides, such as `source=/dev/null`, which shellcheck itself advises where it cannot find the file. It is not listed |

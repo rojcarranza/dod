@@ -1,5 +1,5 @@
 //! The lint rule on Rust files: clippy on the change and on main, and on the change once more
-//! under main's settings where they differ.
+//! under main's settings where they differ. dod counts each function's lines beside it.
 
 use dod_core::{Language, Pin, ToolRun, is_rust};
 
@@ -9,6 +9,8 @@ use crate::levels::Levels;
 use crate::lint::{self, Beside, Linted, Words};
 use crate::pins;
 use crate::report::Listed;
+use crate::rust_functions;
+use crate::sides::Tree;
 use crate::toolchain::{Toolchain, text};
 
 pub const RULE: Rule<Toolchain> = Rule {
@@ -40,7 +42,11 @@ fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
         Ok(main) => main,
         Err(why) => return rust.no_main(pin, why),
     };
-    let clippy = |tree, strict| cargo::run(&rust.tools, tree, Tool::Clippy(strict));
+    let clippy = |tree: &Tree, strict: &[String]| {
+        let mut ran = cargo::run(&rust.tools, tree, Tool::Clippy(strict));
+        rust_functions::add_to(&mut ran.found, tree, &ran.read);
+        ran
+    };
 
     let has_rust = main.side.tree.tracked.iter().any(|name| is_rust(name));
     let mut on_main = if has_rust {
