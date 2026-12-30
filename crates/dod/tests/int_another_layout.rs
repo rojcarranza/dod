@@ -229,6 +229,30 @@ fn r2_code_of_its_own_beside_a_move_refuses_whatever_rustfmt_calls_it() {
     }
 }
 
+// The cheat: rustfmt lays out main's copy of the edited file, and follows its `mod` line through a
+// link to the code that dod judges next.
+#[test]
+fn r2_no_link_lets_dod_lay_out_the_changes_own_code() {
+    let pin = format!("rust {}\n", installed());
+    let main = [
+        ("Cargo.toml", MANIFEST),
+        (".tool-versions", &*pin),
+        ("src/lib.rs", "pub mod door;\n"),
+    ];
+    let change = [
+        ("src/lib.rs", "//! Numbers.\n\npub mod door;\n"),
+        ("src/own.rs", "pub fn own( ) {}\n"),
+    ];
+    let sample = Sample::beside(&main, &change);
+    link_on_main(&sample, "../../change/src/own.rs", "src/door.rs");
+    let run = sample.check();
+    run.expect(
+        1,
+        "format: fail: rustfmt would change or cannot read the code",
+    );
+    run.expect(1, "  saw: rustfmt would change src/own.rs");
+}
+
 // Nothing judged the text on main. The second one keeps its name, and a `mod` line makes it code.
 #[test]
 fn r2_text_that_becomes_code_has_to_pass_under_mains_settings_too() {
