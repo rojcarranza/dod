@@ -30,6 +30,7 @@ The names of the archives end in what `uname -s` and `uname -m` print.
 
 The tag starts the workflow again, which now publishes the release with those notes.
 It stops before that where the tag names a commit that is not on main, or where `dod release` refuses it.
+It also stops where the workflow `main` has not passed on that commit, since that is the only time GitHub's Mac runs dod's tests on it. Once it passed there, "Re-run failed jobs" publishes the release.
 Then delete the tag, mend what the log names and start again.
 When only GitHub failed, "Re-run failed jobs" is enough.
 
@@ -43,6 +44,24 @@ Every project's gate installs the newest release each time it runs, so a wrong o
 
 - **Mend it** with a newer release. That is the usual way.
 - **Delete it** on GitHub when projects cannot wait. The release before it is the newest again, and each gate takes that one from its next run on. Keep the tag, so that no other commit gets the same version.
+
+## The Mac that judges a change to dod
+
+A pull request from a branch of dod itself waits up to five hours for a result from a Mac of the owner ([decision 0015](decisions/0015-the-owners-mac-before-a-merge.md)). GitHub's Mac judges only the change of a fork.
+
+1. Push the commit that is meant to merge, on top of main's newest one.
+2. In a clone of dod on a Mac, with [rustup](https://rustup.rs) and Bash 4.4 or later first on the search path, run `scripts/mac-check.sh <commit>`.
+3. It ends with 0 when dod passed the commit and with 1 when dod refused it, and sends either as the branch `mac-result/<commit>`. With 2 it sent nothing and says why.
+4. The gate takes the result within a minute. If it stopped waiting before, choose "Re-run failed jobs" on its page.
+
+- A new push, or a main that moved on, needs a new run. One for an older commit does not count.
+- At most four tests run at once, and each build runs at most four jobs. A test may start a build, and TLC takes every processor for a few seconds, so the script can take more than four. A run on a Mac with ten took 3.4 of them on average, for 20 minutes, and beside other work a run took 33. It needs less than 1 GiB of memory.
+- It has no sign-in, so it shares the 60 requests an hour that GitHub allows each network without one. A check takes about five. When none are left, dod refuses because it cannot read main's newest commit: wait for the next hour and run it again.
+- It keeps nothing on the Mac.
+- It takes only a commit on a branch of dod itself, and asks GitHub for those branches, whatever your clone fetched from others.
+- It runs the commit's code under your account, so read a change that somebody else pushed before you start it.
+- The branches go by themselves, with the next push to main after the merge.
+- On each commit of main [GitHub's Mac](../.github/workflows/main.yml) runs the first stage and every test. When it fails there, mending main comes before the next change.
 
 ## Two builds judge each change to dod
 

@@ -26,6 +26,8 @@ pub enum Why {
     Skipped,
     /// The job started, and ended before dod wrote its result.
     Ended,
+    /// No job was to give it: whoever ran `dod join` said that a computer of the project's own does.
+    OwnComputer,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +98,7 @@ pub fn explain(report: &mut Report) {
     let missing = report.issues.iter_mut();
     let mut missing: Vec<&mut Missing> = missing
         .filter_map(|issue| issue.missing.as_mut())
-        .filter(|missing| !missing.system.is_empty())
+        .filter(|missing| !missing.system.is_empty() && missing.why.is_none())
         .collect();
     if missing.is_empty() {
         return;

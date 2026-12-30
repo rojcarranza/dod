@@ -32,6 +32,7 @@ It is no record of what was built.
 `mise exec -- cargo run -p dod -- check` runs the gate with the tools that `mise.toml` pins.
 
 - An agent commits and pushes on a branch of its own, and never on main. A change reaches main through a pull request that the owner merges.
+- The gate of a pull request waits for a Mac's result. Run `scripts/mac-check.sh <commit>` on the commit that is meant to merge, as `docs/releasing.md` says.
 - cc-safety-net refuses an agent's destructive commands, hook skips and reads of secret files, in Claude Code, Codex and Copilot. It needs Node 22 or later, and without it no agent's call runs. Codex runs it once you trust it in `/hooks`, and Copilot once you trust the folder.
 - `.cc-safety-net/rules/` holds dod's own rules for it. After an edit there, run `npx -y cc-safety-net@2.11.1 rule verify`.
 

@@ -38,7 +38,7 @@ fn run_8_no_option_gets_past_the_gate() {
         run(&sample.root, args, &[]).expect(
             2,
             "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
-             dod join [--json <file>] <folder or file>..., dod release <tag>, \
+             dod join [--own <system>] [--json <file>] <folder or file>..., dod release <tag>, \
              dod show [<number, rule, file, noted, rules, handover, comment or all>], \
              dod prop [--bytes] <file or folder>..., dod block, or dod --version",
         );
@@ -71,6 +71,7 @@ const ANSWERS: &[(&[&str], i32, &str)] = &[
     (&["show", "all"], 0, FAULT),
     (&["join", "<result>"], 1, FAULT),
     (&["join", "--json", "<json>", "<result>"], 1, FAULT),
+    (&["join", "--own", "macos", "<result>"], 1, FAULT),
     (&["release", "v1.0.0"], 1, "no CHANGELOG.md is tracked"),
     (&["prop", "tests/property"], 1, "held for: 0 of 256"),
     (

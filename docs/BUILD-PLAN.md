@@ -104,6 +104,7 @@ A Check is run from the root of the repository.
 | [x] | 74 | The comment on a pull request reads clearly, there and in a mail | 16, 24 | none | `cargo nextest run -p dod --bins rpt_5`, `cargo nextest run -p dod --test int_comment_step --test int_two_judges`, `e2e join` | independent | `dod show comment` prints the last report as Markdown: whether the change passed, what to fix, the next step and seven lines that hold each rule once. It reads Passed exactly when the gate passes, and tells each issue. A system with no result is named with the reason that GitHub's record of the run gives. No words of a change become a mention, a link or HTML. A new comment stands there, and is mailed, only when the answer changes between passed, to fix and not finished. dod's own pull request shows one comment for both judges, and names the last release where it alone refuses |
 | [x] | 75 | The proof check gives the same verdict in every run on macOS | 44 | none | `cargo nextest run -p dod --test int_plan_check`, `proofs` | normal | Each run of a script in `proofs/cases/` has cargo put the program that it starts in a folder of its own, since cargo on macOS replaces that program at every call. The scripts of the Lean rules, run side by side, end well and answer every case. No two replays share a dod, and a replay starts the dod that cargo built for it. No case, proof or rule changes, and nothing is compiled twice for it |
 | [x] | 76 | Files counts a long Shell file under any name that a script reads it by | 6, 53, 73 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 41 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `.`, `source` or `load` of bats reads it, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file. The record has a row for each other rule that passes over such a file |
+| [x] | 77 | A Mac of the owner judges a change to dod before its merge | 22, 24, 74 | R10, R11 | `cargo nextest run -p dod --test int_mac_check --test int_two_judges`, `e2e join`, `proofs`, and dod's own pull request | independent | `scripts/mac-check.sh` runs the gate on a commit of dod's own that holds main's newest one, with a home of its own, four tests at once and four jobs in each build, and sends the result files as a branch, never one that names the computer, the account or a home folder. The gate waits up to five hours for it, refuses a missing, a failed and an old one, and passes a good one. A fork's change gets GitHub's Mac. GitHub's Mac runs every test on main, a release waits for it, and a job that runs no code of dod deletes the results that are done with |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -199,6 +200,7 @@ flowchart TB
   p4 --> p59
   p16 --> p74[74 Readable comment]
   p24 --> p74
+  p74 --> p77[77 The owner's Mac]
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -263,7 +265,7 @@ flowchart TB
 | RPT-7 | 3, 4 |
 | RPT-2 | 19, 37, 61 |
 | RPT-3 | 19, 37 |
-| RPT-5 | 3, 16, 74 |
+| RPT-5 | 3, 16, 74, 77 |
 | RPT-9 | 3, 23, 36, 37, 64, 71 |
 | SKL-1 | 20, 37, 61, 64, 71 |
 | SKL-2 to SKL-4 | 20, 37, 64, 71 |

@@ -1,0 +1,60 @@
+# Runs dod's first stage and every test on GitHub's Mac, for each commit that reaches main. A Mac of
+# the owner judged the change before, and anyone who can push to dod could have written its result.
+# release.yml publishes only a commit that passed here.
+name: main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    name: every test on GitHub's Mac
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Also as the default one. Most samples of the tests name no Rust, and the default of GitHub's Mac
+      # lacks llvm-tools. In the gate dod itself puts the pinned one first.
+      - name: Install the pinned Rust
+        run: |
+          rustup toolchain install
+          rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.19
+
+      # The Bash of macOS is 3.2, which cannot say which lines of a script ran.
+      - name: Install a later Bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install bash
+
+      - name: Share what the builds compile
+        run: scripts/share-builds.sh
+
+      - name: Build dod
+        run: mise exec -- cargo build --locked -p dod
+
+      # The whole gate asks what a change brings, and main brings nothing beside itself.
+      - name: Run the first stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec -- target/debug/dod check --static
+
+      - name: Run every test
+        if: '!cancelled()'
+        run: mise exec -- cargo nextest run --workspace --locked --no-fail-fast
