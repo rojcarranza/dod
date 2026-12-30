@@ -179,7 +179,6 @@ fn r2_code_of_its_own_beside_a_move_refuses_whatever_rustfmt_calls_it() {
     const TWO: &str = "pub fn two() -> u32 {\n  2\n}\n";
     let pin = format!("rust {}\n", installed());
     let lib = format!("{MODULE}pub mod old;\n");
-    let example = format!("{TWO}\nfn main() {{}}\n");
     let unread = "rustfmt could not read the code";
     for (main, change, saw) in [
         // The file that names this one has no line of the change's own.
@@ -196,15 +195,13 @@ fn r2_code_of_its_own_beside_a_move_refuses_whatever_rustfmt_calls_it() {
             ],
             "rustfmt would change src/new.rs",
         ),
-        (&[], &[("examples/t\nwo.rs", &*example)], unread),
-        // Main's settings for this folder say nothing that rustfmt can read.
+        // The first line of this name is the file that only moved.
+        (&[], &[("src/old.rs\nwo.rs", TWO)], unread),
+        // Main's settings for this folder say nothing that rustfmt can read, so it stops there,
+        // behind the file that only moved.
         (
-            &[("src/sub/rustfmt.toml", "tab_spaces = \"four\"\n")],
-            &[
-                ("src/sub/rustfmt.toml", TWO_SPACES.1),
-                ("src/lib.rs", "pub mod old;\npub mod sub;\n"),
-                ("src/sub/mod.rs", TWO),
-            ],
+            &[("tests/rustfmt.toml", "tab_spaces = \"four\"\n")],
+            &[("tests/rustfmt.toml", TWO_SPACES.1), ("tests/two.rs", TWO)],
             unread,
         ),
     ] {
