@@ -69,6 +69,22 @@ pub fn written_on(tokens: TokenStream) -> BTreeSet<usize> {
     lines
 }
 
+/// Whether the compiler can read the text as Rust. Where `may_be_data`, values alone and comments
+/// alone say nothing: a list of numbers in JSON reads as Rust too.
+pub fn is_rust(text: &str, may_be_data: bool) -> bool {
+    let Ok(tokens) = tokens(text) else {
+        return false;
+    };
+    if let Ok(file) = syn::parse2::<syn::File>(tokens.clone()) {
+        return !may_be_data || !file.items.is_empty();
+    }
+    let statements = Block::parse_within.parse2(tokens);
+    statements.is_ok_and(|statements| {
+        let is_data = matches!(&*statements, [Stmt::Expr(one, None)] if is_plain(one, true));
+        !may_be_data || !is_data
+    })
+}
+
 /// Every line that a token stands on but for a comment's, and the tokens that say something:
 /// all but the brackets, `,`, `;` and what stands in an attribute.
 fn written(tokens: TokenStream, lines: &mut BTreeSet<usize>, words: &mut Vec<Span>) {

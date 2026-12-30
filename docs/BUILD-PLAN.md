@@ -100,6 +100,7 @@ A Check is run from the root of the repository.
 | [x] | 70 | dod sees a setting of the build that hides a failing test | 50 | none | `cargo nextest run -p dod --test int_runner_settings` | normal | Row 29 of the [record of wrong passes](wrong-passes.md) names a sample. A setting of the project that has cargo build the tests without the checks of a debug build is listed in every report until it is back: `overflow-checks`, `debug-assertions`, `opt-level` or an inherited release profile in `Cargo.toml` or in cargo's configuration, and a flag of rustc such as `-C overflow-checks=off` |
 | [ ] | 71 | Attack Python and Go, then release them | 69 | none | `cargo nextest run --workspace`, and the release workflow's dry run | independent | Each new rule has its cheat sample, agents on another model have tried to pass a faulty change, the skill covers Python and Go, the page on what a pass leaves out is current, and the release is out after the owner's yes |
 | [x] | 72 | The usage guide gives a project that pins bats the rule that keeps its install working | 55 | none | `cargo nextest run -p dod --bins pins` | normal | A test fails when the guide's rule differs from the one in dod's own `mise.toml`. A project that follows the guide installs bats at its pinned checksum with the first two requests to github.com lost |
+| [x] | 73 | Files counts a long Rust file under any name that Rust takes it in by | 6, 53, 58 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 34 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `#[path]`, a manifest's `path` or `include!` brings it into the build, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -173,6 +174,9 @@ flowchart TB
   p5 --> p52
   p10 --> p52
   p51 --> p58[58 More hidden lines]
+  p53 --> p73[73 Files taken in]
+  p58 --> p73
+  p6 --> p73
   p23 --> p53[53 Unread faults]
   p4 --> p53
   p6 --> p53
@@ -235,7 +239,7 @@ flowchart TB
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69 |
