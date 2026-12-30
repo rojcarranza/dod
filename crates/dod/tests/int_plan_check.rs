@@ -10,7 +10,7 @@ use std::fs::{File, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -179,7 +179,6 @@ fn the_setup_installs_the_rust_of_the_project_before_a_proof_needs_it() {
 fn case_scripts_that_run_side_by_side_answer_every_case() {
     let rules = rules(true);
     assert!(rules.len() > 1, "{rules:?}");
-    let mut wrong = Vec::new();
     // With the bug a round went well now and then, and never this many in a row.
     for round in 1..=5 {
         let (done, ended) = mpsc::channel();
@@ -189,34 +188,28 @@ fn case_scripts_that_run_side_by_side_answer_every_case() {
             script.stdin(File::open(format!("{CASES}/{rule}.txt")).unwrap());
             script.stdout(Stdio::piped()).stderr(Stdio::piped());
             let script = script.process_group(0).spawn().unwrap();
-            open.insert(rule.clone(), script.id());
+            open.insert(rule, script.id());
             let (rule, done) = (rule.clone(), done.clone());
             std::thread::spawn(move || done.send((rule, script.wait_with_output().unwrap())));
         }
-        while !open.is_empty() {
-            let Ok((rule, out)) = ended.recv_timeout(PATIENCE) else {
-                for group in open.values() {
-                    let group = format!("-{group}");
-                    let end = Command::new("kill").args(["-KILL", "--", &group]).status();
-                    assert!(end.is_ok(), "{end:?}");
-                }
-                panic!(
-                    "round {round}: {:?} never ended, after {wrong:?}",
-                    open.keys()
-                );
-            };
-            open.remove(&rule);
+        let outs = std::iter::from_fn(|| ended.recv_timeout(PATIENCE).ok());
+        let outs: BTreeMap<String, Output> = outs.take(rules.len()).collect();
+        open.retain(|rule, _| !outs.contains_key(*rule));
+        // What never ended would outlive the test. When all ended, kill is given no group.
+        let groups = open.values().map(|group| format!("-{group}"));
+        let mut end = Command::new("kill");
+        end.args(["-KILL", "--"]).args(groups);
+        assert!(end.output().is_ok());
+        assert!(open.is_empty(), "round {round}: {open:?} never ended");
+        for (rule, out) in outs {
             let cases = std::fs::read_to_string(format!("{CASES}/{rule}.txt")).unwrap();
-            let answers = String::from_utf8(out.stdout).unwrap();
-            let (cases, answers) = (cases.lines().count(), answers.lines().count());
-            if !out.status.success() || answers != cases {
-                let said = String::from_utf8_lossy(&out.stderr).into_owned();
-                let how = format!("{answers} answers to {cases} cases, {}", out.status);
-                wrong.push(format!("round {round}: {rule}: {how}: {said}"));
-            }
+            let (how, said) = (out.status, String::from_utf8_lossy(&out.stderr));
+            assert!(how.success(), "round {round}: {rule}: {how}: {said}");
+            let answers = String::from_utf8_lossy(&out.stdout);
+            let (answers, cases) = (answers.lines().count(), cases.lines().count());
+            assert_eq!(answers, cases, "round {round}: {rule}: {said}");
         }
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 // The same bug, for the scripts whose program is dod itself.
