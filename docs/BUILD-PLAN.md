@@ -102,6 +102,7 @@ A Check is run from the root of the repository.
 | [x] | 72 | The usage guide gives a project that pins bats the rule that keeps its install working | 55 | none | `cargo nextest run -p dod --bins pins` | normal | A test fails when the guide's rule differs from the one in dod's own `mise.toml`. A project that follows the guide installs bats at its pinned checksum with the first two requests to github.com lost |
 | [x] | 73 | Files counts a long Rust file under any name that Rust takes it in by | 6, 53, 58 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 34 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `#[path]`, a manifest's `path` or `include!` brings it into the build, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file |
 | [x] | 74 | The comment on a pull request reads clearly, there and in a mail | 16, 24 | none | `cargo nextest run -p dod --bins rpt_5`, `cargo nextest run -p dod --test int_comment_step --test int_two_judges`, `e2e join` | independent | `dod show comment` prints the last report as Markdown: whether the change passed, what to fix, the next step and seven lines that hold each rule once. It reads Passed exactly when the gate passes, and tells each issue. A system with no result is named with the reason that GitHub's record of the run gives. No words of a change become a mention, a link or HTML. A new comment stands there, and is mailed, only when the answer changes between passed, to fix and not finished. dod's own pull request shows one comment for both judges, and names the last release where it alone refuses |
+| [x] | 75 | The proof check gives the same verdict in every run on macOS | 44 | none | `cargo nextest run -p dod --test int_plan_check`, `proofs` | normal | Each run of a script in `proofs/cases/` has cargo put the program that it starts in a folder of its own, since cargo on macOS replaces that program at every call. The scripts of the Lean rules, run side by side, end well and answer every case. No two replays share a dod, and a replay starts the dod that cargo built for it. No case, proof or rule changes, and nothing is compiled twice for it |
 | [x] | 76 | Files counts a long Shell file under any name that a script reads it by | 6, 53, 73 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 41 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `.`, `source` or `load` of bats reads it, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file. The record has a row for each other rule that passes over such a file |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
@@ -159,7 +160,7 @@ flowchart TB
   p19 --> p20[20 Skill]
   p6 --> p19
   p19 --> p22[22 dod passes dod]
-  p22 --> p44[44 Plan check tests]
+  p22 --> p44[44 Plan check tests] --> p75[75 Proof check on macOS]
   p22 --> p47[47 Shared builds]
   p20 --> p22
   p22 --> p23[23 Attack] --> p24[24 Release workflow] --> p25[25 First release] --> p26[26 roj pilot]

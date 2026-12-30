@@ -1,3 +1,4 @@
 #!/bin/sh
 # Answers the cases of R1 with the shipped functions.
-exec cargo run --quiet --package dod-core --example cases -- R1
+. proofs/cases/own-program.sh
+cargo run --quiet --package dod-core --example cases -- R1
