@@ -35,7 +35,7 @@ jobs:
       - name: Install the pinned tools
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.19
+          version: 2026.12.22
 
       # The Bash of macOS is 3.2, which cannot say which lines of a script ran.
       - name: Install a later Bash

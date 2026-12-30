@@ -33,14 +33,7 @@ checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050
 
 `mise exec -- dod check` puts that file on the search path, where dod looks for `tla2tools.jar`.
 
-A project that pins bats and keeps a `mise.lock` needs these lines in `mise.toml` too:
-
-```toml
-[settings.url_replacements]
-"https://api.github.com/repos/bats-core/bats-core/tarball/" = "https://codeload.github.com/bats-core/bats-core/tar.gz/"
-```
-
-mise downloads bats as the source archive of a tag. When github.com loses two requests for it, mise takes the archive of the GitHub API, which has another checksum than the locked one, and the install fails. The lines send that request to where github.com itself sends the download, and mise still checks the checksum.
+A project that pins bats and keeps a `mise.lock` needs mise 2026.12.22 or later. An older one can fail that install when github.com loses two requests.
 
 bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the search path, which macOS does not have: `brew install bash` installs one.
 

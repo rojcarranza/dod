@@ -71,7 +71,7 @@ url=${!#}
 while [ "$1" != -o ]; do shift; done
 case $url in
 */releases/latest) cat "$ROOT/latest" ;;
-*/mise-v*-macos-arm64) cp "$ROOT/mise" "$2" ;;
+*/mise-v*-macos-*) cp "$ROOT/mise" "$2" && echo "$url" >"$ROOT/fetched" ;;
 */download/v0.1.0/dod-Darwin-arm64.tar.gz) tar -czf "$2" -C "$ROOT" dod ;;
 *) exit 22 ;;
 esac
@@ -291,6 +291,37 @@ fn own_mac_what_dod_found_is_sent_as_the_branch_of_the_commit() {
     let count = ["--git-dir=../origin.git", "rev-list", "--count", &branch];
     assert_eq!(mac.git(&count), "2");
     assert_eq!(mac.result(&passes, "last.json"), PASSED.trim());
+}
+
+// Issue #137: each kind of Mac has a build of mise of its own. The checksums are those that mise
+// publishes for the release, in its SHASUMS256.txt.
+#[test]
+fn own_mac_each_kind_of_mac_holds_its_build_of_mise_to_the_published_checksum() {
+    let mac = Mac::new("own-mac-builds");
+    let commit = mac.pushed(PASSED, "0");
+    let summed = mac.root().join("summed");
+    let shasum = format!("#!/bin/sh\ncat >'{}'\n", summed.display());
+    mac.0.program("shasum", &shasum);
+    for (machine, build, sum) in [
+        (
+            "arm64",
+            "arm64",
+            "5c0511fd41caaf74e774a1dc87d6058ea179b0e1002a361902c54a3d9acec7d1",
+        ),
+        (
+            "x86_64",
+            "x64",
+            "9017264b433617d345d56618fee7c6b1200076326e0fd903026e88a6e8685da8",
+        ),
+    ] {
+        let uname = format!("#!/bin/sh\ncase $1 in -s) echo Darwin ;; *) echo {machine} ;; esac\n");
+        mac.0.program("uname", &uname);
+        ended(&mac.run(CHECK, &[&commit]), 0, "dod passed");
+        let fetched = mac.read("fetched");
+        let file = format!("/v2026.12.22/mise-v2026.12.22-macos-{build}");
+        assert!(fetched.trim().ends_with(&file), "{fetched}");
+        assert!(mac.read("summed").starts_with(sum), "{machine}");
+    }
 }
 
 #[test]

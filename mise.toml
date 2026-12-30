@@ -15,9 +15,3 @@ ruby = "3.4.7"
 version = "1.7.4"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar"
 checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
-
-# When github.com does not answer, mise takes a source archive from the GitHub API. That one holds the
-# same files under another folder name, so it never has the checksum in mise.lock. This is the address
-# that github.com itself sends a download to.
-[settings.url_replacements]
-"https://api.github.com/repos/bats-core/bats-core/tarball/" = "https://codeload.github.com/bats-core/bats-core/tar.gz/"

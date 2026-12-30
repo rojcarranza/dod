@@ -16,7 +16,7 @@ project=rojcarranza/dod
 # run at once, by .config/nextest.toml, and each of them may start such a build.
 jobs=4
 # The one that the gate installs on GitHub's computers.
-mise=2026.12.19
+mise=2026.12.22
 
 cannot() {
 	echo "mac-check: $1" >&2
@@ -43,8 +43,8 @@ trap 'exit 2' INT TERM HUP
 rustup=$(type -P rustup) || rustup=${CARGO_HOME:-$HOME/.cargo}/bin/rustup
 [ -x "$rustup" ] || cannot "rustup is not on the search path"
 case $(uname -m) in
-arm64) build=arm64 sum=e544066519ccc25a8dfd69e6a1904311c646620231e75815f23fca32009604b4 ;;
-x86_64) build=x64 sum=782d4a3bef7d1719a9d941c82ceda6478035cb306f033fe610fe2446d74b4439 ;;
+arm64) build=arm64 sum=5c0511fd41caaf74e774a1dc87d6058ea179b0e1002a361902c54a3d9acec7d1 ;;
+x86_64) build=x64 sum=9017264b433617d345d56618fee7c6b1200076326e0fd903026e88a6e8685da8 ;;
 *) cannot "mise has no build for $(uname -m)" ;;
 esac
 
