@@ -57,6 +57,7 @@ A pull request from a branch of dod itself waits up to five hours for a result f
 - A new push, or a main that moved on, needs a new run. One for an older commit does not count.
 - At most four tests run at once, and each build runs at most four jobs. A test may start a build, and TLC takes every processor for a few seconds, so the script can take more than four. A run on a Mac with ten took 3.4 of them on average, for 20 minutes, and 613 MiB of memory at most.
 - It keeps nothing on the Mac.
+- It takes only a commit on a branch of dod itself, and asks GitHub for those branches, whatever your clone fetched from others.
 - It runs the commit's code under your account, so read a change that somebody else pushed before you start it.
 - The branches go by themselves, with the next push to main after the merge.
 - On each commit of main [GitHub's Mac](../.github/workflows/main.yml) runs the first stage and every test. When it fails there, mending main comes before the next change.
