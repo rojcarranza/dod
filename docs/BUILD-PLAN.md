@@ -102,6 +102,7 @@ A Check is run from the root of the repository.
 | [x] | 72 | The usage guide gives a project that pins bats the rule that keeps its install working | 55 | none | `cargo nextest run -p dod --bins pins` | normal | A test fails when the guide's rule differs from the one in dod's own `mise.toml`. A project that follows the guide installs bats at its pinned checksum with the first two requests to github.com lost |
 | [x] | 73 | Files counts a long Rust file under any name that Rust takes it in by | 6, 53, 58 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 34 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `#[path]`, a manifest's `path` or `include!` brings it into the build, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file |
 | [x] | 74 | The comment on a pull request reads clearly, there and in a mail | 16, 24 | none | `cargo nextest run -p dod --bins rpt_5`, `cargo nextest run -p dod --test int_comment_step --test int_two_judges`, `e2e join` | independent | `dod show comment` prints the last report as Markdown: whether the change passed, what to fix, the next step and seven lines that hold each rule once. It reads Passed exactly when the gate passes, and tells each issue. A system with no result is named with the reason that GitHub's record of the run gives. No words of a change become a mention, a link or HTML. A new comment stands there, and is mailed, only when the answer changes between passed, to fix and not finished. dod's own pull request shows one comment for both judges, and names the last release where it alone refuses |
+| [x] | 76 | Files counts a long Shell file under any name that a script reads it by | 6, 53, 73 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 41 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `.`, `source` or `load` of bats reads it, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file. The record has a row for each other rule that passes over such a file |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -178,6 +179,9 @@ flowchart TB
   p53 --> p73[73 Files taken in]
   p58 --> p73
   p6 --> p73
+  p73 --> p76[76 Files a script reads]
+  p53 --> p76
+  p6 --> p76
   p23 --> p53[53 Unread faults]
   p4 --> p53
   p6 --> p53
@@ -242,7 +246,7 @@ flowchart TB
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69 |

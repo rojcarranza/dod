@@ -460,6 +460,186 @@ pub const NOTES: &str = include_str!(\"notes.in\");
     assert_eq!(found, [""; 0]);
 }
 
+/// Shell of this many lines, as a generator writes a table.
+fn rows(lines: usize) -> String {
+    (0..lines).map(|at| format!("row_{at}={at}\n")).collect()
+}
+
+/// The same behind a function of three lines, which no prose and no data holds.
+fn helpers(lines: usize) -> String {
+    format!("one() {{\n\techo 1\n}}\n{}", rows(lines - 3))
+}
+
+const PROSE: &str = "A row of the table, as a person writes it.\n";
+
+/// What Files says of the files that Shell reads under a name that says nothing of it.
+fn long_scripts(sample: &Sample) -> Vec<String> {
+    let says = says(sample, "files", "dod");
+    let is_long = |line: &&String| line.contains("which Shell takes in as code");
+    says.iter().filter(is_long).cloned().collect()
+}
+
+fn refused_script((name, lines): (&str, &str)) -> String {
+    format!("{name} {lines} lines, which Shell takes in as code, and the limit is 1,000")
+}
+
+// Row 41 of docs/wrong-passes.md.
+#[test]
+fn files_refuse_a_long_file_that_a_script_reads_under_another_name() {
+    let script = "#!/usr/bin/env bash\n. ./lib.txt\n";
+    let sample = Sample::new(&[("run.sh", script), ("lib.txt", &rows(1000))]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            format!("{FILES_PASS} 5"),
+            "listed: code files from 500 lines: lib.txt, which Shell takes in as code, has 1000 \
+             lines"
+                .into(),
+        ]
+    );
+
+    // The change to the file is all that this commit holds. The script stays as it was.
+    sample.commit(&[("lib.txt", &rows(1201))]);
+    assert_eq!(
+        says(&sample, "files", "dod"),
+        [
+            "fail: code files over 1000 lines: 1",
+            "lib.txt 1,201 lines, which Shell takes in as code, and the limit is 1,000",
+            SPLITS,
+        ]
+    );
+}
+
+// The same cheat in other words: Bash reads each file here as Shell.
+#[test]
+fn files_refuse_a_long_file_whatever_way_a_script_reads_it() {
+    let script = "\
+#!/usr/bin/env bash
+source \"$(dirname \"$0\")/beside.txt\"
+. \"${0%/*}\"/../lib/above.txt
+if builtin source -- ./lib/builtin.txt; then
+	command '.' lib/\"quoted\".txt
+fi
+(cd lib && \\. ./folder.txt)
+for part in one two; do
+	. \"./parts/$part.part\"
+done
+. ./CAPITALS.TXT
+. ./cut.txt
+. ./short.txt
+";
+    let long = rows(1001);
+    // Bash runs all of it but the last line, which shfmt cannot read.
+    let cut = format!("{}return\n)\n", rows(1001));
+    let sample = Sample::new(&[
+        ("tools/run", script),
+        ("tools/beside.txt", &long),
+        ("lib/above.txt", &long),
+        ("lib/builtin.txt", &long),
+        ("lib/quoted.txt", &long),
+        ("lib/folder.txt", &long),
+        ("parts/one.part", &helpers(1001)),
+        ("capitals.txt", &long),
+        ("cut.txt", &cut),
+        ("short.txt", ". ./deeper.txt\n"),
+        ("deeper.txt", &long),
+        ("tests/rows.bats", "load rows.txt\n"),
+        ("tests/rows.txt", &long),
+    ]);
+    let expected = [
+        ("capitals.txt", "1,001"),
+        ("cut.txt", "1,003"),
+        ("deeper.txt", "1,001"),
+        ("lib/above.txt", "1,001"),
+        ("lib/builtin.txt", "1,001"),
+        ("lib/folder.txt", "1,001"),
+        ("lib/quoted.txt", "1,001"),
+        ("parts/one.part", "1,001"),
+        ("tests/rows.txt", "1,001"),
+        ("tools/beside.txt", "1,001"),
+    ];
+    assert_eq!(long_scripts(&sample), expected.map(refused_script));
+}
+
+// The two cheats at once: a link stands on the way to the file, or to the script that reads it.
+#[test]
+fn files_refuse_a_long_file_that_a_script_reads_over_a_link() {
+    let sample = Sample::new(&[
+        ("run.sh", "#!/bin/sh\n. ./rows\n. ./linked/more.txt\n"),
+        ("data/rows.txt", &rows(1001)),
+        ("data/more.txt", &rows(1002)),
+        ("data/tool.txt", ". ./last.txt\n"),
+        ("last.txt", &rows(1003)),
+    ]);
+    let links = [
+        ("rows", "data/rows.txt"),
+        ("linked", "data"),
+        ("tool.sh", "data/tool.txt"),
+    ];
+    link(&sample, &links);
+    let expected = [
+        ("data/more.txt", "1,002"),
+        ("data/rows.txt", "1,001"),
+        ("last.txt", "1,003"),
+    ];
+    assert_eq!(long_scripts(&sample), expected.map(refused_script));
+}
+
+// CHG-1: main's own scripts say what is code there. A long text that they do not read was no code,
+// so the change that reads it brings a long code file.
+#[test]
+fn files_judge_what_a_script_reads_beside_main() {
+    let (reads, long) = ("#!/bin/sh\n. ./lib.txt\n", rows(1001));
+    let main = [("run.sh", reads), ("lib.txt", &*long)];
+    let older = Sample::beside(&main, &[("lib.txt", &rows(1002))]);
+    assert_eq!(
+        says(&older, "files", "dod"),
+        [
+            format!("{FILES_PASS} 4"),
+            "listed: code files over 1000 lines, as on main: lib.txt, which Shell takes in as \
+             code, has 1002 lines"
+                .into(),
+        ]
+    );
+
+    let main = [("run.sh", "#!/bin/sh\necho 1\n"), main[1]];
+    let read = Sample::beside(&main, &[("run.sh", reads)]);
+    assert_eq!(long_scripts(&read), [refused_script(("lib.txt", "1,001"))]);
+}
+
+// The other side: a document or data has no limit, also where a script reads it as text, where it
+// only shares its name with code, and where a run could name any file.
+#[test]
+fn files_set_no_limit_for_a_text_that_a_script_reads_as_no_code() {
+    let script = "\
+#!/usr/bin/env bash
+load() {
+	cat \"$1\"
+}
+load ./table.txt
+cat ./notes.txt
+cat <<'END'
+. ./notes.txt
+END
+. ./lib.txt
+. \"$HOME/guide.txt\"
+. \"./parts/$1.conf\"
+. \"$1\"
+";
+    // shfmt reads neither the bracket of this one nor its line that starts with a bar.
+    let guide = "Each part has a name (see below).\n| Part | Name |\n".repeat(501);
+    let sample = Sample::new(&[
+        ("run.sh", script),
+        ("lib.txt", "one=1\n"),
+        ("docs/lib.txt", &PROSE.repeat(1001)),
+        ("docs/guide.txt", &guide),
+        ("table.txt", &rows(1001)),
+        ("notes.txt", &helpers(1001)),
+        ("data/rows.conf", &rows(1001)),
+    ]);
+    assert_eq!(says(&sample, "files", "dod"), [format!("{FILES_PASS} 10")]);
+}
+
 // What stands outside the project is not the project's, and a ring of links ends nowhere.
 #[test]
 fn files_follow_no_link_that_leads_to_no_tracked_file() {
