@@ -10,8 +10,10 @@ Shell is a file that ends in `.sh`, `.bash`, `.bats` or `.ksh`, and one whose `#
 Behind `env` that is the first word which is no option, no value of one and no variable, so `#!/usr/bin/env -S -u LANG bash` names `bash`. Behind `busybox` it is the word after it.
 Fish and Zsh are languages of their own, which dod does not judge.
 Swift is a file that ends in `.swift`.
+Java ends in `.java`, Go in `.go`, and Python in `.py` or `.pyi` or a `#!` line that names `python`.
 
 What this page says of Swift, the stored proof, the push guard and a private project's unproven commits is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
+What it says of Java, Python, Go and a host that is not GitHub is not built yet either. Pieces 61 to 69 build it.
 
 ## The 14 rules
 
@@ -24,13 +26,25 @@ What this page says of Swift, the stored proof, the push guard and a private pro
 | Coverage | cargo-llvm-cov | bashcov | llvm-cov and Xcode's coverage | The change adds no line of executable code |
 | Format | rustfmt | shfmt | swift-format | No tracked file in a language dod judges |
 | Lint | clippy | shellcheck, and dod's count of function lines | SwiftLint, and dod's count of function lines | No tracked file in a language dod judges |
-| Types | `cargo check`, and rustdoc for the examples in the documentation | none | the compiler | No Rust or Swift file is tracked |
+| Types | `cargo check`, and rustdoc for the examples in the documentation | none | the compiler | No Rust, Swift, Java, Python or Go file is tracked |
 | Files | dod | dod | dod | Always applies |
 | Secrets | betterleaks | betterleaks | betterleaks | Always applies |
 | Proven merge | dod and GitHub | the same | the same | Always applies |
 | Exceptions | dod reads the source | the same | the same | Always applies |
 | What was asked for | dod and the issue on GitHub | the same | the same | Always applies |
 | Release | dod | dod | dod | No version file is tracked, on main or in the change |
+
+The same rules for the work languages:
+
+| Rule | Java | Python | Go |
+|---|---|---|---|
+| Tests run | JUnit by Maven or Gradle, TLC | pytest, TLC | `go test` and rapid, TLC |
+| Coverage | JaCoCo | coverage.py | the cover profile |
+| Format | Spotless with the project's formatter, else google-java-format | Black, else `ruff format` | gofmt |
+| Lint | PMD, and Checkstyle for function length | `ruff check`, and dod's count of function lines | golangci-lint with `funlen`, and `go vet` |
+| Types | the compiler | mypy | the compiler |
+
+The other rules are judged as in the first table, and Secrets is betterleaks everywhere.
 
 A missing tool, or one that differs from its pin, reads as not run and never as does not apply.
 
@@ -52,6 +66,30 @@ A tool runs only when its version is the one the project pins. Otherwise its che
 - Swift is pinned in `.swift-version`, and Xcode in `.xcode-version`. swift-format is the one of the pinned toolchain. SwiftLint is pinned with mise, as shellcheck is.
 - A project that needs Xcode reads as not run on Linux, and never as does not apply.
 - rustfmt and clippy number themselves apart from Rust. Their release is that of the `rustc` on the same search path, and only when both name one commit. Cargo has to carry the release's own number.
+
+### Pins of Java, Python and Go
+
+The rules above hold for these too. Gradle's and Eclipse's own two numbers are exact.
+
+| What | Pinned in | Pins nothing |
+|---|---|---|
+| The JDK | `mise.toml`, `.mise.toml`, `mise.lock` or `.tool-versions`, as Java is for the model layer | `maven.compiler.release`, a Gradle toolchain's version, `.java-version` and `.sdkmanrc` |
+| Maven | those four files, or `.mvn/wrapper/maven-wrapper.properties` | |
+| Gradle | those four files, or `gradle/wrapper/gradle-wrapper.properties` | |
+| A library or plugin of Maven | the project's own `pom.xml` files: a plain version, or a property or managed version that they give | a range, `LATEST`, a snapshot, or a version that only a parent outside the project gives |
+| A library or plugin of Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `gradle/libs.versions.toml`, or a plain version in a `plugins` block | a version that a script computes, or a range |
+| google-java-format, PMD and Checkstyle where dod runs them itself | the four tool manager files | the version of a Maven or Gradle plugin, which is not the tool's |
+| JaCoCo | the `jacoco-maven-plugin` version or Gradle's `toolVersion`, or the four tool manager files | |
+| Spotless and its formatter | the build file that sets it up, which names both versions | a setup that leaves the formatter's version to Spotless |
+| Python | `.python-version`, or the four tool manager files | `requires-python` |
+| ruff, mypy and Black | the four tool manager files, `uv.lock`, `poetry.lock`, `Pipfile.lock`, or a `==` line of `requirements.txt` or `requirements-<name>.txt` at the root | `pyproject.toml`, `setup.py` and `setup.cfg`, which say what is asked and not what is installed |
+| pytest, its plugins, coverage.py and Hypothesis | the lock and requirements files of the row above | the same |
+| Go and gofmt | the four tool manager files | the `go` and `toolchain` lines of `go.mod`, which are minimums |
+| golangci-lint | the four tool manager files | |
+| rapid | the `go.mod` that the property layer's command reads | |
+
+dod runs the Maven, Gradle, Python and Go on the search path.
+It runs no wrapper script, installs no package and sets `GOTOOLCHAIN=local`, so Go downloads no other toolchain.
 
 ## Settings
 
@@ -150,6 +188,15 @@ A project with a published library and a program has two rows for `contract`: th
 - dod takes what a manifest sets for cargo-semver-checks out of both copies and lists it, because a project may turn off a check there.
 - A library that main does not publish is compared with itself, which shows that the tool can read it, and is listed. So is one that is gone. When the tool cannot read main's copy even by itself, the change passes and the report lists that nothing shows whether it keeps the contract. Else no change could mend main.
 
+### Java, Python and Go tests
+
+- **Counting.** dod counts each test case of a JUnit file and never its total, which for Maven said 1 where 257 ran. A `flakyFailure` element is a retry. Go's tests are counted from `go test -json`, run with `-count=1` so that no cached result counts.
+- The same runners serve the unit, integration, end-to-end, smoke and contract layers.
+- **pytest** runs with `-p no:rerunfailures`.
+- **Property layer.** Java: a JUnit parameterized test whose arguments are dod's seeds. Python: a test that `parametrize` gives the seeds, or a Hypothesis test under a profile of 256 examples and a fixed seed that dod sets. Go: rapid, with 256 checks and a fixed seed. Fewer than 256 is a fail. jqwik is not used.
+- **Fuzz.** Java and Python: a test that takes bytes made from dod's seeds, which no trial has run yet. Go: dod writes its 256 inputs to `testdata/fuzz` in its own copy.
+- **Smoke and contract.** A named test command. Contract applies wherever own code of the language is tracked. So does smoke for Java and Python, and for Go it is set aside where `go list` shows no `main` package and no tracked script starts with `#!`.
+
 ## Honest tests
 
 - Focus markers, retry settings and skips are read from the source and settings of each runner: `#[ignore]` and nextest's retries for Rust, `skip` and `BATS_TEST_RETRIES` for bats.
@@ -162,6 +209,10 @@ A project with a published library and a program has two rows for `contract`: th
 - **Retries.** They refuse on main's own too: `retries` in a profile or an override of cargo-nextest, `NEXTEST_RETRIES` in cargo's `[env]`, a `retry`, `flaky` or `flaky_test` attribute, and `BATS_TEST_RETRIES` in any script that bats may read, also in quotes, in `(( ))` or after `for`. A count of 0 is none.
 - **A project's own `skip`.** In Shell the word means the skip of bats, unless a function of that name surely reaches the call. That is one that the script defines, or that a file holds which it loads at its top level, in `setup`, or earlier in the same test. A load in a condition, a loop, a pipeline or a subshell may not run, so it does not count. A script that does neither may still call the project's own when every file that loads it brings one.
 - For Swift a skip is `XCTSkip`, `.disabled`, `.enabled(if:)` and `Test.cancel`, and an expected failure is `withKnownIssue` or `XCTExpectFailure`. A retry setting of `xcodebuild`, of `swift test` or of a test plan refuses.
+- For Java a skip is `@Disabled`, each `@Disabled...` or `@Enabled...` with a condition and each assumption. A retry is Surefire's `rerunFailingTestsCount`, Gradle's `test-retry` plugin and a retrying test annotation.
+- For Python a skip is `skip`, `skipif` and `importorskip`, and an expected failure is `xfail`. A retry is a `flaky` mark or a `--reruns` option.
+- For Go a skip is `t.Skip`, and the `if` around it is its condition. A build constraint is no skip, and Coverage counts its lines as untested.
+- Java, Python and Go have no focus marker.
 - `#[should_panic]` checks that the code panics, so it is an assertion and no expected failure. It also makes a test pass that fails, so a test of main that the change marks with it is listed. Rust's and Shell's runners have no mark for a test that is expected to fail.
 - **A test that checks nothing** is listed: one of Rust with no assertion, no `unwrap`, `?` or other word that fails it, and no call of a function in the project's tests that has one. A bolero test is none, since a crash is what it looks for. In bats every command ends the test when it fails, so only a test of nothing but `run`, `echo` and the like is listed.
 - **A fixed sleep** in a test or its helpers is listed, but for one in a loop, which waits for something.
@@ -202,6 +253,13 @@ A project with a published library and a program has two rows for `contract`: th
 - **A package.** `swift test --enable-code-coverage`, read with `llvm-cov`.
 - **An app.** dod builds it with `CLANG_COVERAGE_MAPPING=YES`, reads the app from Xcode's result bundle, and reads each framework in `PackageFrameworks` with `llvm-cov export` against `Coverage.profdata`. Without that, code of the project's own packages that only an app test runs would count as untested.
 
+### Java, Python and Go
+
+- **Java.** dod reads JaCoCo's XML. It takes the lines that hold code from the line table of each class file, because JaCoCo leaves out a method marked as generated. A changed file that no class came from leaves coverage not run.
+- **Python.** coverage.py runs under dod's own settings file, so no exclusion mark and no setting of the project takes a line out. dod marks the lines that hold code from Python's `ast`, and a line the data lacks counts as untested.
+- **Go.** dod reads the cover profile. It asks `go list` for the files that another system builds, and their changed lines count as untested.
+- 94% refuses and 95% passes, as in every language. A coverage file that dod cannot read leaves the rule not run.
+
 ### Shell
 
 - **Who notes what ran.** dod names a small file in `BASH_ENV`, which each Bash reads before its script. It has that Bash write each command it runs, with its file and line, to a file of its own process, apart from what the script prints. So a script counts whoever starts it: bats, `dod prop`, another script or a test of Rust. The notes take time and room: 400,000 commands made a layer of 4 seconds take 11, and wrote about 70 MB, which dod removes. Each Bash also opens one more file, so a virus scanner that reads every file makes short tests a few times slower.
@@ -219,11 +277,17 @@ A project with a published library and a program has two rows for `contract`: th
 - Settings that a linter or formatter reads from a file are applied twice, main's and the change's, and the findings of both runs count (R2). For a number in dod's own settings, the stricter value counts.
 - Types and Format judge the whole project. Lint judges the change against main. A function over 100 lines is a lint finding: clippy's `too_many_lines` for Rust, for Shell the lines of each function in shfmt's syntax tree, and for Swift dod's own count from the parser, because SwiftLint's passes over computed properties.
 - For Swift, swift-format is the formatter, SwiftLint the linter and the compiler the type check. Lint leaves `.build` folders out, which hold generated code. A setting of either tool that turns a rule off or raises a limit is listed as looser.
+- **The team's own formatter counts where the project pins it.** For Java it is the one that the project's Spotless setup names, such as google-java-format, Palantir's or Eclipse's with the team's settings file, run through Maven or Gradle. With no Spotless setup, google-java-format as the tool manager files pin it judges the layout. A build that sets up a formatter plugin other than Spotless leaves Format not run, so dod's own pick never overrules the team's. For Python it is Black where the project pins Black, and `ruff format` where it does not. For Go it is gofmt.
+- A Spotless setting that leaves files out is listed as looser. One that checks changed files alone, as `ratchetFrom` does, is taken out of dod's copy and listed.
+- For Java, PMD is the linter, with the rule set that the project names, else its quickstart set. Checkstyle counts `MethodLength` at 100 lines, without blank lines and comments, under a config of dod's own.
+- For Python, `ruff check` is the linter and dod counts function lines from the end line that `ast` gives each function. mypy checks every tracked Python file.
+- For Go, golangci-lint runs with `funlen` at 100 lines, and `go vet` with it. Types is the compiler, on each package and its tests.
 - Code has to be laid out as main's settings and the change's both ask. So a change cannot move code to another layout by setting the formatter anew, even one as strict as the old.
 - A code file over 1,000 lines refuses and one from 500 is listed. Files, below, says how dod counts.
 
 ### The two sides
 
+- For a project on another host, main is what `git ls-remote --symref origin HEAD` answers, as [Proven merge on another host](#proven-merge-on-another-host) says.
 - Main is the project's default branch on GitHub, whatever its name and whatever branch the change is meant for. Where GitHub does not say, main is `origin/main`, `origin/master` or the default branch of `origin`, and without those the local `main` or `master`. dod takes GitHub's newest commit of it where the change holds that, and otherwise the newest commit known here that the change holds. With none, Format, Lint, Files and Secrets read as not run.
 - Each side is a copy of its tracked files in the temporary folder, so a settings file that Git does not track counts for nothing. A link that leads out of the project is left out of the copy.
 - Both sides run on the toolchain that the change pins. Each has a build folder of its own, because cargo takes two copies of one package for the same package.
@@ -308,13 +372,15 @@ Where main's differ from the change's, the tool runs on the change a second time
 
 ## Exceptions
 
-- The line above a skip, expected failure or silenced check reads `// dod: #123 until 2027-03-01`, or `# dod: #123 until 2027-03-01` in Shell. It stands right above, with no blank line and no other word.
+- The line above a skip, expected failure or silenced check reads `// dod: #123 until 2027-03-01`, or `# dod: #123 until 2027-03-01` in Shell and Python. It stands right above, with no blank line and no other word.
+- In a project that is not on GitHub, the mark may name an issue key, such as `ABC-123`, in place of the number. dod does not ask whether the issue exists.
 - One mark covers all that its line silences or skips. dod judges each of them by itself.
 - The date is compared with the commit date, in UTC, of the main commit judged against (R7).
 - A date may lie at most 180 days after that commit date. A later one refuses.
 - A change that moves an end date later is listed with both dates.
 - **Which one is old.** An exception is old when it pairs one to one with one of main's that has the same words, mark, file and item around it. Its line may move. One whose mark the change edits or takes out is new, so an ended mark cannot be cut off to have it read as older than the rule.
 - **What silences a check.** For Rust: `#[allow]` and `#[expect]`, on an item or handed to a macro of the project that puts them there, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check, and a `# shellcheck shell=` that names another shell than the `#!` line. For Swift: `swift-format-ignore` and `swiftlint:disable`, one for each rule they name. Its mark is written as in Rust, with `//`.
+- For Java: `@SuppressWarnings`, `NOPMD`, `CHECKSTYLE:OFF` and `spotless:off`. For Python: `noqa`, `type: ignore`, a `mypy:` comment that loosens, `fmt: off` and `fmt: skip`. `pragma: no cover` silences nothing, because dod reads no such mark. For Go: `//nolint` and `//lint:ignore`.
 - **Which `shell=` is one.** shellcheck judges the whole script for the shell that the first `shell=` above every command names, and passes over the later ones. Where the `#!` line starts another shell, no finding is about what that one cannot run. `ash` counts as `dash`, `bats` as `bash`, and a version number is no part of a name. With no `#!` line, or with one that names no shell, there is nothing to compare it with. shellcheck asks for the directive in both, and behind `env -u LANG` too, where it does not find the shell itself.
 - A deleted test is one that main has and the change lacks, by its name and the modules around it. One of the same name that is new in another file moved. Where a macro may leave it out, the report names the macro. A whole file of tests in a language that dod does not read is named by its path, and so is a config of a model. A script that main's `dod prop` ran and the change's does not is named too, with why: it moved out of the folder, or its first line does not start with `#!`.
 - Looser settings and stated claims are named one by one under the rules that find them. This rule counts them and says where.
@@ -326,6 +392,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - dod reads the issue from GitHub. Each acceptance line is a task-list line that ends with `Test: <name>`. A full stop after the name ends the sentence. It belongs to the name only inside the name's own backquotes, or where the name has none and a test that ran is called so.
 - It refuses a change that names no issue, an issue with no acceptance line, a line with no test, and a named test that did not run and pass.
 - With no network the check reads as not run.
+- For a project on another host it reads as not run, and says that dod reads no issue there. Its commits are not asked to name one.
 - The report records a checksum of the issue's text, since an issue can be edited after a commit.
 
 Which issues count:
@@ -360,7 +427,20 @@ Anyone may write an issue. So the report prints at most 100 characters of a line
 
 Which versions count:
 
-- The files at the root give the project's version: `Cargo.toml`, under `[package]` and `[workspace.package]`, and `VERSION`. Only where they give none does each such file in a folder below count, so a crate's own number beside the project's is no release.
+- The files at the root give the project's version: `VERSION`, and by language:
+
+| Language | Version file and place |
+|---|---|
+| Rust | `Cargo.toml`, under `[package]` and `[workspace.package]` |
+| Java with Maven | `pom.xml`, the project's `<version>`, with a property that the project's own files give it |
+| Java with Gradle | `gradle.properties`, `version` |
+| Python | `pyproject.toml`, `version` under `[project]` or `[tool.poetry]` |
+| Go | none of its own: `VERSION` |
+| Shell | `VERSION` |
+
+- A Maven snapshot and a Python development release are no release, so raising to one refuses nothing.
+- A version that a build computes, such as one a Gradle script sets or one that `pyproject.toml` names as dynamic, leaves the rule not run.
+- The files at the root are read first. Only where they give none does each such file in a folder below count, so a crate's own number beside the project's is no release.
 - Each version is held against main's version in the same file, or against all of main's where main has no such file. A renamed file keeps its version.
 - A version that differs from main's and is not plainly lower counts as raised. So two pre-releases of one version count as a raise, whichever came first. A lower one is no release, so a revert passes.
 - Where main gives no version, nothing is raised. `dod release` judges a project's first one.
@@ -379,8 +459,24 @@ What `dod release <tag>` adds:
 - It judges the commit that is checked out, and refuses when the tag is on another. A copy without the tag is judged and listed.
 - dod builds the programs of each package with that version by the pinned Rust, in its copy of the project, and runs each with `--version`. The first version it prints has to be the package's. One that does not build, end well or end in ten seconds reads as not run.
 - Listed, and not run: a program of another version, one behind a feature that is off by default, and the scripts of a Shell project, since one that knows no `--version` would do its work.
+- Listed, and not run: each program of a Java, Python or Go project.
 - A dod that is older than its newest release judges no tag, and neither does one that cannot learn which that is.
 - It prints the release rule alone, with no verdict, and exits as `dod check` does.
+
+## Proven merge on another host
+
+A project whose `origin` is not on github.com is read with plain Git ([decision 0013](../decisions/0013-bitbucket.md)).
+
+- `git ls-remote --symref origin HEAD` gives main's name and newest commit, with the user's own Git sign-in. It asks for nothing on a terminal or in a window, and has a time limit.
+- A checked-out commit that lacks that commit refuses.
+- A commit that holds it reads as not run: nothing dod can read stops a merge there. It never reads as a pass.
+- No answer reads as not run.
+- The merge rule is listed as not known.
+- dod's newest release is still read from GitHub.
+- With Proven merge and What was asked for not run, `dod check` refuses every change there and the verdict is never done. Such a project runs `dod report`.
+- The hand-over names both as not read on this host, with no fix to make, and no `gh` command.
+- The report lives where the user keeps it. dod posts nothing.
+- A project that is not on GitHub has no host run, so it names one system, as a private project does.
 
 ## Proven merge and Exceptions on the host
 

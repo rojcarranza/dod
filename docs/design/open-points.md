@@ -34,7 +34,7 @@ One row for each point of section 11 of the [product requirements](../PRD.md), i
 | The tool that plants faults | cargo-mutants, for dod's own code and for SKL-3 |
 | Whether a listed item leaves its rule unmet | No |
 | The rule file's cap | 8,192 bytes |
-| How the vision skill is installed, moving from baseline, Windows, backpass | After the first version. None is needed to build it |
+| How the vision skill is installed, moving from baseline, Windows, backpass | After the first version. None is needed to build it. Windows joins with work support through WSL ([decision 0014](../decisions/0014-report-first-and-wsl.md)) |
 | When a private project's branch takes in main | The push guard does not ask, because merges come hours later ([decision 0010](../decisions/0010-private-proof.md)) |
 
 ## Markers in the requirements
