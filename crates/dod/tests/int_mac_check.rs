@@ -198,7 +198,15 @@ impl Mac {
     fn run(&self, script: &str, args: &[&str]) -> Output {
         let args = args.iter().map(|arg| format!(" '{arg}'"));
         let line = format!("cd clone && exec '{script}'{}", args.collect::<String>());
-        start(&line, self.root(), &[("GH_TOKEN", "a-sign-in")])
+        // The script turns the settings of the account off, so this leads it to the origin of the test.
+        let url = format!("url.{}/origin.insteadOf", self.root().display());
+        let set = [
+            ("GH_TOKEN", "a-sign-in"),
+            ("GIT_CONFIG_COUNT", "1"),
+            ("GIT_CONFIG_KEY_0", &url),
+            ("GIT_CONFIG_VALUE_0", "https://github.com/rojcarranza/dod"),
+        ];
+        start(&line, self.root(), &set)
     }
 
     /// The names of the results that reached origin.
@@ -284,11 +292,11 @@ fn own_mac_what_dod_found_is_sent_as_the_branch_of_the_commit() {
 fn own_mac_a_commit_that_may_not_run_here_is_refused_before_any_of_its_code_runs() {
     let mac = Mac::new("own-mac-refused");
     let good = mac.pushed(PASSED, "0");
-    // A stranger's pull request, which this clone fetches as if it were a branch of the project.
+    // A stranger's pull request, which every clone of this account fetches as if it were a branch.
     let fork = mac.commit(PASSED, "0");
     mac.git(&["push", "--quiet", "origin", "HEAD:refs/pull/5/head"]);
     let pulls = "+refs/pull/*/head:refs/remotes/origin/pr/*";
-    mac.git(&["config", "--add", "remote.origin.fetch", pulls]);
+    mac.git(&["config", "--global", "remote.origin.fetch", pulls]);
     mac.git(&["fetch", "--quiet", "origin"]);
     assert_eq!(mac.git(&["rev-parse", "origin/pr/5"]), fork);
     let refuses = |args: &[&str], why: &str| {
@@ -335,6 +343,29 @@ fn own_mac_a_commit_that_may_not_run_here_is_refused_before_any_of_its_code_runs
     mac.commit(PASSED, "0");
     mac.git(&["push", "--quiet", "origin", "main"]);
     refuses(&[&good], "lacks main's newest commit");
+}
+
+#[test]
+fn own_mac_a_commit_that_the_clone_lacks_is_judged_and_none_of_its_hooks_runs() {
+    let mac = Mac::new("own-mac-hooks");
+    // The account runs the hooks that a repository brings, and this commit brings one.
+    let hook = "../clone/hooks/post-checkout";
+    let hooked = mac.root().join("hooked");
+    let text = format!("#!/bin/sh\necho hooked >>'{}'\n", hooked.display());
+    std::fs::create_dir(mac.root().join("clone/hooks")).unwrap();
+    mac.0.program(hook, &text);
+    let commit = mac.pushed(PASSED, "0");
+    // Another computer pushed it.
+    mac.git(&["checkout", "--quiet", "main"]);
+    mac.git(&["branch", "--quiet", "-D", "change"]);
+    mac.git(&["update-ref", "-d", "refs/remotes/origin/change"]);
+    mac.git(&["reflog", "expire", "--expire=now", "--all"]);
+    mac.git(&["gc", "--quiet", "--prune=now"]);
+    assert_eq!(mac.git(&["rev-list", "--all", "--count"]), "1");
+    mac.git(&["config", "--global", "core.hooksPath", "hooks"]);
+    ended(&mac.run(CHECK, &[&commit]), 0, "dod passed");
+    assert_eq!(mac.sent(), format!("mac-result/{commit}"));
+    assert!(!hooked.exists());
 }
 
 #[test]

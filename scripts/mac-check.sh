@@ -64,21 +64,26 @@ done
 
 # A repository of its own, so that the commit's code can leave no hook or setting in this one, whose
 # next push has your sign-in. Its branches come from the project's address, and those of this clone
-# decide nothing: a clone may fetch the pull requests of strangers into refs/remotes/origin.
+# decide nothing: a clone may fetch the pull requests of strangers into refs/remotes/origin. Neither
+# do the settings of your account: they can fetch the same here, or name a hook that the commit holds.
 start=$PWD
+judged() {
+	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git -C "$scratch/dod" "$@"
+}
+mkdir "$scratch/dod"
 address=https://github.com/$project.git
-git init --quiet --template= "$scratch/dod"
-git -C "$scratch/dod" remote add origin "$address"
-git -C "$scratch/dod" fetch --quiet --tags origin || cannot "$address does not answer"
+judged init --quiet --template=
+judged remote add origin "$address"
+judged fetch --quiet --tags origin || cannot "$address does not answer"
 commit=$(git rev-parse --verify --quiet "$1^{commit}") ||
-	commit=$(git -C "$scratch/dod" rev-parse --verify --quiet "$1^{commit}") ||
+	commit=$(judged rev-parse --verify --quiet "$1^{commit}") ||
 	cannot "there is no commit $1"
-cd "$scratch/dod"
-[ -n "$(git for-each-ref --contains "$commit" refs/remotes/origin 2>/dev/null)" ] ||
+[ -n "$(judged for-each-ref --contains "$commit" refs/remotes/origin 2>/dev/null)" ] ||
 	cannot "$commit is on no branch of $project. Push it first. A fork's commit is never run here"
-git merge-base --is-ancestor origin/main "$commit" ||
+judged merge-base --is-ancestor origin/main "$commit" ||
 	cannot "$commit lacks main's newest commit, so the gate refuses it whatever this Mac finds"
-git checkout --quiet --detach "$commit"
+judged checkout --quiet --detach "$commit"
+cd "$scratch/dod"
 
 clean() {
 	env -i CI=true LANG=en_US.UTF-8 HOME="$scratch/home" TMPDIR="$scratch/tmp" \
