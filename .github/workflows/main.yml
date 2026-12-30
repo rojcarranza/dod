@@ -25,8 +25,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Also as the default one. Most samples of the tests name no Rust, and the default of GitHub's Mac
+      # lacks llvm-tools. In the gate dod itself puts the pinned one first.
       - name: Install the pinned Rust
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
 
       - name: Install the pinned tools
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0

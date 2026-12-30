@@ -19,6 +19,7 @@ const WAIT: &str = concat!(
 );
 const SHARE: &str = include_str!("../../../scripts/share-builds.sh");
 const GATE: &str = include_str!("../../../.github/workflows/gate.yml");
+const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
 const RELEASE: &str = include_str!("../../../.github/workflows/release.yml");
 const MAC_RESULTS: &str = include_str!("../../../.github/workflows/mac-results.yml");
 const NEXTEST: &str = include_str!("../../../.config/nextest.toml");
@@ -516,6 +517,26 @@ fn own_mac_githubs_mac_judges_the_change_of_a_fork_alone() {
         let output = std::fs::read_to_string(folder.0.join("output")).unwrap();
         assert!(output.lines().any(|line| line == systems), "{output}");
     }
+}
+
+#[test]
+fn own_mac_the_samples_on_githubs_mac_get_the_pinned_rust() {
+    // What rustup says in a project that pins a release, on a Mac whose default is another one.
+    let rustup = r#"#!/bin/sh
+case $* in
+"show active-toolchain") echo "1.100.1-aarch64-apple-darwin (overridden by '/dod/rust-toolchain.toml')" ;;
+"default "*) echo "$2" >"$RUNNER_TEMP/default" ;;
+esac
+"#;
+    let folder = Folder::new("own-mac-rust", "rustup", rustup);
+    let out = start(
+        &step(MAIN, "- name: Install the pinned Rust"),
+        &folder.0,
+        &[],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let default = std::fs::read_to_string(folder.0.join("default")).unwrap();
+    assert_eq!(default, "1.100.1-aarch64-apple-darwin\n");
 }
 
 /// Has `gh api` answer for this path of the project.
