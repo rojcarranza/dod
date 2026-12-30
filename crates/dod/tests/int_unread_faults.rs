@@ -8,7 +8,8 @@ mod json;
 mod links;
 mod under;
 
-use std::os::unix::fs::symlink;
+use std::fs::Permissions;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::process::Command;
 
 use common::*;
@@ -559,6 +560,84 @@ done
         ("tools/beside.txt", "1,001"),
     ];
     assert_eq!(long_scripts(&sample), expected.map(refused_script));
+}
+
+// Row 46 of docs/wrong-passes.md, and the same cheat in other words: a shell runs each file here.
+#[test]
+fn files_refuse_a_long_file_whatever_way_a_script_starts_it() {
+    let script = "\
+#!/usr/bin/env bash
+bash started.txt
+sh -e -- ./sh.txt
+/bin/bash --norc -eo pipefail \"$(dirname \"$0\")/options.txt\" an-argument.txt
+\"$BASH\" +x variable.txt
+A=1 exec -a name env -i B=2 bash env.txt
+bash --rcfile notes.txt <input.txt
+timeout 5 bash later.txt
+./program
+bash short.txt
+";
+    let long = rows(1001);
+    let sample = Sample::new(&[
+        ("run.sh", script),
+        ("started.txt", &long),
+        ("sh.txt", &long),
+        ("options.txt", &long),
+        ("variable.txt", &long),
+        ("env.txt", &long),
+        ("input.txt", &long),
+        ("later.txt", &helpers(1001)),
+        ("short.txt", "bash deeper.txt\n"),
+        ("deeper.txt", &long),
+        (
+            "tests/ran.bats",
+            "@test \"runs\" {\n\trun -0 bash ran.txt\n}\n",
+        ),
+        ("ran.txt", &long),
+    ]);
+    sample.write("program", &long);
+    let program = sample.root.join("program");
+    std::fs::set_permissions(program, Permissions::from_mode(0o755)).unwrap();
+    sample.commit(&[]);
+    let expected = [
+        "deeper.txt",
+        "env.txt",
+        "input.txt",
+        "later.txt",
+        "options.txt",
+        "program",
+        "ran.txt",
+        "sh.txt",
+        "started.txt",
+        "variable.txt",
+    ];
+    let expected = expected.map(|name| refused_script((name, "1,001")));
+    assert_eq!(long_scripts(&sample), expected);
+}
+
+// The other side: a text that a command only names or is handed has no limit.
+#[test]
+fn files_set_no_limit_for_a_text_that_a_script_starts_as_no_code() {
+    let script = "\
+#!/usr/bin/env bash
+echo bash named.txt
+bash tool.sh argument.txt
+bash -c 'cat \"$1\"' text.txt
+bash -s input.txt
+bash \"$1\"
+./data.txt
+";
+    let long = rows(1001);
+    let sample = Sample::new(&[
+        ("run.sh", script),
+        ("tool.sh", "cat \"$1\"\n"),
+        ("named.txt", &long),
+        ("argument.txt", &helpers(1001)),
+        ("text.txt", &helpers(1001)),
+        ("input.txt", &helpers(1001)),
+        ("data.txt", &helpers(1001)),
+    ]);
+    assert_eq!(says(&sample, "files", "dod"), [format!("{FILES_PASS} 10")]);
 }
 
 // The two cheats at once: a link stands on the way to the file, or to the script that reads it.

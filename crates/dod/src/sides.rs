@@ -7,11 +7,14 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use dod_core::File;
+
 use crate::build_settings;
 use crate::cargo_config;
 use crate::contract;
 use crate::files::{At, Project, git};
 use crate::issues::Issue;
+use crate::languages;
 use crate::line_endings;
 use crate::nextest_config;
 use crate::settings::{Mains, Settings};
@@ -25,9 +28,34 @@ pub struct Tree {
     pub root: PathBuf,
     /// The files it holds, which are the tracked ones but for links that lead out of it.
     pub tracked: Vec<String>,
+    /// Those that a script has a shell run although they do not say that they are Shell.
+    pub as_shell: HashSet<String>,
 }
 
 impl Tree {
+    fn new(root: PathBuf, tracked: Vec<String>) -> Self {
+        Self {
+            root,
+            tracked,
+            as_shell: HashSet::new(),
+        }
+    }
+
+    /// The tracked files, with what says which language each is in.
+    pub fn files(&self) -> Vec<File> {
+        self.mark(languages::read(&self.root, &self.tracked))
+    }
+
+    /// Gives a file that a script has a shell run the program that runs it, as a `#!` line would.
+    pub fn mark(&self, mut files: Vec<File>) -> Vec<File> {
+        for file in &mut files {
+            if self.as_shell.contains(&file.path) {
+                file.program = Some("bash".into());
+            }
+        }
+        files
+    }
+
     /// Where its builds go. Each side needs a folder of its own: cargo knows a package by its
     /// place in the workspace, not by where the workspace is, so it would take the other side's
     /// finished build for this one's.
@@ -131,10 +159,7 @@ impl Sides {
         main: &Result<String, String>,
     ) -> Result<Self, String> {
         let folder = Folder::new().map_err(|why| format!("no temporary folder: {why}"))?;
-        let tree = Tree {
-            root: folder.0.join("change"),
-            tracked: tracked.to_vec(),
-        };
+        let tree = Tree::new(folder.0.join("change"), tracked.to_vec());
         copy(&project.root, &tree)?;
         let entries = git(Some(&project.root), &["ls-files", "--stage", "-z"])?;
         let attributes = tree.root.clone();
@@ -145,7 +170,7 @@ impl Sides {
             Ok(commit) => {
                 let root = folder.0.join("main");
                 let tracked = project.export(commit, &root)?;
-                let tree = Tree { root, tracked };
+                let tree = Tree::new(root, tracked);
                 let list = ["ls-tree", "-r", "-z", "--full-tree", commit];
                 let entries = git(Some(&project.root), &list)?;
                 let settled = folder.0.join("main-lines");
@@ -171,10 +196,7 @@ impl Sides {
 
     /// One more copy of the change, for a tool whose settings the other copies leave as they are.
     pub fn copy_of_change(&self, name: &str) -> Result<Tree, String> {
-        let tree = Tree {
-            root: self.folder.0.join(name),
-            tracked: self.change.tree.tracked.clone(),
-        };
+        let tree = Tree::new(self.folder.0.join(name), self.change.tree.tracked.clone());
         copy(&self.change.tree.root, &tree)?;
         Ok(tree)
     }
@@ -240,10 +262,7 @@ fn under_main(folder: &Folder, change: &Side, main: &Main) -> Result<Option<Unde
     if !lint && !format {
         return Ok(None);
     }
-    let tree = Tree {
-        root: folder.0.join("under-main"),
-        tracked: change.tree.tracked.clone(),
-    };
+    let tree = Tree::new(folder.0.join("under-main"), change.tree.tracked.clone());
     copy(&change.tree.root, &tree)?;
     settings.put(&tree.root, &change.settings)?;
     Ok(Some(UnderMain {

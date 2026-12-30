@@ -38,7 +38,7 @@ fn judge(
     main: &Main,
     sources: &Sources,
 ) -> Result<(Outcome, Vec<String>), String> {
-    let touched = touched(project, contents, main)?;
+    let touched = touched(project, contents, main, sources)?;
     let is_code: Vec<bool> = touched.iter().map(|file| file.is_code).collect();
     let status = fixes_status(Some(&is_code));
     let names = touched.iter().map(|file| file.name.clone()).collect();
@@ -70,7 +70,12 @@ fn judge(
     Ok((outcome, names))
 }
 
-fn touched(project: &Project, contents: &Contents, main: &Main) -> Result<Vec<Touched>, String> {
+fn touched(
+    project: &Project,
+    contents: &Contents,
+    main: &Main,
+    sources: &Sources,
+) -> Result<Vec<Touched>, String> {
     let on_main: HashMap<&str, &File> = main.files.iter().map(|f| (f.name.as_str(), f)).collect();
     let mut reader = Reader::open(project)?;
     let mut touched = Vec::new();
@@ -90,14 +95,16 @@ fn touched(project: &Project, contents: &Contents, main: &Main) -> Result<Vec<To
         let is_changed = code(&file.name, &content) != code(&file.name, &old.unwrap_or_default());
         touched.push(Touched {
             name: file.name.clone(),
-            is_code: languages::is_code(&file.name, &content),
+            is_code: languages::is_code(&file.name, &content)
+                || sources.change.contains_key(&file.name),
             is_test: is_changed && is_test(&file.name, &content),
         });
     }
     for file in main.files.iter().filter(|file| !kept.contains(&*file.name)) {
         touched.push(Touched {
             name: file.name.clone(),
-            is_code: languages::is_code(&file.name, &reader.read(file)?),
+            is_code: languages::is_code(&file.name, &reader.read(file)?)
+                || sources.main.contains_key(&file.name),
             is_test: false,
         });
     }

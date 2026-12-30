@@ -7,6 +7,7 @@ This page adds the tool, the condition under which the rule does not apply, and 
 "Own code" is every tracked file that is code: by its extension, or by a `#!` first line.
 No line a project writes about itself, such as a mark for vendored code, takes a file out.
 Shell is a file that ends in `.sh`, `.bash`, `.bats` or `.ksh`, and one whose `#!` line names `sh`, `ash`, `bash`, `bats`, `dash` or `ksh`, whatever its ending.
+A file that a script has a shell run is Shell too, whatever its name. [Below](#shell-under-another-name) stands how dod finds one.
 Behind `env` that is the first word which is no option, no value of one and no variable, so `#!/usr/bin/env -S -u LANG bash` names `bash`. Behind `busybox` it is the word after it.
 Fish and Zsh are languages of their own, which dod does not judge.
 Swift is a file that ends in `.swift`.
@@ -338,6 +339,18 @@ Where main's differ from the change's, the tool runs on the change a second time
 - A manifest's `doctest = false` leaves none out. dod takes out of its copy what a cargo configuration sets in rustdoc's place, and the flags in its `rustdocflags` that start with `--test-`, such as a `--test-args` that leaves an example out. Those flags are listed.
 - rustdoc is often a line or more off, so the report names the nearest line that holds the code of the error. An example in a page that `include_str!` takes in is named by the file that takes it in, with no line.
 
+### Shell under another name
+
+- A file that a script has a shell run is Shell whatever its name, for every rule that judges Shell and for the limit on a file's length. A script reads it by `.`, `source` or `load` of bats, or starts it: as `bash started.txt`, as `bash <started.txt`, or as `./started` where it is marked as a program and has no `#!` line. `command`, `env`, `exec`, `run` of bats and the like may stand before that. Such a file may bring in the next one.
+- dod follows the path from the project's root and from the script's folder, and passes over all of it up to the last part that only a run tells, as in `. "$folder/lib.txt"`.
+  - A file where the path leads counts whatever it holds, since a shell runs one up to the first line that it cannot read. One that is started by its own path counts when shfmt reads it as Shell, because a built program is started so too.
+  - Where the path leads to no file of the project, each file with the same last part counts when shfmt reads it as Shell.
+  - Any other file of that name counts only when it holds a function, a loop, an `if` or a `case`, since a document or data can read as plain commands. The same goes for a name that dod knows in part, as in `. "./parts/$1.conf"`, for `load` outside a test of bats, where the project may have a function of that name, and for a shell behind a command that dod does not know, as in `timeout 5 bash lib.txt` or `echo bash notes.txt`.
+  - A name that only a run tells, as in `. "$1"`, brings in nothing.
+- A file that says it is Rust, Fish or Zsh is left to that language. One that says it is another language counts where the path leads to it.
+- Main's own scripts say which files those are on main. So a finding of shellcheck in a file that a script first runs in this change is new, as one in a new script is.
+- shellcheck asks such a file for a line that names its shell, as it asks a `.sh` file with no `#!` line: `# shellcheck shell=bash`.
+
 ### Files
 
 - dod reads what Git holds for each tracked file, and the working copy only for an edit that is not committed. So no filter or line-ending setting of one computer changes the result.
@@ -347,12 +360,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - Capitals in a file's name do not keep it from being code for this rule.
 - A link with the name of a code file counts the lines of the tracked file it leads to, since the compiler reads that file as code: `table.txt` behind `table.rs`, also over other links and folders. Main's link counts so for main. A file that is code or built by its own name is judged there alone. A link to anything else, such as a file outside the project, counts for nothing.
 - A file that Rust takes in as code counts whatever its name: one that a `path` names, in an attribute or in a `Cargo.toml`, or that `include!` puts in place, also from another such file. dod finds it by the last part of the path, so a document of the same name in another folder could be the one. It therefore counts only when its text reads as Rust. Where a macro's caller or the build gives the name, plain values alone do not count, since a list of numbers in JSON reads as Rust too. Main's own sources say which files those are on main.
-- A file that a Shell script reads as code counts whatever its name: one that `.`, `source` or `load` of bats names, also from another such file. dod follows the path from the project's root and from the script's folder, and passes over all of it up to the last part that only a run tells, as in `. "$folder/lib.txt"`.
-  - A file where the path leads counts whatever it holds, since Bash runs one up to the first line that it cannot read.
-  - Where the path leads to no file of the project, each file with the same last part counts when shfmt reads it as Shell.
-  - Any other file of that name counts only when it holds a function, a loop, an `if` or a `case`, since a document or data can read as plain commands. The same goes for a name that dod knows in part, as in `. "./parts/$1.conf"`, and for `load` outside a test of bats, where the project may have a function of that name.
-  - A name that only a run tells, as in `. "$1"`, brings in nothing.
-  - Main's own scripts say which files those are on main.
+- A file that a script has a shell run counts too, as [said above](#shell-under-another-name).
 - A code file over 1,000 lines on main, under the same name or the one it moved from, is listed even when it grows. A copy of it is a new file.
 - A built file is told by the bytes it starts with, whatever its name: programs and libraries of Linux, macOS and Windows, Java classes, WebAssembly, library archives, LLVM bitcode, Android programs, RPM packages and Rust metadata.
 - Another file is a built one when it holds a zero byte and has a name that only built files have, such as `.jar`, `.pyc`, `.zwc` or `.so.1`. After `.so.` only a version counts.

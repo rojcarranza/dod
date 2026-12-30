@@ -19,7 +19,7 @@ pub fn may_hold(text: &str) -> bool {
 }
 
 /// Whether a script may read another file as Shell.
-pub fn may_read(text: &str) -> bool {
+fn may_read(text: &str) -> bool {
     // As in `'.' ./lib.sh` or `{ :;. ./lib.sh; }`.
     let is_dot = |word: &str| word.trim_matches(|c| "'\"\\`;&|(){}!".contains(c)) == ".";
     text.contains("load") || text.contains("source") || text.split_whitespace().any(is_dot)

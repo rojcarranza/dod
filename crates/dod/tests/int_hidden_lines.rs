@@ -530,3 +530,33 @@ fn r3_a_change_that_names_a_second_system_has_its_lines_judged_all_the_same() {
         run.refuses(1, &["coverage"]);
     }
 }
+
+// Row 45 of docs/wrong-passes.md. The last test runs the script, which reads one file and starts the
+// other, so Bash notes the lines that ran in both.
+#[test]
+fn r3_shell_that_no_test_ran_counts_under_a_name_that_says_nothing_of_it() {
+    let script = "#!/usr/bin/env bash\nsource lib/more.txt\nbash lib/started.txt\n";
+    let never = "never() {\n\tlocal n=$1\n\tn=$((n + 1))\n\techo \"$n\"\n\treturn 1\n}\n";
+    let more = format!("# shellcheck shell=bash\n{never}echo read\n");
+    let started = more.replace("read", "started");
+    let test = "\
+@test \"reads and starts\" {
+	run bash more.sh
+	[ \"$output\" = $'read\\nstarted' ]
+}
+";
+    let run = gate(&scripts_beside(
+        &[],
+        &[
+            ("more.sh", script),
+            ("lib/more.txt", &more),
+            ("lib/started.txt", &started),
+            ("tests/unit/more.bats", test),
+        ],
+    ));
+    assert_eq!(
+        untested(&run),
+        "lib/more.txt 3 to 6; lib/started.txt 3 to 6"
+    );
+    run.refuses(1, &["coverage"]);
+}

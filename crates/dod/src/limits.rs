@@ -1,34 +1,32 @@
 //! The files rule: how long a code file may grow, and that nothing built is kept in Git.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use dod_core::{
     FileState, Held, LISTED_LINES, Language, MOST_LINES, Status, file_state, files_status,
 };
 
-use crate::check::{Code, Outcome};
+use crate::check::Outcome;
 use crate::contents::{Content, Contents, File, Main, Reader};
 use crate::files::Project;
 use crate::included::Included;
 use crate::issues::Issue;
 use crate::links::Links;
 use crate::report::{Check, Fix, Listed, timed};
-use crate::shell::Shell;
-use crate::sides::Tree;
-use crate::sourced::Sourced;
+use crate::sides::Sides;
 use crate::{binaries, languages, rust_lines};
 
 /// What the report calls the rule, and what judges it.
 pub const RULE: (&str, &str) = ("files", "dod");
 
-/// `shell` is `None` when no Shell file is tracked.
+/// `sides` is `None` when no file is tracked in a language that dod judges.
 pub fn check(
     project: &Project,
     contents: &Contents,
-    shell: Option<&Code<Shell>>,
+    sides: Option<&Sides>,
 ) -> Result<Check, String> {
     let (rule, tool) = RULE;
-    let (outcome, ran) = timed(|| judge(project, contents, shell));
+    let (outcome, ran) = timed(|| judge(project, contents, sides));
     let version = env!("CARGO_PKG_VERSION");
     Ok(outcome?.check(
         rule,
@@ -57,20 +55,17 @@ struct Side<'a> {
     links: Links<'a>,
     /// Read once a long file asks.
     included: Option<Included<'a>>,
-    /// dod's copy of the files, for what reads its scripts.
-    scripts: Option<(&'a Shell, &'a Tree)>,
-    /// Read once a long file asks that Rust does not take in.
-    sourced: Option<Sourced>,
+    /// The files that a script has a shell run.
+    as_shell: Option<&'a HashSet<String>>,
 }
 
 impl<'a> Side<'a> {
-    fn of(files: &'a [File], scripts: Option<(&'a Shell, &'a Tree)>) -> Self {
+    fn of(files: &'a [File], as_shell: Option<&'a HashSet<String>>) -> Self {
         Self {
             files,
             links: Links::of(files),
             included: None,
-            scripts,
-            sourced: None,
+            as_shell,
         }
     }
 
@@ -79,11 +74,7 @@ impl<'a> Side<'a> {
         if self.is_rust(name, content, reader) {
             return Some(Language::Rust);
         }
-        let (shell, tree) = self.scripts?;
-        let sourced = self
-            .sourced
-            .get_or_insert_with(|| Sourced::in_tree(shell, tree));
-        sourced.holds(name).then_some(Language::Shell)
+        self.as_shell?.contains(name).then_some(Language::Shell)
     }
 
     /// Whether the compiler reads a file of this name as Rust. dod knows it by its name alone,
@@ -108,24 +99,18 @@ impl<'a> Side<'a> {
     }
 }
 
-fn judge(
-    project: &Project,
-    contents: &Contents,
-    shell: Option<&Code<Shell>>,
-) -> Result<Outcome, String> {
+fn judge(project: &Project, contents: &Contents, sides: Option<&Sides>) -> Result<Outcome, String> {
     let main = match &contents.main {
         Ok(main) => main,
         Err(why) => return Ok(Outcome::no_main(files_status(None), why)),
     };
     let mut reader = Reader::open(project)?;
     let mut known = HashMap::new();
-    let mut changes = Side::of(
-        &contents.change,
-        shell.map(|code| (&code.tools, &code.sides.change.tree)),
-    );
-    let on_main = shell.and_then(|code| Some((&code.tools, code.sides.main.as_ref().ok()?)));
-    let on_main = on_main.map(|(shell, main)| (shell, &main.side.tree));
-    let mut mains = Side::of(&main.files, on_main);
+    let as_shell = sides.map(|sides| &sides.change.tree.as_shell);
+    let mut changes = Side::of(&contents.change, as_shell);
+    let of_main = sides.and_then(|sides| sides.main.as_ref().ok());
+    let as_shell = of_main.map(|main| &main.side.tree.as_shell);
+    let mut mains = Side::of(&main.files, as_shell);
     let on_main = by_name(&main.files);
     let mut files = Vec::new();
     for file in &contents.change {
@@ -186,7 +171,7 @@ fn old_name<'a>(main: &'a Main, name: &'a str) -> &'a str {
 
 /// A file as whoever opens it by its name finds it. The compiler takes a link named `table.rs` for
 /// code, whatever the file that it leads to is called, and any file that `#[path]` names. Bash does
-/// so with any file that `source` names.
+/// so with any file that a script reads or starts.
 fn shown(
     reader: &mut Reader,
     known: &mut HashMap<File, Read>,

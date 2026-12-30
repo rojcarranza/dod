@@ -169,7 +169,8 @@ fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
             continue;
         }
         let content = reader.read(file)?;
-        let is_code = languages::is_code(&file.name, &content);
+        let is_code =
+            languages::is_code(&file.name, &content) || sources.main.contains_key(&file.name);
         let is_test = ran.is_some() || is_code && is_of_tests(&file.name);
         if is_test || tlc::is_config(&file.name, &content) {
             deleted.push(format!("the file {}", file.name));

@@ -105,6 +105,7 @@ A Check is run from the root of the repository.
 | [x] | 75 | The proof check gives the same verdict in every run on macOS | 44 | none | `cargo nextest run -p dod --test int_plan_check`, `proofs` | normal | Each run of a script in `proofs/cases/` has cargo put the program that it starts in a folder of its own, since cargo on macOS replaces that program at every call. The scripts of the Lean rules, run side by side, end well and answer every case. No two replays share a dod, and a replay starts the dod that cargo built for it. No case, proof or rule changes, and nothing is compiled twice for it |
 | [x] | 76 | Files counts a long Shell file under any name that a script reads it by | 6, 53, 73 | none | `cargo nextest run -p dod --test int_unread_faults` | normal | Row 41 of the [record of wrong passes](wrong-passes.md) names its sample. A file over 1,000 lines refuses when `.`, `source` or `load` of bats reads it, whatever it is called, also over a link or from another such file. A document or data has no limit, also where it shares its name with such a file. The record has a row for each other rule that passes over such a file |
 | [x] | 77 | A Mac of the owner judges a change to dod before its merge | 22, 24, 74 | R10, R11 | `cargo nextest run -p dod --test int_mac_check --test int_two_judges`, `e2e join`, `proofs`, and dod's own pull request | independent | `scripts/mac-check.sh` runs the gate on a commit of dod's own that holds main's newest one, with a home of its own, four tests at once and four jobs in each build, and sends the result files as a branch, never one that names the computer, the account or a home folder. The gate waits up to five hours for it, refuses a missing, a failed and an old one, and passes a good one. A fork's change gets GitHub's Mac. GitHub's Mac runs every test on main, a release waits for it, and a job that runs no code of dod deletes the results that are done with |
+| [x] | 78 | Every rule on Shell judges a file that a script runs under any name | 5, 6, 10, 12, 76 | none | `cargo nextest run -p dod --test int_shell_by_use --test int_unread_faults --test int_hidden_lines` | normal | Rows 42 to 47 of the [record of wrong passes](wrong-passes.md) name their samples. Format, Lint, Honest tests, Coverage and Fixes bring tests judge a file that `.`, `source` or `load` of bats reads, or that a script starts, as in `bash started.txt`, as they judge a `.sh` file, and Files sets its limit on it. A document or data that a script only prints, names or hands on is judged by none of them |
 | [x] | 79 | dod drops its workaround for the install of bats | 55, 72 | none | `cargo nextest run -p dod --bins pins` | normal | The gate, the run on main and the Mac check install their tools with mise 2026.12.22, `mise.toml` holds no `url_replacements` rule for bats and the usage guide names that release. With the first two requests to github.com lost, mise installs bats at its pinned checksum |
 | [x] | 80 | dod's own files name its first release | 24 | none | `dod release v0.1.0`, `e2e host`, `e2e join`, `e2e report`, `proofs`, and the release workflow's dry run on the pull request | normal | `Cargo.toml` gives the version 0.1.0, the changelog has its entry, and the notes say how to install dod and how to go back. The dry run makes every file of the release and accepts it as `v0.1.0`, and publishes nothing. No test of dod depends on the version that dod has |
 | [x] | 81 | Two reports of one commit hold the same checksums of GitHub's answers | 13 | none | `e2e host` | normal | The checksum covers what dod read in an answer, and stays as it is when GitHub adds the time of the last push, a count of downloads or a new comment. It changes with each thing that dod reads. A sample shows both, on recorded answers |
@@ -187,6 +188,11 @@ flowchart TB
   p73 --> p76[76 Files a script reads]
   p53 --> p76
   p6 --> p76
+  p76 --> p78[78 Shell under any name]
+  p5 --> p78
+  p6 --> p78
+  p10 --> p78
+  p12 --> p78
   p23 --> p53[53 Unread faults]
   p4 --> p53
   p6 --> p53
@@ -254,10 +260,10 @@ flowchart TB
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76 |
-| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69 |
-| CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69 |
-| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78 |
+| CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78 |
+| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78 |
 | CHG-6 | 14, 57, 61 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |
