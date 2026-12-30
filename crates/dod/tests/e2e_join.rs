@@ -216,7 +216,10 @@ fn r11_a_result_that_is_no_whole_run_of_this_dod_on_this_commit_refuses() {
     for (result, why) in [
         (
             edited(|report| report["dod"] = "0.0.1".into()),
-            "dod 0.0.1 wrote it, and this is dod 0.0.0".to_string(),
+            format!(
+                "dod 0.0.1 wrote it, and this is dod {}",
+                env!("CARGO_PKG_VERSION")
+            ),
         ),
         (
             edited(|report| report["stages"] = "static".into()),

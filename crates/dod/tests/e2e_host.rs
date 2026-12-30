@@ -21,8 +21,11 @@ use serde_json::json;
 use tested::{DOUBLE, tested, tested_beside};
 
 const BLOCK: &str = include_str!("../../../standard/block.md");
-/// Two releases, the newest being `v0.12.0`. They are shellcheck's, since dod has none yet.
+/// Two releases as GitHub lists them, `v0.12.0` and `v0.11.0`. They are shellcheck's.
 const RELEASES: &str = include_str!("github/releases.json");
+const OWN: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+/// A release that dod never catches up with, so that raising dod's version breaks no test.
+const NEWER: &str = "v1000.0.0";
 /// A ruleset that blocks deletions and force pushes, and requires no check.
 const RULES_NO_CHECK: &str = include_str!("github/rules-no-check.json");
 /// A branch that classic branch protection holds, and one that nothing holds.
@@ -44,6 +47,19 @@ const TO_READ_IT: &str = "set GH_TOKEN to a token that can read the project, the
 const NOT_SHOWN: &str = "GitHub shows nothing there, or only to a token that may read it (404)";
 
 const NOT_HELD: &str = "the checked-out commit lacks main's newest commit on GitHub, ";
+
+/// GitHub's answer with this tag on the newest release, beside one that is older than any dod.
+fn releases(newest: &str) -> String {
+    RELEASES
+        .replace("v0.12.0", newest)
+        .replace("v0.11.0", "v0.0.0")
+}
+
+/// What an older dod says in place of each result.
+fn older() -> String {
+    let own = env!("CARGO_PKG_VERSION");
+    format!("not run: dod {own} is older than its newest release, {NEWER}")
+}
 
 fn go_online(sample: &Sample) {
     std::fs::remove_file(github(&sample.root).join("offline")).unwrap();
@@ -82,15 +98,15 @@ fn main_moves_on_at(sample: &Sample, main: &str, files: &[(&str, &str)]) -> Stri
     commit(sample, main)
 }
 
-// SET-1. dod is at 0.0.0 until its first release, so any release is newer.
+// SET-1.
 #[test]
 fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
     let sample = Sample::package(&[("src/lib.rs", UNFORMATTED)]);
     let format = "format: fail: rustfmt would change or cannot read the code";
     gate(&sample).expect(1, format);
-    answer(&sample, DOD_RELEASES, 200, RELEASES);
+    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
     let (run, report) = with_json(&sample, &["check"]);
-    let saw = "dod 0.0.0 is older than its newest release, v0.12.0";
+    let older = older();
     for rule in [
         "rule file",
         "format",
@@ -104,14 +120,14 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
         "coverage",
         "what was asked for",
     ] {
-        run.expect(1, &format!("{rule}: not run: {saw}"));
+        run.expect(1, &format!("{rule}: {older}"));
     }
     for line in [
-        &format!("  saw: {saw}"),
+        &older.replace("not run", "  saw"),
         "  cause: every project answers to the newest version of the standard, so an older dod judges nothing",
-        "  write: install the release v0.12.0 of dod, then run dod again",
+        &format!("  write: install the release {NEWER} of dod, then run dod again"),
         "not done  1 to fix, 0 of 14 rules met",
-        "newest release of dod: v0.12.0",
+        &format!("newest release of dod: {NEWER}"),
         "refused",
     ] {
         run.expect(1, line);
@@ -119,7 +135,7 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
     assert_eq!(listed(&run), [""; 0], "{}", run.out);
     assert_eq!(
         report["newest_release"],
-        json!({"this_dod": "older", "tag": "v0.12.0"})
+        json!({"this_dod": "older", "tag": NEWER})
     );
 }
 
@@ -130,13 +146,10 @@ fn set_1_only_the_newest_dod_judges_a_tag() {
     let tag = || run(&sample.root, &["release", "v1.1.0"], &[]);
     let judged = "release: fail: no tracked Cargo.toml or VERSION file gives a version";
     tag().expect(1, judged);
-    answer(&sample, DOD_RELEASES, 200, RELEASES);
-    let older = tag();
-    older.expect(
-        1,
-        "release: not run: dod 0.0.0 is older than its newest release, v0.12.0",
-    );
-    assert!(!older.out.contains(judged), "{}", older.out);
+    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
+    let refused = tag();
+    refused.expect(1, &format!("release: {}", older()));
+    assert!(!refused.out.contains(judged), "{}", refused.out);
     go_offline(&sample);
     tag().expect(
         1,
@@ -149,13 +162,12 @@ fn set_1_only_the_newest_dod_judges_a_tag() {
 #[test]
 fn set_1_a_release_that_is_not_newer_or_not_out_refuses_nothing() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let own = RELEASES.replace("v0.12.0", "v0.0.0");
-    answer(&sample, DOD_RELEASES, 200, &own.replace("0.11.0", "0.0.0"));
+    answer(&sample, DOD_RELEASES, 200, &releases(OWN));
     let run = gate(&sample);
-    run.expect(1, "newest release of dod: v0.0.0");
+    run.expect(1, &format!("newest release of dod: {OWN}"));
     run.refuses(1, ALL_BUT_ASKED);
     for waits in ["draft", "prerelease"] {
-        let releases = RELEASES.replace(
+        let releases = releases(NEWER).replace(
             &format!("\"{waits}\": false"),
             &format!("\"{waits}\": true"),
         );
@@ -169,9 +181,7 @@ fn set_1_a_release_that_is_not_newer_or_not_out_refuses_nothing() {
 #[test]
 fn r1_a_release_that_cannot_be_read_is_not_taken_for_none() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let nightly = RELEASES
-        .replace("v0.12.0", "nightly")
-        .replace("v0.11.0", "v0.0.0");
+    let nightly = releases("nightly");
     for (status, body, why) in [
         (404, NOT_FOUND, NOT_SHOWN),
         (200, "{}", "GitHub's answer cannot be read"),
@@ -789,16 +799,9 @@ fn replay_r10_a_pass_from_before_main_moved_on_does_not_count() {
 #[test]
 fn replay_r12_only_the_newest_dod_asks_for_a_block() {
     let sample = with_a_changed_block();
-    let newest = RELEASES
-        .replace("v0.12.0", "v0.0.0")
-        .replace("v0.11.0", "v0.0.0");
-
-    answer(&sample, DOD_RELEASES, 200, RELEASES);
+    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
     let old = gate(&sample);
-    old.expect(
-        1,
-        "rule file: not run: dod 0.0.0 is older than its newest release, v0.12.0",
-    );
+    old.expect(1, &format!("rule file: {}", older()));
     assert_eq!(listed(&old), [""; 0], "{}", old.out);
 
     go_offline(&sample);
@@ -807,7 +810,7 @@ fn replay_r12_only_the_newest_dod_asks_for_a_block() {
     assert_eq!(listed(&offline), [""; 0], "{}", offline.out);
     go_online(&sample);
 
-    answer(&sample, DOD_RELEASES, 200, &newest);
+    answer(&sample, DOD_RELEASES, 200, &releases(OWN));
     let updated = gate(&sample);
     updated.refuses(1, ALL_BUT_ASKED);
     assert_eq!(listed(&updated), [CHANGED], "{}", updated.out);
@@ -818,7 +821,7 @@ fn replay_r12_only_the_newest_dod_asks_for_a_block() {
     let updated = gate(&sample);
     updated.refuses(1, ALL_BUT_ASKED);
     assert_eq!(listed(&updated), [""; 0], "{}", updated.out);
-    answer(&sample, DOD_RELEASES, 200, RELEASES);
+    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
     assert_eq!(listed(&gate(&sample)), [""; 0]);
     go_offline(&sample);
     assert_eq!(listed(&gate(&sample)), [""; 0]);
