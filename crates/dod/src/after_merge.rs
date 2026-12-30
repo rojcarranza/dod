@@ -6,7 +6,7 @@ use std::io::Read;
 
 use dod_core::Test;
 use rawzip::{CompressionMethod, ZipArchive};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::files::Project;
 use crate::github::{Answer, Gap, Host, body, encoded, get, unreadable};
@@ -69,12 +69,12 @@ impl Newest {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Runs {
     workflow_runs: Vec<Run>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Run {
     id: u64,
     run_number: u64,
@@ -91,7 +91,7 @@ struct Run {
 }
 
 /// By its number, since a project keeps that when it gets another name.
-#[derive(PartialEq, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 struct Repository {
     id: u64,
 }
@@ -122,13 +122,13 @@ impl Run {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Artifacts {
     total_count: usize,
     artifacts: Vec<Artifact>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Artifact {
     id: u64,
     name: String,

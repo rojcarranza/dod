@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned, de::IgnoredAny};
+use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned, de::IgnoredAny};
 
 use crate::files::Project;
 use crate::report::{checksum, timed};
@@ -22,6 +22,9 @@ pub struct Answer {
     pub asked: String,
     /// `None` when no answer came.
     pub status: Option<u16>,
+    /// Of what dod read in the answer. GitHub's own words also hold times, counts and the rights of
+    /// whoever asks, so two computers never get the same ones. Of all of it where dod could not
+    /// read it, and where it is a file.
     pub sha256: Option<String>,
 }
 
@@ -63,30 +66,30 @@ pub struct Host {
     pub ran: (u64, u64),
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Release {
     tag_name: String,
     draft: bool,
     prerelease: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Repository {
     default_branch: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Branch {
     commit: Commit,
     protection: Protection,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Commit {
     sha: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Protection {
     /// Whether classic branch protection holds the branch. A ruleset leaves it false.
     enabled: bool,
@@ -103,7 +106,7 @@ impl Branch {
 }
 
 /// One rule of the active rulesets that hold the branch.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Rule {
     #[serde(rename = "type")]
     pub kind: String,
@@ -111,7 +114,7 @@ pub struct Rule {
     pub parameters: Parameters,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Parameters {
     #[serde(rename = "strict_required_status_checks_policy")]
@@ -120,7 +123,7 @@ pub struct Parameters {
     pub checks: Vec<Required>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Required {
     pub context: String,
 }
@@ -162,13 +165,18 @@ pub fn ask(project: &Project) -> Host {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Issue {
     number: u64,
     /// `null` for an issue with no text.
     body: Option<String>,
     /// GitHub counts pull requests among the issues, and marks them by this.
+    #[serde(serialize_with = "is_there")]
     pull_request: Option<IgnoredAny>,
+}
+
+fn is_there<S: Serializer>(mark: &Option<IgnoredAny>, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_bool(mark.is_some())
 }
 
 /// The text of an issue of the project, or `None` where the number is a pull request's.
@@ -262,9 +270,17 @@ pub fn encoded(name: &str) -> String {
         .collect()
 }
 
-pub fn get<T: DeserializeOwned>(answers: &mut Vec<Answer>, path: &str) -> Result<T, Gap> {
+pub fn get<T>(answers: &mut Vec<Answer>, path: &str) -> Result<T, Gap>
+where
+    T: DeserializeOwned + Serialize,
+{
     let body = body(answers, path)?;
-    serde_json::from_slice(&body).map_err(|_| unreadable())
+    let read: T = serde_json::from_slice(&body).map_err(|_| unreadable())?;
+    let text = serde_json::to_vec(&read).map_err(|_| unreadable())?;
+    if let Some(answer) = answers.last_mut() {
+        answer.sha256 = Some(checksum(&text));
+    }
+    Ok(read)
 }
 
 /// What GitHub answered, as it came.

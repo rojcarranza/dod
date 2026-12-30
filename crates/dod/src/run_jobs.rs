@@ -30,12 +30,12 @@ pub enum Why {
     OwnComputer,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Jobs {
     jobs: Vec<Job>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Job {
     name: String,
     conclusion: Option<String>,
