@@ -480,7 +480,7 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
 
 // shfmt may write other commands than it read, and no test runs them. In POSIX's dialect it takes
 // `((` for two subshells, and `simplify` has it work with the name of a variable and not its text. It
-// drops a `\r` or writes a space for it, and bash hands each to `echo`.
+// drops some `\r` and writes a space for others, and bash hands each to `echo`.
 #[test]
 fn r2_a_script_whose_commands_shfmt_changes_is_not_only_moved() {
     let loud = "\
