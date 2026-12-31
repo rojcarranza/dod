@@ -9,7 +9,8 @@ use crate::project::Project;
 /// Before every end date in the samples, and years after any run of them.
 const MAINS_DAY: &str = "2061-06-15T12:00:00Z";
 
-/// What the first stage says of a small package and a change to it.
+/// What the first stage says of a small package and a change to it. A text such as
+/// `-> lib/one.sh` stands for a link to that place.
 pub fn first(name: &str, main: &[(&str, &str)], change: &[(&str, &str)]) -> Value {
     first_after(name, main, &[], change)
 }
@@ -53,7 +54,10 @@ pub fn first_after(
         for (file, text) in files {
             let file = project.root.join(file);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, text).unwrap();
+            match text.strip_prefix("-> ") {
+                Some(place) => std::os::unix::fs::symlink(place, file).unwrap(),
+                None => std::fs::write(file, text).unwrap(),
+            }
         }
         git(&["add", "--all"]);
         git(&["commit", "--quiet", "--message", branch]);

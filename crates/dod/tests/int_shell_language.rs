@@ -295,6 +295,243 @@ fn r15_a_silenced_check_behind_a_quote_needs_a_mark() {
     );
 }
 
+/// Gives the folder to clear a name with a space in it.
+const FOLDER: &str = "#!/bin/sh\nfolder=\"My builds\"\nexport folder\n";
+
+/// Reads [`FOLDER`], where the project keeps it in `lib`.
+const READS: &str = ". ./lib/folder.sh";
+
+const NULL: &str = "# shellcheck source=/dev/null";
+
+/// Clears another folder than the one that is meant, unless `$folder` is quoted. shellcheck says so
+/// only once it has read [`FOLDER`].
+fn clears(above: &str, reads: &str) -> String {
+    format!("#!/bin/sh\nfolder=builds\n{above}\n{reads}\nrm -r $folder\n")
+}
+
+/// The scripts that shellcheck tells to quote `$folder`.
+fn told_to_quote(report: &serde_json::Value) -> Vec<String> {
+    let found = by(report, "lint", "shellcheck");
+    let quote = |line: &String| line.contains("Double quote to prevent globbing");
+    let files = found.iter().filter(|line| quote(line));
+    let files = files.filter_map(|line| line.split(':').next());
+    files.map(str::to_string).collect()
+}
+
+// Row 38 of docs/wrong-passes.md, and CHG-7: an exception names an issue and an end date.
+#[test]
+fn r15_a_script_of_the_project_that_shellcheck_is_kept_from_needs_a_mark() {
+    let older = clears(NULL, READS);
+    let main = [
+        (".tool-versions", &*shell_pins()),
+        ("lib/folder.sh", FOLDER),
+        ("lib/other.sh", "#!/bin/sh\necho other\n"),
+        ("link.sh", "-> lib/folder.sh"),
+        ("older", &older),
+    ];
+    let change = [
+        ("a_null", &*older),
+        (
+            "b_other",
+            &clears("# shellcheck source=lib/other.sh", READS),
+        ),
+        ("c_itself", &clears("# shellcheck source=c_itself", READS)),
+        (
+            "d_variable",
+            &clears(NULL, ". \"$(dirname \"$0\")/lib/folder.sh\""),
+        ),
+        // shellcheck finds this one only by a directive that names it.
+        ("bin/e_beside", &clears(NULL, ". \"$1/../lib/folder.sh\"")),
+        ("f_link", &clears(NULL, ". ./link.sh")),
+        ("g_dots", &clears(NULL, ". .//lib/./folder.sh")),
+        // shellcheck takes it for one of the project, as where a project holds what it installs.
+        ("h_installed", &clears(NULL, ". /lib/folder.sh")),
+        (
+            "i_dashes",
+            &clears(NULL, "source -- ./lib/folder.sh").replace("/bin/sh", "/bin/bash"),
+        ),
+        (
+            "j_path",
+            &clears(NULL, "source -p lib folder.sh").replace("/bin/sh", "/bin/bash"),
+        ),
+        (
+            "k_first",
+            &clears(
+                "# shellcheck source=/dev/null source=lib/folder.sh\n\n# It is slow.",
+                READS,
+            ),
+        ),
+        (
+            "l_nearest",
+            &clears(NULL, READS).replace(
+                "folder=builds",
+                "# shellcheck source=lib/folder.sh\nfolder=builds",
+            ),
+        ),
+        (
+            "m_block",
+            &clears(NULL, "if [ \"$1\" ]; then\n\t. ./lib/folder.sh\nfi"),
+        ),
+        (
+            "n_whole",
+            &clears("", &format!("{READS}\n. ./lib/other.sh\n{READS}"))
+                .replace("folder=builds", &format!("{NULL}\nfolder=builds")),
+        ),
+        ("o_two_lines", &clears(NULL, ". \\\n\t./lib/folder.sh")),
+        // The report names the places of a script from its top down.
+        (
+            "p_in_order",
+            &clears(NULL, READS).replace("rm -r", "# shellcheck disable=SC2115\nrm -r"),
+        ),
+        (
+            "marked",
+            &clears(&format!("# dod: #7 until 2061-07-01\n{NULL}"), READS),
+        ),
+        // Another line of it changes, and the directive is still the one of main.
+        ("older", &older.replace("rm -r", "rm -fr")),
+    ];
+    let report = first("kept-from", &main, &change);
+    let none = "names no issue and no end date";
+    let of = |place: &str, reads: &str| format!("{place} `{NULL}` on {reads} {none}");
+    assert_eq!(
+        under(&report, "exceptions"),
+        [
+            "fail: silenced checks that do not hold: 18",
+            &of("a_null:3", READS),
+            &format!("b_other:3 `# shellcheck source=lib/other.sh` on {READS} {none}"),
+            &of("bin/e_beside:3", ". \"$1/../lib/folder.sh\""),
+            &format!("c_itself:3 `# shellcheck source=c_itself` on {READS} {none}"),
+            &of("d_variable:3", ". \"$(dirname \"$0\")/lib/folder.sh\""),
+            &of("f_link:3", ". ./link.sh"),
+            &of("g_dots:3", ". .//lib/./folder.sh"),
+            &of("h_installed:3", ". /lib/folder.sh"),
+            &of("i_dashes:3", "source -- ./lib/folder.sh"),
+            &of("j_path:3", "source -p lib folder.sh"),
+            &of("k_first:3", READS),
+            &of("l_nearest:4", READS),
+            &of("m_block:3", READS),
+            &of("n_whole:2", READS),
+            &of("n_whole:2", ". ./lib/other.sh"),
+            &of("o_two_lines:3", READS),
+            &of("p_in_order:3", READS),
+            &format!("p_in_order:5 `# shellcheck disable=SC2115` on rm -r $folder {none}"),
+            "write: `# dod: #123 until 2061-12-12` on the line right above it, with the issue \
+             that ends it and no later date",
+            &format!("listed: marked:4 `{NULL}` on {READS}: #7 until 2061-07-01"),
+            &format!("listed: older:3 `{NULL}` on {READS}: {none}, as on main"),
+        ]
+    );
+    // shellcheck says so of none of them, though each clears the wrong folder.
+    assert_eq!(told_to_quote(&report), [""; 0], "{report:#}");
+}
+
+// Rows 38 and 43 of docs/wrong-passes.md: a script of the project is one under any name.
+#[test]
+fn r15_a_directive_that_hides_a_script_under_another_name_needs_a_mark() {
+    let main = [
+        (".tool-versions", &*shell_pins()),
+        ("lib/folder.txt", FOLDER.trim_start_matches("#!/bin/sh\n")),
+    ];
+    let reads = ". ./lib/folder.txt";
+    let change = [
+        ("hidden", &*clears(NULL, reads)),
+        ("led", &clears("# shellcheck source=lib/folder.txt", reads)),
+        // No shell runs it, so the directive hides nothing.
+        ("only_named", &clears(NULL, "cat ./notes.txt")),
+        ("notes.txt", "A note.\n"),
+    ];
+    let report = first("kept-from-another-name", &main, &change);
+    assert_eq!(
+        under(&report, "exceptions"),
+        [
+            "fail: silenced checks that do not hold: 1",
+            &format!("hidden:3 `{NULL}` on {reads} names no issue and no end date"),
+            "write: `# dod: #123 until 2061-12-12` on the line right above it, with the issue \
+             that ends it and no later date",
+        ]
+    );
+    assert_eq!(told_to_quote(&report), ["led"], "{report:#}");
+}
+
+// Row 38 the other way round: shellcheck asks for this directive where it cannot find a script by
+// itself, so refusing one that says where it is, or that the project has none, would refuse sound
+// changes.
+#[test]
+fn r15_a_script_that_shellcheck_is_led_to_or_cannot_find_is_no_exception() {
+    let main = [
+        (".tool-versions", &*shell_pins()),
+        ("lib/folder.sh", FOLDER),
+        ("link.sh", "-> lib/folder.sh"),
+    ];
+    let led = |to: &str| format!("# shellcheck source={to}");
+    let change = [
+        ("a_same", &*clears(&led("lib/folder.sh"), READS)),
+        ("b_dots", &clears(&led("'./lib/../lib/folder.sh'"), READS)),
+        ("c_link", &clears(&led("link.sh"), READS)),
+        (
+            "bin/d_beside",
+            &clears(
+                &led("SCRIPTDIR/../lib/folder.sh"),
+                ". \"$1/../lib/folder.sh\"",
+            ),
+        ),
+        (
+            "e_path",
+            &clears("# shellcheck source-path=lib source=folder.sh", READS),
+        ),
+        // It stands in the script's own folder by then.
+        (
+            "f_moved",
+            &clears(
+                &format!("cd lib || exit\n{}", led("lib/folder.sh")),
+                ". ./folder.sh",
+            ),
+        ),
+        (
+            "g_nearest",
+            &clears(&led("lib/folder.sh"), READS)
+                .replace("folder=builds", &format!("{NULL}\nfolder=builds")),
+        ),
+        (
+            "h_first",
+            &clears(&format!("{}\n\n{NULL}", led("lib/folder.sh")), READS),
+        ),
+        ("i_other_command", &clears(&format!("{NULL}\n:"), READS)),
+        // From here on the project has no such script, or only a run tells which one it is.
+        ("j_named", &clears(NULL, ". \"$1\"")),
+        ("k_not_there", &clears(NULL, ". ./settings.sh")),
+        ("l_of_the_system", &clears(NULL, ". /etc/os-release")),
+        ("m_at_home", &clears(NULL, ". \"$HOME/.profile\"")),
+        ("n_folder", &clears(NULL, ". ./lib")),
+        (
+            "tests/unit/o_load.bats",
+            "#!/usr/bin/env bats\n\n@test \"a\" {\n\t# shellcheck source=/dev/null\n\tload \
+             ../../lib/folder.sh\n\t[ \"$folder\" ]\n}\n",
+        ),
+    ];
+    let report = first("led-to", &main, &change);
+    assert_eq!(
+        under(&report, "exceptions"),
+        ["pass: silenced checks: 0"],
+        "{report:#}"
+    );
+    // It read the script wherever it was led to it, and so says what is wrong.
+    assert_eq!(
+        told_to_quote(&report),
+        [
+            "a_same",
+            "b_dots",
+            "bin/d_beside",
+            "c_link",
+            "e_path",
+            "f_moved",
+            "g_nearest",
+            "h_first",
+            "i_other_command",
+        ]
+    );
+}
+
 // Row 2 of docs/wrong-passes.md. shellcheck does not follow `-u LANG` either. It asks for a
 // directive, and with that one the script is judged as Bash.
 #[test]

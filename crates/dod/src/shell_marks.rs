@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use crate::languages;
-use crate::marks::{Brought, Function, Loaded, Place, Source};
+use crate::marks::{Brought, Function, Loaded, Place, Source, Told};
 use crate::shell_tree::{line, offset};
 
 /// The setting that has bats run a failed test again.
@@ -33,6 +33,7 @@ pub fn read(tree: &Value, text: &str, is_bats: bool) -> Source {
         source: Source::default(),
         is_told_a_shell: false,
         is_told_the_analysis: false,
+        led: Vec::new(),
         brought: Vec::new(),
         in_setup: Vec::new(),
         callers: Vec::new(),
@@ -69,6 +70,8 @@ struct Reader<'t> {
     is_told_a_shell: bool,
     /// The same for `extended-analysis=`.
     is_told_the_analysis: bool,
+    /// The file that `source=` names for each command around this one, and the directive's line.
+    led: Vec<(String, usize)>,
     /// What surely gave `skip` another meaning up to here, in this function and in this shell.
     brought: Vec<Brought>,
     /// The same at the end of `setup`.
@@ -137,6 +140,11 @@ impl Reader<'_> {
         if gives_retries(node) {
             self.retries(node);
         }
+        let around = self.led.len();
+        self.led.extend(leads(node));
+        // The one above every command stays for the whole script.
+        let stays = self.led.get(around);
+        let stays = stays.is_some_and(|(_, line)| self.is_above_every_command(*line));
         match fields.get("Type").and_then(Value::as_str) {
             Some("FuncDecl") => {
                 let name = fields["Name"]["Value"].as_str().unwrap_or_default();
@@ -195,17 +203,17 @@ impl Reader<'_> {
             }
             _ => fields.values().for_each(|field| self.node(field, at)),
         }
+        if !stays {
+            self.led.truncate(around);
+        }
     }
 
     /// `# shellcheck disable=SC2086,SC2034 # why`, one exception for each check, and what a
     /// script says of itself as a whole.
     fn comment(&mut self, text: &str, at: usize) {
-        let Some(directive) = text.trim_start().strip_prefix("shellcheck") else {
+        let Some(directive) = directive(text) else {
             return;
         };
-        if !directive.starts_with(char::is_whitespace) {
-            return;
-        }
         let mut below = self.lines.iter().skip(at);
         let on = below.find(|line| is_code(line));
         let on = on.map_or("the end of the file", |line| line.trim());
@@ -375,10 +383,14 @@ impl Reader<'_> {
             self.source.meanings.of_skips.push(before);
             self.callers.push(at.function);
         }
-        if let (true, Some(file)) = ([".", "load", "source"].contains(&&*name), args.get(1)) {
+        let file = args.get(1..).and_then(file_read);
+        if let (true, Some(file)) = ([".", "load", "source"].contains(&&*name), file) {
             let file = loaded(file, name == "load");
             if let (Some(file), false) = (&file, at.may_not_run) {
                 self.brought.push(Brought::File(file.clone()));
+            }
+            if let Some(file) = &file {
+                self.told(node, file);
             }
             self.source.meanings.loads.push(file);
         }
@@ -413,6 +425,27 @@ impl Reader<'_> {
         }
     }
 
+    /// Notes which file shellcheck reads for one that a command takes in. It never reads what
+    /// `load` of bats does.
+    fn told(&mut self, node: &Value, loaded: &Loaded) {
+        let Some((named, line)) = self.led.last().filter(|_| !loaded.is_by_bats) else {
+            return;
+        };
+        let command = self.raw(node).replace("\\\n", " ");
+        let command: Vec<&str> = command.split_whitespace().collect();
+        let place = Place {
+            what: format!("# shellcheck source={named}"),
+            at: *line,
+            on: command.join(" "),
+            lacks: None,
+        };
+        self.source.told.push(Told {
+            named: named.clone(),
+            loaded: loaded.clone(),
+            place,
+        });
+    }
+
     /// A command's name, or how the script writes it where that is known only as it runs.
     fn name(&self, word: &Value) -> String {
         literal(word).unwrap_or_else(|| self.raw(word).into())
@@ -439,6 +472,25 @@ impl Reader<'_> {
         let text = range.and_then(|(start, end)| self.text.get(start..end));
         text.unwrap_or_default()
     }
+}
+
+/// What a comment says to shellcheck.
+fn directive(comment: &str) -> Option<&str> {
+    let directive = comment.trim_start().strip_prefix("shellcheck")?;
+    directive
+        .starts_with(char::is_whitespace)
+        .then_some(directive)
+}
+
+/// The first `source=` above a command, and its line. It counts for all that the command holds, but
+/// where one inside names another file. shellcheck reads no script with one behind a command.
+fn leads(command: &Value) -> Option<(String, usize)> {
+    let mut comments = command["Comments"].as_array()?.iter();
+    comments.find_map(|comment| {
+        let keys = keys(directive(comment["Text"].as_str()?)?);
+        let (_, file) = keys.into_iter().find(|(key, _)| *key == "source")?;
+        Some((file.into(), line(&comment["Hash"])?))
+    })
 }
 
 /// The `key=value` pairs of a directive, up to a comment or to what shellcheck cannot read. As
@@ -519,6 +571,17 @@ fn expects_code(words: &[Option<String>]) -> bool {
     let options = words.iter().map_while(Option::as_deref);
     let mut options = options.take_while(|word| *word == "!" || word.starts_with('-'));
     options.any(is_code)
+}
+
+/// The word that names the file, of those behind `.`, `source` or `load`.
+pub fn file_read(given: &[Value]) -> Option<&Value> {
+    let options = match given.first().and_then(literal).as_deref() {
+        Some("--") => 1,
+        // Bash 5.3 looks for the file in the folders that `-p` names.
+        Some("-p") => 2,
+        _ => 0,
+    };
+    given.get(options)
 }
 
 /// The text of a word that holds no variable and no command.
