@@ -6,6 +6,7 @@ use std::process::Output;
 
 use crate::check::Rule;
 use crate::python::Python;
+use crate::python_format::Run;
 use crate::python_settings::{Tool, speaks_to_black};
 use crate::under_main::{Batch, Settles};
 use crate::{pins, python_format};
@@ -28,9 +29,10 @@ pub const RULE: Rule<Python> = python_format::rule(
     |python, pin| python_format::judge(python, pin, Tool::Black),
 );
 
-/// What Black would change. It takes one settings file for all that it is given, and which one that
-/// is depends on what else it is given, so dod names it the nearest above each file.
-pub fn diffs(python: &Python, batch: &Batch) -> Result<Vec<Output>, String> {
+/// Black on each file of a batch, where it prints what it would change or writes it. It takes one
+/// settings file for all that it is given, and which one that is depends on what else it is given,
+/// so dod names it the nearest above each file.
+pub fn format(python: &Python, batch: &Batch, run: Run) -> Result<Vec<Output>, String> {
     let mut by_settings: BTreeMap<PathBuf, Vec<&String>> = BTreeMap::new();
     for place in batch.files.keys() {
         let settings = settings(python, batch.root, place);
@@ -41,11 +43,12 @@ pub fn diffs(python: &Python, batch: &Batch) -> Result<Vec<Output>, String> {
     for (settings, files) in by_settings {
         outs.extend(python.run(Tool::Black, batch, &files, |command| {
             command
-                .args(["--check", "--diff", "--no-color", "--quiet"])
                 // It leaves out what this matches, even a file that is named to it.
-                .args(["--force-exclude", ""])
-                .arg("--config")
+                .args(["--quiet", "--force-exclude", "", "--config"])
                 .arg(&settings);
+            if run == Run::Prints {
+                command.args(["--check", "--diff", "--no-color"]);
+            }
             if is_long {
                 command.env("TMPDIR", "/tmp");
             }

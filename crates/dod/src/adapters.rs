@@ -42,19 +42,25 @@ impl<'a> Adapters<'a> {
             None => None,
         };
         if let Some(shell) = &mut shell {
-            shell.relaid = shfmt::relaid(shell)?;
+            let relaid = shfmt::relaid(shell)?;
+            shell.lay_back(relaid)?;
         }
         let mut rust = Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?;
         if let Some(rust) = &mut rust {
             rust.relaid = rustfmt::relaid(rust);
         }
+        let mut python = Code::gather(Language::Python, files, sides, |own| {
+            Python::gather(root, sides, own)
+        })?;
+        if let Some(python) = &mut python {
+            let relaid = python_format::relaid(python)?;
+            python.lay_back(relaid)?;
+        }
         Ok(Self {
             tracked: files,
             rust,
             shell,
-            python: Code::gather(Language::Python, files, sides, |own| {
-                Python::gather(root, sides, own)
-            })?,
+            python,
         })
     }
 
@@ -62,7 +68,8 @@ impl<'a> Adapters<'a> {
     pub fn relaid(&self) -> BTreeSet<String> {
         let rust = self.rust.as_ref().map(|rust| &rust.relaid);
         let shell = self.shell.as_ref().map(|shell| &shell.relaid);
-        [rust, shell]
+        let python = self.python.as_ref().map(|python| &python.relaid);
+        [rust, shell, python]
             .into_iter()
             .flatten()
             .flatten()

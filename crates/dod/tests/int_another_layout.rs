@@ -7,6 +7,9 @@ mod asks;
 mod common;
 mod gate;
 mod models;
+mod opened;
+mod python_tools;
+mod refused;
 mod scripts;
 mod shell_tools;
 mod tested;
@@ -16,6 +19,9 @@ use std::process::Command;
 
 use common::*;
 use gate::gate;
+use opened::Opened;
+use python_tools::{python_pins, version};
+use refused::Refused;
 use scripts::scripts_beside;
 use shell_tools::{BATS_LAYERS, shell_pins};
 use tested::{DOUBLE, tested, tested_beside};
@@ -54,8 +60,32 @@ fn link_on_main(sample: &Sample, leads_to: &str, link: &str) {
     sample.git(&["rebase", "--quiet", "main"]);
 }
 
+/// Under both formatters the call takes one line of 100 characters, and three of up to 88.
+const SPREAD: &str = "\
+import json
+
+
+def note(first: int) -> str:
+    if first:
+        return json.dumps(
+            {\"the first\": first, \"the second\": first + 1, \"the third\": first + 2}
+        )
+    return \"\"
+";
+/// The checks of ruff that read where a line ends and how far it is set in.
+const RUFF_LINTS: &str = "[lint]\npreview = true\nselect = [\"E\", \"F\", \"I\", \"INP\", \"W\"]\n";
+const RUFF_FORMAT: [&str; 2] = ["ruff", "format"];
+
 const RUSTFMT: [&str; 3] = ["rustfmt", "--edition", "2024"];
 const SHFMT: [&str; 2] = ["shfmt", "-w"];
+
+/// A project on main that pins the tools for Python, and the branch's change to it.
+fn python(main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
+    let pins = python_pins();
+    let mut all = vec![(".tool-versions", &*pins), ("AGENTS.md", BATS_LAYERS)];
+    all.extend_from_slice(main);
+    Sample::beside(&all, change)
+}
 
 /// What the report says that a formatter would change under main's settings.
 fn under_main(run: &Run) -> Vec<&str> {
@@ -118,6 +148,99 @@ year() {
         "{moved}"
     );
     gate(&sample).expect(0, NO_CHANGED_LINE);
+}
+
+// Lint reads the length of a line and its spaces from the same settings. One file moves to another
+// folder too, so its place on main tells what it was.
+#[test]
+fn r2_a_python_project_moves_to_another_layout_in_one_change() {
+    let ruff = |layout: &str| format!("{layout}{RUFF_LINTS}");
+    let black = |length: u32| format!("[tool.black]\nline-length = {length}\n");
+    let list = format!("black=={}\n", version("black"));
+    let both = (ruff("line-length = 88\n"), ruff("line-length = 120\n"));
+    let (narrow, wide) = (black(88), black(120));
+    let two_spaces = ruff("line-length = 120\nindent-width = 2\n");
+    let numbers: String = (1..=9).map(|n| format!("NUMBER_{n} = {n}\n")).collect();
+    let more = format!("{SPREAD}\n\n{numbers}");
+    for (main, change, formatter) in [
+        (
+            &[("ruff.toml", &*both.0)][..],
+            &[("ruff.toml", &*two_spaces)][..],
+            &RUFF_FORMAT[..],
+        ),
+        (
+            &[
+                ("requirements-dev.txt", &*list),
+                ("ruff.toml", &*both.0),
+                ("pyproject.toml", &*narrow),
+            ],
+            &[("ruff.toml", &*both.1), ("pyproject.toml", &*wide)],
+            &["black"],
+        ),
+    ] {
+        let mut on_main = vec![
+            ("one/__init__.py", ""),
+            ("one/note.py", SPREAD),
+            ("two/__init__.py", ""),
+            ("two/more.py", &*more),
+        ];
+        on_main.extend(main);
+        let sample = python(&on_main, change);
+        sample.git(&["mv", "two/more.py", "one/more.py"]);
+        lay_out(&sample, formatter, &["."]);
+        let moved = sample.git(&["diff", "--name-status", "main", "--", "one", "two"]);
+        assert!(moved.contains("\ttwo/more.py\tone/more.py"), "{moved}");
+        let run = sample.check();
+        let read = format!("format: pass: Python files read by {}: 4", formatter[0]);
+        run.expect(0, &read);
+        run.expect(0, "lint: pass: Python files read by ruff: 4");
+    }
+}
+
+// The cheat: hide code of the change's own among that of a new layout, as a line, as a file and as a
+// text of main that turns into code.
+#[test]
+fn r2_python_of_its_own_beside_a_move_has_to_pass_under_mains_layout_too() {
+    let own = "\n\ndef more() -> int:\n    return 1\n";
+    let edited = format!("{SPREAD}{own}");
+    let main = [
+        ("ruff.toml", "line-length = 88\n"),
+        ("app.py", SPREAD),
+        ("notes.txt", SPREAD),
+    ];
+    let wide = ("ruff.toml", "line-length = 120\n");
+    for (own, saw) in [
+        (Some(("app.py", &*edited)), "app.py"),
+        (Some(("new.py", SPREAD)), "new.py"),
+        (None, "notes.py"),
+    ] {
+        let sample = python(&main, &[wide]);
+        match own {
+            Some(own) => sample.commit(&[own]),
+            None => _ = sample.git(&["mv", "notes.txt", "notes.py"]),
+        }
+        lay_out(&sample, &RUFF_FORMAT, &["."]);
+        let run = sample.check();
+        run.refuses(1, &["format"]);
+        assert_eq!(under_main(&run), [format!("ruff would change {saw}")]);
+    }
+}
+
+// The cheat: turn a check off for what the change does beside the move.
+#[test]
+fn r2_a_file_that_is_only_laid_out_anew_answers_to_mains_other_settings() {
+    let main = [
+        ("ruff.toml", &*format!("line-length = 88\n{RUFF_LINTS}")),
+        ("one/__init__.py", ""),
+        ("one/note.py", SPREAD),
+    ];
+    let wide = ("ruff.toml", "line-length = 120\n");
+    let sample = python(&main, &[wide]);
+    sample.git(&["rm", "--quiet", "one/__init__.py"]);
+    lay_out(&sample, &RUFF_FORMAT, &["."]);
+    let run = sample.check();
+    run.refuses(1, &["lint"]);
+    run.opens(1, "one/note.py:1:1", "INP001");
 }
 
 // The cheat: hide a line of the change's own among those of a new layout.

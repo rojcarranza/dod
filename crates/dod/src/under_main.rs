@@ -90,6 +90,34 @@ impl<S: Settings> Settled<S> {
         self.main.as_ref().map(|main| &main.settings)
     }
 
+    /// Gives the copies main's own text of each file that is only laid out anew, so that main's
+    /// settings judge the code of it and not the layout.
+    fn lay_back(&self, sides: &Sides, relaid: &BTreeSet<String>) -> Result<(), String> {
+        let (Some(on_main), Ok(main)) = (&self.main, &sides.main) else {
+            return Ok(());
+        };
+        for name in relaid {
+            let old = on_main.old_names.get(name);
+            let text = std::fs::read(main.side.tree.root.join(old.unwrap_or(name)))
+                .map_err(|why| format!("{name}: {why}"))?;
+            // The change may hold a file of its own at the old name, so only the copy that moves
+            // each one back takes the text there.
+            let places = [
+                on_main.under_main.as_ref().map(|tree| (tree, name)),
+                on_main.moved.as_ref().zip(old),
+            ];
+            for (tree, place) in places.into_iter().flatten() {
+                let path = tree.root.join(place);
+                // Through a link it would reach another file. ruff asks whether a script may be
+                // started, so the file itself stays.
+                if path.symlink_metadata().is_ok_and(|there| there.is_file()) {
+                    std::fs::write(path, &text).map_err(|why| format!("{place}: {why}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn beside_main(
         mut self,
         language: Language,
@@ -216,10 +244,27 @@ impl<T: Settles> Code<'_, T> {
         }
         batches
     }
+
+    /// The same for a formatter, without the files that hold only main's code.
+    pub fn to_format_under_main(&self, tool: <T::Of as Settings>::Tool) -> Vec<Batch<'_>> {
+        let mut batches = self.under_main(tool);
+        for batch in &mut batches {
+            batch.files.retain(|_, name| !self.is_relaid(name));
+        }
+        batches.retain(|batch| !batch.files.is_empty());
+        batches
+    }
+
+    /// Notes which files hold only main's code, and has main's settings judge it as main lays it out.
+    pub fn lay_back(&mut self, relaid: BTreeSet<String>) -> Result<(), String> {
+        self.tools.settled().lay_back(self.sides, &relaid)?;
+        self.relaid = relaid;
+        Ok(())
+    }
 }
 
 impl<'a> Batch<'a> {
-    fn whole(root: &'a Path, files: &[String]) -> Self {
+    pub fn whole(root: &'a Path, files: &[String]) -> Self {
         Self {
             root,
             files: files.iter().map(|f| (f.clone(), f.clone())).collect(),
@@ -266,8 +311,28 @@ fn replace<S: Settings>(tree: &Tree, change: &S, main: &S) -> Result<(), String>
     Ok(())
 }
 
+/// Makes a folder that holds nothing but these settings, each at its place, and `more` at the end of
+/// each file, where it counts before what stands above it.
+pub fn only_settings<'f>(
+    root: &Path,
+    files: impl IntoIterator<Item = (&'f String, &'f File)>,
+    more: &str,
+) -> Result<(), String> {
+    std::fs::create_dir(root).map_err(|why| format!("no temporary folder: {why}"))?;
+    for (name, file) in files {
+        place(root, name, &[&file.text, more.as_bytes()].concat())?;
+    }
+    Ok(())
+}
+
+/// Puts a file in a copy, whatever stands in its way there.
+pub fn place(root: &Path, name: &str, text: &[u8]) -> Result<(), String> {
+    make_way(root, name).map_err(|why| format!("{name}: {why}"))?;
+    put(root, name, text)
+}
+
 /// Clears a place in a copy for a file, and makes the folders above it.
-pub fn make_way(root: &Path, name: &str) -> std::io::Result<()> {
+fn make_way(root: &Path, name: &str) -> std::io::Result<()> {
     let mut path = root.to_path_buf();
     let folders = Path::new(name).parent().into_iter().flatten();
     for folder in folders {

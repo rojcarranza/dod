@@ -59,6 +59,7 @@ pub fn relaid(rust: &Code<Toolchain>) -> BTreeSet<String> {
     let on_main = code(&rust.tools, &main.side.tree);
     let change = &rust.sides.change.tree;
     let lay_out = |name: &str, text: &[u8]| laid_out(&rust.tools, change, name, text);
+    let lay_out = relaid::each(lay_out);
     relaid::read(rust.sides, &change.tracked, &on_main, lay_out, |_, _, _| {
         true
     })

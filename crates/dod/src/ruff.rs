@@ -12,6 +12,7 @@ use serde::Deserialize;
 use crate::check::{Code, Outcome, Rule};
 use crate::lint::{self, Beside, Found, Linted, Words, marked};
 use crate::python::Python;
+use crate::python_format::Run;
 use crate::python_settings::Tool;
 use crate::report::Listed;
 use crate::toolchain::text;
@@ -44,13 +45,15 @@ fn version(python: &Code<Python>) -> Result<String, String> {
     python.tools.version(Tool::Ruff, root)
 }
 
-/// What `ruff format` would change.
-pub fn diffs(python: &Python, batch: &Batch) -> Result<Vec<Output>, String> {
+/// `ruff format` on each file of a batch, where it prints what it would change or writes it.
+pub fn format(python: &Python, batch: &Batch, run: Run) -> Result<Vec<Output>, String> {
     let files: Vec<&String> = batch.files.keys().collect();
     python.run(Tool::Ruff, batch, &files, |command| {
         // Under `--quiet` it does not say which file it cannot parse.
-        command.args(["format", "--diff", "--no-cache"]);
-        command.arg("--no-force-exclude");
+        command.args(["format", "--no-cache", "--no-force-exclude"]);
+        if run == Run::Prints {
+            command.arg("--diff");
+        }
     })
 }
 

@@ -441,8 +441,8 @@ GitHub then refuses to merge a change that failed on any system, whose job was s
 
 Another layout, such as two spaces in place of four, takes one change that does nothing else:
 
-1. Set the formatter anew: `rustfmt.toml` for Rust, `.editorconfig` for Shell.
-2. Lay the code out with the release that your project pins: `cargo fmt --all` for Rust, `shfmt -w .` for Shell. `dod check --static` names each file that this left out, with a command for it.
+1. Set the formatter anew: `rustfmt.toml` for Rust, `.editorconfig` for Shell, and for Python `ruff.toml` or `pyproject.toml`.
+2. Lay the code out with the release that your project pins: `cargo fmt --all` for Rust, `shfmt -w .` for Shell, `ruff format .` or `black .` for Python. `dod check --static` names each file that this left out, with a command for it.
 3. Commit the settings and the code together. The [issue](#5-name-the-issue) can name a test that is there already.
 
 Each file that is exactly what the formatter makes of main's copy answers to the new settings alone.
@@ -451,7 +451,7 @@ None of its lines counts as changed, so old code that no test runs does not stop
 - A file with an edit of your own has to pass under main's settings too, and so does a new one. Bring those in a change of their own, before or after.
 - Set another Shell dialect, as `shell_variant` does, or `simplify` in a change of its own. shfmt then writes other commands in some scripts, and such a script answers to main's settings and to Coverage like one with an edit. So does one that held a carriage return, as the line ends of Windows do. `minify` simplifies too, so set `simplify` one change before it.
 - Split a function first when the new layout takes it over 100 lines, and a file when it takes it over 1,000.
-- Mend older findings of clippy and shellcheck first. One on a line that now breaks elsewhere can read as new.
+- Mend older findings of clippy, shellcheck and ruff first. One on a line that now breaks elsewhere can read as new.
 - When main's code already follows the settings and no file names them, the change that adds the file passes too.
 - A setting that may be looser than the formatter's own stands in every report. dod lists most keys of `rustfmt.toml` so, `tab_spaces` too, and lets the move pass.
 
