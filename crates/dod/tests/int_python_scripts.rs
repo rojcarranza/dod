@@ -59,7 +59,10 @@ fn read(name: &str, text: &str) -> Value {
 /// What a script that is given the names of files answers for one that holds this text.
 fn answer(script: &str, name: &str, text: &str) -> Value {
     let folder = Folder::new(name);
-    let file = folder.put("read.py", text);
+    asked(script, &folder.put("read.py", text))
+}
+
+fn asked(script: &str, file: &Path) -> Value {
     let mut asked = Command::new("python3")
         .arg(Path::new(SOURCES).join(script))
         .stdin(Stdio::piped())
@@ -349,6 +352,10 @@ def one(
 /// R9 of the PRD: a file that cannot be read says so, and is never one that holds nothing.
 #[test]
 fn r9_a_file_that_is_no_python_says_why() {
+    // DOD-108: Git takes a lone carriage return for no line end, and Python does.
+    let said = read("lone", "ONE = 1\rTWO = 2\n");
+    let why = said["error"].as_str().unwrap();
+    assert!(why.contains("a lone carriage return"), "{why}");
     let said = read("broken", "def one(:\n");
     let why = said["error"].as_str().unwrap();
     assert!(why.starts_with("SyntaxError: "), "{why}");
@@ -635,6 +642,25 @@ def test_taken_out():
     raise ValueError
 ";
 
+/// pytest run in a folder of tests with dod's plug-in, as dod runs it.
+fn plugged(folder: &Folder, dod: &Path, tests: &Path) -> Output {
+    // Where dod notes the lines of this very test, its folder on the path has a plug-in too.
+    let own = std::env::var_os("PYTHONPATH").unwrap_or_default();
+    let own = std::env::split_paths(&own).filter(|path| !path.as_os_str().is_empty());
+    let path = std::env::join_paths([dod.to_path_buf()].into_iter().chain(own)).unwrap();
+    Command::new(beside("pytest"))
+        .current_dir(tests)
+        .args(["-m", "pytest", "-p", "dod_pytest", "-p", "no:cacheprovider"])
+        .args(["-o", "junit_family=xunit1", "--junitxml=../report.xml"])
+        .args(["--continue-on-collection-errors", "--rootdir=.", "-q"])
+        .env("PYTHONPATH", path)
+        .env("DOD_NOTES", folder.0.join("notes.json"))
+        .env("DOD_SEED", "1")
+        .env("DOD_CASES", "256")
+        .output()
+        .unwrap()
+}
+
 /// R1 and R13 of the PRD: no setting leaves a failing test out, and each test says on how many
 /// inputs it ran.
 #[test]
@@ -649,21 +675,7 @@ fn r13_the_plug_in_puts_tests_back_and_counts_their_inputs() {
     folder.put("tests/test_unread.py", "import nothing_of_this_name\n");
     folder.put("tests/kept/pyvenv.cfg", "");
     folder.put("tests/kept/test_of_an_environment.py", "raise ValueError\n");
-    // Where dod notes the lines of this very test, its folder on the path has a plug-in too.
-    let own = std::env::var_os("PYTHONPATH").unwrap_or_default();
-    let own = std::env::split_paths(&own).filter(|path| !path.as_os_str().is_empty());
-    let path = std::env::join_paths([dod.0.clone()].into_iter().chain(own)).unwrap();
-    let out = Command::new(beside("pytest"))
-        .current_dir(tests.parent().unwrap())
-        .args(["-m", "pytest", "-p", "dod_pytest", "-p", "no:cacheprovider"])
-        .args(["-o", "junit_family=xunit1", "--junitxml=../report.xml"])
-        .args(["--continue-on-collection-errors", "--rootdir=.", "-q"])
-        .env("PYTHONPATH", path)
-        .env("DOD_NOTES", folder.0.join("notes.json"))
-        .env("DOD_SEED", "1")
-        .env("DOD_CASES", "256")
-        .output()
-        .unwrap();
+    let out = plugged(&folder, &dod.0, tests.parent().unwrap());
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let noted = folder.json("notes.json");
     assert_eq!(
@@ -694,4 +706,185 @@ fn r13_the_plug_in_puts_tests_back_and_counts_their_inputs() {
         inputs("test_one.py::test_few"),
         seeds(3).collect::<Vec<_>>()
     );
+}
+
+// DOD-108, the attack on Python: a test that the files write out and that never runs is named, and
+// one that only runs or is turned off in another way is not.
+#[test]
+fn r13_the_plug_in_names_each_written_test_that_never_runs() {
+    let folder = Folder::new("plug-in-never");
+    let dod = Folder(folder.0.join("dod"));
+    std::fs::create_dir(&dod.0).unwrap();
+    dod.link("pytest_plugin.py", "dod_pytest.py");
+    let tests = folder.put("tests/test_two.py", NEVER);
+    let out = plugged(&folder, &dod.0, tests.parent().unwrap());
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        folder.json("notes.json")["passed_over"],
+        json!([
+            [
+                "test_two.py::TestMade",
+                "pytest collects no test of a class that has a constructor"
+            ],
+            [
+                "test_two.py::TestLater::test_never_awaited",
+                "an `async def` test of a plain `TestCase` never runs its body"
+            ],
+            ["test_two.py::test_gone", "pytest did not collect this test"],
+        ])
+    );
+}
+
+const NEVER: &str = "\
+import unittest
+
+
+def kept(test):
+    return test
+
+
+class TestMade:
+    def __init__(self):
+        pass
+
+    def test_never(self):
+        raise ValueError
+
+
+class TestLater(unittest.TestCase):
+    async def test_never_awaited(self):
+        raise ValueError
+
+
+class Held(unittest.TestCase):
+    __test__ = False
+
+    def test_quiet(self):
+        pass
+
+
+class TestBase:
+    def test_shared(self):
+        pass
+
+
+class TestBuilt(TestBase):
+    pass
+
+
+del TestBase
+
+
+def test_gone():
+    pass
+
+
+del test_gone
+
+
+@kept
+def test_decorated():
+    pass
+
+
+def test_off():
+    pass
+
+
+test_off.__test__ = False
+";
+
+/// R2 of the PRD, for DOD-108: a skip under another name, or a switch that turns tests off.
+#[test]
+fn r2_a_skip_by_another_name_is_found() {
+    let text = "\
+import pytest
+from _pytest.outcomes import Skipped
+
+mark: object = pytest.mark
+
+
+@mark.skip(reason=\"slow\")
+def test_alias():
+    pass
+
+
+def test_added(request):
+    request.node.add_marker(\"xfail\")
+
+
+def test_raised():
+    raise Skipped(\"slow\")
+
+
+class TestQuiet:
+    __test__: bool = False
+";
+    assert_eq!(
+        held(&read("other-names", text), "skips"),
+        [
+            "7 mark.skip(reason=\"slow\") lacks a condition",
+            "13 request.node.add_marker(\"xfail\") lacks a reason",
+            "17 Skipped(\"slow\") lacks a condition",
+            "21 __test__: bool = False lacks a condition",
+        ]
+    );
+}
+
+/// R15 of the PRD, for DOD-108: code that runs and that mypy never reads is a silenced check. What
+/// only binds a name, or compares without a call, holds nothing to check.
+#[test]
+fn r15_code_that_mypy_never_reads_is_found_at_its_line() {
+    let text = "\
+import sys
+from typing import TYPE_CHECKING
+
+if not TYPE_CHECKING:
+    print(\"body\")
+if TYPE_CHECKING or sys.argv:
+    pass
+else:
+    print(\"else\")
+one = not TYPE_CHECKING and print(\"right of and\")
+two = TYPE_CHECKING or print(\"right of or\")
+match sys.argv:
+    case _ if not TYPE_CHECKING:
+        print(\"case\")
+if not TYPE_CHECKING:
+    import os
+    three = 3
+    \"a text\"
+four = not TYPE_CHECKING and sys.version_info >= (3, 11)
+if TYPE_CHECKING and sys.argv:
+    print(\"read\")
+assert not TYPE_CHECKING
+print(\"after\")
+";
+    let mut found = held(&read("unread", text), "silenced");
+    found.sort_by_key(|one| one.split(' ').next().unwrap().parse::<u32>().unwrap());
+    let unread = |at| format!("{at} code beside TYPE_CHECKING that mypy never reads lacks nothing");
+    assert_eq!(found, [5, 9, 10, 11, 14, 23].map(unread));
+}
+
+/// R15 of the PRD, for DOD-108: a stub beside its code that leaves a type open ends the check of
+/// every file that imports it.
+#[test]
+fn r15_a_stub_beside_its_code_that_leaves_a_type_open_is_found() {
+    let typed = "def one(x: int) -> int: ...\n";
+    let any = "from typing import Any\n\ndef one(x: Any) -> int: ...\n";
+    let getattr = "def __getattr__(name: str) -> int: ...\n";
+    let method = "class One:\n    def get(self, name) -> int: ...\n";
+    for (name, stub, at) in [
+        ("typed", typed, None),
+        ("any", any, Some(3)),
+        ("getattr", getattr, Some(1)),
+        ("method", method, Some(2)),
+    ] {
+        let folder = Folder::new(name);
+        folder.put("read.py", "ONE = 1\n");
+        let said = asked("python_source.py", &folder.put("read.pyi", stub));
+        let found = |at| format!("{at} a stub that stands for the code beside it lacks nothing");
+        let expected: Vec<_> = at.into_iter().map(found).collect();
+        assert_eq!(held(&said, "silenced"), expected, "{name}");
+    }
 }
