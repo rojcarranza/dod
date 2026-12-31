@@ -20,6 +20,7 @@ CASES = int(os.environ["DOD_CASES"])
 
 noted: dict[str, list[Any]] = {"found": [], "unread": [], "failed": [], "restored": []}
 ours = range(SEED, SEED + CASES)
+collected: list[Any] = []
 
 
 def pytest_configure(config: Any) -> None:
@@ -78,11 +79,19 @@ def name_of(path: Any, config: Any) -> str:
     return os.path.relpath(path, config.rootpath)
 
 
+def pytest_itemcollected(item: Any) -> None:
+    """Know each test before a hook of the project can take it out.
+
+    A wrapper of a `conftest.py` round the hook below comes before dod's, whatever dod asks.
+    """
+    collected.append(item)
+
+
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_collection_modifyitems(items: list[Any], config: Any) -> Any:
     """Put back each test that the project takes out."""
-    chosen = list(items)
     yield
+    chosen = list(collected)
     marks = importlib.import_module("_pytest.mark")
     marks.deselect_by_keyword(chosen, config)
     marks.deselect_by_mark(chosen, config)

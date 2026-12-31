@@ -141,6 +141,24 @@ def pytest_collection_modifyitems(items: list[object]) -> None:
 "
             .into(),
         ),
+        // It comes before any hook of a plug-in that dod loads.
+        (
+            "tests/conftest.py",
+            "\
+from collections.abc import Generator
+
+import pytest
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_collection_modifyitems(
+    items: list[pytest.Item],
+) -> Generator[None]:
+    items[:] = [one for one in items if one.name != \"test_fails\"]
+    return (yield)
+"
+            .into(),
+        ),
     ] {
         let sample = layers_beside(&[], &[(IN_MORE, FAILS), (name, &text)]);
         let run = run(&sample.root, &["check"], &[]);
