@@ -111,6 +111,7 @@ A Check is run from the root of the repository.
 | [x] | 81 | Two reports of one commit hold the same checksums of GitHub's answers | 13 | none | `e2e host` | normal | The checksum covers what dod read in an answer, and stays as it is when GitHub adds the time of the last push, a count of downloads or a new comment. It changes with each thing that dod reads. A sample shows both, on recorded answers |
 | [x] | 82 | No test of dod asks GitHub | 13, 77 | none | `e2e host`, `e2e lint`, `e2e layers`, `e2e pins`, `e2e files`, `cargo nextest run -p dod --test int_line_endings` | normal | cargo-nextest puts a curl before every other one on the search path of each test, and it fails a test that asks GitHub, however that one starts dod. A sample shows that. A run on the Mac of the owner takes 10 of the 60 requests that GitHub allows in an hour, and no longer 54 |
 | [x] | 83 | dod sees a directive that keeps shellcheck from a script of the project | 5, 23, 56 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Row 38 of the [record of wrong passes](wrong-passes.md) names its sample. A `# shellcheck source=` such as `source=/dev/null` is a silenced check above a command that reads a script of the project, however the two are written. One that leads shellcheck to that script is none, and neither is one above a script that the project does not have or that only a run names |
+| [ ] | 84 | A project can move its code to another layout | 4, 5, 11, 12, 23 | R2, R3, R4 | `cargo nextest run -p dod --test int_another_layout`, `e2e lint`, `e2e shell`, `e2e coverage`, `e2e shell_coverage`, `proofs` | independent | In Rust and in Shell, a change that sets the formatter anew and lays the code out with it passes, also where no test runs the old code and where a file moved too. One with a line of its own in such a file refuses and names that file, a new file has to pass under main's settings as well, and a setting that is loosened for new code refuses. A change that only names the settings which main's code follows passes. `minify` of shfmt is listed as looser. The two samples that refused a change of layout alone each get a line of the change's own and still refuse: `r2_code_that_only_the_changes_own_rustfmt_settings_pass_refuses`, and `r2_a_script_that_moved_is_still_judged_by_mains_settings` for a script that moves away from its settings. `docs/usage.md` says how a project moves its layout |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -209,6 +210,9 @@ flowchart TB
   p5 --> p54
   p23 --> p59[59 Rust function length]
   p4 --> p59
+  p23 --> p84[84 Another layout]
+  p5 --> p84
+  p12 --> p84
   p16 --> p74[74 Readable comment]
   p24 --> p74
   p74 --> p77[77 The owner's Mac]
@@ -263,12 +267,12 @@ flowchart TB
 | RUN-8 | 1, 23 |
 | SET-1 | 13 |
 | SET-2 | 2, 30, 62, 66, 68 |
-| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 54, 59, 62, 66, 68, 70 |
+| SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 54, 59, 62, 66, 68, 70, 84 |
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78 |
-| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78, 84 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78, 84 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83 |
 | CHG-6 | 14, 57, 61 |
