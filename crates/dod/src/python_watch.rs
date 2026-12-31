@@ -120,15 +120,22 @@ fn failed(why: std::io::Error) -> String {
 /// name alone only where a project keeps its modules, since `conftest.py` says little.
 fn modules(tree: &Tree) -> BTreeMap<String, String> {
     let files = languages::only(Language::Python, &tree.files()).into_iter();
+    // With an `__init__.py` of its own, `src` is a part of each name.
+    let is_source = import_folder(&tree.root, "src/a.py") == "src";
     let modules = files.flat_map(|file| {
         let folder = import_folder(&tree.root, &file);
         let below = file.strip_prefix(folder).unwrap_or(&file);
         let below = below.trim_start_matches('/').to_string();
         let is_named = below.contains('/') || ["", "src"].contains(&folder);
-        // A folder is a package without an `__init__.py` too, so the whole path may name a file.
-        let whole = file.strip_prefix("src/").unwrap_or(&file).to_string();
-        let names = is_named.then_some(below).into_iter().chain([whole]);
-        names.map(|name| (name, file.clone())).collect::<Vec<_>>()
+        // A folder is a package without an `__init__.py` too, `src` as well, so a file may go by its
+        // whole path, from the root and from `src`.
+        let in_source = file.strip_prefix("src/").filter(|_| is_source);
+        let whole = [Some(file.clone()), in_source.map(str::to_string)];
+        let names = [is_named.then_some(below)].into_iter().chain(whole);
+        names
+            .flatten()
+            .map(|name| (name, file.clone()))
+            .collect::<Vec<_>>()
     });
     modules.collect()
 }

@@ -318,6 +318,7 @@ fn r1_a_test_that_imports_the_project_from_outside_the_copy_never_counts_as_pass
     let test = "\
 from company.inner.first import first
 from package.core import longest
+from src.app.main import last
 
 
 def test_longest() -> None:
@@ -326,18 +327,26 @@ def test_longest() -> None:
 
 def test_first() -> None:
     assert first(\"a bc\") == \"a\"
+
+
+def test_last() -> None:
+    assert last(\"a bc\") == \"c\"
 ";
+    let last = "def last(text: str) -> str:\n    return text[-1:]\n";
     let sample = layers_beside(
         &[("pyproject.toml", &settings), ignored],
         &[
             ("company/inner/__init__.py", ""),
             ("company/inner/first.py", first),
+            // pytest imports the one of Python's own library, which is not this one.
+            ("company/logging/__init__.py", ""),
             ("package/core.py", MORE),
+            ("src/app/main.py", last),
             (IN_MORE, test),
         ],
     );
     let elsewhere = sample.root.with_extension("github").join("site-packages");
-    for folder in ["company/inner", "package"] {
+    for folder in ["company/inner", "package", "src/app"] {
         std::fs::create_dir_all(elsewhere.join(folder)).unwrap();
     }
     for file in [
@@ -345,6 +354,7 @@ def test_first() -> None:
         "package/core.py",
         "company/inner/__init__.py",
         "company/inner/first.py",
+        "src/app/main.py",
     ] {
         std::fs::copy(sample.root.join(file), elsewhere.join(file)).unwrap();
     }
@@ -357,12 +367,36 @@ def test_first() -> None:
         assert_eq!(
             saw(&report, "unit"),
             "the tests import the project from outside dod's copy of the change: \
-             company/inner/__init__.py, company/inner/first.py, package/core.py, words.py",
+             company/inner/__init__.py, company/inner/first.py, package/core.py, src/app/main.py, \
+             words.py",
             "{at}"
         );
     }
     // With the code beside the tests first on the path, the same environment is fine.
     sample.commit(&[("pyproject.toml", &types)]);
+    with_json(&sample, &["check"]).0.ended(0);
+}
+
+// `src` is a package here, so its files are no modules by a shorter name, and pytest brings two
+// modules that such a name would fit: one of Python's own library and one that it needs itself.
+#[test]
+fn r1_a_module_of_another_with_the_name_of_a_file_of_the_project_is_not_the_projects() {
+    let test = "\
+from src.iniconfig import longest
+
+
+def test_longest() -> None:
+    assert longest(\"a bc\") == 2
+";
+    let sample = layers_beside(
+        &[],
+        &[
+            ("src/__init__.py", ""),
+            ("src/iniconfig/__init__.py", MORE),
+            ("src/platform.py", ""),
+            (IN_MORE, test),
+        ],
+    );
     with_json(&sample, &["check"]).0.ended(0);
 }
 

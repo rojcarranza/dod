@@ -29,6 +29,7 @@ class Outside:
             f"{os.sep}{name}": file for name, file in told["modules"].items()
         }
         self.temporary = os.path.realpath(tempfile.gettempdir())
+        self.library = os.path.dirname(os.path.realpath(os.__file__))
         self.known: set[str] = set()
         self.notes = os.path.join(HERE, "outside", str(os.getpid()))
 
@@ -44,8 +45,11 @@ class Outside:
         at = path.find(os.sep)
         while at >= 0:
             name = self.modules.get(path[at:])
-            if name is not None and (
-                self.is_place(path[:at]) or self.is_imported(path, at)
+            # `logging` of Python's own library is no file of a project that has one by that name.
+            if (
+                name is not None
+                and path[:at] != self.library
+                and (self.is_place(path[:at]) or self.is_imported(path, at))
             ):
                 return name
             at = path.find(os.sep, at + 1)
