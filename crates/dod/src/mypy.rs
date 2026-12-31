@@ -1,7 +1,7 @@
 //! The types rule on Python files: mypy on every tracked one, with the packages that the project
 //! installed, under the change's settings and under main's.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -322,15 +322,21 @@ fn passed_over(out: &Output) -> String {
     lines.map(|line| format!("{line}\n")).collect()
 }
 
-/// The files to start mypy on: a module that has a stub beside it is one module twice, so it comes in
-/// a second group. The first group is last.
+/// The files to start mypy on. A module that has a stub beside it is one module twice, so it comes in
+/// another group: one for each folder that such files are imported from, since what stands beside them
+/// is found by the path alone, which names one folder first. The group of all the rest is last.
 fn groups<'b>(batch: &'b Batch) -> Vec<Vec<&'b String>> {
     let has_stub = |file: &&String| {
         let stub = file.strip_suffix(".py").map(|stem| format!("{stem}.pyi"));
         stub.is_some_and(|stub| batch.files.contains_key(&stub))
     };
-    let (second, first): (Vec<_>, Vec<_>) = batch.files.keys().partition(has_stub);
-    let groups = [second, first].into_iter();
+    let (stubbed, rest): (Vec<_>, Vec<_>) = batch.files.keys().partition(has_stub);
+    let mut by_folder: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+    for file in stubbed {
+        let folder = import_folder(batch.root, file);
+        by_folder.entry(folder).or_default().push(file);
+    }
+    let groups = by_folder.into_values().chain([rest]);
     groups.filter(|group| !group.is_empty()).collect()
 }
 
@@ -341,11 +347,15 @@ fn path<'b>(
     own: &[&'b String],
     others: impl Iterator<Item = &'b String>,
 ) -> Vec<&'b str> {
+    // mypy looks in the root last by itself, so it is named only where it comes before others.
+    let own = own.iter().map(|file| match import_folder(root, file) {
+        "" => ".",
+        folder => folder,
+    });
+    let others = others.map(|file| import_folder(root, file));
     let mut folders = Vec::new();
-    for file in own.iter().copied().chain(others) {
-        let folder = import_folder(root, file);
-        // The root is on it anyway.
-        if !folder.is_empty() && !folders.contains(&folder) {
+    for folder in own.chain(others.filter(|folder| !folder.is_empty())) {
+        if !folders.contains(&folder) {
             folders.push(folder);
         }
     }

@@ -279,6 +279,42 @@ print(json.dumps(TOTAL), app.NAME, ONE)\n";
     }
 }
 
+// Of a file and its stub, or a script and a module of its name, one gets a start of mypy of its own.
+#[test]
+fn a_file_that_mypy_reads_apart_imports_the_one_beside_it() {
+    let uses = "from config import TOTAL\n\nprint(TOTAL + 1)\n";
+    let script = format!("#!/usr/bin/env python3\n{uses}");
+    let (number, text) = ("TOTAL: int = 1\n", "TOTAL: str = \"one\"\n");
+    let root = [
+        ("config.py", number),
+        ("tools/config.py", text),
+        ("fast.py", uses),
+        ("fast.pyi", ""),
+    ];
+    let scripts = [
+        ("config.py", number),
+        ("tools/config.py", text),
+        ("deploy", &script),
+        ("deploy.py", uses),
+    ];
+    let folders = [
+        ("a/config.py", text),
+        (
+            "a/x.py",
+            "from config import TOTAL\n\nprint(TOTAL + \"two\")\n",
+        ),
+        ("a/x.pyi", ""),
+        ("b/config.py", number),
+        ("b/y.py", uses),
+        ("b/y.pyi", ""),
+    ];
+    for main in [&root[..], &scripts, &folders] {
+        let sample = project(main, &[("more.py", CLEAN)]);
+        let passes = format!("types: pass: Python files read by mypy: {}", main.len() + 1);
+        sample.check().expect(0, &passes);
+    }
+}
+
 // The setting has mypy name each module from the root, so no two files here are one module.
 #[test]
 fn mypy_names_the_modules_as_the_projects_settings_ask() {

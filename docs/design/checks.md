@@ -362,7 +362,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 ### Python types
 
 - mypy runs under the Python that the project pins, with the packages that this Python has. So it sees what the project installed, and one that is missing is an error of mypy. dod installs nothing.
-- mypy takes one file for each module name. Where it stops at two files of the same one, such as `one/run.py` and `two/run.py`, dod starts it once more for all of the folder that one of them is imported from. So each file finds the modules beside it before those of another folder. The names are mypy's own, as the project's settings have it make them.
+- mypy takes one file for each module name. Where it stops at two files of the same one, such as `one/run.py` and `two/run.py`, dod starts it once more for all of the folder that one of them is imported from. A module with a stub beside it, such as `fast.py` with `fast.pyi`, comes in one more start for its folder. So each file finds the modules beside it before those of another folder. The names are mypy's own, as the project's settings have it make them.
 - Where another Python than the pinned one is found, Types reads as not run.
 - mypy's defaults hold, so the body of a function with no types is not checked unless the project sets `check_untyped_defs`.
 
