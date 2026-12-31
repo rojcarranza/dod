@@ -374,7 +374,7 @@ fn read(
             let mut files = sources(&line.filenames);
             files.push(source.src_path.clone());
             for file in files {
-                if let Ok(name) = workspace.join(file).strip_prefix(&tree.root) {
+                if let Ok(name) = plain(&workspace.join(file)).strip_prefix(&tree.root) {
                     ran.read.insert(name.to_string_lossy().into_owned());
                 }
             }
@@ -513,9 +513,11 @@ fn sources(written: &[PathBuf]) -> Vec<PathBuf> {
 /// Where a finding inside a macro's own text was written in the project.
 fn outermost(span: &Span, workspace: &Path, tree: &Tree) -> Span {
     let mut span = span.clone();
-    while !workspace.join(&span.file_name).starts_with(&tree.root)
-        || !workspace.join(&span.file_name).is_file()
-    {
+    let is_ours = |name: &str| {
+        let path = plain(&workspace.join(name));
+        path.starts_with(&tree.root) && path.is_file()
+    };
+    while !is_ours(&span.file_name) {
         match span.expansion {
             Some(outer) => span = outer.span,
             None => break,
@@ -524,10 +526,21 @@ fn outermost(span: &Span, workspace: &Path, tree: &Tree) -> Span {
     span
 }
 
+/// The path with its real folder, so that a file has one name whatever takes it in: the compiler
+/// keeps each `..` and each linked folder as the source wrote it. A file that is a link itself keeps
+/// its own name, which is the one that Git tracks.
+fn plain(path: &Path) -> PathBuf {
+    let folder = path.parent().and_then(|folder| folder.canonicalize().ok());
+    match (folder, path.file_name()) {
+        (Some(folder), Some(name)) => folder.join(name),
+        _ => path.into(),
+    }
+}
+
 /// A file's name from the root. One that a build script wrote stands in a folder whose name holds
 /// a hash, which differs between the two sides.
 fn named(file: &str, workspace: &Path, tree: &Tree) -> String {
-    let path = workspace.join(file);
+    let path = plain(&workspace.join(file));
     if let Ok(written) = path.strip_prefix(tree.target()) {
         let written = written.to_string_lossy();
         let name = written.split_once("/out/").map_or(&*written, |(_, n)| n);
