@@ -786,6 +786,7 @@ mod tests {
     /// The gate has mise install these on each system before it judges a change, so a pin that stands
     /// here is one that mise installs. A test that asked mise itself would need the network.
     const OWN: &str = include_str!("../../../mise.toml");
+    const LOCK: &str = include_str!("../../../mise.lock");
     const GUIDE: &str = include_str!("../../../docs/usage.md");
     const GATE: &str = include_str!("../../../.github/workflows/gate.yml");
     const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
@@ -881,6 +882,29 @@ mod tests {
             guide.get(file),
             "the fix for {file} and docs/usage.md"
         );
+    }
+
+    // Issue #167: the gate installs with `mise install --locked`, which stops at a Python tool whose
+    // packages are not in the lock. A plain `mise install` takes such a tool all the same.
+    #[test]
+    fn each_python_tool_of_mise_has_its_packages_in_the_lock() {
+        let locked = tools(LOCK);
+        let pinned = tools(OWN);
+        let pinned: Vec<_> = pinned
+            .iter()
+            .filter(|(name, _)| name.starts_with("pipx:"))
+            .collect();
+        assert!(!pinned.is_empty(), "{OWN}");
+        for (name, pin) in pinned {
+            let entries = locked.get(name).and_then(Value::as_array);
+            let has_packages = entries.into_iter().flatten().any(|entry| {
+                versions(entry) == versions(pin) && entry.get("uv").is_some_and(Value::is_table)
+            });
+            assert!(
+                has_packages,
+                "mise.lock holds no packages for {name} = {pin}. Run `mise lock {name}`"
+            );
+        }
     }
 
     // Issue #137: an older mise can fail the install of bats, and dod's own gate and Mac check install bats.
