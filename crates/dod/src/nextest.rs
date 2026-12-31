@@ -15,7 +15,7 @@ use crate::command_line::leads_out;
 use crate::runners::{CASES, Ran, SEED, Undone};
 use crate::sides::Tree;
 use crate::tested::Notes;
-use crate::toolchain::{Toolchain, find, text};
+use crate::toolchain::{Toolchain, find, starts, text, without};
 
 /// What proptest writes for each generated input that held, at the level of detail dod sets.
 const CASE_PASSED: &str = "proptest: Test case passed";
@@ -178,12 +178,7 @@ impl<'a> Nextest<'a> {
     fn command(&self) -> Result<Command, String> {
         let program = self.program.as_ref()?.to_string_lossy();
         let mut command = self.toolchain.cargo(&self.tree.root, &program);
-        for (name, _) in std::env::vars_os() {
-            let text = name.to_string_lossy();
-            if VARIABLES.iter().any(|start| text.starts_with(start)) {
-                command.env_remove(&name);
-            }
-        }
+        without(&mut command, |name| starts(name, &VARIABLES));
         let target = self.tree.tests();
         command
             .env("NEXTEST_USER_CONFIG_FILE", "none")

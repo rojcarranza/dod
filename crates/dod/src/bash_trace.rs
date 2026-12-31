@@ -248,3 +248,28 @@ fn read_by(command: &str) -> Option<String> {
     }
     Some(name)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Bash 5.2.15 wrote of a script with these three lines: `both=$(printf 'one\ntwo')`,
+    /// `echo "$both"` and `echo done`. Bash 5.3 writes `$'one\ntwo'`, so its records take one line each.
+    const TRACE: &str = "\
+\x1d/sample\x1f\x1f
+++\x1f1\x1fthree.bash\x1f\x1f561989\x1f0\x1f\x1f/sample\x1fprintf 'one\\ntwo'
++\x1f1\x1fthree.bash\x1f\x1f561984\x1f0\x1f\x1f/sample\x1fboth='one
+two'
++\x1f2\x1fthree.bash\x1f561984\x1f561984\x1f0\x1f\x1f/sample\x1fecho 'one
+two'
++\x1f3\x1fthree.bash\x1f561984\x1f561984\x1f0\x1f\x1f/sample\x1fecho done
+";
+
+    // RUN-3: whichever Bash a computer has, the commands after a value with a line break count too.
+    #[test]
+    fn run_3_a_value_over_several_lines_hides_no_command_after_it() {
+        let mut told = Told::default();
+        told.read(TRACE.as_bytes()).unwrap();
+        assert_eq!(told.ran["/sample/three.bash"], BTreeSet::from([1, 2, 3]));
+    }
+}

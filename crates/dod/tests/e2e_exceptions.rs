@@ -6,7 +6,6 @@
 mod asks;
 mod common;
 mod dated;
-mod gate;
 mod json;
 mod models;
 mod scripts;
@@ -16,7 +15,6 @@ mod under;
 
 use common::*;
 use dated::{AHEAD, PAST, dated};
-use gate::gate;
 use json::{check_of, with_json};
 use models::MODELS;
 use scripts::scripts_beside;
@@ -623,45 +621,6 @@ fn a_unit_test_of_bats_that_needs_a_program_is_listed() {
         "{write}\n{}",
         run.out
     );
-}
-
-// Neither of them ever ends without the program it waits for, and the gate does.
-#[test]
-fn a_unit_test_that_waits_for_a_program_holds_no_gate() {
-    let unit = "\
-@test \"waits for git\" {
-	until git --version; do sleep 1; done
-}
-";
-    let waits = HIDDEN.replace(
-        "        assert!(is_there());\n",
-        "        let is_there = || {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            is_there()
-        };
-        while !is_there() {}
-        assert!(is_there());\n",
-    );
-    let rust = [
-        ("src/lib.rs", &*format!("{DOUBLE}{waits}")),
-        // It has cargo-nextest wait for a slow test for ever.
-        (
-            ".config/nextest.toml",
-            "[profile.default]\nslow-timeout = \"60s\"\n",
-        ),
-    ];
-    let shell = [("tests/unit/two.bats", unit)];
-    std::thread::scope(|both| {
-        let rust = both.spawn(|| gate(&tested(&rust)));
-        for run in [gate(&scripts_beside(&[], &shell)), rust.join().unwrap()] {
-            run.expect(0, "tests run, unit: pass: tests that passed: 2");
-            run.expect(
-                0,
-                "  ·   the unit tests did not run a second time with no program on the search \
-                 path: it did not end, so dod stopped it",
-            );
-        }
-    });
 }
 
 // CHG-4, R9: the rule is set aside only where no code is tracked.

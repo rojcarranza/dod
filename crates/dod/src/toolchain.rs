@@ -48,17 +48,12 @@ impl Toolchain {
     /// Cargo and what it starts, with no setting of this shell: one commit has to get one verdict,
     /// whatever `RUSTFLAGS` says here. What cargo needs to reach a registry stays.
     pub fn cargo(&self, at: &Path, program: &str) -> Command {
+        const SETS: [&str; 5] = ["CARGO", "CLIPPY_", "RUSTC", "RUSTDOC", "RUSTFLAGS"];
         const KEPT: [&str; 4] = ["CARGO_HOME", "CARGO_HTTP_", "CARGO_NET_", "CARGO_REGISTR"];
         let mut command = self.command(at, program);
-        for (name, _) in std::env::vars_os() {
-            let name_text = name.to_string_lossy();
-            let sets = ["CARGO", "CLIPPY_", "RUSTC", "RUSTDOC", "RUSTFLAGS"];
-            if (sets.iter().chain(&llvm_cov::VARIABLES)).any(|start| name_text.starts_with(start))
-                && !KEPT.iter().any(|start| name_text.starts_with(start))
-            {
-                command.env_remove(&name);
-            }
-        }
+        without(&mut command, |name| {
+            (starts(name, &SETS) || starts(name, &llvm_cov::VARIABLES)) && !starts(name, &KEPT)
+        });
         // `build.warnings = "deny"` would fail the build for what Lint judges.
         command
             .env("CARGO_BUILD_WARNINGS", "warn")
@@ -145,6 +140,21 @@ pub fn find(root: &Path, program: &str) -> Result<PathBuf, String> {
         )),
         _ => Ok(found),
     }
+}
+
+/// Keeps out of a program each variable of this shell that `is_set` picks. It is the one place that
+/// does, so that every run of dod's tests reaches the line that takes one out: cargo sets some for
+/// each test, while few shells have one for Bash or betterleaks.
+pub fn without(command: &mut Command, is_set: impl Fn(&str) -> bool) {
+    for (name, _) in std::env::vars_os() {
+        if is_set(&name.to_string_lossy()) {
+            command.env_remove(&name);
+        }
+    }
+}
+
+pub fn starts(name: &str, with: &[&str]) -> bool {
+    with.iter().any(|start| name.starts_with(start))
 }
 
 pub fn text(out: &Output) -> String {

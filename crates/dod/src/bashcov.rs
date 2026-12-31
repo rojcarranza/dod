@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::bash_trace::{OLDEST, Ran};
 use crate::runners;
-use crate::toolchain::{find, text};
+use crate::toolchain::{find, starts, text, without};
 
 /// Variables with which a shell has Ruby load more, or SimpleCov, in which bashcov counts, drop what
 /// it counted.
@@ -47,12 +47,7 @@ impl Bashcov {
         std::fs::create_dir_all(&self.folder)
             .map_err(|why| format!("no temporary folder: {why}"))?;
         let mut command = runners::shell(self.program.as_ref()?, &self.folder);
-        for (name, _) in std::env::vars_os() {
-            let text = name.to_string_lossy();
-            if VARIABLES.iter().any(|start| text.starts_with(start)) {
-                command.env_remove(&name);
-            }
-        }
+        without(&mut command, |name| starts(name, &VARIABLES));
         // It reads no `.simplecov`, writes no page and filters no file.
         command.env("SIMPLECOV_NO_DEFAULTS", "1");
         Ok(command)

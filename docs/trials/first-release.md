@@ -54,5 +54,5 @@ A merge needs both to pass. So this page is on main only because both passed a l
 
 ## What this does not show
 
-- A report of a change to code. It also counts how many lines of the whole project the tests ran. On dod itself, two runs of one commit gave 20,370 and 20,384 of 23,746, because some lines run only when a test reaches its time limit on a busy computer. The number decides nothing.
+- A report of a change to code. It also counts how many lines of the whole project the tests ran. On dod itself, two runs of one commit gave 20,370 and 20,384 of 23,746, because some lines ran only when a test reached its time limit on a busy computer. The number decides nothing, and since piece 85 of the [build plan](../BUILD-PLAN.md) the runs of one commit agree on it.
 - Linux on ARM and a Mac with an Intel processor. The release workflow only started the new dod there, with `--version`.
