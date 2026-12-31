@@ -35,6 +35,8 @@ pub struct Check {
     pub rule: &'static str,
     /// The test layer that a check of Tests run is about.
     pub layer: Option<&'static str>,
+    /// The command it is about, where the layer has more than one.
+    pub command: Option<String>,
     /// `None` for a rule that is about no language.
     pub language: Option<&'static str>,
     pub status: Status,
@@ -70,6 +72,7 @@ impl Check {
         Self {
             rule,
             layer: None,
+            command: None,
             language,
             status: Status::NotRun,
             detail: String::new(),
@@ -246,6 +249,9 @@ pub struct NewestRelease {
 pub struct CheckEntry {
     pub rule: String,
     pub layer: Option<String>,
+    /// The command it is about, where the layer has more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     pub language: Option<String>,
     pub result: String,
     pub detail: String,
@@ -446,6 +452,7 @@ fn entry(check: Check) -> CheckEntry {
     CheckEntry {
         rule: check.rule.into(),
         layer: check.layer.map(String::from),
+        command: check.command,
         language: check.language.map(String::from),
         result: word(check.status).into(),
         detail: check.detail,

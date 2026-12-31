@@ -2,7 +2,9 @@
 //! cheapest first. A stage that fails is finished, and the ones after it are not started.
 
 use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::rc::Rc;
 
 use dod_core::{
     Chosen, File, Language, Layer, LayerFacts, Pin, RanTest, Runs, Source, Status, Test,
@@ -15,6 +17,7 @@ use crate::files::{self, text};
 use crate::github::{Answer, Host};
 use crate::issues::{Issue, Wait};
 use crate::layer_faults::{Faults, failed, passed, slow, untried, without_programs};
+use crate::layer_rows::Rows;
 use crate::layer_table::{self, Command, Row};
 use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
@@ -50,7 +53,7 @@ pub struct Judged {
     /// Why nothing that rests on every one of these layers can start, where one did not pass.
     pub waits: Option<(Wait, Fix)>,
     /// What a second run of the unit tests shows, for Honest tests to list.
-    pub alone: Option<Listed>,
+    pub alone: Vec<Listed>,
 }
 
 /// What the last stage gave, and what every layer gave together.
@@ -106,13 +109,16 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
             tlc: OnceCell::new(),
         }),
         needs,
-        rows: Vec::new(),
-        mains: mains(project, language),
+        rows: Rows {
+            own: Vec::new(),
+            mains: mains(project, language),
+        },
         change: OnceCell::new(),
         ran: RefCell::default(),
         tests: RefCell::default(),
         before: Vec::new(),
         answers: RefCell::default(),
+        newest: RefCell::default(),
         alone: RefCell::default(),
         edited: Vec::new(),
     };
@@ -127,7 +133,7 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
         // No test of a kind that the project does not need runs, and none is asked for.
         Ok(rows) => {
             let needs = |row: &Row| layers.needs.applies(row.layer) != Some(false);
-            layers.rows = rows.into_iter().filter(needs).collect();
+            layers.rows.own = rows.into_iter().filter(needs).collect();
         }
         Err(why) => {
             let status = layers.status(Layer::Static, None, Pin::Matches, Gathered::default());
@@ -143,15 +149,18 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
         }
     }
 
-    let (is_static_named, results) = (layers.rows[0].command.is_ok(), report::results(first));
-    judged.first.push(layers.first(&layers.rows[0], &results));
-    for row in &layers.rows[1..] {
+    let (is_static_named, results) = (layers.rows.own[0].command.is_ok(), report::results(first));
+    judged
+        .first
+        .push(layers.first(&layers.rows.own[0], &results));
+    for row in &layers.rows.own[1..] {
         let is_needed = layers.needs.applies(row.layer).is_some();
         if let (true, Err(fix)) = (is_needed, layers.runs(row)) {
             let status = layers.status(row.layer, None, Pin::Matches, Gathered::default());
-            judged
-                .first
-                .push(entry(Some(row.layer), bad_row(status, fix)));
+            judged.first.push(Check {
+                command: layers.rows.told_apart(row),
+                ..entry(Some(row.layer), bad_row(status, fix))
+            });
         }
     }
 
@@ -178,12 +187,13 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
 /// The files and folders that the unit layer's command has bats run.
 pub fn unit_paths(root: &Path, tracked: &[File]) -> Vec<String> {
     let names: Vec<String> = tracked.iter().map(|file| file.path.clone()).collect();
-    let mut rows = rows(root, &names).into_iter();
-    let unit = rows.find(|row| row.layer == Layer::Unit);
-    match unit.and_then(|row| row.command.ok()?.selection) {
-        Some(Selection::Bats(chosen)) => chosen.paths().to_vec(),
-        _ => Vec::new(),
-    }
+    let rows = rows(root, &names).into_iter();
+    let unit = rows.filter(|row| row.layer == Layer::Unit);
+    let paths = unit.filter_map(|row| match row.command.ok()?.selection {
+        Some(Selection::Bats(chosen)) => Some(chosen.paths().to_vec()),
+        _ => None,
+    });
+    paths.flatten().collect()
 }
 
 /// The scripts that the commands of `dod prop` run on one side, by their names there.
@@ -314,7 +324,7 @@ struct Known<'c> {
     /// The tests that main's command finds on the change, or why nobody knows.
     mains: Result<Vec<String>, String>,
     /// The workflow of a layer that waits for the merge, and its newest run.
-    after: Option<(&'c str, Newest)>,
+    after: Option<(&'c str, Rc<Newest>)>,
     log: String,
 }
 
@@ -323,9 +333,7 @@ pub struct Layers<'a> {
     needs: Needs,
     /// `None` when no file is tracked in a language that dod judges.
     runners: Option<Runners<'a>>,
-    /// The change's own table, or no row where there is none to judge by.
-    rows: Vec<Row>,
-    mains: Option<Vec<Row>>,
+    rows: Rows,
     /// Every test the change's commands choose, once a layer has to know it.
     change: OnceCell<Result<Vec<Chosen<String>>, String>>,
     ran: RefCell<Noted>,
@@ -333,7 +341,9 @@ pub struct Layers<'a> {
     /// Every result of the stages so far.
     before: Vec<(String, Status)>,
     answers: RefCell<Vec<Answer>>,
-    alone: RefCell<Option<Listed>>,
+    /// Main's newest run by the name of the layer, whose commands all wait for the same one.
+    newest: RefCell<BTreeMap<&'static str, Rc<Newest>>>,
+    alone: RefCell<Vec<Listed>>,
     /// The languages in which the change edits tests that no layer but the end-to-end one may run.
     edited: Vec<Language>,
 }
@@ -397,14 +407,18 @@ impl Layers<'_> {
     /// The checks of these layers of one stage, none of which waits for another.
     fn judge_all(&self, layers: &[Layer]) -> Vec<Check> {
         let mut ran = Vec::new();
-        for row in self.rows.iter().filter(|row| layers.contains(&row.layer)) {
+        let rows = self.rows.own.iter();
+        for row in rows.filter(|row| layers.contains(&row.layer)) {
             if self.needs.applies(row.layer).is_none() {
                 ran.push(self.unknown(row.layer));
             } else if let Ok(command) = self.runs(row)
                 // Only the static layer's command starts no runner.
                 && let Some(selection) = &command.selection
             {
-                ran.push(self.judge(row.layer, command, selection));
+                ran.push(Check {
+                    command: self.rows.told_apart(row),
+                    ..self.judge(row.layer, command, selection)
+                });
             }
         }
         ran
@@ -421,7 +435,7 @@ impl Layers<'_> {
             command: command.map_or(&[], |command| &command.words),
             pin,
             runs: command.map_or(&Runs::Gate, |command| self.runs_in(layer, command)),
-            mains_runs: self.mains_command(layer).map(|command| &command.runs),
+            mains_runs: self.rows.mains_runs(layer),
             newest: newest.unwrap_or(dod_core::Newest::Unknown),
             tests: tests.as_deref(),
             found: known.found.as_deref(),
@@ -429,12 +443,6 @@ impl Layers<'_> {
             change: self.known_change(),
         };
         layer_status(self.needs.tracked(), &facts)
-    }
-
-    /// Main's command for a layer, where main is known and names one that dod can start.
-    fn mains_command(&self, layer: Layer) -> Option<&Command> {
-        let mut rows = self.mains.iter().flatten();
-        rows.find(|row| row.layer == layer)?.command.as_ref().ok()
     }
 
     /// The workflow that runs the layer after the merge, where main's table names it too.
@@ -446,7 +454,7 @@ impl Layers<'_> {
     }
 
     fn may_end_to_end_wait(&self) -> bool {
-        let mut rows = self.rows.iter();
+        let mut rows = self.rows.own.iter();
         rows.any(|row| {
             let command = row.command.as_ref();
             row.layer == Layer::EndToEnd && command.is_ok_and(|c| self.may_wait(row.layer, c))
@@ -454,18 +462,16 @@ impl Layers<'_> {
     }
 
     fn may_wait(&self, layer: Layer, command: &Command) -> bool {
-        let mains = self.mains_command(layer).map(|command| &command.runs);
-        waits(layer, &command.runs, mains)
+        waits(layer, &command.runs, self.rows.mains_runs(layer))
     }
 
     /// Where the layer runs. Main's run says nothing of the tests that a change edits, so the gate
     /// runs their layer whatever the table says.
     fn runs_in<'c>(&self, layer: Layer, command: &'c Command) -> &'c Runs {
-        let is_noted = |language: &Language| match command.selection {
-            // bats notes no line of Rust.
-            Some(Selection::Nextest(_)) => true,
-            _ => *language == Language::Shell,
-        };
+        let mut commands = self.rows.commands(layer);
+        // bats notes no line of Rust.
+        let of_rust = commands.any(|c| matches!(c.selection, Some(Selection::Nextest(_))));
+        let is_noted = |language: &Language| of_rust || *language == Language::Shell;
         if layer == Layer::EndToEnd && self.edited.iter().any(is_noted) {
             &Runs::Gate
         } else {
@@ -551,10 +557,10 @@ impl Layers<'_> {
             if ["dev", "test"].contains(&own.as_str()) {
                 return None;
             }
-            let mains = self.mains_command(row.layer).and_then(profile);
-            let main = match &self.mains {
+            let mut mains = self.rows.mains_commands(row.layer).filter_map(profile);
+            let main = match &self.rows.mains {
                 None => "",
-                Some(_) if mains.as_ref() == Some(&own) => ", as on main",
+                Some(_) if mains.any(|main| main == own) => ", as on main",
                 Some(_) => ", unlike on main",
             };
             Some(Listed {
@@ -568,7 +574,13 @@ impl Layers<'_> {
                     .into(),
             })
         };
-        self.rows.iter().filter_map(of_row).collect()
+        let mut listed: Vec<Listed> = Vec::new();
+        for one in self.rows.own.iter().filter_map(of_row) {
+            if !listed.contains(&one) {
+                listed.push(one);
+            }
+        }
+        listed
     }
 
     /// The kinds of test that the project does not need. The report names contract tests once,
@@ -679,10 +691,14 @@ impl Layers<'_> {
             let mut answers = self.answers.borrow_mut();
             let Project { files, host, .. } = self.project;
             let name = layer_table::name(layer);
-            let newest = after_merge::newest(files, host, &mut answers, workflow, name);
-            (workflow, newest)
+            let mut known = self.newest.borrow_mut();
+            let newest = known.entry(name).or_insert_with(|| {
+                let newest = after_merge::newest(files, host, &mut answers, workflow, name);
+                Rc::new(newest)
+            });
+            (workflow, Rc::clone(newest))
         });
-        let newest = after.as_ref().map(|(_, newest)| newest);
+        let newest = after.as_ref().map(|(_, newest)| &**newest);
         let place = source(
             newest.is_some(),
             newest.map_or(dod_core::Newest::Unknown, Newest::facts),
@@ -699,7 +715,7 @@ impl Layers<'_> {
             ran,
             // Main's run says nothing of the tests that the change holds.
             found: (place == Source::Main).then(|| runners.found(selection)),
-            mains: self.of_main(layer, selection, runners),
+            mains: self.of_main(layer, command, runners),
             after,
             log,
         };
@@ -710,7 +726,7 @@ impl Layers<'_> {
                 .and_then(|ran| Some(ran.as_ref().ok()?.tests.clone())),
             found: known.found.as_ref().and_then(|found| found.clone().ok()),
             mains: known.mains.as_ref().ok().cloned(),
-            newest: known.after.as_ref().map(|(_, newest)| newest),
+            newest: known.after.as_ref().map(|(_, newest)| &**newest),
         };
         let status = self.status(layer, Some(command), Pin::Matches, gathered);
         let mut outcome = match (&known.ran, &known.after, status) {
@@ -741,7 +757,7 @@ impl Layers<'_> {
             outcome.listed.extend(slow(layer, ran));
             if layer == Layer::Unit && status == Status::Pass {
                 let starting = self.starting(selection, runners, ran.milliseconds);
-                self.alone.replace(starting);
+                self.alone.borrow_mut().extend(starting);
             }
             outcome.listed.extend(ran.noted.iter().cloned());
         }
@@ -749,10 +765,12 @@ impl Layers<'_> {
             outcome
                 .listed
                 .extend(contract::new_ones(&runners.libraries));
-        } else {
+        } else if self.rows.is_first(layer, command) {
             outcome.listed.extend(self.not_held(layer));
         }
-        outcome.listed.extend(self.here(layer, command, &after));
+        if self.rows.is_first(layer, command) {
+            outcome.listed.extend(self.here(layer, command, &after));
+        }
         outcome.listed.extend(self.redeclared(selection, runners));
         (outcome, took)
     }
@@ -798,7 +816,7 @@ impl Layers<'_> {
                 faults.unread(&saw, "mend what the log names");
             }
             (None, Some((workflow, newest))) => {
-                if let Newest::Unknown(gap) = newest {
+                if let Newest::Unknown(gap) = &**newest {
                     faults.alone(&newest.says(workflow), &gap.mend);
                 }
             }
@@ -834,17 +852,19 @@ impl Layers<'_> {
         }
     }
 
-    /// Main's row for the layer, where dod cannot start its command to learn which tests it finds.
-    fn not_held(&self, layer: Layer) -> Option<Listed> {
-        let row = self.mains.iter().flatten().find(|row| row.layer == layer)?;
-        let fix = row.command.as_ref().err()?;
-        Some(Listed {
-            saw: format!(
-                "the tests of main's command for this layer are not known: on main, {}",
-                fix.saw
-            ),
-            write: "see for yourself that its tests still run".into(),
-        })
+    /// Main's rows for the layer, where dod cannot start its command to learn which tests it finds.
+    fn not_held(&self, layer: Layer) -> Vec<Listed> {
+        let unknown = self.rows.of_main(layer).filter_map(|row| {
+            let fix = row.command.as_ref().err()?;
+            Some(Listed {
+                saw: format!(
+                    "the tests of main's command for this layer are not known: on main, {}",
+                    fix.saw
+                ),
+                write: "see for yourself that its tests still run".into(),
+            })
+        });
+        unknown.collect()
     }
 
     /// Why the gate ran a layer that the change's table has run after the merge.
@@ -852,7 +872,7 @@ impl Layers<'_> {
         &self,
         layer: Layer,
         command: &Command,
-        after: &Option<(&str, Newest)>,
+        after: &Option<(&str, Rc<Newest>)>,
     ) -> Option<Listed> {
         let Runs::AfterMerge(workflow) = &command.runs else {
             return None;
@@ -906,26 +926,25 @@ impl Layers<'_> {
         change.map_or(&[], Vec::as_slice)
     }
 
-    /// The tests that main's command for the layer finds on the change, or why nobody knows.
+    /// The tests that main's commands for the layer find on the change, or why nobody knows. The
+    /// layer's first command answers for them, and a command that the change has kept needs no
+    /// comparing.
     fn of_main(
         &self,
         layer: Layer,
-        own: &Selection,
+        own: &Command,
         runners: &Runners,
     ) -> Result<Vec<String>, String> {
-        if self.mains.is_none() {
+        if self.rows.mains.is_none() {
             return Err("main was not found".into());
         }
-        let command = self.mains_command(layer);
-        let Some(selection) = command.and_then(|command| command.selection.as_ref()) else {
-            return Ok(Vec::new());
-        };
-        if selection == own {
+        let gone = self.rows.gone(layer);
+        if gone.is_empty() || !self.rows.is_first(layer, own) {
             return Ok(Vec::new());
         }
         let change = self.change.get_or_init(|| {
             let mut change = Vec::new();
-            for row in &self.rows {
+            for row in &self.rows.own {
                 let Ok(command) = &row.command else { continue };
                 if let Some(selection) = &command.selection {
                     let tests = runners.list(selection)?;
@@ -940,7 +959,8 @@ impl Layers<'_> {
             Ok(change)
         });
         change.as_ref().map_err(String::clone)?;
-        runners.list(selection)
+        let lists = gone.into_iter().map(|selection| runners.list(selection));
+        Ok(lists.collect::<Result<Vec<_>, _>>()?.concat())
     }
 }
 

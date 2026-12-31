@@ -61,6 +61,27 @@ fn rpt_5_the_comment_of_a_real_run_is_the_approved_one() {
     }
 }
 
+// Issue "A layer runs the tests of one Cargo workspace only": the real run counts 443 tests, five of
+// them in the unit layer.
+#[test]
+fn rpt_5_the_tests_of_each_command_of_a_layer_are_counted() {
+    let mut report = read(PASSED);
+    let units = report
+        .checks
+        .iter()
+        .filter(|check| check.layer.as_deref() == Some("unit"));
+    let mut second: Vec<CheckEntry> = units.cloned().collect();
+    for check in &mut second {
+        check.command = Some("cargo nextest run --lib --manifest-path voice/Cargo.toml".into());
+    }
+    report.checks.extend(second);
+    let comment = written(&report);
+    assert!(
+        comment.contains("**Tests:** 448 passed on Linux and Mac"),
+        "{comment}"
+    );
+}
+
 /// Fails where the comment on these checks breaks its rule, whichever run they are of and whatever
 /// GitHub said of a missing system.
 fn tells_all(checks: Vec<Check>, case: &str) {

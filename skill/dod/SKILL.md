@@ -147,7 +147,7 @@ It is for Rust. dod names no such tool for Shell.
 ## What dod checks
 
 - **rule file**: `AGENTS.md` is the project's one rule file for coding agents, and it holds the standard's block word for word between its two markers.
-- **tests run**: The rule file names one command for each test layer that the project needs: static, unit, integration, property, end-to-end, model and fuzz, and smoke and contract once it has a program, a script or a package for a registry.
+- **tests run**: The rule file names at least one command for each test layer that the project needs: static, unit, integration, property, end-to-end, model and fuzz, and smoke and contract once it has a program, a script or a package for a registry.
 - **honest tests**: No test is focused or retried, and each skip or expected failure names its reason, an issue and an end date.
 - **fixes bring tests**: A change to code changes a test too.
 - **coverage**: Tests run the lines that a change adds or edits.

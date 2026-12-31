@@ -51,7 +51,7 @@ More: [which files count as a pin](design/checks.md#pins).
 
 ## 2. Name your test commands
 
-A project with code names one command for each test layer, in a table in `AGENTS.md`.
+A project with code names a command for each test layer, in a table in `AGENTS.md`.
 Every such project needs the first seven layers of the tables below. [Smoke and contract](#smoke-and-contract-tests) depend on what it ships.
 For Rust:
 
@@ -97,6 +97,22 @@ For Shell:
 - dod runs the unit layer once more with no program on the search path, and lists the tests that fail only then.
 - The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
 - A line of the product that only a test of another layer reaches, such as an end-to-end or a fuzz test, counts as untested. The lines of that test itself count once the gate ran it.
+
+### Several workspaces
+
+cargo-nextest runs the tests of one Cargo workspace at a time. A project with a second one, such as in `voice/`, gives a layer one more row:
+
+```markdown
+| unit | `cargo nextest run --lib --bins` | gate |
+| unit | `cargo nextest run --lib --bins --manifest-path voice/Cargo.toml` | gate |
+```
+
+- Each command has to run at least one test, and every test has to pass. A layer in which the second workspace has no test needs no second row.
+- A changed line counts as tested when a test of any of these commands ran it. The report names the command beside its layer.
+- A layer may mix runners this way too, such as cargo-nextest and bats.
+- The rows of one layer say the same under Runs. The static layer and `cargo semver-checks` keep one row.
+
+More: [how dod judges several commands](design/checks.md#tests-run).
 
 ### Several systems
 

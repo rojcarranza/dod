@@ -472,26 +472,28 @@ impl Comment<'_> {
         said.join(", ")
     }
 
-    /// The tests that passed and failed in the layers that run tests. Of a layer whose systems
+    /// The tests that passed and failed in the layers that run tests. Of a command whose systems
     /// differ, the most of any one counts.
     fn counts(&self) -> (usize, usize) {
-        let mut layers: Vec<(&str, usize, usize)> = Vec::new();
+        type Of<'c> = (&'c str, Option<&'c str>);
+        let mut layers: Vec<(Of, usize, usize)> = Vec::new();
         for check in self.checks(tests_run::RULE) {
             let layer = check.layer.as_deref().unwrap_or_default();
             // The one counts rules, the other settings of a model, and the third no test at all.
             if ["static", "model"].contains(&layer) || check.tool == "cargo-semver-checks" {
                 continue;
             }
+            let of = (layer, check.command.as_deref());
             let (passed, failed) = (
                 check.passed.unwrap_or_default(),
                 check.failed.unwrap_or_default(),
             );
-            match layers.iter_mut().find(|(known, ..)| *known == layer) {
+            match layers.iter_mut().find(|(known, ..)| *known == of) {
                 Some((_, most, worst)) => {
                     *most = passed.max(*most);
                     *worst = failed.max(*worst);
                 }
-                None => layers.push((layer, passed, failed)),
+                None => layers.push((of, passed, failed)),
             }
         }
         // Each system may have failed another one.

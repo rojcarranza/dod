@@ -281,6 +281,8 @@ Systems: linux, macos
 ```
 
 A test layer's command starts with a runner dod knows: `cargo nextest`, `cargo semver-checks`, `bats`, `tlc`, `dod prop`, `swift test`, `xcodebuild`, `swift package diagnose-api-breaking-changes`, `mvn`, `gradle`, `pytest` or `go test`.
+A layer has a row for each command it names, since cargo-nextest runs the tests of one Cargo workspace at a time.
+dod judges each command as it would the layer's only one, and the layer passes when all of them do.
 A wrapper script such as `mvnw` is no runner, because it downloads one.
 Those report how many tests ran or what they compared, so dod never takes a command's exit code as proof that a test ran.
 A Swift project may name one command that goes before `xcodebuild`, to pick its simulator.
