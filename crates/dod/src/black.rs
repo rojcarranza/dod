@@ -45,10 +45,8 @@ pub fn diffs(python: &Python, batch: &Batch) -> Result<Vec<Output>, String> {
                 // It leaves out what this matches, even a file that is named to it.
                 .args(["--force-exclude", ""])
                 .arg("--config")
-                .arg(&settings);
-            if is_long {
-                command.env("TMPDIR", "/tmp");
-            }
+                .arg(&settings)
+                .envs(is_long.then_some(("TMPDIR", "/tmp")));
         })?);
     }
     Ok(outs)
