@@ -167,17 +167,21 @@ def pytest_pycollect_makeitem(collector: Any, name: str, obj: Any) -> Any:
 def pytest_make_collect_report(collector: Any) -> Any:
     """Keep each file of tests that was read, to hold what it says against what was found."""
     outcome = yield
-    if isinstance(collector, pytest.Module) and outcome.get_result().passed:
+    # A file of doctests is a module too, which pytest does not search for test functions.
+    is_doctest = type(collector).__module__ == "_pytest.doctest"
+    is_module = isinstance(collector, pytest.Module) and not is_doctest
+    if is_module and outcome.get_result().passed:
         modules.append(collector)
 
 
-def written(body: list[Any], path: str, holder: Any) -> Any:
+def written(body: list[Any], path: str, holder: Any, decorated: bool = False) -> Any:
     """Give each test that the source of a file or a class writes out, with the class or the module
-    that holds it now."""
+    that holds it now and whether a decorator stands on it or on its class."""
     for node in body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if node.name.startswith("test"):
-                yield f"{path}::{node.name}", node, holder
+                is_decorated = decorated or bool(node.decorator_list)
+                yield f"{path}::{node.name}", node, holder, is_decorated
         elif isinstance(node, ast.ClassDef):
             cls = getattr(holder, node.name, None)
             is_case = inspect.isclass(cls) and issubclass(cls, unittest.TestCase)
@@ -190,7 +194,8 @@ def written(body: list[Any], path: str, holder: Any) -> Any:
                 not getattr(cls, "__test__", True) or has_constructor(cls)
             ):
                 continue
-            yield from written(node.body, f"{path}::{node.name}", cls)
+            within = decorated or bool(node.decorator_list)
+            yield from written(node.body, f"{path}::{node.name}", cls, within)
 
 
 def uncollected() -> None:
@@ -209,16 +214,21 @@ def uncollected() -> None:
     for module in modules:
         tree = ast.parse(module.path.read_bytes())
         file = os.path.realpath(module.path)
-        for test, node, holder in written(tree.body, module.nodeid, module.obj):
+        found = written(tree.body, module.nodeid, module.obj)
+        for test, node, holder, decorated in found:
             first = min([node.lineno, *(one.lineno for one in node.decorator_list)])
             # A test of a class that others build on runs as a test of each of them.
-            if test in names or (file, first) in places or node.name in fixtures:
+            if (file, first) in places:
+                continue
+            # A decorator may put other code in a test's place, so the name has to do there.
+            # Without one, the code under the name has to be the code that is written.
+            if decorated and (test in names or node.name in fixtures):
                 continue
             if not getattr(getattr(holder, node.name, None), "__test__", True):
                 continue
             # `ddt` and `parameterized` put a test for each case, numbered, in the place of one.
             numbered = re.compile(re.escape(test) + r"_\d")
-            if node.decorator_list and any(map(numbered.match, names)):
+            if decorated and any(map(numbered.match, names)):
                 continue
             noted["passed_over"].append([test, "pytest did not collect this test"])
 

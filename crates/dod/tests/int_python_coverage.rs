@@ -540,23 +540,35 @@ fn r3_no_file_of_the_product_passes_for_one_that_only_mypy_or_a_test_reads() {
     let run = checked(&[("typed.py", &typed), ("tests/unit/test_typed.py", test)]);
     run.ended(1);
     assert!(run.out.contains("coverage: fail"), "{}", run.out);
-    // DOD-108, its review: another import takes the name too, which the tools allow where settings of
-    // main's has it say nothing of this. The module it binds is true, so the block runs when the
-    // function does, and no test calls the function.
+    // DOD-108, its review: another import takes a new name of `TYPE_CHECKING`, or the name
+    // `typing`, which the tools allow where settings of main's have them say nothing of it. What it
+    // binds is true or has no such part, and no test calls the function.
     let quiet = format!(
-        "{SETTINGS}\n[tool.mypy]\ndisable_error_code = [\"assignment\"]\n\n[tool.ruff.lint]\nignore = [\"F811\", \"I001\"]\n"
+        "{SETTINGS}\n[tool.mypy]\ndisable_error_code = [\"assignment\", \"attr-defined\", \"no-redef\"]\n\n\
+         [tool.ruff.lint]\nignore = [\"F811\", \"I001\"]\n"
     );
     let tested: String = (0..60).map(|n| format!("N{n} = {n}\n")).collect();
-    let imported = format!(
-        "from typing import TYPE_CHECKING\nimport os as TYPE_CHECKING\n\n{tested}\n\ndef unrun(n: int) -> int:\n    if TYPE_CHECKING:\n    {}    return n\n",
-        steps.replace("\n    ", "\n        ")
-    );
     let test =
         "from taken import unrun\n\n\ndef test_is_there() -> None:\n    assert callable(unrun)\n";
-    let change = [("taken.py", &*imported), ("tests/unit/test_taken.py", test)];
-    let run = gate(&layers_beside(&[("pyproject.toml", &quiet)], &change));
-    run.ended(1);
-    assert!(run.out.contains("coverage: fail"), "{}", run.out);
+    for (imports, condition) in [
+        (
+            "from typing import TYPE_CHECKING as TC\nimport os as TC\n",
+            "TC",
+        ),
+        (
+            "import typing\nimport os as typing\n",
+            "typing.TYPE_CHECKING",
+        ),
+    ] {
+        let imported = format!(
+            "{imports}\n{tested}\n\ndef unrun(n: int) -> int:\n    if {condition}:\n    {}    return n\n",
+            steps.replace("\n    ", "\n        ")
+        );
+        let change = [("taken.py", &*imported), ("tests/unit/test_taken.py", test)];
+        let run = gate(&layers_beside(&[("pyproject.toml", &quiet)], &change));
+        run.ended(1);
+        assert!(run.out.contains("coverage: fail"), "{imports}: {}", run.out);
+    }
     let run = checked(&[("ends.py", &unrun.replace('\n', "\r"))]);
     run.ended(1);
     assert!(run.out.contains("ends.py cannot be read"), "{}", run.out);

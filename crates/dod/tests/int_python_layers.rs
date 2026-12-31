@@ -831,6 +831,42 @@ class Longer(unittest.TestCase):
         self.assertEqual(count(\"a b\"), 3)
 
 
+def ok(*_: object) -> None:
+    pass
+
+
+class TestTwo:
+    def test_set(self) -> None:
+        assert count(\"a b\") == 3
+
+    def test_assigned(self) -> None:
+        assert count(\"a b\") == 3
+
+
+def test_updated() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_hidden() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_tupled() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_swapped() -> None:
+    assert count(\"a b\") == 3
+
+
+setattr(TestTwo, \"test_set\", ok)
+TestTwo.test_assigned = ok
+globals().update(test_updated=ok)
+test_hidden = None
+test_tupled, kept = None, 1
+test_passes.__globals__[\"test_swapped\"] = None
+
+
 def take() -> None:
     del globals()[\"test_replaced\"]
 
@@ -840,7 +876,12 @@ del TestGone, Longer
 del TestOne.test_cut
 globals().pop(\"test_popped\")
 ";
-    let sample = layers_beside(&[], &[(IN_MORE, test)]);
+    // Main's settings have the tools say nothing of a test that is given to something else.
+    let quiet = format!(
+        "{SETTINGS}\n[tool.mypy]\ndisable_error_code = [\"assignment\", \"method-assign\"]\n\n\
+         [tool.ruff.lint]\nignore = [\"B010\", \"F811\"]\n"
+    );
+    let sample = layers_beside(&[("pyproject.toml", &quiet)], &[(IN_MORE, test)]);
     let (run, report) = with_json(&sample, &["check"]);
     run.refuses(1, &["tests run"]);
     let said = saw(&report, "unit");
@@ -852,6 +893,12 @@ globals().pop(\"test_popped\")
         "TestGone::test_of_a_class",
         "TestOne::test_cut",
         "Longer::test_of_a_case",
+        "TestTwo::test_set",
+        "TestTwo::test_assigned",
+        "test_updated",
+        "test_hidden",
+        "test_tupled",
+        "test_swapped",
     ] {
         let named = format!("{IN_MORE}::{name}: pytest did not collect this test");
         assert!(said.contains(&named), "{name}: {said}");
@@ -931,8 +978,20 @@ def test_words() -> str:
 def test_counts_the_words(test_words: str) -> None:
     assert count(test_words) == 2
 ";
-    let sample = layers_beside(&[], &[(IN_MORE, test)]);
-    run(&sample.root, &["check"], &[]).ended(0);
+    // pytest also opens each `test*.txt` for doctests, and with `--doctest-modules` each file of
+    // Python, where a function with such a name is no test of its own.
+    let settings = SETTINGS.replace("[\".\"]\n", "[\".\"]\naddopts = \"--doctest-modules\"\n");
+    let helper = "def test_connection() -> str:\n    return \"up\"\n";
+    let main = [("pyproject.toml", &*settings)];
+    let change = [
+        (IN_MORE, test),
+        ("tests/unit/help.py", helper),
+        ("tests/unit/test_input.txt", "a b\n"),
+    ];
+    for main in [&[][..], &main] {
+        let sample = layers_beside(main, &change);
+        run(&sample.root, &["check"], &[]).ended(0);
+    }
 }
 
 // DOD-108: a test that records a property under dod's name does not say how many inputs it ran.

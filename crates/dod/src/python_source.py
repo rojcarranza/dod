@@ -151,8 +151,6 @@ class Reader(ast.NodeVisitor):
         self.unchecked: list[Place] = []
         self.functions: list[dict[str, Any]] = []
         self.imported: dict[str, str] = {}
-        self.defined: set[str] = set()
-        self.unbound: list[tuple[str, int, str]] = []
         self.path: list[str] = []
         self.on = WHOLE
         self.around: list[dict[str, Any]] = []
@@ -208,8 +206,6 @@ class Reader(ast.NodeVisitor):
             "starts": [],
         }
         self.functions.append(function)
-        if function["is_test"]:
-            self.defined.add(node.name)
         self.around.append(function)
         self.within(node, f"def {node.name}", may_be_test=False)
         self.around.pop()
@@ -293,7 +289,6 @@ class Reader(ast.NodeVisitor):
     def visit_Assign(self, node: ast.Assign) -> None:
         """Find what keeps pytest from taking a function or a class for a test."""
         self.renamed(node.targets, node.value)
-        self.unbind(node, node.targets)
         for one in node.targets:
             name = (
                 one.attr if isinstance(one, ast.Attribute) else getattr(one, "id", "")
@@ -315,11 +310,6 @@ class Reader(ast.NodeVisitor):
             self.renamed([node.target], node.value)
         self.generic_visit(node)
 
-    def visit_Delete(self, node: ast.Delete) -> None:
-        """Find a test that is taken away after it was written."""
-        self.unbind(node, node.targets)
-        self.generic_visit(node)
-
     def renamed(self, targets: Sequence[ast.expr], value: ast.expr) -> None:
         """Know a new name that is given to a part of pytest or unittest."""
         name = self.dotted(value)
@@ -328,28 +318,6 @@ class Reader(ast.NodeVisitor):
         for one in targets:
             if isinstance(one, ast.Name):
                 self.imported[one.id] = name
-
-    def unbind(self, node: ast.stmt, targets: Sequence[ast.expr]) -> None:
-        """Note a name that loses what it stood for, outside each function."""
-        if self.around:
-            return
-        flat = [
-            inner
-            for one in targets
-            for inner in (one.elts if isinstance(one, (ast.Tuple, ast.List)) else [one])
-        ]
-        for one in flat:
-            name = one.id if isinstance(one, ast.Name) else global_name(one)
-            if name:
-                self.unbound.append((name, node.lineno, self.source(node)))
-
-    def taken_away(self) -> list[Place]:
-        """Give each test whose name is deleted or given to something else."""
-        return [
-            place(what, at, name, "a condition")
-            for name, at, what in self.unbound
-            if name in self.defined
-        ]
 
     def visit_Name(self, node: ast.Name) -> None:
         """Look at a name that stands alone."""
@@ -443,19 +411,6 @@ class Reader(ast.NodeVisitor):
     def source(self, node: ast.AST) -> str:
         """Give a part of the text as it is written."""
         return ast.get_source_segment(self.text, node) or ""
-
-
-def global_name(target: ast.expr) -> str:
-    """Give the name that `globals()["name"]` or `one.__globals__["name"]` stands for."""
-    if not isinstance(target, ast.Subscript):
-        return ""
-    held = target.value
-    if isinstance(held, ast.Call):
-        is_globals = isinstance(held.func, ast.Name) and held.func.id == "globals"
-    else:
-        is_globals = isinstance(held, ast.Attribute) and held.attr == "__globals__"
-    name = node_value(target.slice)
-    return name if is_globals and isinstance(name, str) else ""
 
 
 def canonical(name: str) -> str:
@@ -558,24 +513,20 @@ def type_only(tree: ast.Module) -> Any:
     names, modules, bound = set(), set(), set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
-            typed = isinstance(node, ast.ImportFrom) and node.module == "typing"
-            # Any other import that takes the name binds it to something else.
-            bound |= {
-                "TYPE_CHECKING"
-                for one in node.names
-                if (one.asname or one.name) == "TYPE_CHECKING"
-                and not (typed and one.name == "TYPE_CHECKING")
-            }
-        if isinstance(node, ast.ImportFrom) and node.module == "typing":
-            names |= {
-                one.asname or one.name
-                for one in node.names
-                if one.name == "TYPE_CHECKING"
-            }
-        elif isinstance(node, ast.Import):
-            modules |= {
-                one.asname or one.name for one in node.names if one.name == "typing"
-            }
+            of = ""
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                of = node.module or ""
+            for one in node.names:
+                name = one.asname or one.name.split(".")[0]
+                if of == "typing" and one.name == "TYPE_CHECKING":
+                    names.add(name)
+                elif isinstance(node, ast.Import) and (
+                    one.name == "typing" or (name == "typing" and not one.asname)
+                ):
+                    modules.add(name)
+                else:
+                    # Any other import binds its name to something else.
+                    bound.add(name)
         elif isinstance(node, (ast.Name, ast.Attribute)) and not isinstance(
             node.ctx, ast.Load
         ):
@@ -584,8 +535,6 @@ def type_only(tree: ast.Module) -> Any:
             bound.add(node.arg)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             bound.add(node.name)
-        elif isinstance(node, ast.ImportFrom):
-            bound |= {one.asname or one.name for one in node.names}
     names -= bound
 
     def is_it(test: ast.AST) -> bool:
@@ -622,14 +571,20 @@ def only_binds(node: ast.AST) -> bool:
         return True
     if isinstance(node, (ast.Import, ast.ImportFrom, ast.Pass)):
         return True
+    # Such as `sys.version_info >= (3, 11)`, where no type check would find anything.
+    if isinstance(node, ast.Compare):
+        return not any(isinstance(one, ast.Call) for one in ast.walk(node))
     if isinstance(node, ast.Assign):
         return isinstance(node.value, (ast.Constant, ast.Name, ast.Attribute))
     return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
 
 
 def hidden_by(node: ast.AST, after: dict[int, list[ast.stmt]]) -> list[Any]:
-    """Give what of a statement or expression runs and is passed over by mypy."""
-    if isinstance(node, (ast.If, ast.IfExp, ast.While, ast.Assert)):
+    """Give what of a statement or expression runs and is passed over by mypy, which leaves
+    code out for these names in `if`, a guard of `case`, `and`, `or` and an `assert` alone. It
+    reads on past them in `while`, in `x if y else z` and past an `assert` within a function.
+    """
+    if isinstance(node, (ast.If, ast.Assert)):
         taken = mypy_takes(node.test)
     elif isinstance(node, ast.match_case) and node.guard is not None:
         taken = mypy_takes(node.guard)
@@ -646,21 +601,15 @@ def hidden_by(node: ast.AST, after: dict[int, list[ast.stmt]]) -> list[Any]:
         return [] if taken else after.get(id(node), [])
     if isinstance(node, ast.match_case):
         return [] if taken else node.body
-    if isinstance(node, ast.While):
-        return node.orelse if taken else node.body
-    hidden = node.orelse if taken else node.body
-    return hidden if isinstance(hidden, list) else [hidden]
+    return node.orelse if taken else node.body
 
 
 def unseen(tree: ast.Module) -> list[Place]:
     """Give each part that runs and that mypy never reads."""
     after: dict[int, list[ast.stmt]] = {}
-    for node in ast.walk(tree):
-        for _, value in ast.iter_fields(node):
-            if isinstance(value, list):
-                for at, one in enumerate(value):
-                    if isinstance(one, ast.Assert):
-                        after[id(one)] = value[at + 1 :]
+    for at, one in enumerate(tree.body):
+        if isinstance(one, ast.Assert):
+            after[id(one)] = tree.body[at + 1 :]
     found: list[Place] = []
     for node in ast.walk(tree):
         hidden = hidden_by(node, after)
@@ -726,7 +675,7 @@ def answer(source: bytes) -> dict[str, Any]:
         one["mentions"] = sorted(one["mentions"])
     marked = silenced(text, comments) + reader.unchecked + unseen(tree)
     return {
-        "skips": reader.skips + reader.taken_away(),
+        "skips": reader.skips,
         "retries": reader.retries,
         "silenced": sorted(marked, key=lambda one: int(one["at"])),
         "functions": reader.functions,
