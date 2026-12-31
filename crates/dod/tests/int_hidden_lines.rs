@@ -19,7 +19,7 @@ use links::link;
 use refused::Refused;
 use scripts::scripts_beside;
 use shell_tools::BATS_LAYERS;
-use tested::{DOUBLE, manifest, tested};
+use tested::{DOUBLE, manifest, tested, tested_beside};
 
 /// The lines that the fix for Coverage names.
 fn untested(run: &Run) -> &str {
@@ -529,6 +529,58 @@ fn r3_a_change_that_names_a_second_system_has_its_lines_judged_all_the_same() {
         assert_eq!(untested(&run), "lib/never.bash 2");
         run.refuses(1, &["coverage"]);
     }
+}
+
+// Row 39 of docs/wrong-passes.md: main has the text, and the change only takes it in, by a `path`, by a
+// link or under a name of its own. No build here is one for Windows.
+#[test]
+fn r3_code_that_a_change_first_takes_in_counts_whole() {
+    let never = "pub fn never(n: u32) -> u32 {\n    n\n}\n";
+    let main = [
+        ("src/old.txt", never),
+        ("text/linked.txt", never),
+        ("text/moved.txt", never),
+    ];
+    let modules = "\
+#[cfg(windows)]
+#[path = \"old.txt\"]
+pub mod old;
+
+#[cfg(windows)]
+pub mod linked;
+
+#[cfg(windows)]
+pub mod moved;
+";
+    let library = format!("{modules}\n{DOUBLE}");
+    let sample = tested_beside(&main, &[("src/lib.rs", &library)]);
+    link(&sample, &[("src/linked.rs", "../text/linked.txt")]);
+    sample.git(&["mv", "text/moved.txt", "src/moved.rs"]);
+    sample.commit(&[]);
+    let run = gate(&sample);
+    assert_eq!(
+        untested(&run),
+        "src/moved.rs 2; src/old.txt 2; text/linked.txt 2"
+    );
+    run.refuses(1, &["coverage"]);
+}
+
+// The same for Shell, which a script first reads or which gets the ending of a script.
+#[test]
+fn r3_shell_that_a_change_first_has_a_script_run_counts_whole() {
+    let never = "# shellcheck shell=bash\nnever() {\n\techo never\n}\n";
+    let main = [("AGENTS.md", BATS_LAYERS), ("lib/old.txt", never)];
+    let script = "#!/usr/bin/env bash\nsource lib/old.txt\necho read\n";
+    let test = "\
+@test \"reads\" {
+	run bash more.sh
+	[ \"$output\" = read ]
+}
+";
+    let change = [("more.sh", script), ("tests/unit/more.bats", test)];
+    let run = gate(&scripts_beside(&main, &change));
+    assert_eq!(untested(&run), "lib/old.txt 3");
+    run.refuses(1, &["coverage"]);
 }
 
 // Row 45 of docs/wrong-passes.md. The last test runs the script, which reads one file and starts the

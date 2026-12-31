@@ -113,6 +113,7 @@ A Check is run from the root of the repository.
 | [x] | 82 | No test of dod asks GitHub | 13, 77 | none | `e2e host`, `e2e lint`, `e2e layers`, `e2e pins`, `e2e files`, `cargo nextest run -p dod --test int_line_endings` | normal | cargo-nextest puts a curl before every other one on the search path of each test, and it fails a test that asks GitHub, however that one starts dod. A sample shows that. A run on the Mac of the owner takes 10 of the 60 requests that GitHub allows in an hour, and no longer 54 |
 | [x] | 83 | dod sees a directive that keeps shellcheck from a script of the project | 5, 23, 56 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Row 38 of the [record of wrong passes](wrong-passes.md) names its sample. A `# shellcheck source=` such as `source=/dev/null` is a silenced check above a command that reads a script of the project, however the two are written. One that leads shellcheck to that script is none, and neither is one above a script that the project does not have or that only a run names |
 | [ ] | 84 | A project can move its code to another layout | 4, 5, 11, 12, 23 | R2, R3, R4 | `cargo nextest run -p dod --test int_another_layout`, `e2e lint`, `e2e shell`, `e2e coverage`, `e2e shell_coverage`, `proofs` | independent | In Rust and in Shell, a change that sets the formatter anew and lays the code out with it passes, also where no test runs the old code and where a file moved too. One with a line of its own in such a file refuses and names that file, a new file has to pass under main's settings as well, and a setting that is loosened for new code refuses. A change that only names the settings which main's code follows passes. `minify` of shfmt is listed as looser. The two samples that refused a change of layout alone each get a line of the change's own and still refuse: `r2_code_that_only_the_changes_own_rustfmt_settings_pass_refuses`, and `r2_a_script_that_moved_is_still_judged_by_mains_settings` for a script that moves away from its settings. `docs/usage.md` says how a project moves its layout |
+| [x] | 85 | The rules on Rust judge a file that a build takes in under any name | 6, 10, 11, 73, 78 | none | `cargo nextest run -p dod --test int_rust_by_use --test int_unread_faults --test int_hidden_lines` | normal | Rows 39 and 49 to 52 of the [record of wrong passes](wrong-passes.md) name their samples. dod decides once for each side which files are Rust, and Honest tests, Exceptions, Fixes bring tests, Coverage and Files use that. A name that dod knows in part counts only when the file reads as Rust. A file that is code only in the change counts whole for Coverage, in Rust and in Shell |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -197,6 +198,11 @@ flowchart TB
   p6 --> p78
   p10 --> p78
   p12 --> p78
+  p78 --> p85[85 Rust under any name]
+  p73 --> p85
+  p6 --> p85
+  p10 --> p85
+  p11 --> p85
   p23 --> p53[53 Unread faults]
   p4 --> p53
   p6 --> p53
@@ -272,10 +278,10 @@ flowchart TB
 | SET-5 | 7, 57 |
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
-| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78, 84 |
-| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78, 84 |
-| CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78 |
-| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83 |
+| CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78, 84, 85 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78, 84, 85 |
+| CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78, 85 |
+| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83, 85 |
 | CHG-6 | 14, 57, 61 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |

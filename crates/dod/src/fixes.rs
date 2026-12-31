@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use dod_core::{Status, fixes_status};
+use dod_core::{Language, Status, fixes_status, is_rust};
 
 use crate::check::Outcome;
 use crate::contents::{Content, Contents, File, Main, Reader};
@@ -92,11 +92,12 @@ fn touched(
         if old.as_ref() == Some(&content) {
             continue;
         }
-        let is_changed = code(&file.name, &content) != code(&file.name, &old.unwrap_or_default());
+        let read = sources.change.get(&file.name);
+        let is_rust = is_rust(&file.name) || read.is_some_and(|r| r.language == Language::Rust);
+        let is_changed = code(is_rust, &content) != code(is_rust, &old.unwrap_or_default());
         touched.push(Touched {
             name: file.name.clone(),
-            is_code: languages::is_code(&file.name, &content)
-                || sources.change.contains_key(&file.name),
+            is_code: languages::is_code(&file.name, &content) || read.is_some(),
             is_test: is_changed && is_test(&file.name, &content),
         });
     }
@@ -112,8 +113,7 @@ fn touched(
 }
 
 /// The lines of a file that hold more than a comment, so that a comment alone is no changed test.
-fn code(name: &str, content: &[u8]) -> Vec<String> {
-    let is_rust = name.ends_with(".rs");
+fn code(is_rust: bool, content: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(content);
     let lines = text.lines().map(str::trim).filter(|line| {
         let is_comment = line.starts_with("//") || line.starts_with('#') && !is_rust;

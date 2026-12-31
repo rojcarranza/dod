@@ -1,6 +1,6 @@
 //! The files rule: how long a code file may grow, and that nothing built is kept in Git.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use dod_core::{
     FileState, Held, LISTED_LINES, Language, MOST_LINES, Status, file_state, files_status,
@@ -9,12 +9,11 @@ use dod_core::{
 use crate::check::Outcome;
 use crate::contents::{Content, Contents, File, Main, Reader};
 use crate::files::Project;
-use crate::included::Included;
 use crate::issues::Issue;
 use crate::links::Links;
 use crate::report::{Check, Fix, Listed, timed};
-use crate::sides::Sides;
-use crate::{binaries, languages, rust_lines};
+use crate::sides::{Sides, Tree};
+use crate::{binaries, languages};
 
 /// What the report calls the rule, and what judges it.
 pub const RULE: (&str, &str) = ("files", "dod");
@@ -51,51 +50,27 @@ struct Read {
 
 /// The files of the change or of main.
 struct Side<'a> {
-    files: &'a [File],
     links: Links<'a>,
-    /// Read once a long file asks.
-    included: Option<Included<'a>>,
-    /// The files that a script has a shell run.
-    as_shell: Option<&'a HashSet<String>>,
+    /// `None` when no file is tracked that a tool for code or a build reads.
+    tree: Option<&'a Tree>,
 }
 
 impl<'a> Side<'a> {
-    fn of(files: &'a [File], as_shell: Option<&'a HashSet<String>>) -> Self {
+    fn of(files: &'a [File], tree: Option<&'a Tree>) -> Self {
         Self {
-            files,
             links: Links::of(files),
-            included: None,
-            as_shell,
+            tree,
         }
     }
 
-    /// The language that a file of this name is code of for whatever takes it in.
-    fn taken_by(&mut self, name: &str, content: &[u8], reader: &mut Reader) -> Option<Language> {
-        if self.is_rust(name, content, reader) {
+    /// The language that a file of this name is code of for whatever takes it in. A file behind a
+    /// link counts under the link's name alone.
+    fn taken_by(&self, name: &str) -> Option<Language> {
+        let tree = self.tree?;
+        if tree.as_rust.get(name).is_some_and(|how| how.is_by_own_name) {
             return Some(Language::Rust);
         }
-        self.as_shell?.contains(name).then_some(Language::Shell)
-    }
-
-    /// Whether the compiler reads a file of this name as Rust. dod knows it by its name alone,
-    /// which a document may share, so what it holds has to be Rust too.
-    fn is_rust(&mut self, name: &str, content: &[u8], reader: &mut Reader) -> bool {
-        let (files, links) = (self.files, &self.links);
-        let included = self.included.get_or_insert_with(|| {
-            let by_name = by_name(files);
-            let names = files.iter().map(|file| dod_core::File {
-                path: file.name.clone(),
-                program: None,
-            });
-            Included::under_own_names(&names.collect::<Vec<_>>(), |name| {
-                let text = by_name.get(name).map(|file| source(links, file, reader));
-                text.unwrap_or_default()
-            })
-        });
-        let Some(how) = included.how(name) else {
-            return false;
-        };
-        std::str::from_utf8(content).is_ok_and(|text| rust_lines::is_rust(text, !how.is_certain))
+        tree.as_shell.contains(name).then_some(Language::Shell)
     }
 }
 
@@ -106,18 +81,16 @@ fn judge(project: &Project, contents: &Contents, sides: Option<&Sides>) -> Resul
     };
     let mut reader = Reader::open(project)?;
     let mut known = HashMap::new();
-    let as_shell = sides.map(|sides| &sides.change.tree.as_shell);
-    let mut changes = Side::of(&contents.change, as_shell);
+    let changes = Side::of(&contents.change, sides.map(|sides| &sides.change.tree));
     let of_main = sides.and_then(|sides| sides.main.as_ref().ok());
-    let as_shell = of_main.map(|main| &main.side.tree.as_shell);
-    let mut mains = Side::of(&main.files, as_shell);
+    let mains = Side::of(&main.files, of_main.map(|main| &main.side.tree));
     let on_main = by_name(&main.files);
     let mut files = Vec::new();
     for file in &contents.change {
-        let change = shown(&mut reader, &mut known, &mut changes, file)?;
+        let change = shown(&mut reader, &mut known, &changes, file)?;
         let old = on_main.get(old_name(main, &file.name));
         let old = old
-            .map(|old| shown(&mut reader, &mut known, &mut mains, old))
+            .map(|old| shown(&mut reader, &mut known, &mains, old))
             .transpose()?;
         files.push((file.name.as_str(), change, old));
     }
@@ -154,16 +127,6 @@ fn by_name(files: &[File]) -> HashMap<&str, &File> {
         .collect()
 }
 
-/// The text that the compiler finds under a file's name. One that cannot be read takes in nothing.
-fn source(links: &Links, file: &File, reader: &mut Reader) -> String {
-    let end = match file.is_link {
-        true => links.end(file, reader).ok().flatten(),
-        false => Some(file),
-    };
-    let text = end.and_then(|end| reader.read(end).ok());
-    String::from_utf8_lossy(&text.unwrap_or_default()).into_owned()
-}
-
 /// What the file is called on main.
 fn old_name<'a>(main: &'a Main, name: &'a str) -> &'a str {
     main.moved.get(name).map_or(name, String::as_str)
@@ -175,7 +138,7 @@ fn old_name<'a>(main: &'a Main, name: &'a str) -> &'a str {
 fn shown(
     reader: &mut Reader,
     known: &mut HashMap<File, Read>,
-    side: &mut Side,
+    side: &Side,
     file: &File,
 ) -> Result<Read, String> {
     let own = read(reader, known, file)?;
@@ -193,14 +156,13 @@ fn shown(
     if is_judged || there.lines < LISTED_LINES {
         return Ok(own);
     }
-    let content = reader.read(end)?;
-    if file.is_link && side.taken_by(&end.name, &content, reader).is_some() {
+    if file.is_link && side.taken_by(&end.name).is_some() {
         return Ok(own);
     }
-    let is_named = file.is_link && languages::is_code(&file.name, &content);
+    let is_named = file.is_link && languages::is_code(&file.name, &reader.read(end)?);
     let taken_by = match is_named {
         true => None,
-        false => side.taken_by(&file.name, &content, reader),
+        false => side.taken_by(&file.name),
     };
     if !is_named && taken_by.is_none() {
         return Ok(own);

@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use dod_core::File;
+use dod_core::{File, Language};
 
+use crate::as_rust::{self, How};
 use crate::build_settings;
 use crate::cargo_config;
 use crate::contract;
@@ -27,6 +28,8 @@ pub struct Tree {
     pub tracked: Vec<String>,
     /// Those that a script has a shell run although they do not say that they are Shell.
     pub as_shell: HashSet<String>,
+    /// Those that a build takes in as Rust, whatever they are called.
+    pub as_rust: BTreeMap<String, How>,
 }
 
 impl Tree {
@@ -35,6 +38,7 @@ impl Tree {
             root,
             tracked,
             as_shell: HashSet::new(),
+            as_rust: BTreeMap::new(),
         }
     }
 
@@ -49,6 +53,19 @@ impl Tree {
             if self.as_shell.contains(&file.path) {
                 file.program = Some("bash".into());
             }
+        }
+        files
+    }
+
+    /// The files that hold code in a language, whatever they are called. The tools for Rust read the
+    /// others from the ones that take them in, since a part of a function is no source to give them.
+    pub fn code_in(&self, language: Language) -> Vec<String> {
+        let mut files = languages::only(language, &self.files());
+        if language == Language::Rust {
+            let named: HashSet<String> = files.iter().cloned().collect();
+            let taken = self.as_rust.iter().filter(|(_, how)| how.is_rust);
+            let taken = taken.map(|(name, _)| name);
+            files.extend(taken.filter(|name| !named.contains(*name)).cloned());
         }
         files
     }
@@ -231,6 +248,7 @@ impl Sides {
 impl Side {
     fn read(mut tree: Tree) -> Result<Self, String> {
         keep_inside(&mut tree)?;
+        tree.as_rust = as_rust::find(&tree);
         let mut sealed = cargo_config::seal(&tree)?;
         let mut unfollowed = std::mem::take(&mut sealed.tests);
         let mut retries = std::mem::take(&mut sealed.retries);
