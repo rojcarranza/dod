@@ -44,7 +44,9 @@ class Outside:
         at = path.find(os.sep)
         while at >= 0:
             name = self.modules.get(path[at:])
-            if name is not None and self.is_place(path[:at]):
+            if name is not None and (
+                self.is_place(path[:at]) or self.is_imported(path, at)
+            ):
                 return name
             at = path.find(os.sep, at + 1)
         return None
@@ -55,6 +57,22 @@ class Outside:
             return True
         # What a test wrote for itself may have any name.
         return folder in sys.path and not is_below(folder, self.temporary)
+
+    def is_imported(self, path: str, at: int) -> bool:
+        """Tell whether Python took a file for the module that its path names from there on.
+
+        An editable install may bring it through a finder, with no folder on `sys.path`.
+        """
+        if is_below(path, self.temporary):
+            return False
+        name = path[at + 1 :].removesuffix(".py").removesuffix(f"{os.sep}__init__")
+        name = name.replace(os.sep, ".")
+        # One that is started with `-m` stands there by another name.
+        for module in (sys.modules.get(name), sys.modules.get("__main__")):
+            spec = getattr(module, "__spec__", None)
+            if spec is not None and spec.name == name and spec.origin:
+                return os.path.realpath(spec.origin) == path
+        return False
 
     def hook(self, event: str, given: tuple[object, ...]) -> None:
         """Look at each file whose code is about to run."""

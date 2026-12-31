@@ -438,18 +438,86 @@ print(sys.handed_on)
         .env("PYTHONPATH", path)
         .output();
     assert_eq!(printed(&out.unwrap()), "True\n");
-    let mut noted = BTreeMap::new();
-    for file in std::fs::read_dir(dod.0.join("outside")).unwrap() {
-        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
-        for line in text.lines() {
-            let (name, path): (String, PathBuf) = serde_json::from_str(line).unwrap();
-            noted.insert(name, path);
-        }
-    }
     let [alone, one] = outside;
     let expected = [("alone.py", alone), ("pkg/one.py", one)];
     assert_eq!(
-        noted,
+        noted(&dod),
+        expected.map(|(name, path)| (name.to_string(), path)).into()
+    );
+}
+
+/// The files that a Python noted as the project's from outside the copy.
+fn noted(dod: &Folder) -> BTreeMap<String, PathBuf> {
+    let mut noted = BTreeMap::new();
+    for file in std::fs::read_dir(dod.0.join("outside")).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        let lines = text.lines().map(|line| serde_json::from_str(line).unwrap());
+        noted.extend(lines.collect::<Vec<(String, PathBuf)>>());
+    }
+    noted
+}
+
+/// R1 of the PRD: an editable install of setuptools brings the modules of another working copy
+/// through a finder of its own, and the folder never stands on the search path.
+#[test]
+fn r1_a_module_that_a_finder_brings_from_another_working_copy_is_noted() {
+    let folder = Folder::new("finder");
+    let dod = Folder(folder.0.join("dod"));
+    dod.put("outside/kept", "");
+    folder.put("temporary/kept", "");
+    dod.link("python_start.py", "sitecustomize.py");
+    let told = json!({
+        "places": [folder.0.join("copy"), folder.0.join("project")],
+        "tracked": [],
+        "modules": {
+            "pkg/__init__.py": "src/pkg/__init__.py",
+            "pkg/one.py": "src/pkg/one.py",
+            "tool.py": "tool.py",
+            "made.py": "made.py",
+            "same.py": "same.py",
+        },
+        "coverage": [],
+    });
+    dod.put("told.json", &told.to_string());
+    let whole = folder.put("other/src/pkg/__init__.py", "");
+    let one = folder.put("other/src/pkg/one.py", "");
+    let tool = folder.put("other/tool.py", "");
+    // A test wrote the first for itself, and the second is a module of another package.
+    let made = folder.put("temporary/made.py", "");
+    let same = folder.put("other/another/same.py", "");
+    let finds = "\
+import importlib, importlib.util, json, runpy, sys
+
+
+class Finder:
+    @staticmethod
+    def find_spec(name, path=None, target=None):
+        if name in found:
+            return importlib.util.spec_from_file_location(name, found[name])
+
+
+found = json.loads(sys.argv[1])
+sys.meta_path.append(Finder)
+importlib.import_module(\"pkg.one\")
+importlib.import_module(\"made\")
+importlib.import_module(\"another_same\")
+runpy.run_module(\"tool\", run_name=\"__main__\", alter_sys=True)
+";
+    let found =
+        json!({"pkg": whole, "pkg.one": one, "tool": tool, "made": made, "another_same": same});
+    let out = Command::new("python3")
+        .args(["-c", finds, &found.to_string()])
+        .env("PYTHONPATH", search_path(&dod.0))
+        .env("TMPDIR", folder.0.join("temporary"))
+        .output();
+    printed(&out.unwrap());
+    let expected = [
+        ("src/pkg/__init__.py", whole),
+        ("src/pkg/one.py", one),
+        ("tool.py", tool),
+    ];
+    assert_eq!(
+        noted(&dod),
         expected.map(|(name, path)| (name.to_string(), path)).into()
     );
 }
