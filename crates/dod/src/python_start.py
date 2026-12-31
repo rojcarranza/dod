@@ -89,8 +89,13 @@ def watch() -> None:
 
 def go_on() -> None:
     """Run the `sitecustomize` that this one stands before, as one that a system brings."""
-    others = [one for one in sys.path if os.path.realpath(one or ".") != HERE]
-    spec = importlib.machinery.PathFinder.find_spec("sitecustomize", others)
+    places = [os.path.realpath(one or ".") for one in sys.path]
+    # Only what comes later: the watcher of another dod hands on too, and two that each take the
+    # other in never end.
+    last = max((at for at, one in enumerate(places) if one == HERE), default=-1)
+    spec = importlib.machinery.PathFinder.find_spec(
+        "sitecustomize", sys.path[last + 1 :]
+    )
     if spec is not None and spec.loader is not None:
         spec.loader.exec_module(importlib.util.module_from_spec(spec))
 

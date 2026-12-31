@@ -438,6 +438,30 @@ print(sys.handed_on)
     );
 }
 
+/// RUN-3 of the PRD: dod gives the same result in what another dod started, as its own gate has it.
+/// Each found the other's `sitecustomize` without end, and the one behind both never ran.
+#[test]
+fn one_dod_that_runs_in_another_hands_on_to_what_stands_behind_both() {
+    let folder = Folder::new("nested");
+    let told =
+        json!({"places": [folder.0, folder.0], "tracked": [], "modules": {}, "coverage": []});
+    let nested = ["inner", "outer"].map(|name| {
+        let dod = Folder(folder.0.join(name));
+        dod.put("told.json", &told.to_string());
+        dod.link("python_start.py", "sitecustomize.py");
+        dod
+    });
+    let next = folder.put("next/sitecustomize.py", "print(\"handed on\")\n");
+    let [inner, outer] = &nested;
+    let next = next.parent().unwrap();
+    let path = std::env::join_paths([&inner.0, &outer.0, next]);
+    let out = Command::new("python3")
+        .args(["-c", "print(\"ran\")"])
+        .env("PYTHONPATH", path.unwrap())
+        .output();
+    assert_eq!(printed(&out.unwrap()), "handed on\nran\n");
+}
+
 const CONFTEST: &str = "\
 collect_ignore = [\"test_ignored.py\"]
 
