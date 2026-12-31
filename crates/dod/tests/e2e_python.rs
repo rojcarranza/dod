@@ -1,6 +1,5 @@
 //! Piece 66 of the build plan: a project with Python code from its commit to dod's whole answer.
-//! Every sample names its rule or requirement and expects its result and reason (TST-1, TST-2). The
-//! cheats are the easiest ways found to get a finding past the gate (TST-3).
+//! Every sample names its rule or requirement and expects its result and reason (TST-1, TST-2).
 
 mod common;
 mod json;
