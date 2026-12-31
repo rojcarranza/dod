@@ -478,6 +478,38 @@ fn r2_a_script_with_a_line_of_its_own_has_to_pass_under_mains_layout_too() {
     );
 }
 
+// A script that another one reads is code under any name, so it moves like the rest. The cheat: have a
+// script read a text that lay on main in the layout that the change brings, where nothing judged it.
+#[test]
+fn r2_a_script_moves_under_any_name_and_a_text_that_becomes_one_does_not() {
+    let pins = shell_pins();
+    let (reads, code) = (
+        "#!/bin/bash\n. ./lib.txt\n",
+        "if true; then\n\techo one\nfi\n",
+    );
+    let main = [
+        (".tool-versions", &*pins),
+        ("AGENTS.md", BATS_LAYERS),
+        ("run.sh", reads),
+        ("lib.txt", code),
+        ("notes.txt", &code.replace('\t', "  ")),
+    ];
+    let run = format!("{reads}. ./notes.txt\n");
+    let sample = Sample::beside(&main, &[SHELL_TWO_SPACES, ("run.sh", &run)]);
+    lay_out(&sample, &SHFMT, &["lib.txt"]);
+    let run = sample.check();
+    run.expect(
+        1,
+        "format: fail: shfmt would change or cannot read the code",
+    );
+    assert_eq!(
+        under_main(&run),
+        ["shfmt would change notes.txt"],
+        "{}",
+        run.out
+    );
+}
+
 // shfmt may write other commands than it read, and no test runs them. In POSIX's dialect it takes
 // `((` for two subshells, and `simplify` has it work with the name of a variable and not its text. It
 // drops some `\r` and writes a space for others, and bash hands each to `echo`.
