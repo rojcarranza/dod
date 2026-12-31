@@ -182,7 +182,7 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
     (judged, layers)
 }
 
-/// The files and folders that the unit layer's command names.
+/// The files and folders that the unit layer's commands name.
 pub fn unit_paths(root: &Path, tracked: &[File]) -> Vec<String> {
     let names: Vec<String> = tracked.iter().map(|file| file.path.clone()).collect();
     let rows = rows(root, &names).into_iter();

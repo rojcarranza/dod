@@ -287,7 +287,7 @@ impl<'a> Pytest<'a> {
     /// scripts of a project need them. The lines that this run reaches count for no coverage.
     pub fn alone(&self, selection: &Selection, limit: Duration) -> (Result<Ran, Undone>, String) {
         let folder = self.tree.root.with_extension("alone-pytest");
-        let path = match alone::common(self.project, &folder.join("path")) {
+        let path = match alone::common(self.project, &folder) {
             Ok(path) => path,
             Err(why) => return (Err(None), why),
         };

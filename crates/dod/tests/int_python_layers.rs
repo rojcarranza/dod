@@ -623,13 +623,28 @@ import shutil
 def test_finds_git() -> None:
     assert shutil.which(\"git\")
 ";
-    let sample = layers_beside(&[], &[(IN_MORE, test)]);
-    let run = run(&sample.root, &["check"], &[]);
-    run.expect(
-        0,
-        "  ·   unit tests that fail with no program on the search path: tests/unit/test_more.py \
-         test_finds_git",
+    let row = "| unit | `pytest tests/unit` | gate |";
+    let two_rows = PYTEST_LAYERS.replace(
+        row,
+        &format!("{row}\n| unit | `pytest tests/more` | gate |"),
     );
+    // The second command of a layer once found the search path of the first one's run in its way.
+    for (rules, file) in [
+        (PYTEST_LAYERS, IN_MORE),
+        (&*two_rows, "tests/more/test_more.py"),
+    ] {
+        let sample = layers_beside(&[(RULES, rules)], &[(file, test)]);
+        let run = run(&sample.root, &["check"], &[]);
+        run.expect(
+            0,
+            &format!(
+                "  ·   unit tests that fail with no program on the search path: {file} \
+                 test_finds_git"
+            ),
+        );
+        let undone = "the unit tests did not run a second time";
+        assert!(!run.out.contains(undone), "{}", run.out);
+    }
 }
 
 #[test]

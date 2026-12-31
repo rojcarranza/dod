@@ -189,7 +189,7 @@ impl<'a> Bats<'a> {
     /// bats itself needs. The lines that this run reaches count for no coverage.
     pub fn alone(&self, selection: &Selection, limit: Duration) -> (Result<Ran, Undone>, String) {
         let folder = self.tree.root.with_extension("alone-bats");
-        let path = alone::common(self.project, &folder.join("path"));
+        let path = alone::common(self.project, &folder);
         let command = path.and_then(|path| {
             let mut command = self.command()?;
             command.env("PATH", path);

@@ -32,7 +32,7 @@ pub struct Project<'a> {
     pub main_day: &'a Result<u64, String>,
     /// Where the project is, which says what names an issue.
     pub site: Site,
-    /// The files and folders that the unit layer's command names.
+    /// The files and folders that the unit layer's commands name.
     pub unit: &'a [String],
 }
 

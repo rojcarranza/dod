@@ -98,16 +98,19 @@ pub fn runner(folder: &Path) -> Result<PathBuf, String> {
     Ok(runner)
 }
 
-/// A search path that holds the common programs of this computer, and no other.
+/// Empties the folder of such a run and gives a search path in it that holds the common programs of
+/// this computer, and no other. Each command of the unit layer has a run, and all share the folder.
 pub fn common(project: &Path, folder: &Path) -> Result<OsString, String> {
     let failed = |why: std::io::Error| format!("no temporary folder: {why}");
-    std::fs::create_dir_all(folder).map_err(failed)?;
+    let path = folder.join("path");
+    std::fs::remove_dir_all(folder).ok();
+    std::fs::create_dir_all(&path).map_err(failed)?;
     for name in COMMON {
         if let Ok(program) = find(project, name) {
-            symlink(program, folder.join(name)).map_err(failed)?;
+            symlink(program, path.join(name)).map_err(failed)?;
         }
     }
-    Ok(folder.into())
+    Ok(path.into())
 }
 
 /// Runs a program with all it starts, and ends them at the limit. Neither runner's own limit serves:
