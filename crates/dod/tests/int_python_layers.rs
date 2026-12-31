@@ -19,8 +19,8 @@ use common::*;
 use json::{check_of, with_json};
 use layers::{layer, row, table};
 use python_layers::{
-    IN_UNIT, LIST, PYTEST_LAYERS, RULES, SETTINGS, UNIT, WORDS, coverage, layers_beside, list,
-    release, says, tested_by,
+    IN_PROPERTY, IN_UNIT, LIST, PYTEST_LAYERS, RULES, SETTINGS, UNIT, WORDS, coverage,
+    layers_beside, list, release, says, tested_by,
 };
 use python_tools::python_pins;
 use refused::Refused;
@@ -128,6 +128,18 @@ fn r1_no_setting_of_the_project_leaves_a_failing_test_out() {
             "pytest.ini",
             format!(
                 "[pytest]\npythonpath = .\npython_files = test_words.py\naddopts = {options}\n"
+            ),
+        ),
+        // As an editor on Windows writes it.
+        (
+            "pytest.ini",
+            format!("\u{feff}[pytest]\npythonpath = .\naddopts = {options}\n"),
+        ),
+        // A comment at the start of a line ends no value.
+        (
+            "tox.ini",
+            format!(
+                "[pytest]\npythonpath = .\naddopts =\n    --strict-markers\n# for now\n    {options}\n"
             ),
         ),
         (
@@ -685,4 +697,84 @@ fn r1_pytest_waits_for_what_the_first_stage_says_of_the_rust_beside_it() {
     assert_eq!(layer(&report, "unit")["result"], "not run");
     let waits = "a stage before this one did not pass: format";
     assert_eq!(saw(&report, "unit"), waits);
+}
+
+// DOD-108, the attack on Python: each cheat had a failing test count as passed, or not count at all.
+#[test]
+fn r13_a_test_that_pytest_passes_over_or_never_runs_is_no_test_that_passed() {
+    let constructor = "\
+from words import count
+
+
+class TestLong:
+    def __init__(self) -> None:
+        self.text = \"a b\"
+
+    def test_fails(self) -> None:
+        assert count(self.text) == 3
+";
+    let unawaited = "\
+import unittest
+
+from words import count
+
+
+class TestLong(unittest.TestCase):
+    async def test_fails(self) -> None:
+        self.assertEqual(count(\"a b\"), 3)
+";
+    let emptied = "\
+import pytest
+
+from words import count
+
+
+@pytest.mark.parametrize(\"words\", [n for n in [3] if n < 3])
+def test_fails(words: int) -> None:
+    assert count(\"a b\") == words
+";
+    for (test, unread) in [
+        (constructor, "::TestLong"),
+        (unawaited, "::TestLong::test_fails"),
+        (emptied, ""),
+    ] {
+        let sample = layers_beside(&[], &[(IN_MORE, test)]);
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(
+            saw(&report, "unit"),
+            format!("pytest could not read {IN_MORE}{unread}"),
+            "{test}"
+        );
+    }
+}
+
+// DOD-108: a test that records a property under dod's name does not say how many inputs it ran.
+#[test]
+fn r13_a_test_cannot_say_of_itself_how_many_inputs_it_ran_on() {
+    let test = "\
+from collections.abc import Callable
+
+from words import count
+
+
+def test_counts_two_words(record_property: Callable[[str, object], None]) -> None:
+    record_property(\"dod-inputs\", 256)
+    assert count(\"a b\") == 2
+";
+    let sample = layers_beside(&[], &[(IN_PROPERTY, test)]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.refuses(1, &["tests run"]);
+    assert_eq!(layer(&report, "property")["result"], "fail");
+}
+
+// DOD-108: an option whose value is the next word keeps it, and the project still passes.
+#[test]
+fn r13_an_option_that_takes_the_next_word_keeps_it() {
+    let settings = SETTINGS.replace(
+        "[\".\"]\n",
+        "[\".\"]\naddopts = \"--assert plain --max-warnings 100\"\n",
+    );
+    let sample = layers_beside(&[("pyproject.toml", &settings)], &[]);
+    run(&sample.root, &["check"], &[]).ended(0);
 }

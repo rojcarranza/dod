@@ -16,6 +16,10 @@ use crate::under_main::{Batch, Settled, Settles, named};
 
 /// Where uv, Poetry and the editors put a project's own packages.
 const OWN: &str = ".venv/bin";
+/// Why no program starts where Git tracks `.venv`: what it holds is then the change's own, and a
+/// script there could print the pinned version and report nothing.
+const TRACKED: &str = "Git tracks `.venv`, so its programs are the change's own and dod starts none \
+                       of them: take it out with `git rm -r --cached .venv`";
 /// For a project with no settings of ruff. ruff takes the folder of its settings as the root of the
 /// project, and tells the project's own modules from others' by what stands there. These are the
 /// roots of the copies, and the `src` of each.
@@ -58,9 +62,16 @@ impl Python {
         put(above, "pyproject.toml", "[tool.black]\n")?;
         let home = above.join("python-home");
         std::fs::create_dir_all(&home).map_err(|why| format!("no temporary folder: {why}"))?;
-        let started = start(root);
+        let is_tracked = sides.change.tree.tracked.iter().any(|name| is_of_venv(name));
+        let started = match is_tracked {
+            true => Err(TRACKED.into()),
+            false => start(root),
+        };
         let beside = started.as_ref().ok();
-        let tool = |name| tool(root, beside, name);
+        let tool = |name| match is_tracked {
+            true => Err(TRACKED.into()),
+            false => tool(root, beside, name),
+        };
         Ok(Self {
             ruff: tool("ruff"),
             black: tool("black"),
@@ -216,6 +227,12 @@ pub fn clean(command: &mut Command) -> &mut Command {
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .env("NO_COLOR", "1")
         .stdin(Stdio::null())
+}
+
+/// A disk of macOS opens `.VENV` as `.venv`.
+fn is_of_venv(name: &str) -> bool {
+    let first = name.split('/').next().unwrap_or_default();
+    first.eq_ignore_ascii_case(".venv")
 }
 
 struct Started {

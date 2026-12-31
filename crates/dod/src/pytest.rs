@@ -234,6 +234,8 @@ impl<'a> Pytest<'a> {
             .arg(&self.tree.root)
             .arg("-o")
             .arg(format!("cache_dir={}", store.join("cache").display()))
+            // A test given no case would be skipped, with no issue and no end date.
+            .args(["-o", "empty_parameter_set_mark=fail_at_collect"])
             .args(["-o", "junit_family=xunit1", "--junitxml"])
             .arg(store.join(REPORT))
             .args(["--continue-on-collection-errors", "--color=no"])

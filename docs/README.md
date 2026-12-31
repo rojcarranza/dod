@@ -38,6 +38,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | [trials/skill.md](trials/skill.md) | Recorded sessions of coding agents with the `/dod` skill, and a run of its mutation testing |
 | [trials/own-standard.md](trials/own-standard.md) | A dated reading of dod against the rules no program checks yet, and the planted fault that GitHub refused |
 | [trials/attack.md](trials/attack.md) | Agents that tried to get a faulty change past dod, the easiest cheat for each rule, and how many planted faults dod's tests caught |
+| [trials/python-and-bitbucket.md](trials/python-and-bitbucket.md) | Agents that tried to get a faulty change past dod's Python and Bitbucket support, and what they got through |
 | [trials/first-release.md](trials/first-release.md) | The first release: how it installs, its reports on four computers, and both verdicts on one change |
 | [trials/someone-elses-project.md](trials/someone-elses-project.md) | A dated reading of dod for names that only its owner has, and the released dod in a public project by another person |
 | [trials/bitbucket.md](trials/bitbucket.md) | What dod reads of a public project on Bitbucket, with no token and no question |

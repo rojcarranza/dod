@@ -1,8 +1,8 @@
 //! The sources of both sides in each language that `tested` names, as the rules on skips, on
 //! silenced checks and on tests read them.
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use dod_core::{File, Language, Status};
 
@@ -149,10 +149,19 @@ fn read_side(reading: &mut Reading, unread: &mut Vec<(String, String)>) -> Files
     let mut files = Files::new();
     for tested in TESTED {
         let mut texts = Vec::new();
-        for name in languages::only(tested.language, &tracked) {
+        let names = languages::only(tested.language, &tracked);
+        let files_of_their_own = names.iter().map(|name| tree.root.join(name));
+        let files_of_their_own: HashSet<PathBuf> = files_of_their_own
+            .filter(|path| !path.is_symlink())
+            .filter_map(|path| path.canonicalize().ok())
+            .collect();
+        for name in names {
             let path = tree.root.join(&name);
-            // A link's file is read under its own name.
-            if path.is_symlink() {
+            // A link's file is read under its own name, where it has one that is read. A link
+            // that leads nowhere holds nothing to run.
+            let is_read_there = |to: PathBuf| files_of_their_own.contains(&to);
+            if path.is_symlink() && (!path.is_file() || path.canonicalize().is_ok_and(is_read_there))
+            {
                 continue;
             }
             let text = std::fs::read(&path);

@@ -114,6 +114,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off`, a `fmt: skip` or a comment of isort's in a Python file hides, while its mark holds or where main has it too. It is listed |
 | Lint, types | Python in a file that ends in `.pyw` or `.ipynb`. dod does not count it as Python |
 | Types | The body of a Python function with no types, which mypy checks only under `check_untyped_defs` |
+| Types | A `.pyi` file beside its code that writes another type than the code has. mypy shows each file that imports it the stub alone |
+| Types | Python code that mypy passes over as unreachable for another reason than `TYPE_CHECKING`, such as a branch for another `sys.platform` or `sys.version_info` |
 | Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
 | Lint | A long run of Python code outside any function, and a Python function kept short by a long docstring, which is not counted |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
@@ -218,6 +220,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Exceptions | A lint that a tool's own settings turn off. It is listed by that tool's rule |
 | Exceptions | A deleted test, where the change adds another of the same name in another file. It reads as moved |
 | Honest tests | A skip or a retry of pytest that a `conftest.py` puts on tests with `add_marker`, or that stands behind a name only a run knows, such as `getattr(pytest, how)` |
+| Honest tests | A test of Python that the code takes away under a name only a run knows, such as `globals()[name] = None` |
 | Exceptions | The names of the deleted tests, where the change deletes every Rust, Shell and Python file. Only whole files of tests are listed then |
 | What was asked for | A change that names an easier issue than the one it was made for, or an issue that asks for less than the change does |
 | What was asked for | An acceptance line whose test shows something else. dod reads the name, and not what the test checks |
@@ -229,7 +232,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Release | A version kept in another place than `Cargo.toml`, `pyproject.toml` or `VERSION`, such as a `setup.py` or `__version__` |
 | Release | A version raised in a folder below, while a file at the root gives the project's. `dod release` lists that program |
 | Release | A version released before, in a copy that did not fetch the tags. It is listed when the copy has no tag at all |
-| Release | A Shell program, or one behind a feature that is off, that prints another version. `dod release` lists both |
+| Release | A Shell or Python program, or one behind a feature that is off, that prints another version. `dod release` lists both |
 
 While the secrets check reads as not run, dod knows no secret of the project, so what another tool printed may quote one.
 `dod release` looks for no secret, so what it prints may quote one too.

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
 import json
 import os
 import sys
+import unittest
 from typing import Any
 
 pytest = importlib.import_module("pytest")
@@ -96,11 +98,40 @@ def pytest_collection_modifyitems(items: list[Any], config: Any) -> Any:
     marks = importlib.import_module("_pytest.mark")
     marks.deselect_by_keyword(chosen, config)
     marks.deselect_by_mark(chosen, config)
+    for one in chosen:
+        unread_coroutine(one)
     kept = set(items)
     gone = [one for one in chosen if one not in kept]
     items.extend(gone)
     noted["restored"].extend(one.nodeid for one in gone)
     noted["found"].extend(one.nodeid for one in items)
+
+
+def unread_coroutine(item: Any) -> None:
+    """Note an `async def` test of `unittest`, which passes without running its body."""
+    cls = getattr(item, "cls", None)
+    if cls is None or not issubclass(cls, unittest.TestCase):
+        return
+    if issubclass(cls, unittest.IsolatedAsyncioTestCase):
+        return
+    if inspect.iscoroutinefunction(getattr(item, "obj", None)):
+        why = "an `async def` test of a plain `TestCase` never runs its body"
+        noted["unread"].append([item.nodeid, why])
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_pycollect_makeitem(collector: Any, name: str, obj: Any) -> Any:
+    """Note a test class that pytest passes over with a warning alone."""
+    outcome = yield
+    made = outcome.get_result()
+    if not isinstance(made, pytest.Class) or not inspect.isclass(obj):
+        return
+    if issubclass(obj, unittest.TestCase) or not getattr(obj, "__test__", True):
+        return
+    own = obj.__init__ is not object.__init__ or obj.__new__ is not object.__new__
+    if own and any(one.startswith("test") for one in dir(obj)):
+        why = "pytest collects no test of a class that has a constructor"
+        noted["unread"].append([made.nodeid, why])
 
 
 def seeds(item: Any) -> str:
@@ -134,6 +165,12 @@ def pytest_runtest_call(item: Any) -> Any:
 
         with statistics.collector.with_value(note):
             yield
+    # A test may record a property under dod's names, and the first of a name is the one read.
+    item.user_properties[:] = [
+        one
+        for one in item.user_properties
+        if one[0] == "dod-name" or not str(one[0]).startswith("dod-")
+    ]
     # Each has its own inputs, where the cases of a parametrized test are its inputs together. dod
     # counts those, since only the whole report says which cases ran.
     item.user_properties.extend(

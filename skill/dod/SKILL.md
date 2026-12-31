@@ -114,8 +114,9 @@ Never add a retry or a sleep, never raise a time limit, and never run it again u
    - dod runs proptest from a seed of its own. `PROPTEST_RNG_SEED=1 PROPTEST_CASES=256 cargo nextest run <test>` tries the same inputs.
    - `dod prop <file>` prints a command that runs a script on the failed input again.
    - bolero prints the input that failed. Write it into a unit test as it stands.
+   - Hypothesis prints `Falsifying example`. Put those values over the test as `@example(...)`, so that every run tries them.
    - A test that draws its own numbers needs its seed printed and read back. Add that first.
-3. **With no input or seed to blame,** run it until it fails: `cargo nextest run --stress-count 200 <test>`, or `for i in $(seq 200); do bats --filter '<test>' <file> || break; done`.
+3. **With no input or seed to blame,** run it until it fails: `cargo nextest run --stress-count 200 <test>`, or `for i in $(seq 200); do bats --filter '<test>' <file> || break; done`, or the same around `pytest <file>::<test>`.
    It stops at the first failure. Then look at what differs between two runs: the clock, the order of the tests, a file or a port that two tests share, or a thread that nothing waits for.
 4. **Say the cause in one sentence.** Then write a test that fails each time for that cause, mend the cause, and see the test pass.
    Commit the file with the `cc` line, so that the input is tried in every run.
@@ -125,7 +126,7 @@ Never add a retry or a sleep, never raise a time limit, and never run it again u
 
 Only when the owner asks. It refuses nothing, and `dod check` does not wait for it.
 It puts small faults into the lines that the change touched, and runs the tests on each one.
-It is for Rust. dod names no such tool for Shell.
+It is for Rust. dod names no such tool for Shell or Python.
 
 1. Commit, and see `dod check` end with `pass`.
 2. Run `cargo mutants --version`. If it is missing, ask before you install it with `cargo install --locked cargo-mutants`.

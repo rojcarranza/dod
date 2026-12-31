@@ -40,7 +40,12 @@ pub fn report(
     let reports = files.into_iter().filter_map(|file| file.report.ok());
     let counted = reports.filter(|report| report.run().counts(beside.commit, main));
     let runs = Runs::new(counted.collect());
-    let mut own = vec![proven, results];
+    // Where this run cannot see main, what the systems ran is no pass of the rule.
+    let is_beside_the_point = proven.status == Status::NotRun && is_whole;
+    let mut own = vec![proven];
+    if !is_beside_the_point {
+        own.push(results);
+    }
     let mut own_lines = Vec::new();
     for tested in TESTED {
         let left = Left::of(&runs, tested.words.tool);

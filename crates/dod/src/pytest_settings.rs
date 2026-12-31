@@ -306,6 +306,7 @@ impl Taken {
 
 /// The options that stay and whose value may be the next word, which is then no path.
 const TAKES: &[&str] = &[
+    "--assert",
     "--asyncio-mode",
     "--capture",
     "--code-highlight",
@@ -329,6 +330,7 @@ const TAKES: &[&str] = &[
     "--log-file-mode",
     "--log-format",
     "--log-level",
+    "--max-warnings",
     "--pastebin",
     "--pythonwarnings",
     "--show-capture",
@@ -404,6 +406,8 @@ fn entries(table: &mut Table, taken: &mut Taken) {
 
 /// A setting stands on its line and on each one below that starts with a space.
 fn ini(text: &str, section: &str, taken: &mut Taken) -> String {
+    // pytest passes over a byte order mark, as some Windows editors write one.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.lines().peekable();
     let mut sealed = String::new();
     let mut is_ours = false;
@@ -419,8 +423,9 @@ fn ini(text: &str, section: &str, taken: &mut Taken) -> String {
             continue;
         };
         let mut whole = vec![line];
+        // A comment line ends no value, wherever it starts.
         while let Some(more) =
-            lines.next_if(|more| more.starts_with([' ', '\t']) || more.is_empty())
+            lines.next_if(|more| more.starts_with([' ', '\t', '#', ';']) || more.is_empty())
         {
             whole.push(more);
         }

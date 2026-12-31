@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import io
 import json
+import os
 import re
 import sys
 import tokenize
@@ -55,7 +56,7 @@ SILENCES = (
     (r"#\s*noqa\b(?:\s*:\s*([A-Z]+[0-9]+(?:[,\s]+[A-Z]+[0-9]+)*))?", False),
     (r"#\s*type:\s*ignore(?:\s*\[([^\]]*)\])?", False),
     (r"#\s*mypy:\s*(.+)", True),
-    (r"#\s*(?:fmt|yapf):\s*(?:off|skip|disable)\b", False),
+    (r"[#;]\s*(?:fmt|yapf):\s*(?:off|skip|disable)\b", False),
     # ruff obeys these of isort's too. It takes the last from anywhere in a comment and whatever
     # follows it, so the first counts for the whole file only where it opens the comment.
     (r"^#\s*(?:ruff\s*:\s*)?isort\s*:\s*skip_file\b", True),
@@ -72,6 +73,13 @@ Place = dict[str, Any]
 
 def read(source: bytes) -> str:
     """Give the text as Python reads it, with one kind of line end."""
+    # Git ends a line at a line feed alone, so the lines that a change edits would not be those
+    # that Python runs.
+    if re.search(rb"\r(?!\n)", source):
+        raise ValueError(
+            "a line ends with a lone carriage return, which Git takes for no line end: "
+            "end each line with a line feed"
+        )
     encoding, _ = tokenize.detect_encoding(io.BytesIO(source).readline)
     return io.TextIOWrapper(io.BytesIO(source), encoding, newline=None).read()
 
@@ -143,6 +151,8 @@ class Reader(ast.NodeVisitor):
         self.unchecked: list[Place] = []
         self.functions: list[dict[str, Any]] = []
         self.imported: dict[str, str] = {}
+        self.defined: set[str] = set()
+        self.unbound: list[tuple[str, int, str]] = []
         self.path: list[str] = []
         self.on = WHOLE
         self.around: list[dict[str, Any]] = []
@@ -198,6 +208,8 @@ class Reader(ast.NodeVisitor):
             "starts": [],
         }
         self.functions.append(function)
+        if function["is_test"]:
+            self.defined.add(node.name)
         self.around.append(function)
         self.within(node, f"def {node.name}", may_be_test=False)
         self.around.pop()
@@ -280,6 +292,8 @@ class Reader(ast.NodeVisitor):
 
     def visit_Assign(self, node: ast.Assign) -> None:
         """Find what keeps pytest from taking a function or a class for a test."""
+        self.renamed(node.targets, node.value)
+        self.unbind(node, node.targets)
         for one in node.targets:
             name = (
                 one.attr if isinstance(one, ast.Attribute) else getattr(one, "id", "")
@@ -295,9 +309,48 @@ class Reader(ast.NodeVisitor):
                 )
         self.generic_visit(node)
 
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        """Read an assignment that names a type."""
+        if node.value is not None:
+            self.renamed([node.target], node.value)
+        self.generic_visit(node)
+
+    def visit_Delete(self, node: ast.Delete) -> None:
+        """Find a test that is taken away after it was written."""
+        self.unbind(node, node.targets)
+        self.generic_visit(node)
+
+    def renamed(self, targets: Sequence[ast.expr], value: ast.expr) -> None:
+        """Know a new name that is given to a part of pytest or unittest."""
+        name = self.dotted(value)
+        if name.split(".")[0] not in ("pytest", "unittest"):
+            return
+        for one in targets:
+            if isinstance(one, ast.Name):
+                self.imported[one.id] = name
+
+    def unbind(self, node: ast.stmt, targets: Sequence[ast.expr]) -> None:
+        """Note a name that loses what it stood for, outside each function."""
+        if self.around:
+            return
+        for one in targets:
+            name = one.id if isinstance(one, ast.Name) else global_name(one)
+            if name:
+                self.unbound.append((name, node.lineno, self.source(node)))
+
+    def taken_away(self) -> list[Place]:
+        """Give each test whose name is deleted or given to something else."""
+        return [
+            place(what, at, name, "a condition")
+            for name, at, what in self.unbound
+            if name in self.defined
+        ]
+
     def visit_Name(self, node: ast.Name) -> None:
         """Look at a name that stands alone."""
-        self.named(node, None)
+        # A name that is given a value here does not stand for what it did.
+        if not isinstance(node.ctx, ast.Store):
+            self.named(node, None)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         """Look at a name with dots, once as a whole."""
@@ -321,7 +374,7 @@ class Reader(ast.NodeVisitor):
 
     def named(self, node: ast.AST, call: ast.Call | None) -> None:
         """Note what a name stands for, and what it does where it is called."""
-        name = self.dotted(node)
+        name = canonical(self.dotted(node))
         last = name.rpartition(".")[2]
         for function in self.around:
             function["mentions"].add(last)
@@ -329,6 +382,10 @@ class Reader(ast.NodeVisitor):
         at = getattr(whole, "lineno", 1)
         if name == "unittest.case.SkipTest" or last == "skipTest" and call:
             name = "unittest.SkipTest"
+        if call and last in ("add_marker", "applymarker") and call.args:
+            given = node_value(call.args[0])
+            if given in ("flaky", "skip", "skipif", "xfail"):
+                name, call = f"pytest.mark.{given}", None
         if name in RETRIES:
             self.retries.append(place(self.source(whole), at, self.on))
         elif name in SKIPS or name == OF_A_MODULE and call:
@@ -381,6 +438,28 @@ class Reader(ast.NodeVisitor):
     def source(self, node: ast.AST) -> str:
         """Give a part of the text as it is written."""
         return ast.get_source_segment(self.text, node) or ""
+
+
+def global_name(target: ast.expr) -> str:
+    """Give the name that `globals()["name"]` or `one.__globals__["name"]` stands for."""
+    if not isinstance(target, ast.Subscript):
+        return ""
+    held = target.value
+    if isinstance(held, ast.Call):
+        is_globals = isinstance(held.func, ast.Name) and held.func.id == "globals"
+    else:
+        is_globals = isinstance(held, ast.Attribute) and held.attr == "__globals__"
+    name = node_value(target.slice)
+    return name if is_globals and isinstance(name, str) else ""
+
+
+def canonical(name: str) -> str:
+    """Give the name that the lists above have for a part of pytest or unittest."""
+    for long, short in (("unittest.case.", "unittest."), ("_pytest.outcomes.", "pytest.")):
+        if name.startswith(long):
+            name = short + name[len(long) :]
+    # `pytest.skip.Exception` is what `pytest.skip` raises.
+    return name.removesuffix(".Exception")
 
 
 def node_value(node: ast.AST) -> object:
@@ -479,6 +558,17 @@ def type_only(tree: ast.Module) -> Any:
             node.ctx, ast.Load
         ):
             bound.add(node.id if isinstance(node, ast.Name) else node.attr)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            typed = isinstance(node, ast.ImportFrom) and node.module == "typing"
+            bound |= {
+                one.asname or one.name
+                for one in node.names
+                if not (typed and one.name == "TYPE_CHECKING")
+            }
     names -= bound
 
     def is_it(test: ast.AST) -> bool:
@@ -492,6 +582,74 @@ def type_only(tree: ast.Module) -> Any:
         return isinstance(test, ast.Name) and test.id in names
 
     return is_it
+
+
+def mypy_takes(test: ast.expr) -> bool | None:
+    """Give what mypy takes a condition for, which it does by these names alone."""
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        taken = mypy_takes(test.operand)
+        return None if taken is None else not taken
+    if isinstance(test, ast.BoolOp):
+        decides = isinstance(test.op, ast.Or)
+        parts = [mypy_takes(one) for one in test.values]
+        if decides in parts:
+            return decides
+        return None if None in parts else not decides
+    name = getattr(test, "id", getattr(test, "attr", ""))
+    return True if name in ("TYPE_CHECKING", "MYPY") else None
+
+
+def only_binds(node: ast.stmt) -> bool:
+    """Tell whether a statement does no more than a stand-in for a type does."""
+    if isinstance(node, (ast.Import, ast.ImportFrom, ast.Pass)):
+        return True
+    if isinstance(node, ast.Assign):
+        return isinstance(node.value, (ast.Constant, ast.Name, ast.Attribute))
+    return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+
+
+def unseen(tree: ast.Module) -> list[Place]:
+    """Give each branch that runs and that mypy never reads."""
+    found: list[Place] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        taken = mypy_takes(node.test)
+        if taken is None:
+            continue
+        hidden = node.orelse if taken else node.body
+        if not all(map(only_binds, hidden)):
+            what = "code beside TYPE_CHECKING that mypy never reads"
+            found.append(place(what, start(hidden[0]), WHOLE))
+    return found
+
+
+def stub_beside(name: bytes) -> list[Place]:
+    """Count a stub beside its code that leaves a type open: mypy shows each file that imports it
+    the stub alone, so such a stub ends the check of them all."""
+    if not name.endswith(b".pyi") or not os.path.isfile(name[: -len(b".pyi")] + b".py"):
+        return []
+    with open(name, "rb") as file:
+        tree = ast.parse(read(file.read()))
+    at = next((node.lineno for node in ast.walk(tree) if leaves_open(node)), None)
+    if at is None:
+        return []
+    return [place("a stub that stands for the code beside it", at, WHOLE)]
+
+
+def leaves_open(node: ast.AST) -> bool:
+    """Tell whether a part of a stub stands for any type at all."""
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        return getattr(node, "id", getattr(node, "attr", "")) in ("Any", "Incomplete")
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return False
+    spec = node.args
+    given = [*spec.posonlyargs, *spec.args]
+    if given and given[0].arg in ("self", "cls"):
+        given = given[1:]
+    given += [*spec.kwonlyargs, spec.vararg, spec.kwarg]
+    untyped = any(one is not None and one.annotation is None for one in given)
+    return node.name == "__getattr__" or node.returns is None or untyped
 
 
 def answer(source: bytes) -> dict[str, Any]:
@@ -518,9 +676,9 @@ def answer(source: bytes) -> dict[str, Any]:
     reader.visit(tree)
     for one in reader.functions:
         one["mentions"] = sorted(one["mentions"])
-    marked = silenced(text, comments) + reader.unchecked
+    marked = silenced(text, comments) + reader.unchecked + unseen(tree)
     return {
-        "skips": reader.skips,
+        "skips": reader.skips + reader.taken_away(),
         "retries": reader.retries,
         "silenced": sorted(marked, key=lambda one: int(one["at"])),
         "functions": reader.functions,
@@ -535,6 +693,7 @@ def main() -> None:
         try:
             with open(name, "rb") as file:
                 said = {"read": answer(file.read())}
+            said["read"]["silenced"] += stub_beside(name)
         except (OSError, SyntaxError, ValueError, LookupError, RecursionError) as why:
             said = {"error": f"{type(why).__name__}: {why}"}
         print(json.dumps(said), flush=True)

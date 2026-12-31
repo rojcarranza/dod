@@ -82,6 +82,17 @@ pub fn is_stub(name: &str) -> bool {
 }
 
 impl Read {
+    /// Whether the lines of a file count once any layer runs them, as a test's own do. A name such
+    /// as `openapi_spec.py` or a folder `spec` may as well hold the product, so there the file
+    /// also has to hold a test.
+    pub fn counts_as_test(&self, name: &str) -> bool {
+        let (folders, file) = name.rsplit_once('/').unwrap_or(("", name));
+        let of_tests = ["__tests__", "benches", "e2e", "test", "tests"];
+        let in_tests = folders.split('/').any(|folder| of_tests.contains(&folder));
+        let holds_test = || self.functions.iter().any(|one| one.is_test);
+        in_tests || file == "conftest.py" || is_for_tests(name) && holds_test()
+    }
+
     pub fn source(&self, name: &str) -> Source {
         let places = |held: &[Held]| held.iter().map(Held::place).collect();
         let functions = self.functions.iter().map(|one| Function {

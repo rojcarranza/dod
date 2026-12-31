@@ -203,10 +203,22 @@ pub fn named_program(start: &[u8]) -> Option<String> {
         program = started_by_env(&mut words)?;
     }
     let name = program.rsplit('/').next()?;
+    if name == "uv" {
+        let ran = if runs_python(words) { "python" } else { name };
+        return Some(ran.into());
+    }
     match words.next() {
         Some(applet) if name == "busybox" => Some(format!("{name} {applet}")),
+        _ if name.starts_with("pypy") => Some("python".into()),
         _ => Some(name.into()),
     }
+}
+
+/// Whether the words after `uv` have it run the file itself as a script of Python.
+fn runs_python(words: impl Iterator<Item = String>) -> bool {
+    let words: Vec<String> = words.collect();
+    let has = |one: &str| words.iter().any(|word| word == one);
+    has("run") && (has("--script") || has("-s"))
 }
 
 /// The first of the words after `env` that is no option of it, no value of one and no variable.

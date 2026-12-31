@@ -441,3 +441,141 @@ fn r15_a_file_of_python_that_cannot_be_read_is_not_taken_for_one_with_no_excepti
         );
     }
 }
+
+// DOD-108: every other name that a skip of pytest or unittest goes by, and a test that is taken
+// away after it was written. Each was passed with no word of it.
+#[test]
+fn r15_a_skip_by_another_name_and_a_test_taken_away_need_a_mark() {
+    let code = "\
+from unittest.case import skip
+
+import pytest
+
+mark = pytest.mark
+skipped = pytest.skip
+
+
+@mark.skip(reason=\"slow\")
+def test_alias() -> None:
+    assert True
+
+
+def test_call() -> None:
+    skipped(\"slow\")
+
+
+def test_raised() -> None:
+    raise pytest.skip.Exception(\"slow\")
+
+
+def test_added(request: pytest.FixtureRequest) -> None:
+    request.node.add_marker(\"xfail\")
+
+
+def test_applied(request: pytest.FixtureRequest) -> None:
+    request.applymarker(\"skip\")
+
+
+@skip(\"slow\")
+def test_of_a_case() -> None:
+    assert True
+
+
+def test_deleted() -> None:
+    assert True
+
+
+def test_hidden() -> None:
+    assert True
+
+
+del test_deleted
+test_hidden = None
+test_alias.__globals__[\"test_swapped\"] = None
+
+
+def test_swapped() -> None:
+    assert True
+";
+    let said = said("honest tests", &[("tests/unit/test_app.py", code)]).join("\n");
+    for name in [
+        "mark.skip",
+        "skipped(",
+        "pytest.skip.Exception",
+        "add_marker",
+        "applymarker",
+        "test_of_a_case",
+        "del test_deleted",
+        "test_hidden = None",
+        "test_swapped",
+    ] {
+        assert!(said.contains(name), "{name}: {said}");
+    }
+}
+
+// DOD-108: a test file that is a link to a file of no language is read by the name of the link.
+#[cfg(unix)]
+#[test]
+fn r15_a_test_behind_a_link_to_a_file_of_no_language_is_read() {
+    let code = "\
+import pytest
+
+
+@pytest.mark.skip
+def test_linked() -> None:
+    assert True
+";
+    let pins = format!("rust {}\n{}", installed(), python_pins());
+    let main = [(".tool-versions", &*pins), ("src/lib.rs", FORMATTED)];
+    let sample = dated(AHEAD, &main, &[("tests/unit/long.txt", code)]);
+    std::os::unix::fs::symlink("long.txt", sample.root.join("tests/unit/test_long.py")).unwrap();
+    sample.commit(&[]);
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.ended(1);
+    let said = under(&report, "honest tests").join("\n");
+    assert!(said.contains("tests/unit/test_long.py"), "{said}");
+}
+
+// DOD-108, the attack on Python: ways past mypy, Black and the reading of `#!` lines that dod had
+// no word of.
+#[test]
+fn r15_code_that_mypy_never_reads_and_a_stub_beside_code_need_a_mark() {
+    let branch = "\
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    shown = 0
+else:
+    print(\"a\")
+";
+    let shadowed = "def label(TYPE_CHECKING: bool) -> None:\n    pass\n\n\n\
+                    if not TYPE_CHECKING:\n    print(\"a\")\n";
+    let stub = "from typing import Any\n\ndef __getattr__(name: str) -> Any: ...\n";
+    let said = said(
+        "exceptions",
+        &[
+            ("branch.py", branch),
+            ("shadowed.py", shadowed),
+            ("words.py", "ONE = 1\n"),
+            ("words.pyi", stub),
+            (
+                "table.py",
+                "TABLE = {  'a':1   }  # names of one; fmt: skip\n",
+            ),
+            (
+                "started",
+                "#!/usr/bin/env -S uv run --script\nx = 1  # noqa: E741\n",
+            ),
+        ],
+    )
+    .join("\n");
+    for name in [
+        "branch.py",
+        "shadowed.py",
+        "words.pyi",
+        "table.py",
+        "started",
+    ] {
+        assert!(said.contains(name), "{name}: {said}");
+    }
+}
