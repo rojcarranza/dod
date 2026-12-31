@@ -36,6 +36,8 @@ pub static SHELL: Tested = Tested {
     own_layers: 0,
     notes_itself: true,
     ends_at_a_command: true,
+    is_script: false,
+    ships_scripts: true,
     is_told_by_tests: false,
     is_unit: is_at,
     words: Words {

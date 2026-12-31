@@ -12,7 +12,7 @@ mod python_layers;
 mod python_tools;
 mod refused;
 
-use common::{FORMATTED, Sample, UNFORMATTED};
+use common::{FORMATTED, Sample, UNFORMATTED, run};
 use json::{check_of, with_json};
 use layers::{layer, row, table};
 use python_layers::{PYTEST_LAYERS, RULES, WORDS, layers_beside};
@@ -118,6 +118,23 @@ fn rel_1_a_version_raised_in_pyproject_toml_is_a_release() {
             ),
         );
     }
+}
+
+#[test]
+fn rel_1_a_release_says_that_no_program_of_python_was_run() {
+    let new = settings("project", "1.1.0");
+    let files = [
+        ("pyproject.toml", &*new),
+        ("words.py", FORMATTED),
+        CHANGELOG,
+        NOTES,
+    ];
+    let sample = raise("project", &files);
+    sample.git(&["tag", "v1.1.0"]);
+    run(&sample.root, &["release", "v1.1.0"], &[]).expect(
+        0,
+        "  ·   dod runs no script, so nothing shows which version a Python program prints",
+    );
 }
 
 // PEP 440 writes them with no hyphen. A development release is of the time before a release, and

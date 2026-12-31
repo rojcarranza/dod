@@ -60,6 +60,10 @@ pub struct Tested {
     pub notes_itself: bool,
     /// Whether a command that fails ends the test that holds it.
     pub ends_at_a_command: bool,
+    /// Whether any file of it may be started as it stands, also without a `#!` line.
+    pub is_script: bool,
+    /// Whether a project may ship its files as programs, with no build.
+    pub ships_scripts: bool,
     /// Whether a deleted file of it is told by its tests alone.
     pub is_told_by_tests: bool,
     /// Whether a file holds unit tests, given the files and folders that the unit layer runs.

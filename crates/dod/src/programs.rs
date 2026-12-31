@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use dod_core::{File, Language, Part, Status, parts_status};
+use dod_core::{File, Part, Status, parts_status};
 
 use crate::cargo::{self, Program};
 use crate::files::Project;
@@ -12,6 +12,7 @@ use crate::github::without_token;
 use crate::issues::{Issue, or};
 use crate::report::{Check, Fix, Listed, timed};
 use crate::sides::{Sides, Tree};
+use crate::tested::TESTED;
 use crate::toolchain::Toolchain;
 use crate::{languages, pins, release, versions};
 
@@ -212,9 +213,12 @@ fn printed(program: &Path, folder: &Path) -> Result<String, String> {
 
 /// dod starts no script by itself: one that reads no `--version` would do its work.
 fn scripts(tracked: &[File], versions: &[String]) -> Option<Listed> {
-    let mut held = [Language::Shell, Language::Python].to_vec();
-    held.retain(|language| tracked.iter().any(|file| language.holds(file)));
-    let names: Vec<&str> = held.into_iter().map(languages::name).collect();
+    let held = TESTED
+        .iter()
+        .filter(|one| one.ships_scripts)
+        .map(|one| one.language);
+    let held = held.filter(|language| tracked.iter().any(|file| language.holds(file)));
+    let names: Vec<&str> = held.map(languages::name).collect();
     (!names.is_empty()).then(|| Listed {
         saw: format!(
             "dod runs no script, so nothing shows which version a {} program prints",

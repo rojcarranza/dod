@@ -3,11 +3,12 @@
 
 use std::path::Path;
 
-use dod_core::{Language, Layer, Tracked, applies};
+use dod_core::{Layer, Tracked, applies};
 
 use crate::cargo;
 use crate::languages;
 use crate::report::Listed;
+use crate::tested::TESTED;
 use crate::tests_run::Project;
 
 /// A library that a registry may take, whose contract is compared with main's.
@@ -30,7 +31,7 @@ pub struct OnMain {
 
 pub struct Needs {
     code: Vec<bool>,
-    /// Whether each may be started as it stands, as any file of Python may.
+    /// Whether each may be started as it stands.
     scripts: Vec<bool>,
     /// Or why nobody knows them.
     packages: Result<Vec<dod_core::Package>, String>,
@@ -46,7 +47,10 @@ impl Needs {
             scripts: project
                 .tracked
                 .iter()
-                .map(|file| file.program.is_some() || Language::Python.holds(file))
+                .map(|file| {
+                    let mut whole = TESTED.iter().filter(|one| one.is_script);
+                    file.program.is_some() || whole.any(|one| one.language.holds(file))
+                })
                 .collect(),
             packages: Ok(Vec::new()),
             libraries: Vec::new(),

@@ -46,6 +46,8 @@ pub static PYTHON: Tested = Tested {
     own_layers: 0,
     notes_itself: true,
     ends_at_a_command: false,
+    is_script: true,
+    ships_scripts: true,
     is_told_by_tests: false,
     is_unit: is_at,
     words: Words {

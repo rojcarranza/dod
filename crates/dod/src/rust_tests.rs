@@ -37,6 +37,8 @@ pub static RUST: Tested = Tested {
     // bats notes no line of Rust.
     notes_itself: false,
     ends_at_a_command: false,
+    is_script: false,
+    ships_scripts: false,
     is_told_by_tests: true,
     is_unit: |file, _| {
         let mut folders = file.split('/');
