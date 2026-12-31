@@ -313,21 +313,39 @@ fn r1_a_test_that_imports_the_project_from_outside_the_copy_never_counts_as_pass
     let types = format!("[tool.mypy]\nexplicit_package_bases = true\n\n{SETTINGS}");
     let settings = types.replace("pythonpath = [\".\"]", "pythonpath = []");
     let ignored = (".gitignore", ".venv\ninstalled\n");
-    // A folder is a package without an `__init__.py` too.
+    // A folder is a package without an `__init__.py` too, also with one that has it inside.
+    let first = "def first(text: str) -> str:\n    return text[:1]\n";
     let test = "\
+from company.inner.first import first
 from package.core import longest
 
 
 def test_longest() -> None:
     assert longest(\"a bc\") == 2
+
+
+def test_first() -> None:
+    assert first(\"a bc\") == \"a\"
 ";
     let sample = layers_beside(
         &[("pyproject.toml", &settings), ignored],
-        &[("package/core.py", MORE), (IN_MORE, test)],
+        &[
+            ("company/inner/__init__.py", ""),
+            ("company/inner/first.py", first),
+            ("package/core.py", MORE),
+            (IN_MORE, test),
+        ],
     );
     let elsewhere = sample.root.with_extension("github").join("site-packages");
-    std::fs::create_dir_all(elsewhere.join("package")).unwrap();
-    for file in ["words.py", "package/core.py"] {
+    for folder in ["company/inner", "package"] {
+        std::fs::create_dir_all(elsewhere.join(folder)).unwrap();
+    }
+    for file in [
+        "words.py",
+        "package/core.py",
+        "company/inner/__init__.py",
+        "company/inner/first.py",
+    ] {
         std::fs::copy(sample.root.join(file), elsewhere.join(file)).unwrap();
     }
     for (more, at) in [(sample.root.clone(), "editable"), (elsewhere, "installed")] {
@@ -338,8 +356,8 @@ def test_longest() -> None:
         assert_eq!(layer(&report, "unit")["result"], "not run", "{at}");
         assert_eq!(
             saw(&report, "unit"),
-            "the tests import the project from outside dod's copy of the change: package/core.py, \
-             words.py",
+            "the tests import the project from outside dod's copy of the change: \
+             company/inner/__init__.py, company/inner/first.py, package/core.py, words.py",
             "{at}"
         );
     }
