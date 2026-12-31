@@ -28,6 +28,7 @@ use crate::{languages, progress};
 pub const RULE: &str = "coverage";
 pub const LLVM_COV: &str = "cargo-llvm-cov";
 pub const BASHCOV: &str = "bashcov";
+pub const COVERAGE_PY: &str = "coverage.py";
 
 /// What the rule is judged on.
 pub struct Project<'a> {

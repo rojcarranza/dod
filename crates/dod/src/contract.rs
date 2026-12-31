@@ -9,7 +9,7 @@ use toml::{Table, Value};
 
 use crate::needs::Library;
 use crate::report::Listed;
-use crate::runners::Ran;
+use crate::runners::{Ran, Undone};
 use crate::sides::{Tree, put};
 use crate::toolchain::{Toolchain, find, text};
 
@@ -72,7 +72,7 @@ impl<'a> Contract<'a> {
 
     /// Compares every library, and stops at none. `Err` comes with the log of one that the tool
     /// could not read.
-    pub fn run(&self, libraries: &[Library]) -> (Result<Ran, ()>, String) {
+    pub fn run(&self, libraries: &[Library]) -> (Result<Ran, Undone>, String) {
         let timer = Instant::now();
         let mut ran = Ran::none();
         let mut log = String::new();
@@ -82,7 +82,7 @@ impl<'a> Contract<'a> {
                 Ok(compared) => compared,
                 Err(why) => {
                     log.push_str(&why);
-                    return (Err(()), log);
+                    return (Err(None), log);
                 }
             };
             let passed = !matches!(compared, Compared::Breaks(_));

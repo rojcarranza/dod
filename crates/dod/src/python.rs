@@ -1,10 +1,12 @@
 //! What the checks of Python code share: the Python of the project, the programs they start, and the
 //! settings of both sides.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use dod_core::Language;
+use serde::de::DeserializeOwned;
 
 use crate::python_settings::{PythonSettings, Tool};
 use crate::shell::LOCALE;
@@ -14,6 +16,11 @@ use crate::under_main::{Batch, Settled, Settles, named};
 
 /// Where uv, Poetry and the editors put a project's own packages.
 const OWN: &str = ".venv/bin";
+/// For a project with no settings of ruff. ruff takes the folder of its settings as the root of the
+/// project, and tells the project's own modules from others' by what stands there. These are the
+/// roots of the copies, and the `src` of each.
+const RUFF: &str = "src = [\"change\", \"change/src\", \"main\", \"main/src\", \"under-main\", \
+                    \"under-main/src\"]\n";
 /// How many files one start of a tool is given, so that their names fit in one command.
 const AT_ONCE: usize = 500;
 
@@ -23,6 +30,9 @@ pub struct Python {
     ruff: Result<PathBuf, String>,
     black: Result<PathBuf, String>,
     mypy: Result<PathBuf, String>,
+    /// The Python that has pytest, and the one that has coverage.py.
+    tests: Result<PathBuf, String>,
+    coverage: Result<PathBuf, String>,
     /// A folder with no settings in it, which holds what a tool keeps for its next run.
     home: PathBuf,
     /// Settings that say nothing, for a tool whose project has none.
@@ -43,7 +53,7 @@ impl Python {
         let above = sides.above();
         // Each tool looks for its settings in the folders above the project too, and stops at the
         // first that it finds.
-        put(above, "ruff.toml", "")?;
+        put(above, "ruff.toml", RUFF)?;
         put(above, "mypy.ini", "[mypy]\n")?;
         put(above, "pyproject.toml", "[tool.black]\n")?;
         let home = above.join("python-home");
@@ -55,6 +65,8 @@ impl Python {
             ruff: tool("ruff"),
             black: tool("black"),
             mypy: tool("mypy"),
+            tests: testing(root, &started),
+            coverage: measuring(root, &started),
             python: started.map(|one| (one.itself, one.version)),
             home,
             empty: above.into(),
@@ -66,8 +78,58 @@ impl Python {
         Ok(&self.python.as_ref()?.0)
     }
 
+    /// The Python that runs the tests.
+    pub fn of_tests(&self) -> Result<&Path, String> {
+        Ok(self.tests.as_ref()?)
+    }
+
+    pub fn of_coverage(&self) -> Result<&Path, String> {
+        Ok(self.coverage.as_ref()?)
+    }
+
     pub fn python_version(&self) -> Result<String, String> {
         Ok(self.python.as_ref()?.1.clone())
+    }
+
+    /// Has the project's Python run a script of dod's, which reads the names of files and prints a line
+    /// of JSON for each, in their order.
+    pub fn read<Answer: DeserializeOwned>(
+        &self,
+        script: &str,
+        root: &Path,
+        files: &[&str],
+    ) -> Result<Vec<Answer>, String> {
+        if files.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut command = Command::new(self.python()?);
+        let mut asked = clean(&mut command)
+            .current_dir(root)
+            // The first two keep the project's own modules from standing in for Python's.
+            .args(["-I", "-S", "-W", "ignore", "-c", script])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|why| format!("Python did not start: {why}"))?;
+        let names: String = files
+            .iter()
+            .map(|name| format!("{}\0", named(name)))
+            .collect();
+        if let Some(mut input) = asked.stdin.take() {
+            // It reads every name before it answers. One that ended early says why itself.
+            input.write_all(names.as_bytes()).ok();
+        }
+        let out = asked
+            .wait_with_output()
+            .map_err(|why| format!("Python did not end: {why}"))?;
+        let printed = String::from_utf8_lossy(&out.stdout);
+        let answers: Option<Vec<Answer>> = printed
+            .lines()
+            .map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let answers = answers.filter(|all| all.len() == files.len() && out.status.success());
+        answers.ok_or_else(|| text(&out))
     }
 
     /// The folder whose settings files say nothing.
@@ -208,6 +270,34 @@ fn tool(root: &Path, python: Option<&Started>, name: &str) -> Result<PathBuf, St
         (is_beside && itself.is_file()).then_some(itself)
     });
     Ok(itself.unwrap_or(found))
+}
+
+/// The Python that the tests run on: that of the project's own `.venv`, and otherwise the one that
+/// pytest runs under. A program that mise or pipx installed has a Python of its own.
+fn testing(root: &Path, python: &Result<Started, String>) -> Result<PathBuf, String> {
+    let started = python.as_ref()?;
+    if started.asked.starts_with(root.join(OWN)) {
+        return Ok(started.asked.clone());
+    }
+    let beside = tool(root, Some(started), "pytest").ok().and_then(under);
+    Ok(beside.unwrap_or_else(|| started.itself.clone()))
+}
+
+/// The Python that has coverage.py, which may stand apart from the one of the tests.
+fn measuring(root: &Path, python: &Result<Started, String>) -> Result<PathBuf, String> {
+    let started = python.as_ref()?;
+    let beside = tool(root, Some(started), "coverage").ok().and_then(under);
+    beside.map_or_else(|| testing(root, python), Ok)
+}
+
+/// The Python of the environment that a program is installed in.
+fn under(program: PathBuf) -> Option<PathBuf> {
+    // The program of an environment is a file there, and a tool manager links to it from elsewhere.
+    let program = program.canonicalize().ok()?;
+    let mut pythons = ["python3", "python"]
+        .iter()
+        .map(|name| program.with_file_name(name));
+    pythons.find(|python| python.is_file())
 }
 
 /// The folder that a file is imported from as mypy has it: the one that holds its outermost package,

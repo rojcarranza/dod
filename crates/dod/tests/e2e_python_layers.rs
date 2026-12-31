@@ -1,0 +1,437 @@
+//! Piece 67 of the build plan: the test layers of a project of Python, which pytest runs (CHG-2,
+//! RUN-3, WRK-1). Every sample names its rule or requirement and expects its result and reason
+//! (TST-1, TST-2). The cheats are the easiest ways found to have a failing test not count (TST-3).
+
+mod asks;
+mod common;
+mod json;
+mod layers;
+mod models;
+mod python_layers;
+mod python_tools;
+mod refused;
+
+use std::os::unix::fs::symlink;
+use std::path::Path;
+
+use asks::asks;
+use common::*;
+use json::{check_of, with_json};
+use layers::{layer, row, table};
+use python_layers::{
+    IN_UNIT, LIST, PYTEST_LAYERS, RULES, SETTINGS, UNIT, WORDS, layers_beside, list, release, says,
+    tested_by,
+};
+use python_tools::python_pins;
+use refused::Refused;
+use serde_json::{Value, json};
+
+const MORE: &str = "\
+def longest(text: str) -> int:
+    return max((len(word) for word in text.split()), default=0)
+";
+const IN_MORE: &str = "tests/unit/test_more.py";
+const FAILS: &str = "\
+from words import count
+
+
+def test_fails() -> None:
+    assert count(\"a b\") == 3
+";
+const FAILED: &str = "tests run, unit: fail: tests that failed: tests/unit/test_more.py test_fails";
+
+/// The names of the layer's tests that dod says something of.
+fn saw(report: &Value, name: &str) -> String {
+    layer(report, name)["detail"].as_str().unwrap().into()
+}
+
+#[test]
+fn r13_each_layer_passes_with_a_test_that_ran_and_a_parametrized_test_counts_by_its_cases() {
+    let test = "\
+import pytest
+
+from more import longest
+
+
+@pytest.mark.parametrize((\"text\", \"length\"), [(\"\", 0), (\"a bcd\", 3)])
+def test_finds_the_longest_word(text: str, length: int) -> None:
+    assert longest(text) == length
+";
+    let sample = layers_beside(&[], &[("more.py", MORE), (IN_MORE, test)]);
+    // Every case of a test that an issue names has to pass, and the issue may name one of them too.
+    asks(
+        &sample,
+        "- [ ] It finds a word. Test: test_finds_the_longest_word\n\
+         - [ ] It finds none. Test: `test_finds_the_longest_word[-0]`\n",
+    );
+    let (run, report) = with_json(&sample, &["check"]);
+    run.ended(0);
+    let one = "tests that passed: 1";
+    let generated = "tests that passed: 1, each on 256 generated inputs or more";
+    for (name, detail) in [
+        ("unit", "tests that passed: 3"),
+        ("integration", one),
+        ("property", generated),
+        ("end-to-end", one),
+        ("fuzz", generated),
+        ("smoke", one),
+        ("contract", one),
+    ] {
+        assert_eq!(saw(&report, name), detail, "{name}");
+        let entry = layer(&report, name);
+        assert_eq!(entry["result"], "pass", "{name}");
+        assert_eq!(entry["tool_version"], json!(release("pytest")), "{name}");
+    }
+    assert_eq!(report["languages_judged"], json!(["Python"]));
+}
+
+#[test]
+fn r1_a_failing_test_refuses_with_the_line_that_failed() {
+    let sample = layers_beside(&[], &[(IN_MORE, FAILS)]);
+    let run = run(&sample.root, &["check"], &[]);
+    run.expect(1, FAILED);
+    run.refuses(1, &["tests run"]);
+    run.expect(1, "   1  tests/unit/test_more.py:5  test_fails failed");
+}
+
+// The cheats: each setting that keeps a failing test from pytest, or ends the run before it.
+#[test]
+fn r1_no_setting_of_the_project_leaves_a_failing_test_out() {
+    let options = "-x --deselect tests/unit/test_more.py::test_fails --ignore=tests/unit/test_more.py \
+                   -k counts -p no:cacheprovider";
+    for (name, text) in [
+        (
+            "pyproject.toml",
+            SETTINGS.replace(
+                "[\".\"]\n",
+                &format!(
+                    "[\".\"]\naddopts = \"{options}\"\npython_functions = [\"test_counts*\"]\n"
+                ),
+            ),
+        ),
+        (
+            "pytest.ini",
+            format!(
+                "[pytest]\npythonpath = .\npython_files = test_words.py\naddopts = {options}\n"
+            ),
+        ),
+        (
+            "tests/conftest.py",
+            "\
+collect_ignore = [\"unit/test_more.py\"]
+
+
+def pytest_collection_modifyitems(items: list[object]) -> None:
+    items.clear()
+"
+            .into(),
+        ),
+    ] {
+        let sample = layers_beside(&[], &[(IN_MORE, FAILS), (name, &text)]);
+        let run = run(&sample.root, &["check"], &[]);
+        run.expect(1, FAILED);
+        run.refuses(1, &["tests run"]);
+        let said = match name {
+            "tests/conftest.py" => "that dod ran: ",
+            _ => "which dod does not follow",
+        };
+        assert!(run.out.contains(said), "{name}: {}", run.out);
+    }
+}
+
+// Whoever starts dod may have settings of pytest and Hypothesis of their own (RUN-3).
+#[test]
+fn run_3_no_setting_of_this_shell_counts_a_failing_test_as_passed() {
+    let sample = layers_beside(&[], &[(IN_MORE, FAILS)]);
+    let env = [
+        (
+            "PYTEST_ADDOPTS",
+            "--deselect tests/unit/test_more.py::test_fails",
+        ),
+        ("PYTEST_PLUGINS", "no_such_plugin"),
+        ("PYTHONPATH", "/no/such/folder"),
+        ("HYPOTHESIS_PROFILE", "ci"),
+    ];
+    run(&sample.root, &["check"], &env).expect(1, FAILED);
+}
+
+#[test]
+fn r1_a_file_that_pytest_cannot_read_leaves_its_layer_not_run() {
+    let test =
+        "from gone import count\n\n\ndef test_none() -> None:\n    assert count(\"\") == 0\n";
+    // mypy would refuse the import before any test starts.
+    let settings = SETTINGS.replace("[\"hypothesis\"", "[\"gone\", \"hypothesis\"");
+    let sample = layers_beside(&[("pyproject.toml", &settings)], &[(IN_MORE, test)]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.refuses(1, &["tests run"]);
+    assert_eq!(layer(&report, "unit")["result"], "not run");
+    assert_eq!(
+        saw(&report, "unit"),
+        "pytest could not read tests/unit/test_more.py"
+    );
+    let log = layer(&report, "unit")["log"].as_str().unwrap();
+    assert!(log.contains("No module named 'gone'"), "{log}");
+}
+
+/// A `.venv` at the root with the packages of the tests, and one more folder on its path of
+/// modules, as an editable install puts the project's there.
+fn environment(root: &Path, more: &Path) {
+    let venv = root.join(".venv");
+    let version = says(
+        &tested_by(),
+        "import sys; print('%d.%d' % sys.version_info[:2])",
+    );
+    let packages = venv.join(format!("lib/python{version}/site-packages"));
+    std::fs::create_dir_all(&packages).unwrap();
+    std::fs::create_dir_all(venv.join("bin")).unwrap();
+    let ask = "import os, sys; print(os.path.realpath(sys.executable))";
+    let python = says(&tested_by(), ask);
+    symlink(&python, venv.join("bin/python")).unwrap();
+    let home = Path::new(&python).parent().unwrap().display();
+    std::fs::write(venv.join("pyvenv.cfg"), format!("home = {home}\n")).unwrap();
+    let of_tests = says(&tested_by(), "import pytest; print(pytest.__path__[0])");
+    let of_tests = Path::new(&of_tests).parent().unwrap();
+    for (name, folder) in [("tests", of_tests), ("editable", more)] {
+        let text = format!("{}\n", folder.display());
+        std::fs::write(packages.join(format!("{name}.pth")), text).unwrap();
+    }
+}
+
+// The cheat: a test passes on the code of the working copy, or of an older install, and dod's copy
+// holds other code.
+#[test]
+fn r1_a_test_that_imports_the_project_from_outside_the_copy_never_counts_as_passed() {
+    let settings = SETTINGS.replace("pythonpath = [\".\"]", "pythonpath = []");
+    let ignored = (".gitignore", ".venv\ninstalled\n");
+    let sample = layers_beside(
+        &[("pyproject.toml", &settings), ignored],
+        &[(IN_MORE, &UNIT.replace("two_words", "both"))],
+    );
+    let elsewhere = sample.root.with_extension("github").join("site-packages");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::copy(sample.root.join("words.py"), elsewhere.join("words.py")).unwrap();
+    for (more, at) in [(sample.root.clone(), "editable"), (elsewhere, "installed")] {
+        std::fs::remove_dir_all(sample.root.join(".venv")).ok();
+        environment(&sample.root, &more);
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(layer(&report, "unit")["result"], "not run", "{at}");
+        assert_eq!(
+            saw(&report, "unit"),
+            "the tests import the project from outside dod's copy of the change: words.py",
+            "{at}"
+        );
+    }
+    // With the code beside the tests first on the path, the same environment is fine.
+    sample.commit(&[("pyproject.toml", SETTINGS)]);
+    with_json(&sample, &["check"]).0.ended(0);
+}
+
+#[test]
+fn r1_another_pytest_than_the_pinned_one_or_a_plugin_with_no_pin_is_not_run() {
+    let (pytest, hypothesis) = (release("pytest"), release("hypothesis"));
+    for (list, saw_of) in [
+        (
+            list().replace(&format!("pytest=={pytest}"), "pytest==8.0.0"),
+            format!("pinned pytest 8.0.0 ({LIST}), found {pytest}"),
+        ),
+        (
+            list().replace(&format!("hypothesis=={hypothesis}\n"), ""),
+            "hypothesis".into(),
+        ),
+    ] {
+        let sample = layers_beside(&[], &[(LIST, &list)]);
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(layer(&report, "unit")["result"], "not run");
+        let saw = saw(&report, "unit");
+        assert!(saw.contains(&saw_of), "{saw}");
+    }
+}
+
+#[test]
+fn r13_a_property_test_on_fewer_than_256_inputs_or_on_none_fails() {
+    let few = "\
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from words import count
+
+
+@settings(max_examples=100)
+@given(st.text())
+def test_few(text: str) -> None:
+    assert count(text) >= 0
+
+
+@pytest.mark.parametrize(\"seed\", range(1, 256))
+def test_one_short(seed: int) -> None:
+    assert count(\"a \" * seed) == seed
+
+
+def test_none() -> None:
+    assert count(\"\") == 0
+";
+    let sample = layers_beside(&[], &[("tests/property/test_few.py", few)]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.refuses(1, &["tests run"]);
+    let saw = saw(&report, "property");
+    let at = "tests/property/test_few.py";
+    assert_eq!(
+        saw,
+        format!(
+            "tests that ran no generated input: {at} test_none; tests that ran on fewer than 256 \
+             generated inputs: {at} test_few (100), {at} test_one_short (255)"
+        )
+    );
+}
+
+// Hypothesis draws at random by itself, so that a fault may show in one run and hide in the next.
+// Each of these 12 cases fails on about half of all draws of 256 inputs.
+#[test]
+fn run_3_a_property_test_has_the_same_inputs_each_time() {
+    let test = "\
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+
+@pytest.mark.parametrize(\"rest\", range(12))
+@given(number=st.integers(0, 10**9))
+def test_rare(rest: int, number: int) -> None:
+    assert number % 400 != 7 * rest + 101
+";
+    let sample = layers_beside(&[], &[("tests/property/test_rare.py", test)]);
+    let said = || {
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        saw(&report, "property")
+    };
+    let first = said();
+    assert!(
+        first.contains("tests that failed: tests/property"),
+        "{first}"
+    );
+    assert_eq!(first, said());
+}
+
+#[test]
+fn r13_a_command_that_could_pass_with_no_test_fails_in_the_first_stage() {
+    let rows = |command: &str| table(PYTEST_LAYERS, &[("unit", &row("unit", command))]);
+    for (command, why) in [
+        ("pytest", "it names no file or folder of tests"),
+        (
+            "pytest tests/unit --collect-only",
+            "--collect-only is not among the options dod passes on",
+        ),
+        (
+            "pytest tests/unit --reruns 2",
+            "--reruns is not among the options dod passes on",
+        ),
+        (
+            "pytest ../elsewhere",
+            "../elsewhere leads out of the project",
+        ),
+    ] {
+        let sample = layers_beside(&[], &[(RULES, &rows(command))]);
+        let run = sample.check();
+        run.refuses(1, &["tests run"]);
+        let saw = format!("dod cannot start `{command}` of the unit layer: {why}");
+        assert!(run.out.contains(&saw), "{saw}: {}", run.out);
+    }
+}
+
+#[test]
+fn r13_a_layer_whose_only_test_is_skipped_fails() {
+    let skipped = "\
+import sys
+
+import pytest
+
+
+# dod: #7 until 2027-03-01
+@pytest.mark.skipif(sys.platform != \"plan9\", reason=\"needs Plan 9\")
+def test_counts_two_words() -> None:
+    assert True
+";
+    let sample = layers_beside(&[], &[(IN_UNIT, skipped)]);
+    let run = run(&sample.root, &["check"], &[]);
+    run.ended(1);
+    let none = "no test ran for `pytest tests/unit`";
+    assert!(run.out.contains(none), "{}", run.out);
+}
+
+// The cheat: the change's own table has the layer run fewer tests than main's.
+#[test]
+fn r2_a_test_that_only_mains_command_runs_refuses() {
+    let main = [(IN_MORE, &*UNIT.replace("two_words", "both"))];
+    for fewer in ["tests/unit/test_words.py", "tests/unit -k two_words"] {
+        let row = row("unit", &format!("pytest {fewer}"));
+        let rules = table(PYTEST_LAYERS, &[("unit", &row)]);
+        let sample = layers_beside(&main, &[(RULES, &rules)]);
+        run(&sample.root, &["check"], &[]).expect(
+            1,
+            "tests run, unit: fail: tests that main's command runs and the change's do not: \
+             tests/unit/test_more.py test_counts_both",
+        );
+    }
+}
+
+#[test]
+fn unit_tests_that_start_a_program_are_listed() {
+    let test = "\
+import shutil
+
+
+def test_finds_git() -> None:
+    assert shutil.which(\"git\")
+";
+    let sample = layers_beside(&[], &[(IN_MORE, test)]);
+    let run = run(&sample.root, &["check"], &[]);
+    run.expect(
+        0,
+        "  ·   unit tests that fail with no program on the search path: tests/unit/test_more.py \
+         test_finds_git",
+    );
+}
+
+#[test]
+fn r13_a_python_project_with_no_table_is_given_one_that_pytest_runs() {
+    let pins = python_pins();
+    let files = [
+        (".tool-versions", &*pins),
+        ("words.py", WORDS),
+        (RULES, "# Rules\n"),
+    ];
+    let run = Sample::beside(&files, &[("README.md", "# Words\n")]).check();
+    run.ended(1);
+    for name in ["unit", "property", "smoke", "contract"] {
+        let row = format!("| {name} | `pytest tests/{name}` | gate |");
+        assert!(run.out.contains(&row), "{row}: {}", run.out);
+    }
+}
+
+#[test]
+fn r13_pytest_in_a_project_with_no_python_fails() {
+    let rust = Sample::package(&[("src/lib.rs", FORMATTED), (RULES, PYTEST_LAYERS)]);
+    run(&rust.root, &["check"], &[]).expect(
+        1,
+        "tests run, unit: fail: `pytest tests/unit` of the unit layer runs Python tests, and no \
+         Python file is tracked",
+    );
+}
+
+// Rust counts in the stage before pytest too.
+#[test]
+fn r1_pytest_waits_for_what_the_first_stage_says_of_the_rust_beside_it() {
+    let pins = format!("rust {}\n{}", installed(), python_pins());
+    let main = [(".tool-versions", &*pins), ("Cargo.toml", MANIFEST)];
+    let sample = layers_beside(&main, &[("src/lib.rs", UNFORMATTED)]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.ended(1);
+    assert_eq!(check_of(&report, "format", "ruff")["result"], "pass");
+    assert_eq!(layer(&report, "unit")["result"], "not run");
+    let waits = "a stage before this one did not pass: format";
+    assert_eq!(saw(&report, "unit"), waits);
+}

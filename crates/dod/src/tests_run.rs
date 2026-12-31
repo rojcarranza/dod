@@ -22,7 +22,7 @@ use crate::layer_rows::Rows;
 use crate::layer_table::{self, Command, Row};
 use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
-use crate::runners::{Ran, Runners, Selection};
+use crate::runners::{Ran, Runners, Selection, Undone};
 use crate::sides::{Sides, Tree};
 use crate::tested::{self, Notes, TESTED, Tested};
 use crate::{alone, build_settings, contract, languages, progress, prop, rule_file, tlc};
@@ -312,7 +312,7 @@ struct Known<'c> {
     selection: &'c Selection,
     /// `None` where the gate did not start the layer, and `Err` where its runner did not do its
     /// work.
-    ran: Option<Result<Ran, ()>>,
+    ran: Option<Result<Ran, Undone>>,
     /// The tests that the change's command finds, or why nobody knows, where main's run stands for
     /// the layer.
     found: Option<Result<Vec<bool>, String>>,
@@ -741,10 +741,13 @@ impl Layers<'_> {
         };
         let Known { ran, after, .. } = known;
         if let Some(Ok(ran)) = &ran {
-            let tests = ran.tests.iter().map(|(name, test)| RanTest {
-                layer,
-                name: name.clone(),
-                test: *test,
+            let tests = ran.tests.iter().flat_map(|(name, test)| {
+                let names = [Some(name.as_str()), selection.whole(name)];
+                names.into_iter().flatten().map(|name| RanTest {
+                    layer,
+                    name: name.into(),
+                    test: *test,
+                })
             });
             // An issue names tests that the project wrote, and dod itself compares a library.
             if layer != Layer::LibraryContract {
@@ -806,7 +809,8 @@ impl Layers<'_> {
         let mut faults = Faults::default();
         match (&known.ran, &known.after) {
             (Some(Ok(ran)), _) => faults.of_run(layer, command, ran, runners.tree),
-            (Some(Err(())), _) => {
+            (Some(Err(Some((saw, write)))), _) => faults.unread(saw, write),
+            (Some(Err(None)), _) => {
                 let tool = known.selection.tool();
                 let saw = match layer {
                     Layer::LibraryContract => format!("{tool} could not compare every library"),

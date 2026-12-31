@@ -12,12 +12,12 @@ use crate::report::Fix;
 use crate::toml_text::table;
 
 /// Something that a project pins at one version.
-pub struct Pinned {
+pub struct Pinned<'n> {
     /// As the report writes it.
-    name: &'static str,
+    name: &'n str,
     /// Its names in mise's files, each for one place mise fetches it from. A fix writes the first, so
     /// that one has to be a name that mise can install: a test holds it to dod's own `mise.toml`.
-    names: &'static [&'static str],
+    names: &'n [&'n str],
     /// The files that pin it beside mise's.
     beside: Beside,
     /// The one release that a pin names, or `None` for a pin such as `stable` or `1.97`, which
@@ -35,6 +35,8 @@ enum Beside {
     Python,
     /// The locks and the lists of what a Python project installs.
     PythonPackages,
+    /// The same, for what has to stand beside the project's own packages, where mise puts none.
+    ForTests,
 }
 
 pub const RUST: Pinned = Pinned {
@@ -196,6 +198,31 @@ pub const MYPY: Pinned = Pinned {
     release: three_numbers,
 };
 
+/// What starts the tests of Python, which only the project's own files bring.
+pub const PYTEST: Pinned = Pinned {
+    name: "pytest",
+    names: &["pytest", "pipx:pytest", "pypi:pytest"],
+    beside: Beside::ForTests,
+    release: three_numbers,
+};
+
+pub const COVERAGE_PY: Pinned = Pinned {
+    name: "coverage",
+    names: &["coverage", "pipx:coverage", "pypi:coverage"],
+    beside: Beside::ForTests,
+    release: three_numbers,
+};
+
+/// A plug-in of pytest, by its name on Python's package index. `names` holds that name alone.
+pub fn plugin<'n>(name: &'n str, names: &'n [&'n str]) -> Pinned<'n> {
+    Pinned {
+        name,
+        names,
+        beside: Beside::ForTests,
+        release: one_release,
+    }
+}
+
 /// The formatters of Python that dod does not run.
 const OTHER_FORMATTERS: [(&str, &[&str]); 4] = [
     ("yapf", &["yapf", "pipx:yapf", "pypi:yapf"]),
@@ -265,6 +292,14 @@ const TLA2TOOLS_PIN: &str = "\
 version = \"1.7.4\"
 url = \"https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar\"
 checksum = \"sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88\"";
+
+/// Python's package index takes any count of numbers, and words such as `rc1` behind them. A range
+/// starts with a sign or holds a space or a `*`.
+fn one_release(pin: &str) -> Option<String> {
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || ".+!-".contains(letter);
+    let is_one = pin.starts_with(|first: char| first.is_ascii_digit()) && pin.chars().all(is_plain);
+    is_one.then(|| pin.into())
+}
 
 fn three_numbers(pin: &str) -> Option<String> {
     let numbers = numbers(pin)?;
@@ -349,6 +384,9 @@ pub struct State {
     pub log: String,
 }
 
+/// The list of pip that a fix writes a package in, where the project has no lock.
+const LIST: &str = "requirements-dev.txt";
+
 impl Beside {
     /// Every pin file, whether or not one is tracked, with what reads it.
     fn files(self, tracked: &[File]) -> Vec<(String, Reader)> {
@@ -362,7 +400,7 @@ impl Beside {
             Self::Python => named(&[(".python-version", |text, _| {
                 Ok(python_packages::lines(text).map(String::from).collect())
             })]),
-            Self::PythonPackages => {
+            Self::PythonPackages | Self::ForTests => {
                 let mut files = named(&[
                     ("uv.lock", python_packages::lock),
                     ("poetry.lock", python_packages::lock),
@@ -406,7 +444,7 @@ fn read_all(
     Ok(sources)
 }
 
-impl Pinned {
+impl Pinned<'_> {
     fn sources(&self, root: &Path, tracked: &[File]) -> Result<Vec<Source>, String> {
         read_all(root, tracked, &self.beside.files(tracked), self.names)
     }
@@ -458,6 +496,10 @@ impl Pinned {
                         "install Rust {pinned} with its {tool}, and have its rustc and {tool} \
                          first on the search path"
                     ),
+                    Some(pinned) if self.beside == Beside::ForTests => format!(
+                        "install {name} {pinned} beside the project's packages, such as in its \
+                         `.venv`"
+                    ),
                     Some(pinned) => {
                         format!("install {name} {pinned}, and have it first on the search path")
                     }
@@ -479,6 +521,12 @@ impl Pinned {
                         "`channel = \"{release}\"` under `[toolchain]` in rust-toolchain.toml, \
                          and commit it"
                     )
+                } else if self.beside == Beside::ForTests {
+                    let release = version.unwrap_or("<its version>");
+                    format!(
+                        "have the project's lock name it, or write `{name}=={release}` in \
+                         {LIST}, install from that file and commit it"
+                    )
                 } else {
                     let key = match self.names[0] {
                         key if key.contains(':') => format!("\"{key}\""),
@@ -489,10 +537,10 @@ impl Pinned {
                 let saw = format!(
                     "no tracked pin file names an exact {name} version, found {shown}{loose}"
                 );
-                let own = if is_rust {
-                    "rust-toolchain.toml"
-                } else {
-                    "mise.toml"
+                let own = match self.beside {
+                    Beside::Rustup => "rust-toolchain.toml",
+                    Beside::ForTests => LIST,
+                    _ => "mise.toml",
                 };
                 let file = sources.first().map_or(own, |source| &source.file);
                 Some((saw, write, file, format!("{name} has no pinned version")))
@@ -759,6 +807,9 @@ mod tests {
         &MYPY,
     ];
 
+    /// What only a project's own files bring, whose fixes name no line of mise's.
+    const FROM_THE_PROJECT: [&Pinned; 2] = [&PYTEST, &COVERAGE_PY];
+
     fn tools(toml: &str) -> Table {
         match table(toml).map(|mut file| file.remove("tools")) {
             Ok(Some(Value::Table(tools))) => tools,
@@ -806,7 +857,7 @@ mod tests {
             .filter(|line| line.starts_with("pub const "));
         let declared = source.filter(|line| line.contains(": Pinned = ")).count();
         assert_eq!(
-            FROM_MISE.len() + [RUST].len(),
+            FROM_MISE.len() + FROM_THE_PROJECT.len() + [RUST].len(),
             declared,
             "FROM_MISE leaves out a tool"
         );

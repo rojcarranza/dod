@@ -9,7 +9,7 @@ use crate::languages;
 use crate::report::Fix;
 use crate::tested::{self, TESTED, Words};
 
-/// What a change with no line to judge gets.
+/// What a change with no line to judge gets. Another language may still hold lines that no test ran.
 pub fn no_code() -> String {
     let names: Vec<&str> = TESTED
         .iter()

@@ -263,12 +263,12 @@ fn command(layer: Layer, example: &str, [_, command, runs]: &[Cell; 3]) -> Resul
                  registry may take with main's"
             ),
             Layer::Fuzz => format!(
-                "name a command that starts with `cargo nextest run` or `dod prop --bytes`, such \
-                 as `{example}`"
+                "name a command that starts with `cargo nextest run`, `dod prop --bytes` or \
+                 `pytest`, such as `{example}`"
             ),
             _ => format!(
-                "name a command that starts with `cargo nextest run`, `bats` or `dod prop`, such \
-                 as `{example}`"
+                "name a command that starts with `cargo nextest run`, `bats`, `dod prop` or \
+                 `pytest`, such as `{example}`"
             ),
         },
     })?;

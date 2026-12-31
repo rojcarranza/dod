@@ -302,7 +302,14 @@ fn failure(name: &str, said: &str, tree: &Tree) -> Issue {
         let (file, line) = place.split_once("test file ")?.1.rsplit_once(", line ")?;
         Some((file, line.parse().ok()?, None))
     });
-    let place = panicked.or(in_bats);
+    // The last line that pytest writes of a frame, such as `tests/test_one.py:5: AssertionError`.
+    let in_pytest = said.lines().rev().find_map(|line| {
+        let (place, _) = line.split_once(": ")?;
+        let (file, line) = place.rsplit_once(':')?;
+        let is_own = tree.tracked.iter().any(|name| name == file);
+        is_own.then_some((file, line.parse().ok()?, None))
+    });
+    let place = panicked.or(in_bats).or(in_pytest);
     let place = place.filter(|(file, ..)| tree.tracked.iter().any(|name| name == file));
     let file = place.map(|(file, ..)| file);
     // bats and `dod prop` call a test by its file.

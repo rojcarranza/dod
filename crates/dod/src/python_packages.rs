@@ -159,7 +159,7 @@ fn exact(range: &str) -> String {
 }
 
 /// A name as Python's package index knows it.
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     let mut plain = String::new();
     for letter in name.chars() {
         match letter {

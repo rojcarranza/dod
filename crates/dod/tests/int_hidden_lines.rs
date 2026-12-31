@@ -190,7 +190,7 @@ pub const FLAGS: [bool; 1] = include!(concat!(\"flags.\", true));
     ]));
     run.expect(
         0,
-        "coverage: does not apply: the change adds no line of code in Rust or Shell",
+        "coverage: does not apply: the change adds no line of code in Rust, Shell or Python",
     );
 }
 

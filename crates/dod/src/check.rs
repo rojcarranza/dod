@@ -54,7 +54,7 @@ pub struct Rule<T> {
     pub name: &'static str,
     pub language: Language,
     pub tool: &'static str,
-    pub pinned: &'static pins::Pinned,
+    pub pinned: &'static pins::Pinned<'static>,
     /// The version of the tool that would run, or what it said in place of one.
     pub version: fn(&Code<T>) -> Result<String, String>,
     pub looser: fn(&Code<T>) -> Vec<Listed>,

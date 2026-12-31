@@ -15,15 +15,20 @@ use crate::layer_table::Command as Named;
 use crate::llvm_cov::LlvmCov;
 use crate::marks::Source;
 use crate::pins::{Pinned, State};
+use crate::python_watch::Watch;
 use crate::report::Fix;
 use crate::sides::{Sides, Tree};
 use crate::sources::Files;
 use crate::tests_run::Noted;
-use crate::{contract, nextest_config, rust_tests, shell_tests};
+use crate::{contract, nextest_config, pytest_settings, python_tests, rust_tests, shell_tests};
 
 /// In the order of the report. Rust comes first, and so it is the last to say which edited files it
 /// holds: `include!` takes in a file of any name.
-pub const TESTED: [&Tested; 2] = [&rust_tests::RUST, &shell_tests::SHELL];
+pub const TESTED: [&Tested; 3] = [
+    &rust_tests::RUST,
+    &shell_tests::SHELL,
+    &python_tests::PYTHON,
+];
 
 pub fn of(language: Language) -> &'static Tested {
     let own = TESTED.into_iter().find(|one| one.language == language);
@@ -103,7 +108,7 @@ pub struct Words {
 
 /// The program that reads the sources of a language, with the version that would run.
 pub struct Reader {
-    pub pinned: &'static Pinned,
+    pub pinned: &'static Pinned<'static>,
     pub tool: &'static str,
     pub version: Result<String, String>,
 }
@@ -169,6 +174,7 @@ pub struct Notes<'a> {
     /// What cargo-nextest builds the tests with.
     pub rust: Option<&'a LlvmCov<'a>>,
     pub shell: Option<&'a BashTrace>,
+    pub python: Option<&'a Watch>,
 }
 
 impl Notes<'_> {
@@ -177,12 +183,18 @@ impl Notes<'_> {
         if let Some(trace) = self.shell {
             trace.follow(command);
         }
+        if let Some(watch) = self.python {
+            watch.follow(command);
+        }
     }
 
     /// Stops the notes that slow a test down, but for those of these languages. Rust's stay: a
     /// build without them is another one, which takes longer than they do.
     pub fn keep(&mut self, languages: &[Language]) {
         self.shell = self.shell.filter(|_| languages.contains(&Language::Shell));
+        self.python = self
+            .python
+            .filter(|_| languages.contains(&Language::Python));
     }
 }
 
@@ -202,5 +214,7 @@ pub fn seal(
     let mut taken = nextest_config::seal(tree, retries)?;
     taken.extend(contract::seal(tree)?);
     let of_rust = taken.into_iter().map(|saw| (Language::Rust, saw));
-    Ok(of_rust.collect())
+    let of_python = pytest_settings::seal(tree, retries)?.into_iter();
+    let of_python = of_python.map(|saw| (Language::Python, saw));
+    Ok(of_rust.chain(of_python).collect())
 }

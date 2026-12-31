@@ -5,13 +5,14 @@ import Rules.JoinCase
 /-
 R6: the report says done exactly when every rule that applies was met by a check that ran, and
 never by a stated line alone.
-Covers `done`, `score`, `rule_status`, `tool_status`, `release_status`, `parts_status`, `raised` and
-`is_lower` in `crates/core/src/lib.rs`: the verdict is done exactly when every result is a pass or a
+Covers `done`, `score`, `rule_status`, `tool_status`, `release_status`, `parts_status`, `raised`,
+`is_lower` and `is_development` in `crates/core/src/lib.rs`: the verdict is done exactly when every result is a pass or a
 rule set aside, so never with a stated one; the score is full exactly then; where a rule has several
 checks, a stated one changes nothing and is never enough; a tool's check reads as pass only after
 a clean run; the release rule only when main and the versions of the change are known and each
 version that the change raises has every part; and of two different versions, at least one way from
-the one to the other is a raise, so no order of versions hides both.
+the one to the other is a raise, so no order of versions hides both. A development release of Python
+is no release, so raising to one is none, and only then may neither way be.
 Covers `joined_status` in `crates/core/src/join.rs` too: over several systems a rule is met only
 when each run met it by itself, or left it whole to the join and the join met it, so one that a
 system only states is not met by what another system ran.
@@ -35,7 +36,10 @@ theorem R6 :
         mains ≠ none ∧ ∃ releases, change = some releases ∧
           ∀ release ∈ raised releases main,
             release.parts ≠ [] ∧ ∀ part ∈ release.parts, part = Part.there) ∧
+    (∀ (place version : String) (main : List Given), isDevelopment version = true →
+      isRaised ⟨place, version⟩ main = false) ∧
     (∀ (place one other : String), one ≠ other →
+      isDevelopment one = false → isDevelopment other = false →
       isRaised ⟨place, one⟩ [⟨place, other⟩] = true ∨
         isRaised ⟨place, other⟩ [⟨place, one⟩] = true) ∧
     (∀ rules : List (List (List (Option Status)) × List Status),
@@ -117,7 +121,7 @@ theorem R6 :
       · simp [never_both _ _ below]
     · intro lower
       contradiction
-  refine ⟨exact, ?_, full, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨exact, ?_, full, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro results finished member
     have met := (exact results).mp finished _ member
     simp at met
@@ -160,10 +164,12 @@ theorem R6 :
             · split <;> simp
           simpa [never] using ok
       · contradiction
-  · intro place one other differ
+  · intro place version main development
+    simp [isRaised, development]
+  · intro place one other differ released otherReleased
     cases lower : isLower one other
-    · exact .inl (by simp [isRaised, lower, Ne.symm differ])
-    · exact .inr (by simp [isRaised, asymmetric _ _ lower, differ])
+    · exact .inl (by simp [isRaised, released, lower, Ne.symm differ])
+    · exact .inr (by simp [isRaised, otherReleased, asymmetric _ _ lower, differ])
   · intro rules
     simp only [done, List.all_eq_true, List.mem_map, forall_exists_index, and_imp,
       forall_apply_eq_imp_iff₂, joined_met]

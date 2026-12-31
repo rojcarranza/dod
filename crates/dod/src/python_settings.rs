@@ -497,7 +497,8 @@ fn in_ini(text: &str) -> Vec<OfMypy> {
     settings
 }
 
-fn is_looser_type(key: &str, value: &str) -> bool {
+/// Whether a setting of mypy may let an error through that mypy's own would name.
+pub fn is_looser_type(key: &str, value: &str) -> bool {
     /// Those that say where the code is, or how to print.
     const NO_LOOSER: [&str; 31] = [
         "cache_dir",

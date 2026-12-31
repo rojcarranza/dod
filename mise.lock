@@ -133,11 +133,25 @@ url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0
 checksum = "sha256:3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
 url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.12.1_1.tar.gz"
 
+[[tools."pipx:coverage"]]
+version = "7.18.1"
+backend = "pipx:coverage"
+specifiers = ["7.18.1"]
+uv = { path = ".mise/locks/pipx-coverage/7.18.1", digest = "sha256:99396c8f3507aaa0503b049569d75ff1b6f475d118e1abcd3676fccb7c1e8b24" }
+
 [[tools."pipx:mypy"]]
 version = "2.5.0"
 backend = "pipx:mypy"
 specifiers = ["2.5.0"]
 uv = { path = ".mise/locks/pipx-mypy/2.5.0", digest = "sha256:70edd64d71adb5ea455d5f8bc267c8a7b778fd0beb1a4068232b0f3d83e4b097" }
+
+[[tools."pipx:pytest"]]
+version = "9.2.0"
+backend = "pipx:pytest"
+specifiers = ["9.2.0"]
+
+[tools."pipx:pytest".options]
+uvx_args = "--with hypothesis==6.179.0"
 
 [[tools.python]]
 version = "3.12.16"

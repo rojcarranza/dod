@@ -456,7 +456,7 @@ Points left open for the piece that builds them:
 | What the Runs column holds in a private project for a layer after the merge, and which command stores that layer's proof | 35, 36 |
 | From which commit on main dod lists unproven commits, a merge that keeps a branch's earlier commits included | 36 |
 | How a Java project's test layers are told apart, in Maven and in Gradle | 63 |
-| How dod reads a Java or Python file that no build compiled or imported | 63, 67 |
+| How dod reads a Java file that no build compiled | 63 |
 
 ## 14. Glossary
 

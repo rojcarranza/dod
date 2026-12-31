@@ -360,7 +360,17 @@ pub fn files_status(files: Option<&[(Held, Option<Held>)]>) -> Status {
 /// Whether a file may give the project's version.
 pub fn is_version_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    name == "Cargo.toml" || name == "VERSION"
+    ["Cargo.toml", "VERSION", "pyproject.toml"].contains(&name)
+}
+
+/// Whether a version is a development release of Python, such as `1.2.0.dev1`. A project has one
+/// between two releases, so it is none. No version of Cargo is written so.
+pub fn is_development(version: &str) -> bool {
+    let version = version.split('+').next().unwrap_or(version);
+    let last = version.split('.').next_back().unwrap_or(version);
+    let number = last.strip_prefix("dev");
+    let is_number = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
+    !version.contains('-') && number.is_some_and(is_number)
 }
 
 /// `None` is a word that is no number, or one too long to hold.
@@ -416,7 +426,8 @@ pub struct Release {
 }
 
 /// The versions that the change raises. Each is held against main's version of the same place, or
-/// where main has no such place, against all of main's. A main with no version raises nothing.
+/// where main has no such place, against all of main's. A main with no version raises nothing, and
+/// neither does a development release.
 pub fn raised<'a>(change: &'a [Release], main: &[Given]) -> Vec<&'a Release> {
     let is_raised = |release: &&Release| {
         let given = &release.given;
@@ -426,7 +437,7 @@ pub fn raised<'a>(change: &'a [Release], main: &[Given]) -> Vec<&'a Release> {
         }
         let above =
             |old: &&Given| old.version != given.version && !is_lower(&given.version, &old.version);
-        !beside.is_empty() && beside.iter().all(above)
+        !is_development(&given.version) && !beside.is_empty() && beside.iter().all(above)
     };
     change.iter().filter(is_raised).collect()
 }
@@ -552,6 +563,7 @@ pub enum Runner {
     Static,
     Nextest,
     Bats,
+    Pytest,
     Tlc,
     Prop,
     SemverChecks,
@@ -567,10 +579,12 @@ pub fn runner<W: AsRef<str>>(layer: Layer, command: &[W]) -> Option<Runner> {
         (Layer::LibraryContract, ["cargo", "semver-checks"]) => Some(Runner::SemverChecks),
         (Layer::Fuzz, ["dod", "prop", "--bytes", ..]) => Some(Runner::Prop),
         (Layer::Fuzz, ["cargo", "nextest", "run", ..]) => Some(Runner::Nextest),
+        (Layer::Fuzz, ["pytest", ..]) => Some(Runner::Pytest),
         (Layer::Static | Layer::Model | Layer::LibraryContract | Layer::Fuzz, _) => None,
         (_, ["dod", "prop", "--bytes", ..]) => None,
         (_, ["cargo", "nextest", "run", ..]) => Some(Runner::Nextest),
         (_, ["bats", ..]) => Some(Runner::Bats),
+        (_, ["pytest", ..]) => Some(Runner::Pytest),
         (_, ["dod", "prop", ..]) => Some(Runner::Prop),
         _ => None,
     }

@@ -20,8 +20,8 @@ a promise. A layer whose runner left no report, or whose run on main nobody coul
 passes, nor does one that nobody can tell whether the project needs, and the gate refuses that too.
 The proof takes the runner's report as given: that dod reads it rightly is shown by the samples in
 `crates/dod/tests/e2e_layers.rs` and `int_runner_settings.rs` for cargo-nextest, and beside them in
-`e2e_shell_layers.rs` for bats and `dod prop`, in `e2e_kinds.rs` for bolero and
-cargo-semver-checks, and in `e2e_after_merge.rs` for the model checker and for main's run.
+`e2e_shell_layers.rs` for bats and `dod prop`, in `e2e_python_layers.rs` for pytest, in
+`e2e_kinds.rs` for bolero and cargo-semver-checks, and in `e2e_after_merge.rs` for the model checker and for main's run.
 -/
 open Judge
 

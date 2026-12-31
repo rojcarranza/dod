@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::alone;
 use crate::bolero;
 use crate::command_line::leads_out;
-use crate::runners::{CASES, Ran, SEED};
+use crate::runners::{CASES, Ran, SEED, Undone};
 use crate::sides::Tree;
 use crate::tested::Notes;
 use crate::toolchain::{Toolchain, find, text};
@@ -259,10 +259,10 @@ impl<'a> Nextest<'a> {
 
     /// Runs every test that the command chooses, once each, and stops at none. `Err` holds the log
     /// of a run that did not do its work.
-    pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, ()>, String) {
+    pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, Undone>, String) {
         let _files = match self.bolero_files(selection, layer) {
             Ok(files) => files,
-            Err(why) => return (Err(()), why),
+            Err(why) => return (Err(None), why),
         };
         let store = self.tree.target().join(format!("report-{layer:?}"));
         self.ran(
@@ -278,7 +278,7 @@ impl<'a> Nextest<'a> {
         selection: &Selection,
         layer: Layer,
         limit: Duration,
-    ) -> (Result<Ran, ()>, String) {
+    ) -> (Result<Ran, Undone>, String) {
         // The lines that this run reaches count for no coverage. cargo-llvm-cov reads what the
         // tests note in the folder they are built in, so this one lies beside it.
         let folder = self.tree.root.with_extension("alone");
@@ -299,9 +299,9 @@ impl<'a> Nextest<'a> {
         store: &Path,
         layer: Layer,
         out: Result<Output, String>,
-    ) -> (Result<Ran, ()>, String) {
+    ) -> (Result<Ran, Undone>, String) {
         match out {
-            Err(why) => (Err(()), why),
+            Err(why) => (Err(None), why),
             Ok(out) => {
                 let log = plain(&String::from_utf8_lossy(&out.stderr));
                 let ran = match out.status.code() {
@@ -311,7 +311,7 @@ impl<'a> Nextest<'a> {
                     Some(code) => report(store, layer).filter(|ran| ran.agrees(code, FAILED)),
                     None => None,
                 };
-                (ran.ok_or(()), log)
+                (ran.ok_or(None), log)
             }
         }
     }

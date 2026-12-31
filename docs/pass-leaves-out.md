@@ -23,6 +23,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | TLC in the `tla2tools.jar` on the search path, and the Java that runs it | Which verdict each config of a model gives, when the file has the pinned checksum and Java is the pinned release |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
 | Python, ruff, Black and mypy, in the project's `.venv` or on the search path | The format, lint and types of Python files, and the lines of a Python function, when their release is the pinned one |
+| pytest and its plugins, coverage.py and Hypothesis, in the Python that runs the tests | Which tests ran, how each ended, on how many inputs, and which lines of Python they ran, when their releases are the pinned ones. What these packages need in turn is not compared with a lock |
 | The packages that a Python project installed, and the plugins of mypy that it names | The types that mypy takes from them. dod does not compare them with a lock |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
 | GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
@@ -85,7 +86,6 @@ It shows them after the change is on main, and refuses nothing then.
 ## Code dod does not judge
 
 - A language dod cannot judge is named in the report with its share of the code. The verdict can still read done, for the languages checked.
-- Python is judged in part: its format, lint, types and function length, and not its tests, skips, silenced checks and coverage. The report names it as judged in part, with its share of the code.
 - Files and secrets are checked whatever the language.
 - A language dod does not know by its extension or its `#!` line is not counted at all, and its files may have any length. Of a file of Shell code with neither, which other scripts read, dod counts the lines and judges nothing else that it asks of Shell.
 - A submodule's files are not read.
@@ -111,7 +111,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
-| Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off` or a `fmt: skip` in a Python file hides. It needs no `dod:` mark yet, and is not listed |
+| Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off` or a `fmt: skip` in a Python file hides, while its mark holds or where main has it too. It is listed |
 | Lint, types | Python in a file that ends in `.pyw` or `.ipynb`. dod does not count it as Python |
 | Types | The body of a Python function with no types, which mypy checks only under `check_untyped_defs` |
 | Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
@@ -144,12 +144,14 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Coverage | Code in a file that `include!` takes in, where dod does not see the `include!`: a procedural macro or a macro of another crate writes it, or a macro of the project is handed the word `include`. dod does follow a name that `concat!` puts together, one that a macro's caller or a build gives, and another name that an import gives `include!` ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_rust_that_no_test_ran_counts_whatever_takes_it_in_or_marks_it`) |
 | Coverage | A function that no build holds, under `#[test]` or an attribute of another crate with `test` in its name, that is named like a test that passed. Its lines are listed. An attribute of a tool, such as `#[rust_analyzer::test]`, makes no test ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_rust_that_no_test_ran_counts_whatever_takes_it_in_or_marks_it`) |
 | Coverage | Lines that no test runs, where main already has a `Systems:` line with two systems and the project's gate is `dod check` alone. `dod join` refuses them. A change that adds such a line is judged by `dod check` itself ([sample](../crates/dod/tests/int_hidden_lines.rs): `r3_a_change_that_names_a_second_system_has_its_lines_judged_all_the_same`) |
-| Coverage | Code in a file that main has already under a name that is not Rust's or Shell's, such as `old.txt`, and that the change first takes in by a `path`, an `include!` or a link, or has a script run. No line of that file changes, so none is judged |
+| Coverage | Code in a file that main has already under a name that is not Rust's, Shell's or Python's, such as `old.txt`, and that the change first takes in by a `path`, an `include!` or a link, or has a script run. No line of that file changes, so none is judged |
 | Coverage | Code outside every function, such as the value of a constant that the compiler works out |
 | Coverage | A build script, a macro or a test that changes the report while it runs |
 | Coverage | Code of the product in a folder of tests that only an end-to-end, fuzz, smoke or contract test reaches: a script of Shell there, or Rust that the product takes in by a link or by a path put together from parts |
 | Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
 | Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
+| Coverage | A line of Python that shares its statement with one that ran, such as the branch of a conditional expression that was not taken, or a second statement behind a `;` |
+| Coverage | A test of Python that writes into what coverage.py notes |
 | Coverage | A second command on a line of Shell, such as after `&&`, where the first one ran |
 | Coverage | Shell in a `$(...)` that Bash passed over, where the command around it ran and both share a line. That is one in `${name:+...}` or `${name:-...}`, in a later part of `[[ ... ]]` or in a pattern of `case`, or a command after the first in a `$(...)` of more than one. It holds on the line where that part starts and on the last line of the command around it. On any other line it counts as untested ([samples](../crates/dod/tests/int_hidden_lines.rs): `r3_a_command_that_bash_may_pass_over_counts_as_untested`, `r3_the_last_command_of_a_longer_substitution_counts_as_untested`) |
 | Coverage | A line of Shell whose number Bash gives to another one that ran: one in the text of a trap over several lines, one after a function that is written and called inside a `$(...)` and, in Bash 5.1 and 5.2, one after `( ... ) \| ( ... ) &` |
@@ -175,6 +177,9 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run, exceptions | A test that a macro drops where dod cannot tell: a procedural macro, a macro of another crate, or one that is handed the condition of its `cfg`, such as `any()`. It is not listed |
 | Tests run | A test that the change drops from one Cargo workspace, where a package of the same name in another workspace has a test of the same name. dod tells tests apart by those two names |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
+| Tests run | A test of pytest that the project's own code, such as a hook in `conftest.py` or a plugin it names, makes pass, skip or report another result. dod undoes only what such a hook takes out before the run |
+| Tests run | A test whose name an `if` in its file defines only on some systems, or a doctest with `+SKIP`. Coverage counts the lines of the first as untested when the change edits them |
+| Tests run | A test that runs the project from outside dod's copy in a way dod does not see: a file that the test itself copied to the temporary folder, a Python started with `-I`, `-E` or `-S`, a module that is not Python, or a test of bats or cargo-nextest that starts the project's Python |
 | Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
 | Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try. No input of a fuzz test is chosen by which code the ones before it reached |
 | Tests run | A property tried on one input, in a test that tries another one on 256. dod counts the inputs of a whole test, and refuses one that has fewer than 256 together ([sample](../crates/dod/tests/int_runner_settings.rs): `r13_a_property_test_that_gives_itself_fewer_than_256_inputs_is_refused`) |
@@ -212,7 +217,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Exceptions | An end date that each change moves on. Each move is listed |
 | Exceptions | A lint that a tool's own settings turn off. It is listed by that tool's rule |
 | Exceptions | A deleted test, where the change adds another of the same name in another file. It reads as moved |
-| Exceptions | The names of the deleted tests, where the change deletes every Rust and Shell file. Only whole files of tests are listed then |
+| Honest tests | A skip or a retry of pytest that a `conftest.py` puts on tests with `add_marker`, or that stands behind a name only a run knows, such as `getattr(pytest, how)` |
+| Exceptions | The names of the deleted tests, where the change deletes every Rust, Shell and Python file. Only whole files of tests are listed then |
 | What was asked for | A change that names an easier issue than the one it was made for, or an issue that asks for less than the change does |
 | What was asked for | An acceptance line whose test shows something else. dod reads the name, and not what the test checks |
 | What was asked for | What an issue asks outside its task list |
@@ -220,7 +226,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Release | A changelog entry, notes or a way to roll back of empty words, since dod only sees that text stands there |
 | Release | A version that only the changelog's title names, where no heading below it starts with a version, such as in a changelog by month. The older entries then count as its own ([sample](../crates/dod/tests/int_unread_faults.rs): `release_refuses_a_version_that_only_the_title_of_the_changelog_names`) |
 | Release | A project's first version, where main has none. `dod release` judges its tag |
-| Release | A version kept in another place than `Cargo.toml` or `VERSION` |
+| Release | A version kept in another place than `Cargo.toml`, `pyproject.toml` or `VERSION`, such as a `setup.py` or `__version__` |
 | Release | A version raised in a folder below, while a file at the root gives the project's. `dod release` lists that program |
 | Release | A version released before, in a copy that did not fetch the tags. It is listed when the copy has no tag at all |
 | Release | A Shell program, or one behind a feature that is off, that prints another version. `dod release` lists both |

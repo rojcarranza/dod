@@ -960,9 +960,9 @@ fn black_finds_the_packages_of_this_account_and_not_its_settings() {
     let release = version("python3");
     let release = release.rsplit_once('.').unwrap().0;
     let package = format!(".local/lib/python{release}/site-packages/its_own.py");
-    // It starts as pip has it start, and hands over to the Black of this computer.
+    // It starts as pip has it start on a path with a space, and hands over to this computer's Black.
     let start = format!(
-        "#!{}\nimport os\nimport sys\n\nimport its_own\n\n\
+        "#!/bin/sh\n'''exec' \"{}\" \"$0\" \"$@\"\n' '''\nimport os\nimport sys\n\nimport its_own\n\n\
          os.execv({:?}, [\"black\", *sys.argv[1:]])\n",
         on_path("python3").display(),
         on_path("black")

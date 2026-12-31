@@ -27,6 +27,8 @@ dod installs nothing.
 | Python files | Python and ruff | `python = "3.12.16"` and `ruff = "0.17.8"` under `[tools]` in `mise.toml` |
 | Python files | [mypy](https://mypy-lang.org), which mise fetches with uv | `"pipx:mypy" = "2.5.0"` under `[tools]` in `mise.toml` |
 | Python files that Black lays out | Black, which judges the layout in place of ruff where your own files name it | `black = "26.12.0"` under `[tools]` in `mise.toml` |
+| Python tests | pytest, each plugin of it that you install, and [coverage.py](https://coverage.readthedocs.io) 7.11 or later, which says which lines they ran | A line such as `pytest==9.2.0` in `requirements-dev.txt`, or your lock file |
+| Python property tests | [Hypothesis](https://hypothesis.readthedocs.io), unless each takes dod's seeds | The same |
 | Models in TLA+ | Java | `java = "temurin-21.0.12.1+1.0.LTS"` under `[tools]` in `mise.toml` |
 | Models in TLA+ | The file with TLC, by its checksum | The lines below, in `mise.toml` |
 
@@ -90,12 +92,30 @@ For Shell:
 | contract | `bats tests/contract` | gate |
 ```
 
+For Python:
+
+```markdown
+## Test layers
+
+| Layer | Command | Runs |
+|---|---|---|
+| static | `dod check --static` | gate |
+| unit | `pytest tests/unit` | gate |
+| integration | `pytest tests/integration` | gate |
+| property | `pytest tests/property` | gate |
+| end-to-end | `pytest tests/e2e` | gate |
+| model | `tlc models` | gate |
+| fuzz | `pytest tests/fuzz` | gate |
+| smoke | `pytest tests/smoke` | gate |
+| contract | `pytest tests/contract` | gate |
+```
+
 - Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then all the others. It stops after a stage that fails.
 - A layer passes when at least one of its tests ran and every one passed.
-- Property tests are written with proptest, or as scripts that `dod prop` runs. dod has each one try 256 inputs and refuses one that tried fewer, so leave `cases` out of the `Config` of a `TestRunner`.
+- Property tests are written with proptest, as scripts that `dod prop` runs, or [for pytest](#property-and-fuzz-tests-in-python). dod has each one try 256 inputs and refuses one that tried fewer, so leave `cases` out of the `Config` of a `TestRunner`.
 - The tests run with no network too.
 - dod runs the unit layer once more with no program on the search path, and lists the tests that fail only then.
-- The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust and in Shell each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
+- The unit, integration and property layers together have to run at least 95% of the lines of code that a change adds or edits, in Rust, in Shell and in Python each, those of the tests included. No mark, `cfg` or feature that is off takes a line out of the count. The report names each line that no test ran.
 - A line of the product that only a test of another layer reaches, such as an end-to-end or a fuzz test, counts as untested. The lines of that test itself count once the gate ran it.
 
 ### Several workspaces
@@ -131,6 +151,30 @@ Systems: linux, macos
 - [The workflow for GitHub](#8-put-the-gate-on-github) does both.
 
 More: [the results of several systems](design/checks.md#several-systems).
+
+### pytest finds the change
+
+dod runs the tests in a copy of the change, so an installed copy of the project, an editable one too, is not what it judges.
+Name the folder of your code in pytest's own settings, and the tests find it beside them:
+
+```toml
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+```
+
+Write `["."]` where the code stands at the root. A layer whose tests import the project from elsewhere reads as not run, and the report names the files.
+
+### Property and fuzz tests in Python
+
+A property test is one of Hypothesis, with no `max_examples` below 256, or one that takes dod's seeds:
+
+```python
+@pytest.mark.parametrize("seed", range(1, 257))
+def test_a_text_and_itself_hold_twice_the_words(seed: int) -> None: ...
+```
+
+A fuzz test is written the same way, on `st.binary()` or on bytes that it makes from the seed.
+Hypothesis stops early where there are fewer than 256 inputs to try, such as for `st.booleans()`. Write such a test for another layer.
 
 ### Property tests in Shell
 
@@ -513,7 +557,7 @@ Then commit it, and start it by its name:
 
 ## How dod judges
 
-- Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line. Python is judged with ruff, or Black where your own files name it, mypy and dod's own count. dod does not judge the tests, skips, silenced checks and coverage of Python yet, and the report says so.
+- Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line. Python is judged with ruff, or Black where your own files name it, mypy and dod's own count.
 - Files and secrets cover every tracked file. A code file over 1,000 lines, a built binary or a secret refuses.
 - Lint, files and secrets are judged beside main: what main has too is listed, and what is new refuses. Format and types cover the whole project. [Settings](design/checks.md#settings) says how main's settings count.
 - dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do.

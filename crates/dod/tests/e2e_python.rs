@@ -52,26 +52,19 @@ fn r5_a_new_finding_of_ruff_refuses() {
     assert_eq!(lint["files"], json!(["app.py"]));
 }
 
-// WRK-1. The rules on tests, skips, silenced checks and coverage say nothing about Python yet, and
-// the report says so wherever it says what was judged.
+// WRK-1. Every rule judges Python as it does Rust and Shell, so the report names nothing of it as
+// left out.
 #[test]
-fn r9_python_is_named_as_judged_in_part() {
+fn r9_python_is_named_as_judged_whole() {
     let sample = three_languages(FORMATTED, CLEAN);
     let (run, report) = with_json(&sample, &["check", "--static"]);
-    run.expect(
-        0,
-        "not done  0 to fix, 11 of 14 rules met, judged in part: Python 17%",
-    );
-    run.expect(
-        0,
-        "judged in part: the tests, skips, silenced checks and coverage of Python were not checked",
-    );
-    assert_eq!(report["languages_judged"], json!(["Rust", "Shell"]));
-    assert_eq!(report["unjudged"], json!([]));
+    run.expect(0, "not done  0 to fix, 11 of 14 rules met");
     assert_eq!(
-        report["judged_in_part"],
-        json!([{"language": "Python", "lines": 1, "share_percent": 17}])
+        report["languages_judged"],
+        json!(["Python", "Rust", "Shell"])
     );
+    assert_eq!(report["unjudged"], json!([]));
+    assert_eq!(report["judged_in_part"], json!([]));
 }
 
 #[test]

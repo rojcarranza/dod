@@ -146,7 +146,8 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
 fn set_1_only_the_newest_dod_judges_a_tag() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     let tag = || run(&sample.root, &["release", "v1.1.0"], &[]);
-    let judged = "release: fail: no tracked Cargo.toml or VERSION file gives a version";
+    let judged =
+        "release: fail: no tracked Cargo.toml, pyproject.toml or VERSION file gives a version";
     tag().expect(1, judged);
     answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
     let refused = tag();

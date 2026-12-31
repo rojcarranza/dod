@@ -446,7 +446,7 @@ release v9 at commit {at}, checked in
 · noted    2 that refuse nothing: dod show noted
 
 ✗ release  1 to fix
-   1  no tracked Cargo.toml or VERSION file gives a version
+   1  no tracked Cargo.toml, pyproject.toml or VERSION file gives a version
 
 not done  1 to fix in the release v9
 "
@@ -471,7 +471,7 @@ not done  1 to fix in the release v9
         "\
 1 of 1  release
 
-  saw: no tracked Cargo.toml or VERSION file gives a version
+  saw: no tracked Cargo.toml, pyproject.toml or VERSION file gives a version
   cause: v9 is the tag of a release, and a release has all its parts
   write: write the version in one of them
   asks: A new version tells its users what changed and how to go back.

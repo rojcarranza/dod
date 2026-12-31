@@ -300,7 +300,8 @@ fn judge(
     };
     check.detail = match check.status {
         Status::DoesNotApply => {
-            "no Cargo.toml or VERSION file is tracked, on main or in the change".into()
+            "no Cargo.toml, pyproject.toml or VERSION file is tracked, on main or in the change"
+                .into()
         }
         Status::Pass if new.is_empty() => NO_NEW.into(),
         Status::Pass => format!(
@@ -428,7 +429,7 @@ fn judge_tag(
         found.needs.push(Need {
             part: Part::Missing,
             file: None,
-            saw: "no tracked Cargo.toml or VERSION file gives a version".into(),
+            saw: "no tracked Cargo.toml, pyproject.toml or VERSION file gives a version".into(),
             write: "write the version in one of them".into(),
         });
     }
