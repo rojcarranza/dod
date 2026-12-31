@@ -192,6 +192,20 @@ fn r2_a_row_of_mains_that_the_change_takes_out_refuses_unless_another_runs_its_t
     );
 }
 
+// Only the second of main's rows is one that dod cannot start, so nobody knows its tests.
+#[test]
+fn r2_a_row_of_mains_that_dod_cannot_start_is_listed_beside_one_that_it_can() {
+    let run = gate(&voiced(
+        &two_rows("tlc models/Sync.cfg"),
+        &[(RULES, LAYERS)],
+    ));
+    run.expect(1, "tests run, unit: pass: tests that passed: 1");
+    run.expect(
+        1,
+        "  ·   the tests of main's command for this layer are not known: on main, `tlc models/Sync.cfg` of the unit layer starts no runner dod knows",
+    );
+}
+
 #[test]
 fn r13_rows_of_a_layer_that_go_wrong_together_fail_in_the_first_stage() {
     let twice = |one: &str, other: &str| format!("{one}\n{other}");
@@ -214,6 +228,12 @@ fn r13_rows_of_a_layer_that_go_wrong_together_fail_in_the_first_stage() {
             twice(&first_stage, &first_stage),
             "the table has more than one row for the static layer",
         ),
+        (
+            "integration",
+            "| integration | `cargo nextest run --test a`, `cargo nextest run --test b` | gate |"
+                .into(),
+            "the integration layer names more than one command",
+        ),
     ];
     let rows = faults
         .each_ref()
@@ -223,6 +243,8 @@ fn r13_rows_of_a_layer_that_go_wrong_together_fail_in_the_first_stage() {
     for (layer, _, saw) in &faults {
         run.expect(1, &format!("tests run, {layer}: fail: {saw}"));
     }
+    let mend = "and give each further one a row of its own";
+    assert!(run.out.contains(mend), "{}", run.out);
     // Beside whatever else that stage finds, and two sound rows are no fault.
     assert!(run.out.contains("\nformat: fail: "), "{}", run.out);
     let sound = two_rows(VOICE);
