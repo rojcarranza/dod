@@ -355,6 +355,8 @@ pub fn dod(at: &Path, args: &[&str]) -> Command {
         .env_remove("GITHUB_SERVER_URL")
         .env_remove("GITHUB_REPOSITORY")
         .env_remove("GITHUB_RUN_ID")
+        // A shell of Linux on Windows sets this one, and dod adds to what stands there.
+        .env_remove("WSLENV")
         // Cargo sets this for its tests, and it overrides a project's toolchain file.
         .env_remove("RUSTUP_TOOLCHAIN");
     dod
