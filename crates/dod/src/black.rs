@@ -1,4 +1,4 @@
-//! The format rule on Python files where the project pins Black.
+//! The format rule on Python files where the project's own files name Black.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

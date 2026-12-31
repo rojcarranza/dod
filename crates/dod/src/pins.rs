@@ -210,6 +210,8 @@ pub enum Formatter {
     Ruff,
     Black,
     Other(&'static str),
+    /// They name none, and one of them cannot be read. This says which, and why.
+    Unread(String),
 }
 
 /// What the project sets comes before what it lists, so that a project whose list names Black for
@@ -229,6 +231,11 @@ pub fn python_formatter(root: &Path, tracked: &[File]) -> Formatter {
     lists.extend(pins.filter(|(file, _)| !file.ends_with(".lock")));
     named_formatter(root, tracked, &sets)
         .or_else(|| named_formatter(root, tracked, &lists))
+        .or_else(|| {
+            let read = read_all(root, tracked, &sets, &[]);
+            let read = read.and_then(|_| read_all(root, tracked, &lists, &[]));
+            read.err().map(Formatter::Unread)
+        })
         .unwrap_or(Formatter::Ruff)
 }
 

@@ -42,14 +42,19 @@ pub fn check(tracked: &[File], code: Option<&Code<Python>>, stop: Option<&Fix>) 
     });
     match (formatter, code) {
         (Formatter::Black, _) => black::RULE.check(tracked, code, stop),
-        (Formatter::Other(name), Some(python)) if stop.is_none() => other(python, name),
+        (Formatter::Other(name), Some(python)) if stop.is_none() => {
+            not_run(python, name, &other(name))
+        }
+        (Formatter::Unread(why), Some(python)) if stop.is_none() => {
+            not_run(python, RUFF.name, &unread(why))
+        }
         _ => ruff::FORMAT.check(tracked, code, stop),
     }
 }
 
 /// dod's own pick would overrule the team's.
-fn other(python: &Code<Python>, name: &'static str) -> Check {
-    let fix = Fix {
+fn other(name: &str) -> Fix {
+    Fix {
         saw: format!("the project names {name}, which dod does not run"),
         cause: "the layout is judged by the project's own formatter, and dod runs ruff and Black"
             .into(),
@@ -57,7 +62,19 @@ fn other(python: &Code<Python>, name: &'static str) -> Check {
             "lay the code out with `ruff format` or Black, pin that one, and name it in place of \
              {name} in the project's files"
         ),
-    };
+    }
+}
+
+fn unread(why: String) -> Fix {
+    Fix {
+        saw: why,
+        cause: "that file may name the formatter that judges the layout, and no other file does"
+            .into(),
+        write: "mend that file and commit it".into(),
+    }
+}
+
+fn not_run(python: &Code<Python>, tool: &'static str, fix: &Fix) -> Check {
     let status = python.status(Pin::Absent, None);
     Check {
         status,
@@ -65,8 +82,8 @@ fn other(python: &Code<Python>, name: &'static str) -> Check {
         ..Check::refused(
             format::RULE,
             Some(languages::name(python.language)),
-            name,
-            &fix,
+            tool,
+            fix,
         )
     }
 }
