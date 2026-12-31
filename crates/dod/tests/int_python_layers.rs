@@ -142,6 +142,23 @@ fn r1_no_setting_of_the_project_leaves_a_failing_test_out() {
                 "[pytest]\npythonpath = .\naddopts =\n    --strict-markers\n# for now\n    {options}\n"
             ),
         ),
+        // Ends of lines, spaces and brackets as pytest's reader takes them.
+        (
+            "pytest.ini",
+            format!("[pytest]\npythonpath = .\raddopts = {options}\n"),
+        ),
+        (
+            "tox.ini",
+            format!("[pytest]\npythonpath = .\u{2028}addopts = {options}\n"),
+        ),
+        (
+            "pytest.ini",
+            format!("[pytest]\npythonpath = .\naddopts =\n\u{a0}{options}\n"),
+        ),
+        (
+            "pytest.ini",
+            format!("[pytest]\npythonpath = .\nmarkers =\n[x: a mark\naddopts = {options}\n"),
+        ),
         (
             "tests/conftest.py",
             "\
@@ -733,20 +750,189 @@ from words import count
 def test_fails(words: int) -> None:
     assert count(\"a b\") == words
 ";
-    for (test, unread) in [
-        (constructor, "::TestLong"),
-        (unawaited, "::TestLong::test_fails"),
-        (emptied, ""),
+    let never = "written as tests that never run: tests/unit/test_more.py::TestLong";
+    for (test, said) in [
+        (
+            constructor,
+            format!("{never}: pytest collects no test of a class that has a constructor"),
+        ),
+        (
+            unawaited,
+            format!(
+                "{never}::test_fails: an `async def` test of a plain `TestCase` never runs its body"
+            ),
+        ),
+        (emptied, format!("pytest could not read {IN_MORE}")),
     ] {
         let sample = layers_beside(&[], &[(IN_MORE, test)]);
         let (run, report) = with_json(&sample, &["check"]);
         run.refuses(1, &["tests run"]);
-        assert_eq!(
-            saw(&report, "unit"),
-            format!("pytest could not read {IN_MORE}{unread}"),
-            "{test}"
-        );
+        assert_eq!(saw(&report, "unit"), said, "{test}");
     }
+}
+
+// DOD-108, its review: a test that the file writes out and that pytest is left without.
+#[test]
+fn r13_a_test_that_is_taken_away_after_it_is_written_is_named() {
+    let test = "\
+import unittest
+from collections.abc import Callable
+
+import pytest
+
+from words import count
+
+
+def test_passes() -> None:
+    assert count(\"a b\") == 2
+
+
+class Held:
+    def __init__(self, test: Callable[[], None]) -> None:
+        self.test = test
+
+    def __call__(self) -> None:
+        self.test()
+
+
+@Held
+def test_held() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_replaced() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_popped() -> None:
+    assert count(\"a b\") == 3
+
+
+@pytest.fixture
+def test_made_a_fixture() -> None:
+    assert count(\"a b\") == 3
+
+
+class TestGone:
+    def test_of_a_class(self) -> None:
+        assert count(\"a b\") == 3
+
+
+class TestOne:
+    def test_kept(self) -> None:
+        assert count(\"a b\") == 2
+
+    def test_cut(self) -> None:
+        assert count(\"a b\") == 3
+
+
+class Longer(unittest.TestCase):
+    def test_of_a_case(self) -> None:
+        self.assertEqual(count(\"a b\"), 3)
+
+
+def take() -> None:
+    del globals()[\"test_replaced\"]
+
+
+take()
+del TestGone, Longer
+del TestOne.test_cut
+globals().pop(\"test_popped\")
+";
+    let sample = layers_beside(&[], &[(IN_MORE, test)]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.refuses(1, &["tests run"]);
+    let said = saw(&report, "unit");
+    for name in [
+        "test_held",
+        "test_replaced",
+        "test_popped",
+        "test_made_a_fixture",
+        "TestGone::test_of_a_class",
+        "TestOne::test_cut",
+        "Longer::test_of_a_case",
+    ] {
+        let named = format!("{IN_MORE}::{name}: pytest did not collect this test");
+        assert!(said.contains(&named), "{name}: {said}");
+    }
+    for name in ["test_passes", "test_kept"] {
+        assert!(!said.contains(name), "{name}: {said}");
+    }
+}
+
+// DOD-108, its review: a sound project whose tests are written in the ways that are near to those
+// that count for nothing.
+#[test]
+fn r13_tests_that_pytest_runs_in_another_way_than_written_pass() {
+    let test = "\
+import asyncio
+import dataclasses
+import unittest
+from collections.abc import Callable, Coroutine
+
+import pytest
+
+from words import count
+
+
+@dataclasses.dataclass
+class TestData:
+    test_id: int = 2
+
+
+class Awaits(unittest.TestCase):
+    def _callTestMethod(self, method: Callable[[], object]) -> None:
+        made = method()
+        assert isinstance(made, Coroutine)
+        asyncio.run(made)
+
+
+class LaterTest(Awaits):
+    async def test_counts_later(self) -> None:
+        self.assertEqual(count(\"a b\"), 2)
+
+
+class TestEvery(unittest.TestCase):
+    def test_counts_for_each(self) -> None:
+        self.assertEqual(count(\"a b\"), TestData().test_id)
+
+
+class TestAgain(TestEvery):
+    pass
+
+
+del TestEvery
+
+
+def by_cases(cls: type) -> type:
+    test = cls.__dict__[\"test_counts_cases\"]
+    delattr(cls, \"test_counts_cases\")
+    setattr(cls, f\"{test.__name__}_1\", lambda self: test(self, 2))
+    return cls
+
+
+def each(test: Callable[..., None]) -> Callable[..., None]:
+    return test
+
+
+@by_cases
+class TestCases:
+    @each
+    def test_counts_cases(self, words: int) -> None:
+        assert count(\"a b\") == words
+
+
+@pytest.fixture
+def test_words() -> str:
+    return \"a b\"
+
+
+def test_counts_the_words(test_words: str) -> None:
+    assert count(test_words) == 2
+";
+    let sample = layers_beside(&[], &[(IN_MORE, test)]);
+    run(&sample.root, &["check"], &[]).ended(0);
 }
 
 // DOD-108: a test that records a property under dod's name does not say how many inputs it ran.
@@ -762,10 +948,30 @@ def test_counts_two_words(record_property: Callable[[str, object], None]) -> Non
     record_property(\"dod-inputs\", 256)
     assert count(\"a b\") == 2
 ";
-    let sample = layers_beside(&[], &[(IN_PROPERTY, test)]);
-    let (run, report) = with_json(&sample, &["check"]);
-    run.refuses(1, &["tests run"]);
-    assert_eq!(layer(&report, "property")["result"], "fail");
+    // As it ends, a fixture records after dod would have, had dod waited for the end.
+    let later = "\
+from collections.abc import Callable, Generator
+
+import pytest
+
+from words import count
+
+
+@pytest.fixture
+def said(record_property: Callable[[str, object], None]) -> Generator[None]:
+    yield
+    record_property(\"dod-inputs\", 256)
+
+
+def test_counts_two_words(said: None) -> None:
+    assert count(\"a b\") == 2
+";
+    for test in [test, later] {
+        let sample = layers_beside(&[], &[(IN_PROPERTY, test)]);
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(layer(&report, "property")["result"], "fail", "{test}");
+    }
 }
 
 // DOD-108: an option whose value is the next word keeps it, and the project still passes.

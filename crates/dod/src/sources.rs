@@ -160,7 +160,8 @@ fn read_side(reading: &mut Reading, unread: &mut Vec<(String, String)>) -> Files
             // A link's file is read under its own name, where it has one that is read. A link
             // that leads nowhere holds nothing to run.
             let is_read_there = |to: PathBuf| files_of_their_own.contains(&to);
-            if path.is_symlink() && (!path.is_file() || path.canonicalize().is_ok_and(is_read_there))
+            if path.is_symlink()
+                && (!path.is_file() || path.canonicalize().is_ok_and(is_read_there))
             {
                 continue;
             }

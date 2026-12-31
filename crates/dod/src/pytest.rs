@@ -126,6 +126,8 @@ struct Told {
     found: Vec<String>,
     /// The files that pytest could not read, each with why.
     unread: Vec<(String, String)>,
+    /// What pytest read and then counts for no test, each with why.
+    passed_over: Vec<(String, String)>,
     failed: Vec<String>,
     /// What a `conftest.py` leaves out, which ran all the same.
     restored: Vec<String>,
@@ -239,6 +241,9 @@ impl<'a> Pytest<'a> {
             .args(["-o", "junit_family=xunit1", "--junitxml"])
             .arg(store.join(REPORT))
             .args(["--continue-on-collection-errors", "--color=no"])
+            // What a setting puts in `addopts` stands before these, and pytest takes the last: so
+            // no `-k` or `-m` but the command's own holds.
+            .args(["-k", "", "-m", ""])
             .args(&selection.options);
         if self.versions()?.plugins.contains_key(SHUFFLES) {
             command.args(["-p", "randomly", &format!("--randomly-seed={SEED}")]);
@@ -334,6 +339,9 @@ impl<'a> Pytest<'a> {
         if !told.unread.is_empty() {
             return (Err(Some(unread(&told.unread))), log);
         }
+        if !told.passed_over.is_empty() {
+            return (Err(Some(passed_over(&told.passed_over))), log);
+        }
         let code = out.status.code();
         if code == Some(NO_TESTS) && told.found.is_empty() {
             let ran = Ran::none().beside(&told);
@@ -408,6 +416,15 @@ fn unread(unread: &[(String, String)]) -> (String, String) {
         "mend what the log names. Where a file does not find the project's own code, name its \
          folder in pytest's `pythonpath` setting"
             .into(),
+    )
+}
+
+fn passed_over(tests: &[(String, String)]) -> (String, String) {
+    let each = tests.iter().map(|(test, why)| format!("{test}: {why}"));
+    let each: Vec<String> = each.collect();
+    (
+        format!("written as tests that never run: {}", each.join("; ")),
+        "write each so that pytest collects it and runs its body, or take it out".into(),
     )
 }
 

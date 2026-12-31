@@ -62,7 +62,12 @@ impl Python {
         put(above, "pyproject.toml", "[tool.black]\n")?;
         let home = above.join("python-home");
         std::fs::create_dir_all(&home).map_err(|why| format!("no temporary folder: {why}"))?;
-        let is_tracked = sides.change.tree.tracked.iter().any(|name| is_of_venv(name));
+        let is_tracked = sides
+            .change
+            .tree
+            .tracked
+            .iter()
+            .any(|name| is_of_venv(name));
         let started = match is_tracked {
             true => Err(TRACKED.into()),
             false => start(root),

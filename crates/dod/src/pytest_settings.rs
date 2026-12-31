@@ -404,18 +404,59 @@ fn entries(table: &mut Table, taken: &mut Taken) {
     }
 }
 
-/// A setting stands on its line and on each one below that starts with a space.
+/// The lines of an ini file as pytest's reader splits them, which is as Python's `splitlines`
+/// does.
+fn lines(text: &str) -> Vec<&str> {
+    const ENDS: [char; 10] = [
+        '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
+        '\u{2029}',
+    ];
+    let mut lines = Vec::new();
+    let mut rest = text;
+    while let Some((at, end)) = rest.char_indices().find(|(_, c)| ENDS.contains(c)) {
+        lines.push(&rest[..at]);
+        let is_pair = rest[at..].starts_with("\r\n");
+        rest = &rest[at + if is_pair { 2 } else { end.len_utf8() }..];
+    }
+    lines.extend((!rest.is_empty()).then_some(rest));
+    lines
+}
+
+fn is_space(c: char) -> bool {
+    c.is_whitespace() || c == '\u{1f}'
+}
+
+fn is_comment(line: &str) -> bool {
+    line.trim_start_matches(is_space).starts_with(['#', ';'])
+}
+
+/// The name of the section that a line starts. A line that only opens a bracket is part of the
+/// value above it.
+fn section_of(line: &str) -> Option<&str> {
+    let line = line.strip_prefix('[')?;
+    let line = line.split(['#', ';']).next().unwrap_or_default();
+    line.trim_end_matches(is_space).strip_suffix(']')
+}
+
+/// Whether a line adds nothing to the settings above it but more of the last one's value.
+fn goes_on(line: &str) -> bool {
+    let is_blank = line.trim_matches(is_space).is_empty();
+    let is_bracket = line.starts_with('[') && section_of(line).is_none();
+    is_blank || is_comment(line) || line.starts_with(is_space) || is_bracket
+}
+
+/// A setting stands on its line and on each one below that goes on with it, as pytest reads it.
 fn ini(text: &str, section: &str, taken: &mut Taken) -> String {
     // pytest passes over a byte order mark, as some Windows editors write one.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut lines = text.lines().peekable();
+    let mut lines = lines(text).into_iter().peekable();
     let mut sealed = String::new();
     let mut is_ours = false;
     while let Some(line) = lines.next() {
-        if line.starts_with('[') {
-            is_ours = line.trim_end().starts_with(section);
+        if let Some(name) = section_of(line) {
+            is_ours = section.trim_matches(['[', ']']) == name;
         }
-        let is_setting = is_ours && !line.starts_with(['[', ' ', '\t', '#', ';']);
+        let is_setting = is_ours && !goes_on(line) && section_of(line).is_none();
         let pair = line.split_once(['=', ':']).filter(|_| is_setting);
         let Some((key, first)) = pair else {
             sealed.push_str(line);
@@ -423,14 +464,11 @@ fn ini(text: &str, section: &str, taken: &mut Taken) -> String {
             continue;
         };
         let mut whole = vec![line];
-        // A comment line ends no value, wherever it starts.
-        while let Some(more) =
-            lines.next_if(|more| more.starts_with([' ', '\t', '#', ';']) || more.is_empty())
-        {
+        while let Some(more) = lines.next_if(|more| goes_on(more)) {
             whole.push(more);
         }
         let more = whole[1..].iter().map(|line| line.trim());
-        let more = more.filter(|line| !line.starts_with(['#', ';']));
+        let more = more.filter(|line| !is_comment(line));
         let value: Vec<&str> = [first.trim()].into_iter().chain(more).collect();
         let words = plain_words(&value.join(" "));
         match taken.setting(key.trim(), words.clone()) {

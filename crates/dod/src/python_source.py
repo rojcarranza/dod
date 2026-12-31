@@ -333,7 +333,12 @@ class Reader(ast.NodeVisitor):
         """Note a name that loses what it stood for, outside each function."""
         if self.around:
             return
-        for one in targets:
+        flat = [
+            inner
+            for one in targets
+            for inner in (one.elts if isinstance(one, (ast.Tuple, ast.List)) else [one])
+        ]
+        for one in flat:
             name = one.id if isinstance(one, ast.Name) else global_name(one)
             if name:
                 self.unbound.append((name, node.lineno, self.source(node)))
@@ -380,7 +385,7 @@ class Reader(ast.NodeVisitor):
             function["mentions"].add(last)
         whole = call or node
         at = getattr(whole, "lineno", 1)
-        if name == "unittest.case.SkipTest" or last == "skipTest" and call:
+        if last == "skipTest" and call:
             name = "unittest.SkipTest"
         if call and last in ("add_marker", "applymarker") and call.args:
             given = node_value(call.args[0])
@@ -455,7 +460,15 @@ def global_name(target: ast.expr) -> str:
 
 def canonical(name: str) -> str:
     """Give the name that the lists above have for a part of pytest or unittest."""
-    for long, short in (("unittest.case.", "unittest."), ("_pytest.outcomes.", "pytest.")):
+    raised = {
+        "_pytest.outcomes.Skipped": "pytest.skip",
+        "_pytest.outcomes.XFailed": "pytest.xfail",
+    }
+    name = raised.get(name, name)
+    for long, short in (
+        ("unittest.case.", "unittest."),
+        ("_pytest.outcomes.", "pytest."),
+    ):
         if name.startswith(long):
             name = short + name[len(long) :]
     # `pytest.skip.Exception` is what `pytest.skip` raises.
@@ -544,6 +557,15 @@ def type_only(tree: ast.Module) -> Any:
     """Give what tells whether a condition is `TYPE_CHECKING`, which no run ever meets."""
     names, modules, bound = set(), set(), set()
     for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            typed = isinstance(node, ast.ImportFrom) and node.module == "typing"
+            # Any other import that takes the name binds it to something else.
+            bound |= {
+                "TYPE_CHECKING"
+                for one in node.names
+                if (one.asname or one.name) == "TYPE_CHECKING"
+                and not (typed and one.name == "TYPE_CHECKING")
+            }
         if isinstance(node, ast.ImportFrom) and node.module == "typing":
             names |= {
                 one.asname or one.name
@@ -562,13 +584,8 @@ def type_only(tree: ast.Module) -> Any:
             bound.add(node.arg)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             bound.add(node.name)
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            typed = isinstance(node, ast.ImportFrom) and node.module == "typing"
-            bound |= {
-                one.asname or one.name
-                for one in node.names
-                if not (typed and one.name == "TYPE_CHECKING")
-            }
+        elif isinstance(node, ast.ImportFrom):
+            bound |= {one.asname or one.name for one in node.names}
     names -= bound
 
     def is_it(test: ast.AST) -> bool:
@@ -599,8 +616,10 @@ def mypy_takes(test: ast.expr) -> bool | None:
     return True if name in ("TYPE_CHECKING", "MYPY") else None
 
 
-def only_binds(node: ast.stmt) -> bool:
-    """Tell whether a statement does no more than a stand-in for a type does."""
+def only_binds(node: ast.AST) -> bool:
+    """Tell whether a statement or expression does no more than a stand-in for a type does."""
+    if isinstance(node, (ast.Constant, ast.Name, ast.Attribute)):
+        return True
     if isinstance(node, (ast.Import, ast.ImportFrom, ast.Pass)):
         return True
     if isinstance(node, ast.Assign):
@@ -608,16 +627,43 @@ def only_binds(node: ast.stmt) -> bool:
     return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
 
 
+def hidden_by(node: ast.AST, after: dict[int, list[ast.stmt]]) -> list[Any]:
+    """Give what of a statement or expression runs and is passed over by mypy."""
+    if isinstance(node, (ast.If, ast.IfExp, ast.While, ast.Assert)):
+        taken = mypy_takes(node.test)
+    elif isinstance(node, ast.match_case) and node.guard is not None:
+        taken = mypy_takes(node.guard)
+    elif isinstance(node, ast.BoolOp):
+        decides = isinstance(node.op, ast.Or)
+        parts = [mypy_takes(one) for one in node.values]
+        return node.values[parts.index(decides) + 1 :] if decides in parts else []
+    else:
+        return []
+    if taken is None:
+        return []
+    if isinstance(node, ast.Assert):
+        # mypy reads nothing that stands after an assert which it takes to fail.
+        return [] if taken else after.get(id(node), [])
+    if isinstance(node, ast.match_case):
+        return [] if taken else node.body
+    if isinstance(node, ast.While):
+        return node.orelse if taken else node.body
+    hidden = node.orelse if taken else node.body
+    return hidden if isinstance(hidden, list) else [hidden]
+
+
 def unseen(tree: ast.Module) -> list[Place]:
-    """Give each branch that runs and that mypy never reads."""
+    """Give each part that runs and that mypy never reads."""
+    after: dict[int, list[ast.stmt]] = {}
+    for node in ast.walk(tree):
+        for _, value in ast.iter_fields(node):
+            if isinstance(value, list):
+                for at, one in enumerate(value):
+                    if isinstance(one, ast.Assert):
+                        after[id(one)] = value[at + 1 :]
     found: list[Place] = []
     for node in ast.walk(tree):
-        if not isinstance(node, ast.If):
-            continue
-        taken = mypy_takes(node.test)
-        if taken is None:
-            continue
-        hidden = node.orelse if taken else node.body
+        hidden = hidden_by(node, after)
         if not all(map(only_binds, hidden)):
             what = "code beside TYPE_CHECKING that mypy never reads"
             found.append(place(what, start(hidden[0]), WHOLE))
@@ -631,10 +677,11 @@ def stub_beside(name: bytes) -> list[Place]:
         return []
     with open(name, "rb") as file:
         tree = ast.parse(read(file.read()))
-    at = next((node.lineno for node in ast.walk(tree) if leaves_open(node)), None)
-    if at is None:
-        return []
-    return [place("a stub that stands for the code beside it", at, WHOLE)]
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.expr, ast.stmt)) and leaves_open(node):
+            what = "a stub that stands for the code beside it"
+            return [place(what, node.lineno, WHOLE)]
+    return []
 
 
 def leaves_open(node: ast.AST) -> bool:
@@ -647,8 +694,9 @@ def leaves_open(node: ast.AST) -> bool:
     given = [*spec.posonlyargs, *spec.args]
     if given and given[0].arg in ("self", "cls"):
         given = given[1:]
-    given += [*spec.kwonlyargs, spec.vararg, spec.kwarg]
-    untyped = any(one is not None and one.annotation is None for one in given)
+    rest = [*spec.kwonlyargs, spec.vararg, spec.kwarg]
+    every = [*given, *(one for one in rest if one is not None)]
+    untyped = any(one.annotation is None for one in every)
     return node.name == "__getattr__" or node.returns is None or untyped
 
 

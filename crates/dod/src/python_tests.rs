@@ -132,7 +132,9 @@ fn edits(project: &Project, sides: &Sides, edited: &mut Vec<Edited>) -> Vec<Resu
         Err(why) => names.iter().map(|_| Err(why.clone())).collect(),
     };
     let edits = taken.into_iter().zip(read).map(|(one, read)| {
-        let is_test = read.as_ref().is_ok_and(|read| read.counts_as_test(&one.name));
+        let is_test = read
+            .as_ref()
+            .is_ok_and(|read| read.counts_as_test(&one.name));
         let lines = read.map(|read| read.lines());
         Edit::new(Language::Python, one.name, &one.lines, is_test, lines)
     });

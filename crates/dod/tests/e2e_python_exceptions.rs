@@ -450,6 +450,7 @@ fn r15_a_skip_by_another_name_and_a_test_taken_away_need_a_mark() {
 from unittest.case import skip
 
 import pytest
+from _pytest.outcomes import Skipped
 
 mark = pytest.mark
 skipped = pytest.skip
@@ -466,6 +467,10 @@ def test_call() -> None:
 
 def test_raised() -> None:
     raise pytest.skip.Exception(\"slow\")
+
+
+def test_raised_by_its_class() -> None:
+    raise Skipped(\"slow\")
 
 
 def test_added(request: pytest.FixtureRequest) -> None:
@@ -491,6 +496,15 @@ def test_hidden() -> None:
 
 del test_deleted
 test_hidden = None
+test_one_of, test_two_of = None, None
+
+
+def test_one_of() -> None:
+    assert True
+
+
+def test_two_of() -> None:
+    assert True
 test_alias.__globals__[\"test_swapped\"] = None
 
 
@@ -508,6 +522,8 @@ def test_swapped() -> None:
         "del test_deleted",
         "test_hidden = None",
         "test_swapped",
+        "Skipped(",
+        "test_one_of",
     ] {
         assert!(said.contains(name), "{name}: {said}");
     }
@@ -551,9 +567,22 @@ else:
     let shadowed = "def label(TYPE_CHECKING: bool) -> None:\n    pass\n\n\n\
                     if not TYPE_CHECKING:\n    print(\"a\")\n";
     let stub = "from typing import Any\n\ndef __getattr__(name: str) -> Any: ...\n";
+    // What else runs that mypy never reads.
+    let asserted = "from typing import TYPE_CHECKING\n\nassert not TYPE_CHECKING\nprint(\"a\")\n";
+    let matched = "from typing import TYPE_CHECKING\n\nmatch 1:\n    \
+                   case _ if not TYPE_CHECKING:\n        print(\"a\")\n";
+    let looped = "from typing import TYPE_CHECKING\n\nwhile not TYPE_CHECKING:\n    break\n";
+    let chosen =
+        "from typing import TYPE_CHECKING\n\nshown = 0 if TYPE_CHECKING else print(\"a\")\n";
+    let joined = "from typing import TYPE_CHECKING\n\nTYPE_CHECKING or print(\"a\")\n";
     let said = said(
         "exceptions",
         &[
+            ("asserted.py", asserted),
+            ("matched.py", matched),
+            ("looped.py", looped),
+            ("chosen.py", chosen),
+            ("joined.py", joined),
             ("branch.py", branch),
             ("shadowed.py", shadowed),
             ("words.py", "ONE = 1\n"),
@@ -575,6 +604,11 @@ else:
         "words.pyi",
         "table.py",
         "started",
+        "asserted.py",
+        "matched.py",
+        "looped.py",
+        "chosen.py",
+        "joined.py",
     ] {
         assert!(said.contains(name), "{name}: {said}");
     }
