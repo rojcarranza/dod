@@ -1,3 +1,14 @@
+experimental = ["setup-scripts"]
+
+# No test asks GitHub. This puts a curl first on the search path of each one that ends the test in failure
+# when it is asked.
+[scripts.setup.no-github]
+command = ["sh", "-c", '''printf 'PATH=%s\n' "$PWD/crates/dod/tests/no_github:$PATH" >>"$NEXTEST_ENV"''']
+
+[[profile.default.scripts]]
+filter = 'kind(test)'
+setup = "no-github"
+
 # These tests wait out a time limit of a minute or more. Started among the last, one of them would run
 # alone at the end, with every other processor idle.
 [[profile.default.overrides]]

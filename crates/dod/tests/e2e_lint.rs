@@ -568,11 +568,8 @@ fn wait_until(is_so: impl Fn() -> bool) {
 fn a_run_that_is_killed_leaves_nothing_in_the_temporary_folder() {
     let sample = package(&[("src/lib.rs", FORMATTED)], &[("src/lib.rs", RETURNS)]);
     let temporary = Sample::new(&[]);
-    let mut dod = std::process::Command::new(env!("CARGO_BIN_EXE_dod"))
-        .current_dir(&sample.root)
-        .arg("check")
+    let mut dod = dod(&sample.root, &["check"])
         .env("TMPDIR", &temporary.root)
-        .env_remove("RUSTUP_TOOLCHAIN")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()

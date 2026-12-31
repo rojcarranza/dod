@@ -10,6 +10,8 @@ mod refused;
 mod tested;
 
 use std::os::unix::fs::symlink;
+use std::os::unix::process::ExitStatusExt;
+use std::process::Command;
 
 use common::*;
 use gate::gate;
@@ -731,6 +733,21 @@ fn run_3_the_curl_settings_of_whoever_runs_dod_do_not_count() {
     let run = with_real_curl(&sample, "http://127.0.0.1:9", home.root.to_str().unwrap());
     run.expect(1, &format!("{NO_ANSWER}no connection can be made (curl 7)"));
     assert!(!trace.exists());
+}
+
+// Issue #145. Five tests asked GitHub in every run, and passed with its answers and without them.
+// This starts dod as they did, on the search path that cargo-nextest gives each test.
+#[test]
+fn a_test_that_asks_github_itself_fails() {
+    let path = std::env::var_os("PATH").unwrap();
+    let mut curls = std::env::split_paths(&path).map(|folder| folder.join("curl"));
+    let first = curls.find(|curl| curl.is_file()).unwrap();
+    // The next lines would ask GitHub with any other one.
+    assert!(first.ends_with("tests/no_github/curl"), "{first:?}");
+    let sample = Sample::new(&[]);
+    let mut dod = Command::new(env!("CARGO_BIN_EXE_dod"));
+    let out = dod.current_dir(&sample.root).arg("check").output().unwrap();
+    assert_eq!(out.status.signal(), Some(9), "{out:?}");
 }
 
 #[test]

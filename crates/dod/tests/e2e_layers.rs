@@ -505,8 +505,7 @@ fn r1_a_cargo_nextest_that_fails_is_not_run() {
         "cargo-nextest",
         format!("#!/bin/sh\necho '{said}' >&2\nexit 1\n"),
     );
-    let rest = std::env::var("PATH").unwrap();
-    let path = format!("{}:{rest}", stand_in.root.display());
+    let path = search_path(&sample.root, &[&stand_in.root]);
     let run = run(&sample.root, &["check"], &[("PATH", &path)]);
     let pinned = format!("pinned cargo-nextest {} (.tool-versions)", nextest());
     run.expect(

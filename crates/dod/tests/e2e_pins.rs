@@ -171,15 +171,9 @@ fn r1_a_rustfmt_from_another_build_than_its_rustc_is_not_run() {
     )]);
     let rustc = stand_in.root.join("rustc");
     std::fs::set_permissions(&rustc, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut folders = vec![stand_in.root.clone()];
-    folders.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
-    let path = std::env::join_paths(folders).unwrap();
+    let path = search_path(&sample.root, &[&stand_in.root]);
 
-    let run = run(
-        &sample.root,
-        &["check", "--static"],
-        &[("PATH", path.to_str().unwrap())],
-    );
+    let run = run(&sample.root, &["check", "--static"], &[("PATH", &path)]);
     run.expect(
         1,
         "format: not run: pinned Rust 1.97.1 (.tool-versions), found no version",
