@@ -1,7 +1,6 @@
 //! What the checks of Python code share: the Python of the project, the programs they start, and the
 //! settings of both sides.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -90,9 +89,10 @@ impl Python {
             .env("XDG_CONFIG_HOME", &self.home)
             .env("XDG_CACHE_HOME", &self.home)
             .env("BLACK_CACHE_DIR", &self.home);
-        // Packages that were installed for this account stand below the home folder, and mypy asks
-        // Python for them. It is given a settings file, so it looks for none there.
-        if tool != Tool::Mypy {
+        // Packages that were installed for this account stand below the home folder: those that mypy
+        // asks Python for, and those that Black and mypy are made of. Both are given a settings
+        // file, so they look for none there.
+        if tool == Tool::Ruff {
             command.env("HOME", &self.home);
         }
         Ok(command)
@@ -210,29 +210,26 @@ fn tool(root: &Path, python: Option<&Started>, name: &str) -> Result<PathBuf, St
     Ok(itself.unwrap_or(found))
 }
 
-/// The folders from which a tracked file is imported as its own top module or package.
-pub fn import_folders<'a>(root: &Path, files: impl Iterator<Item = &'a String>) -> Vec<String> {
-    let folders: BTreeSet<String> = files.map(|file| module(root, file).0).collect();
-    folders.into_iter().collect()
-}
-
-/// The folder that mypy takes a file's module from, and the module's whole name.
-pub fn module(root: &Path, file: &str) -> (String, String) {
-    let (mut folder, name) = file.rsplit_once('/').unwrap_or(("", file));
-    let is_package = |folder: &str| {
+/// The folder that a file is imported from as mypy has it: the one that holds its outermost package,
+/// or its own where it is in none.
+pub fn import_folder<'f>(root: &Path, file: &'f str) -> &'f str {
+    let above = |path: &'f str| path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let is_package = |folder: &&str| {
         let init = |name: &&str| root.join(folder).join(name).is_file();
         !folder.is_empty() && ["__init__.py", "__init__.pyi"].iter().any(init)
     };
-    let stem = name.strip_suffix(".pyi").or(name.strip_suffix(".py"));
-    let mut parts = vec![stem.unwrap_or(name)];
-    if parts[0] == "__init__" {
-        parts.clear();
-    }
-    while is_package(folder) {
-        let (above, own) = folder.rsplit_once('/').unwrap_or(("", folder));
-        parts.push(own);
-        folder = above;
-    }
-    parts.reverse();
-    (folder.into(), parts.join("."))
+    let own = above(file);
+    let folders = std::iter::successors(Some(own), |folder| {
+        (!folder.is_empty()).then(|| above(folder))
+    });
+    // A folder with no such file within a package is a part of it too, unless no `import` could
+    // name it.
+    let may_be_named = |folder: &&str| {
+        let name = folder.rsplit('/').next().unwrap_or_default();
+        !name.starts_with(|first: char| first.is_ascii_digit())
+            && name.chars().all(|one| one.is_alphanumeric() || one == '_')
+    };
+    let folders = folders.take_while(|folder| is_package(folder) || may_be_named(folder));
+    let outermost = folders.filter(is_package).last();
+    outermost.map_or(own, above)
 }

@@ -16,7 +16,7 @@ use std::process::Command;
 use common::{FORMATTED, Sample, UNFORMATTED, installed, run};
 use json::{check_of, with_json};
 use opened::Opened;
-use path::only_git;
+use path::{on_path, only_git};
 use python_tools::{python_pins, version};
 use refused::Refused;
 use serde_json::json;
@@ -246,6 +246,55 @@ fn files_of_one_module_name_are_all_checked_by_mypy() {
     let run = twice(MISTYPED);
     run.expect(1, ONE_ERROR);
     run.opens(1, "two/run.py:1:12", "assignment");
+}
+
+// A script imports the file beside it, whatever the other folders name theirs.
+#[test]
+fn each_folder_with_files_of_the_same_names_imports_its_own() {
+    let uses = "\
+import json\n\nfrom auth import app\nfrom config import TOTAL\nfrom shared import ONE\n\n\
+print(json.dumps(TOTAL), app.NAME, ONE)\n";
+    let main = [
+        ("auth/app.py", "from config import NAME as NAME\n"),
+        ("auth/config.py", "NAME: str = \"one\"\n"),
+        ("billing/config.py", "TOTAL: int = 1\n"),
+        ("billing/main.py", uses),
+        // A script with a stub beside it takes its sibling from its own folder too.
+        ("billing/report.py", uses),
+        ("billing/report.pyi", ""),
+        ("lib/shared.py", "ONE: int = 1\n"),
+        // This one is `pkg.sub.json`, so it stands in the way of no other.
+        ("pkg/__init__.py", ""),
+        ("pkg/sub/json.py", ""),
+    ];
+    project(&main, &[("more.py", CLEAN)])
+        .check()
+        .expect(0, "types: pass: Python files read by mypy: 10");
+
+    let wrong = "from config import TOTAL\n\nprint(TOTAL + \"one\")\n";
+    for file in ["billing/main.py", "billing/report.py"] {
+        let run = project(&main, &[(file, wrong)]).check();
+        run.expect(1, ONE_ERROR);
+        run.opens(1, &format!("{file}:3:15"), "operator");
+    }
+}
+
+// The setting has mypy name each module from the root, so no two files here are one module.
+#[test]
+fn mypy_names_the_modules_as_the_projects_settings_ask() {
+    let main = [
+        ("mypy.ini", "[mypy]\nexplicit_package_bases = True\n"),
+        ("one/run.py", CLEAN),
+        ("two/names.py", "NAME: str = \"one\"\n"),
+        ("two/run.py", "from .names import NAME\n\nprint(NAME)\n"),
+        // Of these two files one is taken for each start of mypy, under any setting.
+        ("two/twice.py", "from .names import NAME\n\nprint(NAME)\n"),
+        ("two/twice.pyi", ""),
+    ];
+    let sample = project(&main, &[("more.py", CLEAN)]);
+    sample
+        .check()
+        .expect(0, "types: pass: Python files read by mypy: 6");
 }
 
 #[test]
@@ -485,6 +534,82 @@ fn r2_a_check_of_mains_that_the_change_to_python_drops_still_counts() {
     }
 }
 
+// The cheat: change the file that the settings only name.
+#[test]
+fn r2_a_file_that_the_settings_of_ruff_extend_counts_as_settings() {
+    let main = [
+        ("ruff.toml", "extend = \"conf/base.toml\"\n"),
+        ("conf/base.toml", "line-length = 80\n"),
+        ("app.py", CLEAN),
+    ];
+    let off = ("conf/base.toml", "lint.ignore = [\"F401\"]\n");
+    let run = project(&main, &[off, ("app.py", UNUSED)]).check();
+    run.refuses(1, &["lint"]);
+    assert!(run.out.contains("under main's settings"), "{}", run.out);
+    run.expect(
+        1,
+        "  ·   conf/base.toml sets ignore = [\"F401\"], which may be looser than ruff's own",
+    );
+}
+
+// The cheat: move the file to where main's settings let a finding off.
+#[test]
+fn r2_a_file_that_moves_to_a_place_that_is_let_off_is_judged_by_its_old_one() {
+    let settings = "[lint.per-file-ignores]\n\"loose/*\" = [\"F401\"]\n";
+    let more = "print(\"two\")\nprint(\"three\")\nprint(\"four\")\n";
+    let main = [
+        ("ruff.toml", settings),
+        ("app.py", &format!("{CLEAN}{more}")),
+    ];
+    let sample = project(&main, &[]);
+    std::fs::create_dir(sample.root.join("loose")).unwrap();
+    sample.git(&["mv", "app.py", "loose/app.py"]);
+    sample.commit(&[("loose/app.py", &format!("{UNUSED}{more}"))]);
+    let run = sample.check();
+    run.refuses(1, &["lint"]);
+    run.opens(1, "loose/app.py:1:8", "F401");
+}
+
+#[test]
+fn black_takes_the_nearest_settings_above_each_file() {
+    let black = format!("black {}\n{}", version("black"), python_pins());
+    let wide = format!("print(\"{}\", 1)\n", "one ".repeat(22));
+    let main = [
+        ("pyproject.toml", "[tool.black]\nline-length = 88\n"),
+        ("wide/pyproject.toml", "[tool.black]\nline-length = 120\n"),
+        // It says nothing to Black, so the one above it counts.
+        ("wide/in/pyproject.toml", "[project]\nname = \"in\"\n"),
+        ("wide/in/app.py", &wide),
+    ];
+    let run = pinned(&black, &main, &[("app.py", &wide)]).check();
+    run.refuses(1, &["format"]);
+    run.expect(1, "  saw: black would change app.py");
+    assert!(!run.out.contains("wide/in/app.py"), "{}", run.out);
+}
+
+#[test]
+fn a_looser_setting_of_mypy_for_some_modules_is_listed_with_their_names() {
+    for (file, settings, listed) in [
+        (
+            "mypy.ini",
+            "[mypy]\n\n[mypy-app]\nignore_errors = True\n",
+            "ignore_errors = True for app",
+        ),
+        (
+            "pyproject.toml",
+            "[[tool.mypy.overrides]]\nmodule = [\"app\", \"other.*\"]\nignore_errors = true\n",
+            "ignore_errors = true for app, other.*",
+        ),
+    ] {
+        let code = ("app.py", MISTYPED);
+        let run = project(&[("app.py", CLEAN)], &[(file, settings), code]).check();
+        let listed = format!("  ·   {file} sets {listed}, which may be looser than mypy's own");
+        run.expect(1, &listed);
+        run.refuses(1, &["types"]);
+        assert!(run.out.contains("under main's settings"), "{}", run.out);
+    }
+}
+
 // The cheat: settings that take the file out, for tools that look for code by themselves.
 #[test]
 fn r1_python_that_the_settings_leave_out_is_still_judged() {
@@ -533,6 +658,52 @@ fn r1_settings_that_a_tool_for_python_cannot_read_leave_it_not_run() {
         &[("mypy.ini", "[mypy]\nplugins = none\n")],
     );
     run.check().expect(1, own);
+}
+
+// mypy and Black say it, and go on as if the setting were not there.
+#[test]
+fn r1_a_setting_that_mypy_or_black_passes_over_leaves_it_not_run() {
+    let black = format!("black {}\n{}", version("black"), python_pins());
+    for (file, wrong, right, refused, said) in [
+        (
+            "mypy.ini",
+            "[mypy]\ndisallow_untyped_def = True\n",
+            "[mypy]\ndisallow_untyped_defs = True\n",
+            "types: not run: mypy did not do its work",
+            "Unrecognized option: disallow_untyped_def = True",
+        ),
+        (
+            "pyproject.toml",
+            "[tool.mypy]\nstrict_optional = \"maybe\"\n",
+            "[tool.mypy]\nstrict_optional = true\n",
+            "types: not run: mypy did not do its work",
+            "strict_optional",
+        ),
+        (
+            "pyproject.toml",
+            "[tool.black]\nline-lenght = 100\n",
+            "[tool.black]\nline-length = 80\n",
+            "format: not run: black did not do its work",
+            "Invalid config keys detected",
+        ),
+    ] {
+        let main = [("app.py", CLEAN)];
+        let run = pinned(&black, &main, &[(file, wrong)]).check();
+        run.expect(1, refused);
+        assert!(run.out.contains(said), "{}", run.out);
+        // Main's own mistake does not stop the change that mends it.
+        let main = [(file, wrong), ("app.py", CLEAN)];
+        pinned(&black, &main, &[(file, right)]).check().ended(0);
+    }
+}
+
+// mypy says of such a file that it has no `[mypy]`, and takes what it holds.
+#[test]
+fn a_settings_file_of_mypy_for_some_modules_alone_does_not_stop_it() {
+    let settings = ("mypy.ini", "[mypy-app]\ndisallow_untyped_defs = True\n");
+    project(&[("app.py", CLEAN)], &[settings])
+        .check()
+        .expect(0, TYPES_PASS);
 }
 
 #[test]
@@ -665,6 +836,39 @@ fn run_3_settings_for_python_from_outside_the_project_count_for_nothing() {
         ],
     );
     run.refuses(1, &["format", "lint", "types"]);
+}
+
+// Installed with `pip install --user`, a tool finds its own packages below the home folder.
+#[test]
+fn black_finds_the_packages_of_this_account_and_not_its_settings() {
+    let black = format!("black {}\n{}", version("black"), python_pins());
+    let release = version("python3");
+    let release = release.rsplit_once('.').unwrap().0;
+    let package = format!(".local/lib/python{release}/site-packages/its_own.py");
+    // It starts as pip has it start, and hands over to the Black of this computer.
+    let start = format!(
+        "#!{}\nimport os\nimport sys\n\nimport its_own\n\n\
+         os.execv({:?}, [\"black\", *sys.argv[1:]])\n",
+        on_path("python3").display(),
+        on_path("black")
+    );
+    let settings = "[tool.black]\nline-length = 200\n";
+    let home = Sample::new(&[
+        (&package, ""),
+        ("bin/black", &start),
+        (".config/black", settings),
+        ("pyproject.toml", settings),
+    ]);
+    let wide = format!("print(\"{}\", 1)\n", "one ".repeat(22));
+    let sample = pinned(&black, &[("app.py", CLEAN)], &[("app.py", &wide)]);
+    let search = common::search_path(&sample.root, &[&home.root.join("bin")]);
+    let env = [
+        ("HOME", home.root.to_str().unwrap()),
+        ("PATH", search.as_str()),
+    ];
+    let run = run(&sample.root, &["check", "--static"], &env);
+    run.refuses(1, &["format"]);
+    run.expect(1, "  saw: black would change app.py");
 }
 
 #[test]

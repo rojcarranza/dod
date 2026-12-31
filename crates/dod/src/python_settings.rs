@@ -64,6 +64,25 @@ pub fn speaks_to_mypy(root: &Path) -> bool {
         .any(|name| speaks(name))
 }
 
+/// Whether mypy's settings have it name each module from the folders on its path, so that one more
+/// folder there gives other names.
+pub fn names_modules_by_path(root: &Path) -> bool {
+    let read = |name: &&&str| {
+        let text = std::fs::read(root.join(name)).ok()?;
+        to_mypy(name, &text)?;
+        Some(of_mypy(name, &String::from_utf8_lossy(&text)))
+    };
+    // mypy reads the first of them that speaks to it, and no other.
+    let settings = MYPY
+        .iter()
+        .chain(&[PYPROJECT, SETUP])
+        .find_map(|name| read(&name));
+    settings
+        .into_iter()
+        .flatten()
+        .any(|(_, key, value)| key == "explicit_package_bases" && !is_off(&value))
+}
+
 /// Whether a `pyproject.toml` says something to Black.
 pub fn speaks_to_black(file: &Path) -> bool {
     let text = std::fs::read(file).unwrap_or_default();
@@ -354,10 +373,7 @@ impl PythonSettings {
                 continue;
             };
             let text = String::from_utf8_lossy(&file.text);
-            let settings = match *name {
-                PYPROJECT => table(&text).ok().as_ref().map(in_toml).unwrap_or_default(),
-                _ => in_ini(&text),
-            };
+            let settings = of_mypy(name, &text);
             if settings.is_empty() {
                 continue;
             }
@@ -409,6 +425,17 @@ fn inside(folder: &str, named: &str) -> Option<PathBuf> {
 
 /// The modules that a setting is for, its name and its value.
 type OfMypy = (Option<String>, String, String);
+
+fn of_mypy(name: &str, text: &str) -> Vec<OfMypy> {
+    match name {
+        PYPROJECT => table(text).ok().as_ref().map(in_toml).unwrap_or_default(),
+        _ => in_ini(text),
+    }
+}
+
+fn is_off(value: &str) -> bool {
+    ["false", "no", "off", "0"].contains(&value.to_lowercase().as_str())
+}
 
 fn in_toml(table: &Table) -> Vec<OfMypy> {
     let Some(mypy) = of_tool(table, "mypy") else {
@@ -517,7 +544,7 @@ fn is_looser_type(key: &str, value: &str) -> bool {
         "warn_",
     ];
     if STRICTER.iter().any(|start| key.starts_with(start)) {
-        return ["false", "no", "off", "0"].contains(&value.to_lowercase().as_str());
+        return is_off(value);
     }
     !NO_LOOSER.contains(&key)
 }

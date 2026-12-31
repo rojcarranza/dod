@@ -355,14 +355,14 @@ Where main's differ from the change's, the tool runs on the change a second time
 - Black takes one settings file for a whole run. dod gives it the nearest `pyproject.toml` above each file that speaks to Black.
 - A file that moved is judged by the settings of ruff and Black that it had on main, and a new one by those that main has for its place. mypy judges a moved file at its new place alone, since each file that imports it knows it by that place.
 - Nothing from outside the project counts: no settings file in the home folder or above the copies, and no variable of the shell that sets Python, ruff, Black or mypy.
-- A file that does not parse refuses, and leaves Lint not run. On main such a file gives the findings it can, and the report says so. A setting that a tool does not know leaves its check not run.
+- A file that does not parse refuses, and leaves Lint not run. On main such a file gives the findings it can, and the report says so. A setting that a tool does not know or cannot read leaves its check not run, also where mypy or Black only says so and goes on without it. Under main's settings what those two go on without does not count, so that a change can mend it.
 - Black is chosen by its name in a file that can pin it, at whatever version, and so is a formatter that dod does not run. So a lock that holds Black only because another package needs it chooses Black too.
 - Listed as looser: for ruff and Black a `line-length` over 88, for ruff each lint setting that may take a finding away, such as `ignore`, `per-file-ignores` or a `select`, and for mypy each that may take an error away, such as `ignore_errors`, `disable_error_code` or `follow_imports`, for all modules or for some.
 
 ### Python types
 
 - mypy runs under the Python that the project pins, with the packages that this Python has. So it sees what the project installed, and one that is missing is an error of mypy. dod installs nothing.
-- mypy takes one file for each module name. Where two files have the same one, such as `one/run.py` and `two/run.py`, dod starts it once more for the second.
+- mypy takes one file for each module name. Where it stops at two files of the same one, such as `one/run.py` and `two/run.py`, dod starts it once more for all of the folder that one of them is imported from. So each file finds the modules beside it before those of another folder. The names are mypy's own, as the project's settings have it make them.
 - Where another Python than the pinned one is found, Types reads as not run.
 - mypy's defaults hold, so the body of a function with no types is not checked unless the project sets `check_untyped_defs`.
 

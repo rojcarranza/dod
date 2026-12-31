@@ -1,7 +1,7 @@
 //! The types rule on Python files: mypy on every tracked one, with the packages that the project
 //! installed, under the change's settings and under main's.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -10,8 +10,8 @@ use serde::Deserialize;
 
 use crate::check::{Code, Outcome, Rule, counts};
 use crate::lint::{Found, marked};
-use crate::python::{Python, import_folders, module};
-use crate::python_settings::{Tool, speaks_to_mypy};
+use crate::python::{Python, import_folder};
+use crate::python_settings::{Tool, names_modules_by_path, speaks_to_mypy};
 use crate::report::Fix;
 use crate::ruff::Sources;
 use crate::toolchain::text;
@@ -50,6 +50,19 @@ struct Ran {
     run: ToolRun,
     errors: Vec<Found>,
     log: String,
+    /// What mypy said of the settings that it passed over.
+    unknown: String,
+}
+
+impl Ran {
+    fn unavailable(why: String) -> Self {
+        Self {
+            run: ToolRun::Unavailable,
+            errors: Vec::new(),
+            log: why,
+            unknown: String::new(),
+        }
+    }
 }
 
 fn judge(python: &Code<Python>, pin: Pin) -> Outcome {
@@ -67,7 +80,11 @@ fn judge(python: &Code<Python>, pin: Pin) -> Outcome {
         };
     }
 
-    let own = check(&python.tools, &[python.own()]);
+    let mut own = check(&python.tools, &[python.own()]);
+    // Under main's settings it counts for nothing, or no change could mend main's.
+    if !own.unknown.is_empty() {
+        own = Ran::unavailable(own.unknown);
+    }
     let mains = python.under_main(Tool::Mypy);
     let mains = (!mains.is_empty()).then(|| check(&python.tools, &mains));
     let mains_run = mains.as_ref().map_or(own.run, |mains| mains.run);
@@ -124,7 +141,7 @@ fn outcome(python: &Code<Python>, status: Status, ran: Ran, is_mains: bool) -> O
             let fix = Fix {
                 saw: format!("{under}mypy did not do its work"),
                 cause: "mypy stopped before it judged every file, as it does where it cannot tell \
-                        which module a file is"
+                        which module a file is, or it passed over a setting that it does not know"
                     .into(),
                 write: "mend what the log names, then run dod check again".into(),
             };
@@ -132,6 +149,9 @@ fn outcome(python: &Code<Python>, status: Status, ran: Ran, is_mains: bool) -> O
         }
     }
 }
+
+/// The files that it reads its settings from.
+const SETTINGS: [&str; 4] = ["mypy.ini", ".mypy.ini", "pyproject.toml", "setup.cfg"];
 
 /// The code of an error in a file that does not parse.
 const SYNTAX: &str = "syntax";
@@ -141,14 +161,11 @@ fn check(python: &Python, batches: &[Batch]) -> Ran {
         run: ToolRun::Clean,
         errors: Vec::new(),
         log: String::new(),
+        unknown: String::new(),
     };
     for batch in batches {
         if let Err(why) = read(python, batch, &mut ran) {
-            return Ran {
-                run: ToolRun::Unavailable,
-                errors: Vec::new(),
-                log: why,
-            };
+            return Ran::unavailable(why);
         }
     }
     if !ran.errors.is_empty() {
@@ -168,21 +185,32 @@ fn read(python: &Python, batch: &Batch, ran: &mut Ran) -> Result<(), String> {
     let interpreter = python.python()?;
     let mut sources = Sources::new(batch.root);
     let mut seen = HashSet::new();
-    let groups = groups(batch);
-    let folders = groups.first().into_iter().flatten().copied();
-    let folders = import_folders(batch.root, folders);
-    for (at, group) in groups.iter().enumerate() {
+    let path_names_modules = names_modules_by_path(batch.root);
+    let mut left = groups(batch);
+    let mut done: Vec<Vec<&String>> = Vec::new();
+    while let Some(group) = left.pop() {
         let mut command = python.command(Tool::Mypy, batch.root)?;
         options(&mut command, python, interpreter, batch.root);
-        if at > 0 {
-            // The files of the first group are imported from here, as they are in that one.
+        let others = done.iter().chain(&left).flatten();
+        let folders = path(batch.root, &group, others.copied());
+        if !path_names_modules && !(done.is_empty() && left.is_empty()) {
             command.env("MYPYPATH", folders.join(":"));
         }
         let out = command
             .args(group.iter().map(|place| named(place)))
             .output()
             .map_err(|why| format!("mypy did not start: {why}"))?;
+        if let Some((kept, moved)) = twice(batch, &out).and_then(|twice| split(&group, &twice)) {
+            left.extend([moved, kept]);
+            continue;
+        }
+        ran.unknown = passed_over(&out);
         for one in printed(&out)? {
+            // What another group holds is judged there, beside the files that it imports.
+            let place = batch.place(&one.file);
+            if batch.files.contains_key(&place) && !group.contains(&&place) {
+                continue;
+            }
             let line = usize::try_from(one.line).unwrap_or_default();
             let column = usize::try_from(one.column + 1).unwrap_or(1).max(1);
             let check = one.code.unwrap_or_else(|| "an error with no code".into());
@@ -219,6 +247,7 @@ fn read(python: &Python, batch: &Batch, ran: &mut Ran) -> Result<(), String> {
                 code: marked(&whole, line, column),
             });
         }
+        done.push(group);
     }
     Ok(())
 }
@@ -276,22 +305,105 @@ fn printed(out: &Output) -> Result<Vec<Printed>, String> {
     })
 }
 
-/// The files in as few groups as hold no two of one module, which mypy would refuse. The stub of a
-/// module comes before the module, as mypy itself takes it for whoever imports that.
+/// What mypy said of a setting that it does not know or cannot read. It goes on without the setting,
+/// and exits as if the settings had never asked for it.
+fn passed_over(out: &Output) -> String {
+    let said = String::from_utf8_lossy(&out.stderr);
+    let is_of_settings = |line: &&str| {
+        SETTINGS.iter().any(|name| {
+            let said = line
+                .strip_prefix(name)
+                .and_then(|line| line.strip_prefix(": "));
+            // This it says of a file with settings for some modules alone, and takes those.
+            said.is_some_and(|said| !said.starts_with("No [mypy]"))
+        })
+    };
+    let lines = said.lines().filter(is_of_settings);
+    lines.map(|line| format!("{line}\n")).collect()
+}
+
+/// The files to start mypy on: a module that has a stub beside it is one module twice, so it comes in
+/// a second group. The first group is last.
 fn groups<'b>(batch: &'b Batch) -> Vec<Vec<&'b String>> {
-    let mut files: Vec<&String> = batch.files.keys().collect();
-    files.sort_by_key(|file| !file.to_ascii_lowercase().ends_with(".pyi"));
-    let mut groups: Vec<(BTreeSet<String>, Vec<&String>)> = Vec::new();
-    for file in files {
-        let (_, module) = module(batch.root, file);
-        let free = groups.iter_mut().find(|(held, _)| !held.contains(&module));
-        match free {
-            Some((held, group)) => {
-                held.insert(module);
-                group.push(file);
-            }
-            None => groups.push(([module].into(), vec![file])),
+    let has_stub = |file: &&String| {
+        let stub = file.strip_suffix(".py").map(|stem| format!("{stem}.pyi"));
+        stub.is_some_and(|stub| batch.files.contains_key(&stub))
+    };
+    let (second, first): (Vec<_>, Vec<_>) = batch.files.keys().partition(has_stub);
+    let groups = [second, first].into_iter();
+    groups.filter(|group| !group.is_empty()).collect()
+}
+
+/// Where the files of a group find what they import: beside themselves first, and then where the files
+/// of the other groups stand, which one start of mypy on them all would have on its path too.
+fn path<'b>(
+    root: &Path,
+    own: &[&'b String],
+    others: impl Iterator<Item = &'b String>,
+) -> Vec<&'b str> {
+    let mut folders = Vec::new();
+    for file in own.iter().copied().chain(others) {
+        let folder = import_folder(root, file);
+        // The root is on it anyway.
+        if !folder.is_empty() && !folders.contains(&folder) {
+            folders.push(folder);
         }
     }
-    groups.into_iter().map(|(_, group)| group).collect()
+    folders
+}
+
+/// Two files that mypy takes for one module, at which it stops.
+struct Twice {
+    module: String,
+    files: [String; 2],
+}
+
+fn twice(batch: &Batch, out: &Output) -> Option<Twice> {
+    let lines = String::from_utf8_lossy(&out.stdout);
+    lines.lines().find_map(|line| {
+        let one: Printed = serde_json::from_str(line).ok()?;
+        let said = one.message.strip_prefix("Duplicate module named \"")?;
+        let (module, other) = said.strip_suffix("\")")?.split_once("\" (also at \"")?;
+        Some(Twice {
+            module: module.into(),
+            files: [batch.place(&one.file), batch.place(other)],
+        })
+    })
+}
+
+impl Twice {
+    /// The folder that a file is this module from, by the name that mypy gave it.
+    fn folder<'f>(&self, file: &'f str) -> &'f str {
+        let is_package = file
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.starts_with("__init__.py"));
+        let names = self.module.split('.').count() + usize::from(is_package);
+        file.rsplitn(names + 1, '/').nth(names).unwrap_or("")
+    }
+}
+
+/// The group without one of the two files, and what is taken out: all that stands in the folder this
+/// file is imported from, since those files import each other from there.
+fn split<'b>(group: &[&'b String], twice: &Twice) -> Option<(Vec<&'b String>, Vec<&'b String>)> {
+    let [one, other] = &twice.files;
+    let depth = |file: &String| match twice.folder(file) {
+        "" => 0,
+        folder => folder.split('/').count(),
+    };
+    // From the root all would come along.
+    let (out, stays) = match depth(one) >= depth(other) {
+        true => (one, other),
+        false => (other, one),
+    };
+    let folder = Path::new(twice.folder(out));
+    let parts = |moves: &dyn Fn(&str) -> bool| -> (Vec<&'b String>, Vec<&'b String>) {
+        group.iter().copied().partition(|file| !moves(file))
+    };
+    let whole = |file: &str| Path::new(file).starts_with(folder);
+    let (kept, moved) = match whole(stays) {
+        true => parts(&|file| file == out),
+        false => parts(&whole),
+    };
+    (!kept.is_empty() && !moved.is_empty()).then_some((kept, moved))
 }

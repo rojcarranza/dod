@@ -94,13 +94,15 @@ pub fn judge(python: &Code<Python>, pin: Pin, tool: Tool) -> Outcome {
         return python.no_main(pin, why);
     }
     let command = if tool == Tool::Black { BLACK } else { RUFF };
-    let own = layout(&python.tools, &command, &[python.own()]);
+    let own = layout(&python.tools, &command, &[python.own()], true);
     let mains = python.under_main(tool);
-    let mains = (!mains.is_empty()).then(|| layout(&python.tools, &command, &mains));
+    let mains = (!mains.is_empty()).then(|| layout(&python.tools, &command, &mains, false));
     format::judge(python, pin, command.name, own, mains, command.name)
 }
 
-fn layout(python: &Python, command: &Command, batches: &[Batch]) -> Formatted {
+/// `is_own` is false under main's settings, where a mistake counts for nothing, or no change could
+/// mend main's.
+fn layout(python: &Python, command: &Command, batches: &[Batch], is_own: bool) -> Formatted {
     let mut formatted = Formatted {
         run: ToolRun::Clean,
         would_change: Vec::new(),
@@ -119,6 +121,9 @@ fn layout(python: &Python, command: &Command, batches: &[Batch]) -> Formatted {
             Err(why) => return Formatted::unavailable(why),
         };
         for out in outs {
+            if is_own && passes_over(command.tool, &out) {
+                return Formatted::unavailable(text(&out));
+            }
             if let Err(why) = add(&mut formatted, command, batch, &out) {
                 return Formatted::unavailable(why);
             }
@@ -130,6 +135,15 @@ fn layout(python: &Python, command: &Command, batches: &[Batch]) -> Formatted {
         formatted.commands.push(commands);
     }
     formatted
+}
+
+/// Whether Black goes on without a setting that it does not know. ruff stops there.
+fn passes_over(tool: Tool, out: &Output) -> bool {
+    let said = String::from_utf8_lossy(&out.stderr);
+    tool == Tool::Black
+        && said
+            .lines()
+            .any(|line| line.starts_with("Invalid config keys"))
 }
 
 /// `Err` when the formatter did not judge the files. A file that it cannot parse is one that it

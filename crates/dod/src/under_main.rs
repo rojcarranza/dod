@@ -216,13 +216,17 @@ impl<'a> Batch<'a> {
         }
     }
 
-    /// The name in the change of a file that a tool names, from the root of the copy or whole.
-    pub fn in_change(&self, named: &str) -> String {
+    /// The place in the copy of a file that a tool names, from the root of the copy or whole.
+    pub fn place(&self, named: &str) -> String {
         let named = named.strip_prefix("./").unwrap_or(named);
         let place = Path::new(named).strip_prefix(self.root);
-        let place = place.map_or(named.into(), |place| place.to_string_lossy());
-        let name = self.files.get(&*place);
-        name.cloned().unwrap_or_else(|| place.into_owned())
+        place.map_or(named.into(), |place| place.to_string_lossy().into_owned())
+    }
+
+    /// The name in the change of a file that a tool names.
+    pub fn in_change(&self, named: &str) -> String {
+        let place = self.place(named);
+        self.files.get(&place).cloned().unwrap_or(place)
     }
 }
 
