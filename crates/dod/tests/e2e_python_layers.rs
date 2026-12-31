@@ -310,15 +310,26 @@ fn environment(root: &Path, more: &Path) {
 // holds other code.
 #[test]
 fn r1_a_test_that_imports_the_project_from_outside_the_copy_never_counts_as_passed() {
-    let settings = SETTINGS.replace("pythonpath = [\".\"]", "pythonpath = []");
+    let types = format!("[tool.mypy]\nexplicit_package_bases = true\n\n{SETTINGS}");
+    let settings = types.replace("pythonpath = [\".\"]", "pythonpath = []");
     let ignored = (".gitignore", ".venv\ninstalled\n");
+    // A folder is a package without an `__init__.py` too.
+    let test = "\
+from package.core import longest
+
+
+def test_longest() -> None:
+    assert longest(\"a bc\") == 2
+";
     let sample = layers_beside(
         &[("pyproject.toml", &settings), ignored],
-        &[(IN_MORE, &UNIT.replace("two_words", "both"))],
+        &[("package/core.py", MORE), (IN_MORE, test)],
     );
     let elsewhere = sample.root.with_extension("github").join("site-packages");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    std::fs::copy(sample.root.join("words.py"), elsewhere.join("words.py")).unwrap();
+    std::fs::create_dir_all(elsewhere.join("package")).unwrap();
+    for file in ["words.py", "package/core.py"] {
+        std::fs::copy(sample.root.join(file), elsewhere.join(file)).unwrap();
+    }
     for (more, at) in [(sample.root.clone(), "editable"), (elsewhere, "installed")] {
         std::fs::remove_dir_all(sample.root.join(".venv")).ok();
         environment(&sample.root, &more);
@@ -327,12 +338,13 @@ fn r1_a_test_that_imports_the_project_from_outside_the_copy_never_counts_as_pass
         assert_eq!(layer(&report, "unit")["result"], "not run", "{at}");
         assert_eq!(
             saw(&report, "unit"),
-            "the tests import the project from outside dod's copy of the change: words.py",
+            "the tests import the project from outside dod's copy of the change: package/core.py, \
+             words.py",
             "{at}"
         );
     }
     // With the code beside the tests first on the path, the same environment is fine.
-    sample.commit(&[("pyproject.toml", SETTINGS)]);
+    sample.commit(&[("pyproject.toml", &types)]);
     with_json(&sample, &["check"]).0.ended(0);
 }
 

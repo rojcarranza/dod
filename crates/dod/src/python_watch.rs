@@ -116,15 +116,21 @@ fn failed(why: std::io::Error) -> String {
     format!("no temporary folder: {why}")
 }
 
-/// Each file of the project by the path that Python imports it from. One that stands alone counts
-/// only where a project keeps its modules, since a name such as `conftest.py` says little.
+/// Each file of the project by the path that Python imports it from. One in no package goes by its
+/// name alone only where a project keeps its modules, since `conftest.py` says little.
 fn modules(tree: &Tree) -> BTreeMap<String, String> {
     let files = languages::only(Language::Python, &tree.files()).into_iter();
     let modules = files.filter_map(|file| {
         let folder = import_folder(&tree.root, &file);
         let below = file.strip_prefix(folder)?.trim_start_matches('/');
         let is_named = below.contains('/') || ["", "src"].contains(&folder);
-        is_named.then(|| (below.to_string(), file.clone()))
+        // A folder is a package without an `__init__.py` too, so its files go by their whole path.
+        let below = if is_named {
+            below
+        } else {
+            file.strip_prefix("src/").unwrap_or(&file)
+        };
+        Some((below.to_string(), file.clone()))
     });
     modules.collect()
 }
