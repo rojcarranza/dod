@@ -101,8 +101,8 @@ fn r13_a_row_that_gives_dod_no_command_to_run_fails_in_the_first_stage() {
     let after = |layer: &str, runs: &str| format!("| {layer} | `cargo nextest run` | {runs} |");
     let both = format!(
         "{}\n{}",
-        row("integration", "cargo nextest run"),
-        row("integration", "bats tests")
+        row("integration", "cargo nextest run --tests"),
+        row("integration", "cargo nextest run --tests")
     );
     for faults in [
         [
@@ -119,7 +119,7 @@ fn r13_a_row_that_gives_dod_no_command_to_run_fails_in_the_first_stage() {
             (
                 "integration",
                 both,
-                "the table has more than one row for the integration layer",
+                "the table names `cargo nextest run --tests` twice for the integration layer",
             ),
             // The cheat: a command that passes and runs no test.
             (

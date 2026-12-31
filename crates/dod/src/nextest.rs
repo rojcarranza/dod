@@ -345,6 +345,10 @@ impl<'a> Nextest<'a> {
             "[store]\ndir = {folder}\n[profile.default.junit]\npath = \"{REPORT}\"\n\
              store-success-output = true\nstore-failure-output = true\n"
         );
+        // The layer's command before this one left its report there.
+        if store.exists() {
+            std::fs::remove_dir_all(store).map_err(|why| format!("no temporary folder: {why}"))?;
+        }
         std::fs::create_dir_all(store)
             .and_then(|()| std::fs::write(&config, settings))
             .map_err(|why| format!("no temporary folder: {why}"))?;

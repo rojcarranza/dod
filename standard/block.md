@@ -9,7 +9,7 @@ Work is done when the gate passes, and never because someone says so.
 What the gate asks:
 
 - **Rule file.** This is the one rule file, and it has at most 8,192 bytes. It names the setup command, the gate and a check for a single file, as the lines `- Setup:`, `- Gate:` and `- Single file:`. It names no path that is gone, and no line number of a file.
-- **Tests run.** The table under `## Test layers`, with the columns Layer, Command and Runs, names one command for each of static, unit, integration, property, end-to-end, model and fuzz. A program, a script or a package for a registry also needs smoke and contract. In each layer a test ran and passed.
+- **Tests run.** The table under `## Test layers`, with the columns Layer, Command and Runs, names at least one command for each of static, unit, integration, property, end-to-end, model and fuzz. A program, a script or a package for a registry also needs smoke and contract. In each layer a test ran and passed.
 - **Honest tests.** No test is focused or retried. A skip or an expected failure names its reason, an issue and an end date.
 - **Fixes bring tests.** A change to code changes a test.
 - **Coverage.** Tests run at least 95% of the changed lines, and no mark takes a line out of the count.

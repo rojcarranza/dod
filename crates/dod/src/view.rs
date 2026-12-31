@@ -502,7 +502,9 @@ impl View<'_> {
             }
             // One reason, such as a broken marker, may keep every tool of a rule from running.
             let is_said = |c: &CheckEntry| {
-                c.rule == check.rule && c.detail == check.detail && c.layer == check.layer
+                c.rule == check.rule
+                    && c.detail == check.detail
+                    && (&c.layer, &c.command) == (&check.layer, &check.command)
             };
             if check.duration_ms.is_none() && checks[..at].iter().any(is_said) {
                 continue;
@@ -843,6 +845,9 @@ fn rule_and_layer(check: &CheckEntry) -> String {
     let mut name = check.rule.clone();
     if let Some(layer) = &check.layer {
         name.push_str(&format!(", {layer}"));
+    }
+    if let Some(command) = &check.command {
+        name.push_str(&format!(", `{command}`"));
     }
     if !check.systems.is_empty() {
         name.push_str(&format!(" on {}", and(&check.systems)));

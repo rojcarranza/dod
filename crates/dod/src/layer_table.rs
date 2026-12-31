@@ -1,4 +1,4 @@
-//! The table under `## Test layers` in the rule file, which names one command for each layer.
+//! The table under `## Test layers` in the rule file, which names the commands of each layer.
 
 use dod_core::{Language, Layer, Runs, runner};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
@@ -136,35 +136,70 @@ pub struct Row {
     pub command: Result<Command, Fix>,
 }
 
-/// Every layer, or why there is no table to read them from. `language` is that of the examples.
+/// Every layer, or why there is no table to read them from. A layer has a row for each command that
+/// it names, and one with a fault where it names none or its rows go wrong together. `language` is
+/// that of the examples.
 pub fn read(text: Option<&str>, language: Language) -> Result<Vec<Row>, String> {
     let text = text.ok_or_else(|| format!("no {FILE} is tracked"))?;
     let table = table(unmarked(text))?;
-    Ok(LAYERS
-        .map(|(layer, name, example)| {
-            let example = example.of(language);
-            let is_own = |cells: &&[Cell; 3]| match layer {
-                Layer::LibraryContract => cells[1].is_of_libraries(),
-                Layer::ProgramContract => !cells[1].is_of_libraries(),
-                _ => true,
-            };
-            let rows = table.iter().filter(|cells| cells[0].says(name));
-            let command = match rows.filter(is_own).collect::<Vec<_>>()[..] {
-                [] => Err(Fix {
-                    saw: format!("the table has no row for the {}", called(layer)),
-                    cause: "a project names a command for each layer that it needs".into(),
-                    write: format!("add the row | {name} | `{example}` | gate |"),
-                }),
-                [cells] => command(layer, example, cells),
-                _ => Err(Fix {
-                    saw: format!("the table has more than one row for the {}", called(layer)),
-                    cause: "dod cannot tell which command counts".into(),
-                    write: "keep one row, with one command that runs all of the layer".into(),
-                }),
-            };
-            Row { layer, command }
-        })
-        .into())
+    let of_layer = |(layer, name, example): &(Layer, &str, Example)| {
+        let example = example.of(language);
+        let is_own = |cells: &&[Cell; 3]| match layer {
+            Layer::LibraryContract => cells[1].is_of_libraries(),
+            Layer::ProgramContract => !cells[1].is_of_libraries(),
+            _ => true,
+        };
+        let rows = table.iter().filter(|cells| cells[0].says(name));
+        let commands = rows
+            .filter(is_own)
+            .map(|cells| command(*layer, example, cells));
+        let mut commands: Vec<_> = commands.collect();
+        if commands.is_empty() {
+            commands.push(Err(Fix {
+                saw: format!("the table has no row for the {}", called(*layer)),
+                cause: "a project names a command for each layer that it needs".into(),
+                write: format!("add the row | {name} | `{example}` | gate |"),
+            }));
+        } else if let Some(fix) = together(*layer, &commands) {
+            commands = vec![Err(fix)];
+        }
+        let row = |command| Row {
+            layer: *layer,
+            command,
+        };
+        commands.into_iter().map(row).collect::<Vec<_>>()
+    };
+    Ok(LAYERS.iter().flat_map(of_layer).collect())
+}
+
+/// What is wrong with the rows of one layer beside each other, though each may be sound by itself.
+fn together(layer: Layer, commands: &[Result<Command, Fix>]) -> Option<Fix> {
+    let called = called(layer);
+    if commands.len() > 1 && matches!(layer, Layer::Static | Layer::LibraryContract) {
+        return Some(Fix {
+            saw: format!("the table has more than one row for the {called}"),
+            cause: "its one command judges the whole project".into(),
+            write: "keep one row".into(),
+        });
+    }
+    let known: Vec<&Command> = commands.iter().flatten().collect();
+    let mut twice = known.iter().enumerate();
+    if let Some((_, command)) = twice.find(|(at, command)| {
+        let mut before = known[..*at].iter();
+        before.any(|before| before.selection == command.selection)
+    }) {
+        return Some(Fix {
+            saw: format!("the table names `{}` twice for the {called}", command.text),
+            cause: "each row of a layer adds tests of its own".into(),
+            write: "keep one of the two rows".into(),
+        });
+    }
+    let is_apart = known.windows(2).any(|two| two[0].runs != two[1].runs);
+    is_apart.then(|| Fix {
+        saw: format!("the rows of the {called} do not run in one place"),
+        cause: "main's run of a workflow stands for a whole layer or for none of it".into(),
+        write: "write the same in the Runs column of each of them".into(),
+    })
 }
 
 /// A cell's plain text and its code spans.
@@ -263,8 +298,11 @@ fn command(layer: Layer, example: &str, [_, command, runs]: &[Cell; 3]) -> Resul
         };
         return Err(Fix {
             saw,
-            cause: "a layer is one command, which dod starts itself".into(),
-            write: format!("name one command there, such as `{example}`"),
+            cause: "a row is one command, which dod starts itself".into(),
+            write: format!(
+                "name one command there, such as `{example}`, and give each further one a row of its \
+                 own"
+            ),
         });
     };
     let refused = |why: String| Fix {

@@ -173,6 +173,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run | A test that fails only in a debug build, where a profile of cargo that the tests are built with turns the checks of that build off, such as `overflow-checks = false` under `[profile.test]`. The same goes for a flag of rustc in cargo's configuration. Each setting is listed ([sample](../crates/dod/tests/int_runner_settings.rs): `build_settings_that_hide_a_failing_test_are_listed_until_they_do_not`) |
 | Tests run, exceptions | A test inside a macro of the project that drops what it is given. It is listed as deleted ([sample](../crates/dod/tests/int_hidden_marks.rs): `exceptions_list_a_test_that_a_macro_leaves_out`) |
 | Tests run, exceptions | A test that a macro drops where dod cannot tell: a procedural macro, a macro of another crate, or one that is handed the condition of its `cfg`, such as `any()`. It is not listed |
+| Tests run | A test that the change drops from one Cargo workspace, where a package of the same name in another workspace has a test of the same name. dod tells tests apart by those two names |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
 | Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
 | Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try. No input of a fuzz test is chosen by which code the ones before it reached |

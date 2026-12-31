@@ -557,6 +557,32 @@ fn r13_a_layer_that_waits_for_the_merge_is_read_from_mains_newest_run() {
     }
 }
 
+// Issue "A layer runs the tests of one Cargo workspace only": the change breaks the test of both
+// commands, so that a pass shows that the gate ran neither. dod may ask GitHub 60 times an hour.
+#[test]
+fn r13_the_commands_of_a_layer_that_waits_share_one_question_about_mains_run() {
+    let late = "bats tests/late";
+    let rows = [IN_GATE, late].map(|command| waits("end-to-end", command, "e2e.yml"));
+    let table = rules(&rows.join("\n"), &row("model", "tlc models"));
+    let sample = project(&[(RULES, &table), ("tests/late/word.bats", WORD)], &[FAILS]);
+    answer(&sample, E2E_RUNS, 200, on_main(&sample).to_string());
+    keep(&sample, "end-to-end", &zipped(&[("junit.xml", PASSED)]));
+    let commit = short(&sample);
+    let (run, report) = with_json(&sample, &["check"]);
+    for command in [IN_GATE, late] {
+        let line = format!(
+            "tests run, end-to-end, `{command}`: pass: main's run of e2e.yml on commit {commit} passed. Tests that passed: 1"
+        );
+        run.expect(0, &line);
+    }
+    let answers = report["answers"].as_array().unwrap().iter();
+    let of_runs = answers.filter(|answer| {
+        let asked = answer["asked"].as_str().unwrap();
+        asked.contains("workflows/e2e.yml/runs")
+    });
+    assert_eq!(of_runs.count(), 1);
+}
+
 // Else every change that begins right after a merge would run the layer in the gate.
 #[test]
 fn r13_the_run_before_counts_while_mains_newest_commit_is_tested() {

@@ -14,11 +14,16 @@ pub struct Runs {
     names: Vec<String>,
 }
 
-/// Which check it is, whatever it gave: its rule, its layer and its tool.
-type Place = (String, Option<String>, String);
+/// Which check it is, whatever it gave: its rule, its layer with the command, and its tool.
+type Place = (String, Option<String>, Option<String>, String);
 
 fn place(check: &CheckEntry) -> Place {
-    (check.rule.clone(), check.layer.clone(), check.tool.clone())
+    (
+        check.rule.clone(),
+        check.layer.clone(),
+        check.command.clone(),
+        check.tool.clone(),
+    )
 }
 
 impl Runs {
