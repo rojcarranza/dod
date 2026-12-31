@@ -61,12 +61,11 @@ impl Window {
         let (send, drawn) = channel();
         std::thread::spawn(move || {
             let mut some = [0; 4096];
-            // Linux ends with an error once dod is gone, and macOS with nothing read.
-            while let Ok(count @ 1..) = reader.read(&mut some) {
-                if send.send(some[..count].to_vec()).is_err() {
-                    break;
-                }
-            }
+            // Linux ends with an error once dod is gone, and macOS with nothing read. Whether the
+            // window closes first is chance, and no line may run for that alone (RUN-3).
+            while let Ok(count @ 1..) = reader.read(&mut some)
+                && send.send(some[..count].to_vec()).is_ok()
+            {}
         });
         Self {
             child,
@@ -119,10 +118,8 @@ impl Window {
     fn take(&mut self, more: &[u8]) {
         self.bytes.extend_from_slice(more);
         // The last letter may have come in part.
-        let whole = match std::str::from_utf8(&self.bytes) {
-            Ok(whole) => whole.len(),
-            Err(why) => why.valid_up_to(),
-        };
+        let whole = std::str::from_utf8(&self.bytes);
+        let whole = whole.map_or_else(|why| why.valid_up_to(), str::len);
         let whole: Vec<u8> = self.bytes.drain(..whole).collect();
         self.raw.push_str(&String::from_utf8(whole).unwrap());
     }
