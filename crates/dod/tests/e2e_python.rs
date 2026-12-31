@@ -140,3 +140,22 @@ fn black_judges_several_files_where_the_path_of_the_temporary_folder_is_long() {
         changed.expect(1, &format!("  saw: black would change {file}"));
     }
 }
+
+// WRK-1. mypy runs in parallel only beside its cache, which dod turns off, so a project that asks
+// for it had its types not run.
+#[test]
+fn mypy_judges_a_project_that_has_it_run_in_parallel() {
+    let wrong = "count: int = \"one\"\n";
+    for (settings, text) in [
+        ("mypy.ini", "[mypy]\nnum_workers = 2\n"),
+        ("pyproject.toml", "[tool.mypy]\nnum_workers = 2\n"),
+    ] {
+        let main = [("app.py", CLEAN), (settings, text)];
+        let sample = project(&main, &[]);
+        sample.check().expect(0, TYPES_PASS);
+        sample.commit(&[("app.py", wrong)]);
+        sample
+            .check()
+            .expect(1, "types: fail: mypy finds errors: 1");
+    }
+}
