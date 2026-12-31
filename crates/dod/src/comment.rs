@@ -588,7 +588,10 @@ impl Comment<'_> {
         } else if self.state(&[proven_merge::RULE]) == State::Waits {
             said.push(self.waits(&[proven_merge::RULE]));
         } else if self.state(&[proven_merge::RULE]) == State::Unread {
-            said.push(UNREAD.into());
+            said.push(match said.is_empty() {
+                true => UNREAD.into(),
+                false => "dod cannot read the rest on this host".into(),
+            });
         } else if !self.systems.is_empty() {
             said.push(format!("ran on {}", and(&self.systems)));
         }

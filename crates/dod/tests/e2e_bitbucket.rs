@@ -50,7 +50,7 @@ const ASKED_FOR: &str = "what was asked for: not run: dod reads no issue on a ho
                          GitHub, so it cannot see what was asked for. Hold the change against its \
                          request yourself";
 const NOT_READ: &str =
-    "· not read  proven merge and what was asked for, which dod cannot read on this host";
+    "· not read proven merge and what was asked for, which dod cannot read on this host";
 
 /// Puts the project on Bitbucket, with the sample's own main as the newest there.
 fn on_bitbucket(sample: &Sample) {
@@ -212,7 +212,7 @@ or what it found next. It never ends with `pass`, since dod cannot read every ru
 report again
   done when: `dod check --static` no longer lists it
 
-· not read  what was asked for, which dod cannot read on this host
+· not read what was asked for, which dod cannot read on this host
 ",
             met_when.unwrap()
         )
@@ -468,7 +468,7 @@ fn wrk_5_the_comment_says_what_dod_cannot_read_there() {
         "Nothing to fix so far. dod cannot read proven merge and what was asked for on this host.",
         "**Next step:** review the change, and see for yourself what dod could not read.",
         "- ➖ **Request:** dod cannot read it on this host",
-        "- ➖ **Merge:** dod cannot read it on this host",
+        "- ➖ **Merge:** holds all of main, and dod cannot read the rest on this host",
     ] {
         assert!(comment.lines().any(|l| l == line), "no {line} in {comment}");
     }
@@ -509,7 +509,7 @@ fn wrk_5_the_tests_run_there_and_a_layer_after_the_merge_has_to_move_into_the_ga
     );
     run.expect(
         1,
-        "  write: write `gate` for the model layer in the column Runs, then run dod again",
+        "  write: write `gate` for the model layer in the column Runs, then run `dod check` again",
     );
     run.expect(1, NOT_READ);
     let listed = &check_of(&report, "proven merge", "dod")["listed"];
@@ -583,7 +583,7 @@ fn wrk_5_the_list_on_a_terminal_offers_nothing_for_what_dod_cannot_read() {
     run(&sample.root, &["report"], &[]).ended(0);
     let mut window = open(&["show"]);
     window.becomes(&format!(
-        "dod  not done, 4 of 6 rules met, 1 noted\n\nnothing to fix\n{NOT_READ}{}q quits",
+        "dod  not done, 4 of 6 rules met, 5 noted\n\nnothing to fix\n{NOT_READ}{}q quits",
         "\n".repeat(26)
     ));
     window.press("q");
@@ -647,7 +647,7 @@ fn wrk_4_a_host_that_wants_a_sign_in_has_nobody_asked() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     sample.git(&["remote", "set-url", "origin", &address]);
     let (shown, asked) = on_a_terminal(&sample);
-    assert!(shown.contains(NO_SIGN_IN), "{shown}");
+    assert!(show(&sample, "proven merge").contains(NO_SIGN_IN));
     for word in ["Username", "Password"] {
         assert!(!shown.contains(word), "{shown}");
     }
@@ -673,7 +673,7 @@ fn wrk_4_ssh_finds_no_terminal_to_ask_on() {
     sample.git(&["remote", "set-url", "origin", address]);
     let (shown, asked) = on_a_terminal(&sample);
     assert!(folder.join("ssh-ran").exists(), "{shown}");
-    assert!(shown.contains(NO_SIGN_IN), "{shown}");
+    assert!(show(&sample, "proven merge").contains(NO_SIGN_IN));
     assert!(!shown.contains("passphrase"), "{shown}");
     assert!(!asked.exists(), "{:?}", std::fs::read_to_string(asked));
 }
