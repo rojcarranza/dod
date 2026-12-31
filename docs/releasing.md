@@ -59,7 +59,7 @@ A pull request from a branch of dod itself waits up to five hours for a result f
 
 - A new push, or a main that moved on, needs a new run. One for an older commit does not count.
 - At most four tests run at once, and each build runs at most four jobs. A test may start a build, and TLC takes every processor for a few seconds, so the script can take more than four. A run on a Mac with ten took 3.4 of them on average, for 20 minutes, and beside other work a run took 33. It needs less than 1 GiB of memory.
-- It has no sign-in, so it shares the 60 requests an hour that GitHub allows each network without one. The network's count went from 4 to 59 during one run with both judges. So start a run when nearly all 60 are left, and nothing else there that asks GitHub without a sign-in. `curl https://api.github.com/rate_limit` shows how many are left and costs none. When none are, dod refuses because it cannot read main's newest commit: wait for the next hour and run it again.
+- It has no sign-in, so it shares the 60 requests an hour that GitHub allows each network without one. A run with both judges takes ten where the change names one issue: each judge asks five times, and dod's tests never do. `curl https://api.github.com/rate_limit` shows how many are left and costs none. When too few are, dod refuses because it cannot read main's newest commit: wait for the next hour and run it again.
 - It keeps nothing on the Mac.
 - It takes only a commit on a branch of dod itself, and asks GitHub for those branches, whatever your clone fetched from others.
 - It runs the commit's code under your account, so read a change that somebody else pushed before you start it.

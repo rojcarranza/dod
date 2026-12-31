@@ -435,15 +435,9 @@ fn r1_a_scanner_that_gives_no_report_is_not_run() {
     let stand_in = Sample::new(&[("betterleaks", &format!("#!/bin/sh\necho {}\n", scanner()))]);
     let program = stand_in.root.join("betterleaks");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut folders = vec![stand_in.root.clone()];
-    folders.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
-    let path = std::env::join_paths(folders).unwrap();
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let run = run(
-        &sample.root,
-        &["check"],
-        &[("PATH", path.to_str().unwrap())],
-    );
+    let path = search_path(&sample.root, &[&stand_in.root]);
+    let run = run(&sample.root, &["check"], &[("PATH", &path)]);
     run.expect(
         1,
         "secrets: not run: betterleaks could not read all of the change",

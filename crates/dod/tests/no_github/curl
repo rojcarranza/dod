@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# cargo-nextest puts this before every other curl that a test finds, as .config/nextest.toml says. dod
+# reports the same with an answer of GitHub or without one, so a test that asked it would pass. This
+# ends the dod that asks, and its test fails.
+kill -KILL "$PPID"
