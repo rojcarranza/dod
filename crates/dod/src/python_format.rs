@@ -1,5 +1,5 @@
-//! The format rule on Python files: Black where the project pins it, and ruff where it pins no
-//! other formatter. Each file is named to the formatter, so that no `exclude` takes one out.
+//! The format rule on Python files: Black where the project's own files name it, and ruff where they
+//! name no other formatter. Each file is named to the formatter, so that no `exclude` takes one out.
 
 use std::collections::BTreeMap;
 use std::process::Output;
@@ -50,12 +50,12 @@ pub fn check(tracked: &[File], code: Option<&Code<Python>>, stop: Option<&Fix>) 
 /// dod's own pick would overrule the team's.
 fn other(python: &Code<Python>, name: &'static str) -> Check {
     let fix = Fix {
-        saw: format!("the project pins {name}, which dod does not run"),
+        saw: format!("the project names {name}, which dod does not run"),
         cause: "the layout is judged by the project's own formatter, and dod runs ruff and Black"
             .into(),
         write: format!(
-            "lay the code out with `ruff format` or Black, pin that one, and take {name} out of \
-             the pin files"
+            "lay the code out with `ruff format` or Black, pin that one, and name it in place of \
+             {name} in the project's files"
         ),
     };
     let status = python.status(Pin::Absent, None);

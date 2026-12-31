@@ -1,4 +1,4 @@
-//! ruff on Python files: the format rule, where the project pins no other formatter, and the lint
+//! ruff on Python files: the format rule, where the project names no other formatter, and the lint
 //! rule on the change and on main, and on the change once more under main's settings where they
 //! differ. Each file is named to it, so that no `exclude` takes one out.
 

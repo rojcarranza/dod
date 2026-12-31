@@ -13,7 +13,7 @@ A trial on Linux ran each tool on a small sample with a planted fault or a count
 
 | Job | Java | Python | Go |
 |---|---|---|---|
-| Format | The formatter that the project's Spotless setup names, else google-java-format | Black where the project pins it, else `ruff format` | gofmt |
+| Format | The formatter that the project's Spotless setup names, else google-java-format | Black where the project's own files name it, else `ruff format` | gofmt |
 | Lint | PMD | `ruff check` | golangci-lint, and `go vet` |
 | Function length | Checkstyle's `MethodLength` | dod's own count from Python's `ast` | golangci-lint's `funlen` |
 | Types and build | the compiler, through Maven or Gradle | mypy | the compiler |
@@ -25,7 +25,8 @@ The trial ran google-java-format 1.28.0, Spotless 2.46.1, PMD 7.17.0, Checkstyle
 It did not run Black, and it wrote no fuzz test in Java or Python. dod's samples have run Black 26.12.0 since.
 
 The team's own formatter counts where the project pins it.
-Where it pins one that dod does not run, such as another formatter plugin of the build, or yapf or autopep8 for Python, Format reads as not run.
+For Python the project's own files choose it, and a lock only gives its version: a lock also holds what other packages need.
+Where it names one that dod does not run, such as another formatter plugin of the build, or yapf or autopep8 for Python, Format reads as not run.
 On SnakeYAML, a public Java project with a formatter of its own, google-java-format would change each of its 664 Java files.
 
 jqwik, the best-known library for Java property tests, is left out.

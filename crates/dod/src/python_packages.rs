@@ -1,9 +1,12 @@
 //! What a Python project installs, as the files that name an exact version say it: the locks of uv,
-//! Poetry and Pipenv, and the lists that pip installs from.
+//! Poetry and Pipenv, and the lists that pip installs from. And what its own files ask for and set.
 
 use serde_json::Value;
 
 use crate::toml_text::table;
+
+/// ruff is a linter too, so its name in a list chooses no formatter: only its settings for one do.
+pub const RUFF_FORMAT: &str = "ruff format";
 
 /// Whether a file is a list for pip, at the root.
 pub fn is_list(file: &str) -> bool {
@@ -81,6 +84,72 @@ pub fn list(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
         })
     });
     Ok(named.collect())
+}
+
+/// What `pyproject.toml` itself asks for of the packages of these names: for the project, its extras
+/// and its groups, as Python's standards, uv and Poetry write them.
+pub fn project(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
+    let root = toml::Value::Table(table(text)?);
+    let at = |path: &str| path.split('.').try_fold(&root, |value, key| value.get(key));
+    let each = |path| {
+        let table = at(path).and_then(toml::Value::as_table);
+        table.into_iter().flat_map(toml::Table::values)
+    };
+    let lists = [at("project.dependencies"), at("tool.uv.dev-dependencies")];
+    let lists = lists.into_iter().flatten();
+    let lists = lists.chain(each("project.optional-dependencies"));
+    let lists = lists.chain(each("dependency-groups"));
+    let asked = lists.filter_map(toml::Value::as_array).flatten();
+    let asked: Vec<&str> = asked.filter_map(toml::Value::as_str).collect();
+    let mut named = list(&asked.join("\n"), names)?;
+
+    let groups = each("tool.poetry.group").filter_map(|group| group.get("dependencies"));
+    let tables = [
+        at("tool.poetry.dependencies"),
+        at("tool.poetry.dev-dependencies"),
+    ];
+    let tables = tables.into_iter().flatten().chain(groups);
+    let tables = tables.filter_map(toml::Value::as_table);
+    named.extend(tables.flat_map(|table| keys(table, names)));
+    Ok(named)
+}
+
+/// The packages of these names that a `Pipfile` asks for, in any of its groups.
+pub fn pipfile_lists(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
+    let table = table(text)?;
+    let groups = table
+        .iter()
+        .filter(|(name, _)| !["pipenv", "requires", "scripts"].contains(&name.as_str()));
+    let groups = groups.filter_map(|(_, group)| group.as_table());
+    Ok(groups.flat_map(|group| keys(group, names)).collect())
+}
+
+fn keys(table: &toml::Table, names: &[&str]) -> Vec<String> {
+    let keys = table.keys();
+    let keys = keys.filter(|key| names.contains(&&*plain(key)));
+    keys.cloned().collect()
+}
+
+/// The formatters of these names that `pyproject.toml` holds settings for.
+pub fn sets(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
+    let table = table(text)?;
+    let Some(tools) = table.get("tool").and_then(toml::Value::as_table) else {
+        return Ok(Vec::new());
+    };
+    let ruff = tools.get("ruff").and_then(toml::Value::as_table);
+    let mut set = keys(tools, names);
+    set.extend(ruff.into_iter().flat_map(|ruff| formats(ruff, names)));
+    Ok(set)
+}
+
+/// The same of ruff's own settings file.
+pub fn ruff_sets(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
+    Ok(formats(&table(text)?, names).into_iter().collect())
+}
+
+fn formats(ruff: &toml::Table, names: &[&str]) -> Option<String> {
+    let is_asked = names.contains(&RUFF_FORMAT) && ruff.contains_key("format");
+    is_asked.then(|| RUFF_FORMAT.into())
 }
 
 /// `==0.17.8` names one version, and each other range stays as it is written.

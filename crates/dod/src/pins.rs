@@ -204,25 +204,48 @@ const OTHER_FORMATTERS: [(&str, &[&str]); 4] = [
     ("pyink", &["pyink", "pipx:pyink", "pypi:pyink"]),
 ];
 
-/// The formatter of Python that a project names, at whatever version.
+/// The formatter that a Python project's own files name.
 pub enum Formatter {
-    /// Also where no pin file names one.
+    /// Also where they name none.
     Ruff,
     Black,
     Other(&'static str),
 }
 
+/// What the project sets comes before what it lists, so that a project whose list names Black for
+/// something else can still say what lays its code out. A lock says neither: it also holds what
+/// other packages need.
 pub fn python_formatter(root: &Path, tracked: &[File]) -> Formatter {
-    // A pin file that cannot be read leaves whichever tool is asked for not run.
+    let sets: [(String, Reader); 3] = [
+        ("pyproject.toml".into(), python_packages::sets),
+        ("ruff.toml".into(), python_packages::ruff_sets),
+        (".ruff.toml".into(), python_packages::ruff_sets),
+    ];
+    let mut lists: Vec<(String, Reader)> = vec![
+        ("pyproject.toml".into(), python_packages::project),
+        ("Pipfile".into(), python_packages::pipfile_lists),
+    ];
+    let pins = Beside::PythonPackages.files(tracked).into_iter();
+    lists.extend(pins.filter(|(file, _)| !file.ends_with(".lock")));
+    named_formatter(root, tracked, &sets)
+        .or_else(|| named_formatter(root, tracked, &lists))
+        .unwrap_or(Formatter::Ruff)
+}
+
+fn named_formatter(root: &Path, tracked: &[File], files: &[(String, Reader)]) -> Option<Formatter> {
     let is_named = |names| {
-        let sources = read_all(root, tracked, &Beside::PythonPackages.files(tracked), names);
-        sources.is_ok_and(|sources| !sources.is_empty())
+        // One by one, since a file that cannot be read does not unsay what another one names.
+        let mut files = files.iter().map(std::slice::from_ref);
+        files.any(|file| read_all(root, tracked, file, names).is_ok_and(|named| !named.is_empty()))
     };
     if is_named(BLACK.names) {
-        return Formatter::Black;
+        return Some(Formatter::Black);
+    }
+    if is_named(&[python_packages::RUFF_FORMAT]) {
+        return Some(Formatter::Ruff);
     }
     let other = OTHER_FORMATTERS.iter().find(|(_, names)| is_named(names));
-    other.map_or(Formatter::Ruff, |(name, _)| Formatter::Other(name))
+    other.map(|(name, _)| Formatter::Other(name))
 }
 
 /// The file that holds the model checker, as mise's files name it. mise fetches it by its address,

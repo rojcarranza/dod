@@ -450,6 +450,11 @@ fn black_judges_the_layout_where_the_project_pins_it() {
     let format = check_of(&report, "format", "black");
     assert_eq!(format["tool_version"], version("black"));
 
+    let sets = [main[0], ("ruff.toml", "[format]\n")];
+    project(&sets, &[("more.py", two)])
+        .check()
+        .expect(1, WOULD_CHANGE);
+
     let run = project(&main, &[("app.py", QUOTED)]).check();
     for line in [
         "format: fail: black would change or cannot read the code",
@@ -460,14 +465,67 @@ fn black_judges_the_layout_where_the_project_pins_it() {
     }
 }
 
+const BY_BLACK: &str = "format: pass: Python files read by black: 1";
+const BY_YAPF: &str = "format: not run: the project names yapf, which dod does not run";
+
+/// Expects a line for each text of a file, on code that ruff would change and Black would not, in a
+/// project whose lock holds Black and yapf.
+fn beside_the_lock(file: &str, rows: &[(&str, &str)]) {
+    let named =
+        |name, version| format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n");
+    let lock = named("yapf", "0.43.0") + &named("black", &version("black"));
+    for (text, line) in rows {
+        let main = [("uv.lock", lock.as_str()), (file, *text)];
+        let run = project(&main, &[("app.py", "print(\"one\" \"two\")\n")]).check();
+        assert!(run.out.lines().any(|l| l == *line), "{text}\n{}", run.out);
+    }
+}
+
+// WRK-2. The owner chose that the project's own files name the formatter, and that a lock does not.
+#[test]
+fn a_formatter_that_only_a_lock_names_does_not_judge_python() {
+    let mise = format!("[[tools.black]]\nversion = \"{}\"\n", version("black"));
+    beside_the_lock("mise.lock", &[(&mise, WOULD_CHANGE)]);
+    let pipfile = [
+        ("[scripts]\nblack = \"true\"\n", WOULD_CHANGE),
+        ("[dev-packages]\nBlack = \"*\"\n", BY_BLACK),
+    ];
+    beside_the_lock("Pipfile", &pipfile);
+    let group = "[dependency-groups]\ndev = [{include-group = \"b\"}, \"black[d]>=24\"]\nb = []\n";
+    let rows = [
+        ("[project]\ndependencies = [\"black\"]\n", BY_BLACK),
+        (
+            "[project.optional-dependencies]\ndev = [\"black\"]\n",
+            BY_BLACK,
+        ),
+        (group, BY_BLACK),
+        ("[tool.uv]\ndev-dependencies = [\"black\"]\n", BY_BLACK),
+        (
+            "[tool.poetry.group.dev.dependencies]\nblack = \"^26\"\n",
+            BY_BLACK,
+        ),
+        ("[tool.poetry.dev-dependencies]\nyapf = \"*\"\n", BY_YAPF),
+    ];
+    beside_the_lock("pyproject.toml", &rows);
+}
+
+#[test]
+fn the_formatter_that_a_project_sets_judges_python_before_one_it_lists() {
+    let with = |settings| format!("[dependency-groups]\ndev = [\"black\"]\n{settings}\n");
+    let rows = [
+        ("[tool.black]\n", BY_BLACK),
+        ("[tool.yapf]\n", BY_YAPF),
+        (&with("[tool.ruff.lint]"), BY_BLACK),
+        (&with("[tool.ruff.format]"), WOULD_CHANGE),
+    ];
+    beside_the_lock("pyproject.toml", &rows);
+}
+
 #[test]
 fn r1_the_layout_of_a_project_with_a_formatter_dod_does_not_run_is_not_run() {
     let main = [("requirements-dev.txt", "yapf==0.43.0\n")];
     let run = project(&main, &[("app.py", QUOTED)]).check();
-    run.expect(
-        1,
-        "format: not run: the project pins yapf, which dod does not run",
-    );
+    run.expect(1, BY_YAPF);
     run.refuses(1, &["format"]);
 }
 
