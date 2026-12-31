@@ -8,6 +8,7 @@ mod common;
 mod gate;
 mod models;
 mod opened;
+mod python_layers;
 mod python_tools;
 mod refused;
 mod scripts;
@@ -20,6 +21,7 @@ use std::process::Command;
 use common::*;
 use gate::gate;
 use opened::Opened;
+use python_layers::layers_beside;
 use python_tools::{python_pins, version};
 use refused::Refused;
 use scripts::scripts_beside;
@@ -40,7 +42,7 @@ const NO_ENDING: (&str, &str) = (
 );
 const MODULE: &str = "#[path = \"more.inc\"]\npub mod more;\n";
 const NO_CHANGED_LINE: &str =
-    "coverage: does not apply: the change adds no line of code in Rust or Shell";
+    "coverage: does not apply: the change adds no line of code in Rust, Shell or Python";
 
 /// The files of a sample, laid out as its own settings ask.
 fn lay_out(sample: &Sample, formatter: &[&str], files: &[&str]) {
@@ -204,6 +206,14 @@ fn r2_a_python_project_moves_to_another_layout_in_one_change() {
         run.expect(0, &read);
         run.expect(0, "lint: pass: Python files read by ruff: 4");
     }
+}
+
+#[test]
+fn chg_2_python_that_no_test_runs_moves_to_another_layout() {
+    let main = [("ruff.toml", "line-length = 88\n"), ("untested.py", SPREAD)];
+    let sample = layers_beside(&main, &[("ruff.toml", "indent-width = 2\n")]);
+    lay_out(&sample, &RUFF_FORMAT, &["."]);
+    gate(&sample).expect(0, NO_CHANGED_LINE);
 }
 
 // The cheat: hide code of the change's own among that of a new layout, as a line, as a file and as a
