@@ -57,7 +57,7 @@ SILENCES = (
     (r"#\s*mypy:\s*(.+)", True),
     (r"#\s*(?:fmt|yapf):\s*(?:off|skip|disable)\b", False),
     # ruff obeys these of isort's too. It takes the last from anywhere in a comment and whatever
-    # follows it, so only the first form by itself leaves out more than its line.
+    # follows it, so the first counts for the whole file only where it opens the comment.
     (r"^#\s*(?:ruff\s*:\s*)?isort\s*:\s*skip_file\b", True),
     (r"#\s*(?:ruff\s*:\s*)?isort\s*:\s*(?:off|split)\b", False),
     (

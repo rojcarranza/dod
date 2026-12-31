@@ -82,7 +82,8 @@ def name_of(path: Any, config: Any) -> str:
 def pytest_itemcollected(item: Any) -> None:
     """Know each test before a hook of the project can take it out.
 
-    A wrapper of a `conftest.py` round the hook below comes before dod's, whatever dod asks.
+    A wrapper of a `conftest.py` round the hook below comes before dod's where it is marked
+    `tryfirst` too.
     """
     collected.append(item)
 
