@@ -87,6 +87,12 @@ fn python(main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
     Sample::beside(&all, change)
 }
 
+/// With enough lines that stay as they are for Git to find the file again at another place.
+fn spread_and_more() -> String {
+    let numbers: String = (1..=9).map(|n| format!("NUMBER_{n} = {n}\n")).collect();
+    format!("{SPREAD}\n\n{numbers}")
+}
+
 /// What the report says that a formatter would change under main's settings.
 fn under_main(run: &Run) -> Vec<&str> {
     let saw = "  saw: under main's settings, ";
@@ -160,15 +166,18 @@ fn r2_a_python_project_moves_to_another_layout_in_one_change() {
     let both = (ruff("line-length = 88\n"), ruff("line-length = 120\n"));
     let (narrow, wide) = (black(88), black(120));
     let two_spaces = ruff("line-length = 120\nindent-width = 2\n");
-    let numbers: String = (1..=9).map(|n| format!("NUMBER_{n} = {n}\n")).collect();
-    let more = format!("{SPREAD}\n\n{numbers}");
-    for (main, change, formatter) in [
+    let more = spread_and_more();
+    // ruff would write the two strings as one.
+    let as_black = format!("{SPREAD}\n\nBOTH = \"one\" \"two\"\n");
+    for (note, main, change, formatter) in [
         (
+            SPREAD,
             &[("ruff.toml", &*both.0)][..],
             &[("ruff.toml", &*two_spaces)][..],
             &RUFF_FORMAT[..],
         ),
         (
+            &as_black,
             &[
                 ("requirements-dev.txt", &*list),
                 ("ruff.toml", &*both.0),
@@ -180,7 +189,7 @@ fn r2_a_python_project_moves_to_another_layout_in_one_change() {
     ] {
         let mut on_main = vec![
             ("one/__init__.py", ""),
-            ("one/note.py", SPREAD),
+            ("one/note.py", note),
             ("two/__init__.py", ""),
             ("two/more.py", &*more),
         ];
@@ -203,10 +212,11 @@ fn r2_a_python_project_moves_to_another_layout_in_one_change() {
 fn r2_python_of_its_own_beside_a_move_has_to_pass_under_mains_layout_too() {
     let own = "\n\ndef more() -> int:\n    return 1\n";
     let edited = format!("{SPREAD}{own}");
+    let notes = spread_and_more();
     let main = [
         ("ruff.toml", "line-length = 88\n"),
         ("app.py", SPREAD),
-        ("notes.txt", SPREAD),
+        ("notes.txt", &notes),
     ];
     let wide = ("ruff.toml", "line-length = 120\n");
     for (own, saw) in [
@@ -220,6 +230,8 @@ fn r2_python_of_its_own_beside_a_move_has_to_pass_under_mains_layout_too() {
             None => _ = sample.git(&["mv", "notes.txt", "notes.py"]),
         }
         lay_out(&sample, &RUFF_FORMAT, &["."]);
+        let changed = sample.git(&["diff", "--name-status", "main"]);
+        assert_eq!(changed.contains("\tnotes.txt\tnotes.py"), own.is_none());
         let run = sample.check();
         run.refuses(1, &["format"]);
         assert_eq!(under_main(&run), [format!("ruff would change {saw}")]);
