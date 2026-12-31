@@ -442,8 +442,8 @@ fn r15_a_file_of_python_that_cannot_be_read_is_not_taken_for_one_with_no_excepti
     }
 }
 
-// DOD-108: every other name that a skip of pytest or unittest goes by, and a test that is taken
-// away after it was written. Each was passed with no word of it.
+// DOD-108: every other name that a skip of pytest or unittest goes by. Each was passed with no
+// word of it.
 #[test]
 fn r15_a_skip_by_another_name_needs_a_mark() {
     let code = "\
@@ -486,6 +486,18 @@ def test_of_a_case() -> None:
     assert True
 
 
+class TestTyped:
+    __test__: bool = False
+
+    def test_of_typed(self) -> None:
+        assert True
+
+
+class TestWorked:
+    __test__ = not True
+
+    def test_of_worked(self) -> None:
+        assert True
 ";
     let said = said("honest tests", &[("tests/unit/test_app.py", code)]).join("\n");
     for name in [
@@ -496,6 +508,8 @@ def test_of_a_case() -> None:
         "applymarker",
         "test_of_a_case",
         "Skipped(",
+        "__test__: bool = False",
+        "__test__ = not True",
     ] {
         assert!(said.contains(name), "{name}: {said}");
     }

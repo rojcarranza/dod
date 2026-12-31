@@ -11,7 +11,6 @@ import importlib.util
 import inspect
 import json
 import os
-import re
 import sys
 import unittest
 from typing import Any
@@ -167,9 +166,14 @@ def pytest_pycollect_makeitem(collector: Any, name: str, obj: Any) -> Any:
 def pytest_make_collect_report(collector: Any) -> Any:
     """Keep each file of tests that was read, to hold what it says against what was found."""
     outcome = yield
-    # A file of doctests is a module too, which pytest does not search for test functions.
-    is_doctest = type(collector).__module__ == "_pytest.doctest"
-    is_module = isinstance(collector, pytest.Module) and not is_doctest
+    # A file of doctests is a module too, of pytest or of a plug-in that builds on it, which is not
+    # searched for test functions. Such a file may be no Python at all.
+    doctest = importlib.import_module("_pytest.doctest")
+    is_module = (
+        isinstance(collector, pytest.Module)
+        and not isinstance(collector, doctest.DoctestModule)
+        and collector.path.suffix == ".py"
+    )
     if is_module and outcome.get_result().passed:
         modules.append(collector)
 
@@ -208,10 +212,18 @@ def uncollected() -> None:
     for item in collected:
         fixtures.update(getattr(item, "fixturenames", ()))
         function = getattr(item, "obj", None)
-        code = getattr(inspect.unwrap(function), "__code__", None) if function else None
+        if function:
+            # `parameterized` puts a function of its own in a test's place, which names the test
+            # as `place_as`. What `mock.patch` wraps round that one stands between.
+            function = inspect.unwrap(function)
+            function = inspect.unwrap(getattr(function, "place_as", function))
+        code = getattr(function, "__code__", None)
         if code is not None:
             places.add((os.path.realpath(code.co_filename), code.co_firstlineno))
     for module in modules:
+        # pytest collects nothing from a file that says it holds no tests.
+        if not getattr(module.obj, "__test__", True):
+            continue
         tree = ast.parse(module.path.read_bytes())
         file = os.path.realpath(module.path)
         found = written(tree.body, module.nodeid, module.obj)
@@ -225,10 +237,6 @@ def uncollected() -> None:
             if decorated and (test in names or node.name in fixtures):
                 continue
             if not getattr(getattr(holder, node.name, None), "__test__", True):
-                continue
-            # `ddt` and `parameterized` put a test for each case, numbered, in the place of one.
-            numbered = re.compile(re.escape(test) + r"_\d")
-            if decorated and any(map(numbered.match, names)):
                 continue
             noted["passed_over"].append([test, "pytest did not collect this test"])
 

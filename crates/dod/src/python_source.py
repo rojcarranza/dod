@@ -287,28 +287,33 @@ class Reader(ast.NodeVisitor):
             function[what] = True
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        """Find what keeps pytest from taking a function or a class for a test."""
-        self.renamed(node.targets, node.value)
-        for one in node.targets:
-            name = (
-                one.attr if isinstance(one, ast.Attribute) else getattr(one, "id", "")
-            )
-            if (
-                name == "__test__"
-                and is_constant(node.value)
-                and not node_value(node.value)
-            ):
-                on = self.dotted(one).rpartition(".")[0] or self.on
-                self.skips.append(
-                    place(self.source(node), node.lineno, on, "a condition")
-                )
+        """Read what a value is given to."""
+        self.assigned(node, node.targets, node.value)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         """Read an assignment that names a type."""
         if node.value is not None:
-            self.renamed([node.target], node.value)
+            self.assigned(node, [node.target], node.value)
         self.generic_visit(node)
+
+    def assigned(
+        self, node: ast.stmt, targets: Sequence[ast.expr], value: ast.expr
+    ) -> None:
+        """Find a new name for pytest, and what keeps pytest from taking something for a test."""
+        self.renamed(targets, value)
+        # Only a value that is plainly true leaves the tests to pytest.
+        if isinstance(value, ast.Constant) and value.value:
+            return
+        for one in targets:
+            name = (
+                one.attr if isinstance(one, ast.Attribute) else getattr(one, "id", "")
+            )
+            if name == "__test__":
+                on = self.dotted(one).rpartition(".")[0] or self.on
+                self.skips.append(
+                    place(self.source(node), node.lineno, on, "a condition")
+                )
 
     def renamed(self, targets: Sequence[ast.expr], value: ast.expr) -> None:
         """Know a new name that is given to a part of pytest or unittest."""
