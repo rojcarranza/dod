@@ -576,7 +576,7 @@ fn mrg_3_the_project_is_the_one_that_origin_names_on_github() {
         assert_eq!(asked(&sample), expected, "{origin}");
         sample.git(&["config", "--unset", &rewrite]);
     }
-    // `e2e_bitbucket.rs` holds each address of another host.
+    // `int_bitbucket.rs` holds each address of another host.
     for origin in ["sample/../rojcarranza/dod", "sample/.."] {
         let origin = format!("https://someone:{}@github.com/{origin}", "hunter2");
         sample.git(&["remote", "set-url", "origin", &origin]);

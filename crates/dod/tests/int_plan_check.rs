@@ -254,3 +254,19 @@ fn each_replay_has_a_folder_for_dod_that_no_other_run_uses() {
     let left: Vec<_> = folders.iter().filter(|at| Path::new(at).exists()).collect();
     assert!(left.is_empty(), "{left:?}");
 }
+
+// The cheat: a replay whose test was renamed or dropped. Cargo ends well when a name matches none.
+#[test]
+fn a_replay_whose_test_is_gone_is_refused() {
+    let root = repository("gone");
+    let none = "#!/bin/sh\necho 'test result: ok. 0 passed; 0 failed; 0 ignored'\n";
+    let path = with_programs(&root, &[("cargo", none)]);
+    for rule in rules(false) {
+        let (passed, printed) = run(case_script(&rule).env("PATH", &path));
+        assert!(!passed, "{rule}: {printed}");
+        assert!(
+            printed.contains("no test replays the order"),
+            "{rule}: {printed}"
+        );
+    }
+}

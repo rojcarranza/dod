@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Stands in for git where dod asks origin for main, so that a sample gets the answer it names and no
 # test asks Bitbucket. It is run through a link in the folder that stands first on the search path. An
 # answer is a file there: the exit code on the first line, and then what git prints. Every other
