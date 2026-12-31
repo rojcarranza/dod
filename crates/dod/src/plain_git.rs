@@ -77,15 +77,18 @@ fn silent(mut command: Command) -> Command {
         // Empty, it also stands before the program that `core.askPass` names.
         .env("GIT_ASKPASS", "")
         .env("SSH_ASKPASS_REQUIRE", "never")
+        // An OpenSSH before 8.4 does not know the line above, and starts this one where there is a
+        // display.
+        .env("SSH_ASKPASS", "false")
         .env("GCM_INTERACTIVE", "false")
         .env("WSLENV", handed_on)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         // A connection that SSH keeps open for later holds it, and dod would wait for its end.
         .stderr(Stdio::null());
-    for name in ["SSH_ASKPASS", "DISPLAY", "WAYLAND_DISPLAY", "GPG_TTY"] {
-        command.env_remove(name);
-    }
+    // GnuPG would ask on the terminal that this names, whatever session it is in. The display stays,
+    // since Git Credential Manager gives no saved sign-in without one.
+    command.env_remove("GPG_TTY");
     // SAFETY: it is a system call alone, which may stand between a fork and an exec.
     unsafe {
         // SSH opens the terminal by itself, whatever its input is. A session of its own has none.

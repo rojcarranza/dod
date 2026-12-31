@@ -264,7 +264,7 @@ More: [what dod reads from GitHub](design/checks.md#proven-merge-and-exceptions-
 
 dod reads a project whose `origin` is not on github.com with plain Git, and `dod report` is the command to run there:
 
-- It runs `git ls-remote --symref origin HEAD` with the sign-in that your Git has already. It needs no token and asks for none: what would need a question reads as not run.
+- It runs `git ls-remote --symref origin HEAD` with the sign-in that your Git has already. It needs no token and asks for none: what would need a question reads as not run, and a line `· unknown` in the report says that dod could not tell whether the branch holds main.
 - A branch that lacks main's newest commit is refused, with the commands that bring it up to date.
 - Proven merge and what was asked for otherwise read as not run, since dod reads neither a merge rule nor an issue there. So `dod check` refuses each change, and nothing there reads as done.
 - The merge rule is listed as not known. Look it up in the project's settings.

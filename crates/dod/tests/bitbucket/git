@@ -6,7 +6,6 @@
 folder=$(dirname "$0")
 case " $* " in
 *" ls-remote "*)
-	printf '%s\n' "$*" >>"$folder/git-asked"
 	tail -n +2 "$folder/ls-remote"
 	echo "fatal: could not read from https://someone:hunter2@example.com/" >&2
 	exit "$(head -n 1 "$folder/ls-remote")"

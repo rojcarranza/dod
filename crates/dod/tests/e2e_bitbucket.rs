@@ -51,6 +51,8 @@ const ASKED_FOR: &str = "what was asked for: not run: dod reads no issue on a ho
                          request yourself";
 const NOT_READ: &str =
     "· not read proven merge and what was asked for, which dod cannot read on this host";
+const UNKNOWN: &str = "· unknown  dod could not tell whether the branch holds main's newest commit: dod \
+                       show proven merge";
 
 /// Puts the project on Bitbucket, with the sample's own main as the newest there.
 fn on_bitbucket(sample: &Sample) {
@@ -147,8 +149,11 @@ fn wrk_5_a_branch_that_holds_main_reads_as_not_run_and_never_as_a_pass() {
         "read it in the project's settings on its host: a merge should need a branch that holds \
          all of master, and nobody should be able to delete master or to force a push to it"
     );
-    // `dod report` finds the same and refuses nothing.
-    common::run(&sample.root, &["report"], &[]).expect(0, NOT_READ);
+    // `dod report` finds the same and refuses nothing. The skill has an agent read the number there.
+    let report = common::run(&sample.root, &["report"], &[]);
+    report.expect(0, NOT_READ);
+    report.expect(0, "not done  0 to fix, 4 of 6 rules met");
+    assert!(!report.out.contains("unknown"), "{}", report.out);
 }
 
 // WRK-5 and dod's side of R10. The cheat: never fetch, so that main looks the same here as when the
@@ -265,6 +270,16 @@ fn wrk_4_with_no_answer_proven_merge_is_not_run_and_the_rest_is_judged_here() {
             ),
         );
         run.expect(1, "✗ format  1 to fix");
+        run.expect(1, UNKNOWN);
+        let shown = show(&sample, "proven merge");
+        let first = "nothing to fix in proven merge, and dod could not tell whether the branch holds \
+                     main's newest commit";
+        assert_eq!(shown.lines().next(), Some(first), "{shown}");
+        assert!(!show(&sample, "handover").contains("unknown"));
+        let merge =
+            "- ➖ **Merge:** dod could not tell whether the branch holds main's newest commit";
+        let comment = show(&sample, "comment");
+        assert!(comment.lines().any(|line| line == merge), "{comment}");
         assert_eq!(report["main"], there);
         let listed = &check_of(&report, "proven merge", "dod")["listed"][0]["saw"];
         assert_eq!(
@@ -588,6 +603,12 @@ fn wrk_5_the_list_on_a_terminal_offers_nothing_for_what_dod_cannot_read() {
     ));
     window.press("q");
     assert_eq!(window.end().0, 0);
+
+    git_answers(&sample, 128, "");
+    run(&sample.root, &["report"], &[]).ended(0);
+    let mut window = open(&["show"]);
+    let shown = window.until("q quits");
+    assert!(words(&shown).contains(&words(UNKNOWN)), "{shown}");
 }
 
 /// dod on a terminal, with programs that would each ask for a sign-in and leave a file where one is
@@ -610,6 +631,7 @@ fn on_a_terminal(sample: &Sample) -> (String, std::path::PathBuf) {
         .env("SSH_ASKPASS", ask)
         .env("SSH_ASKPASS_REQUIRE", "force")
         .env("DISPLAY", ":0")
+        .env("WSLENV", "EARLIER/p")
         .env_remove("GIT_TERMINAL_PROMPT")
         // Whoever runs the tests may keep a sign-in, or have another program ask.
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -622,10 +644,19 @@ fn on_a_terminal(sample: &Sample) -> (String, std::path::PathBuf) {
 
 const NO_SIGN_IN: &str = "Git could not read origin with no question";
 
-// WRK-4: no prompt. A host that asks for a sign-in gets none, and neither does the terminal, nor any
-// program that Git or SSH would have ask in a window.
-#[test]
-fn wrk_4_a_host_that_wants_a_sign_in_has_nobody_asked() {
+/// `someone:hunter2`, as Git sends it.
+const SIGN_IN: &str = "c29tZW9uZTpodW50ZXIy";
+
+/// The address of a host that names this commit as main's newest to whoever signs in, and nothing to
+/// anybody else.
+fn a_host_that_wants_a_sign_in(newest: &str) -> String {
+    let packet = |line: &str| format!("{:04x}{line}", line.len() + 4);
+    let refs = format!(
+        "{}0000{}{}0000",
+        packet("# service=git-upload-pack\n"),
+        packet(&format!("{newest} HEAD\0symref=HEAD:refs/heads/main\n")),
+        packet(&format!("{newest} refs/heads/main\n")),
+    );
     let host = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}/sample/sample.git", host.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -639,11 +670,33 @@ fn wrk_4_a_host_that_wants_a_sign_in_has_nobody_asked() {
                     _ => break,
                 }
             }
-            let answer = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"host\"\r\n\
-                          Content-Length: 0\r\nConnection: close\r\n\r\n";
+            let head = String::from_utf8_lossy(&head);
+            let signs_in = format!("Authorization: Basic {SIGN_IN}\r\n");
+            let (says, body) = match head.contains(&signs_in) {
+                true => (
+                    "200 OK\r\nContent-Type: application/x-git-upload-pack-advertisement",
+                    &*refs,
+                ),
+                false => (
+                    "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"host\"",
+                    "",
+                ),
+            };
+            let length = body.len();
+            let answer = format!(
+                "HTTP/1.1 {says}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            );
             stream.write_all(answer.as_bytes()).ok();
         }
     });
+    address
+}
+
+// WRK-4: no prompt. A host that asks for a sign-in gets none, and neither does the terminal, nor any
+// program that Git or SSH would have ask in a window.
+#[test]
+fn wrk_4_a_host_that_wants_a_sign_in_has_nobody_asked() {
+    let address = a_host_that_wants_a_sign_in(THERE);
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     sample.git(&["remote", "set-url", "origin", &address]);
     let (shown, asked) = on_a_terminal(&sample);
@@ -654,16 +707,59 @@ fn wrk_4_a_host_that_wants_a_sign_in_has_nobody_asked() {
     assert!(!asked.exists(), "{:?}", std::fs::read_to_string(asked));
 }
 
+// WRK-4 and decision 0013: with the user's own Git sign-in, and no prompt. The helper does as Git
+// Credential Manager: it gives what is saved only where there is a display, and with nothing saved it
+// opens a window, unless it is told not to. On Windows `WSLENV` alone tells it, and what stood there
+// has to stay.
+#[test]
+fn wrk_4_a_saved_sign_in_is_used_and_a_helper_asks_nobody_for_another() {
+    let sample = Sample::new(&[("notes.md", "Words only.\n")]);
+    let newest = commit(&sample, "main");
+    let address = a_host_that_wants_a_sign_in(&newest);
+    sample.git(&["remote", "set-url", "origin", &address]);
+    let folder = github(&sample.root);
+    let helper = folder.join("helper");
+    let script = "#!/bin/sh\n\
+                  [ \"$1\" = get ] || exit 0\n\
+                  cd \"$(dirname \"$0\")\" || exit 1\n\
+                  setting=$(git config --get credential.interactive)\n\
+                  echo \"${GCM_INTERACTIVE:-} $setting $WSLENV\" >helper-saw\n\
+                  if [ -n \"${DISPLAY:-}\" ] && [ -f saved ]; then cat saved\n\
+                  elif [ \"${GCM_INTERACTIVE:-}\" != false ]; then echo window >>was-asked\n\
+                  fi\n";
+    sample.write("helper", script);
+    std::fs::rename(sample.root.join("helper"), &helper).unwrap();
+    sample.git(&["config", "credential.helper", helper.to_str().unwrap()]);
+    let saved = format!("username=someone\npassword={}\n", "hunter2");
+    for (is_saved, says) in [(false, NO_SIGN_IN), (true, &*format!("{HELD}{newest}"))] {
+        if is_saved {
+            std::fs::write(folder.join("saved"), &saved).unwrap();
+        }
+        let (shown, asked) = on_a_terminal(&sample);
+        let merge = show(&sample, "proven merge");
+        assert!(merge.contains(says), "{merge}");
+        assert!(!format!("{shown}{merge}").contains("hunter2"), "{shown}");
+        assert!(!asked.exists(), "{:?}", std::fs::read_to_string(asked));
+        let saw = std::fs::read_to_string(folder.join("helper-saw")).unwrap();
+        assert_eq!(
+            saw,
+            "false false EARLIER/p:GCM_INTERACTIVE:GIT_TERMINAL_PROMPT\n"
+        );
+    }
+}
+
 // WRK-4: no prompt. SSH opens the terminal by itself to ask for a passphrase, whatever its input is.
 #[test]
 fn wrk_4_ssh_finds_no_terminal_to_ask_on() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     let folder = github(&sample.root);
     let ssh = folder.join("ssh");
-    // As OpenSSH does: the program where that is forced, and else the terminal.
+    // As OpenSSH does: the program where that is forced, and else the terminal. One before 8.4 knows
+    // no such order, and starts the program where there is a display and no terminal.
     let script = "#!/bin/sh\n\
                   [ \"${SSH_ASKPASS_REQUIRE:-}\" != force ] || \"$SSH_ASKPASS\" passphrase\n\
-                  { echo 'Enter passphrase: ' >/dev/tty; } 2>/dev/null\n\
+                  { echo 'Enter passphrase: ' >/dev/tty; } 2>/dev/null ||\n\
+                  [ -z \"${DISPLAY:-}\" ] || \"${SSH_ASKPASS:-ssh-askpass}\" passphrase\n\
                   echo ran >\"$(dirname \"$0\")/ssh-ran\"\n\
                   exit 255\n";
     sample.write("ssh", script);

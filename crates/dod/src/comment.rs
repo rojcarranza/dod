@@ -589,7 +589,7 @@ impl Comment<'_> {
             said.push(self.waits(&[proven_merge::RULE]));
         } else if self.state(&[proven_merge::RULE]) == State::Unread {
             said.push(match said.is_empty() {
-                true => UNREAD.into(),
+                true => proven_merge::UNKNOWN.into(),
                 false => "dod cannot read the rest on this host".into(),
             });
         } else if !self.systems.is_empty() {

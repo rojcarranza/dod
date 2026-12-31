@@ -3,6 +3,7 @@
 
 use crate::issues::{Issue, and};
 use crate::limits::thousands;
+use crate::proven_merge;
 use crate::report::{CheckEntry, Report, Unjudged};
 use crate::terminal::{Line, Look, clip, length, wrap};
 
@@ -70,6 +71,7 @@ impl View<'_> {
             out.extend(self.fact(("·", Look::Yellow), "waiting", wait));
         }
         out.extend(self.unread());
+        out.extend(self.unknown_main());
         out.push(Line::default());
         out
     }
@@ -82,6 +84,23 @@ impl View<'_> {
         }
         let says = format!("{}, which dod cannot read on this host", and(rules));
         self.fact(("·", Look::Yellow), "not read", &says)
+    }
+
+    /// Said wherever a person reads the report. The hand-over leaves it out, since what is not read
+    /// there is no agent's to mend.
+    pub fn unknown_main(&self) -> Vec<Line> {
+        if !self.is_main_unknown() {
+            return Vec::new();
+        }
+        let says = format!("{}: dod show {}", proven_merge::UNKNOWN, proven_merge::RULE);
+        self.fact(("·", Look::Yellow), "unknown", &says)
+    }
+
+    fn is_main_unknown(&self) -> bool {
+        let is_merge = |rule: &String| rule == proven_merge::RULE;
+        let mut checks = self.report.checks.iter();
+        self.report.not_read.iter().any(is_merge)
+            && !checks.any(|c| is_merge(&c.rule) && proven_merge::is_held(&c.detail))
     }
 
     pub fn fact(&self, (mark, look): (&str, Look), name: &str, text: &str) -> Vec<Line> {
@@ -773,7 +792,9 @@ impl View<'_> {
             let mut out = vec![Line::new(format!("nothing to fix in {part}"), Look::Green)];
             let waits = self.report.left.iter().any(|rule| rule == part);
             if waits {
-                let yet = if self.report.not_read.iter().any(|rule| rule == part) {
+                let yet = if part == proven_merge::RULE && self.is_main_unknown() {
+                    format!("nothing to fix in {part}, and {}", proven_merge::UNKNOWN)
+                } else if self.report.not_read.iter().any(|rule| rule == part) {
                     format!("nothing to fix in {part}: dod cannot read it on this host")
                 } else {
                     let waiting = self.report.waiting.join(", ");

@@ -201,6 +201,7 @@ fn frame(
         let waiting = view.report.waiting.iter();
         out.extend(waiting.map(|wait| Line::new(format!("waiting: {wait}"), Look::Yellow)));
         out.extend(view.unread());
+        out.extend(view.unknown_main());
     }
     out.resize_with(last, Line::default);
     out.push(Line::new(state.says.as_deref().unwrap_or(keys), Look::Dim));

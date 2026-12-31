@@ -506,10 +506,11 @@ What `dod release <tag>` adds:
 A project whose `origin` is not on github.com is read with plain Git ([decision 0013](../decisions/0013-bitbucket.md)).
 
 - `git ls-remote --symref origin HEAD` gives main's name and newest commit, with the user's own Git sign-in. dod starts it with no terminal and with the questions of Git, SSH and Git Credential Manager turned off, and gives it 20 seconds. A sign-in helper that opens a window of its own in spite of that is not held back.
+- A sign-in that Git has saved is used. One stays unread: a sign-in in a GnuPG store that would need its passphrase typed in the terminal, or that Git Credential Manager keeps there on a computer with no display and no SSH session, since dod does not hand on `GPG_TTY`.
 - A checked-out commit that lacks that commit refuses.
 - A commit that holds it reads as not run: nothing dod can read stops a merge there. It never reads as a pass.
 - Only the line for `HEAD` itself counts, with the full name of a commit. A pushed branch whose name ends in `/HEAD` is in the same answer and is not taken for main.
-- With no answer, Proven merge reads as not run, and the other checks take main from this computer. dod does not repeat Git's own words, since they may hold a password.
+- With no answer, Proven merge reads as not run, and the other checks take main from this computer. dod does not repeat Git's own words, since they may hold a password. The report then has a line `· unknown`, which says that dod could not tell whether the branch holds main's newest commit, and `dod show proven merge` gives the reason and the way to mend it. The hand-over leaves that line out.
 - The merge rule is listed as not known.
 - dod's newest release is still read from GitHub.
 - With Proven merge and What was asked for not run, `dod check` refuses every change there and the verdict is never done. Such a project runs `dod report`.

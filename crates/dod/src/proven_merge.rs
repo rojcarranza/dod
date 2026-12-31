@@ -97,6 +97,10 @@ pub fn holds(project: &Project, host: &Host) -> Result<bool, Fix> {
     })
 }
 
+/// What the report says where main's newest commit is not known, so that nobody takes it for a branch
+/// that holds it.
+pub const UNKNOWN: &str = "dod could not tell whether the branch holds main's newest commit";
+
 /// Whether this is what the check says of a branch that holds all of main.
 pub fn is_held(detail: &str) -> bool {
     detail.starts_with(HOLDS) || detail.starts_with(HOLDS_THERE)

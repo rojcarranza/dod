@@ -45,10 +45,11 @@ dod reads such a project, as on Bitbucket, with plain Git.
 It sees no issue there and no merge rule, so `dod check` always refuses and never ends with `pass`.
 The loop stays the same but for this:
 
-- **Step 2.** Run `dod report` in place of `dod check`, each time. It ends with 0 whatever it finds, so read its last line: `0 to fix` takes you to step 6, and any other number to step 3.
+- **Step 2.** Run `dod report` in place of `dod check`, each time. It ends with 0 whatever it finds, so read the line that starts with `not done`: `0 to fix` there takes you to step 6, and any other number to step 3.
 - **Not read.** The line that starts with `· not read` names the rules that dod cannot read there. They are no gaps, so mend nothing for them, and never call the change done because of the rest. Tell the owner which ones they are.
+- **Unknown.** With a line that starts with `· unknown`, dod did not learn whether the branch is behind main. Run `dod show proven merge` and tell the owner the reason it gives.
 - **The request.** Ask the owner for the text of the issue, and hold the change against it yourself, line by line. Name its key in the commit, as in `ABC-123`.
-- **Step 6.** Write the title and the body, and run `git push -u origin HEAD`. Git may print an address that opens a pull request. Give the owner that address or the branch's name, with the title and the body, and stop there.
+- **Step 6.** Write the title and the body, with the line that starts with `not done` in place of the last line of `dod check`, and run `git push -u origin HEAD`. Git may print an address that opens a pull request. Give the owner that address or the branch's name, with the title and the body, and stop there.
 
 ### How many rounds to expect
 
