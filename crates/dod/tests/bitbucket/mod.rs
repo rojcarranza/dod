@@ -1,7 +1,8 @@
 //! A project that is not on github.com, with what Git answered of a public one on Bitbucket on Dec 31,
 //! 2026, and the sample's own main as the newest commit.
 
-use std::os::unix::fs::symlink;
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 
 use crate::common::*;
 
@@ -22,11 +23,29 @@ pub const TO_READ_IT: &str = "To mend that, run `git ls-remote --symref origin H
 pub const NOT_READ: &str =
     "· not read proven merge and what was asked for, which dod cannot read on this host";
 
+/// Stands in for git where dod asks origin for main, so that a sample gets the answer it names and no
+/// test asks Bitbucket. An answer is a file beside it: the exit code on the first line, and then what
+/// git prints. Every other command goes to the git after it on the search path.
+const GIT: &str = r#"#!/bin/sh
+folder=$(dirname "$0")
+case " $* " in
+*" ls-remote "*)
+	tail -n +2 "$folder/ls-remote"
+	echo "fatal: could not read from https://someone:hunter2@example.com/" >&2
+	exit "$(head -n 1 "$folder/ls-remote")"
+	;;
+esac
+PATH=${PATH#"$folder":}
+export PATH
+exec git "$@"
+"#;
+
 /// Puts the project on Bitbucket, with the sample's own main as the newest there.
 pub fn on_bitbucket(sample: &Sample) {
     sample.git(&["remote", "set-url", "origin", BITBUCKET]);
-    let git = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bitbucket/git");
-    symlink(git, github(&sample.root).join("git")).unwrap();
+    let git = github(&sample.root).join("git");
+    std::fs::write(&git, GIT).unwrap();
+    std::fs::set_permissions(git, Permissions::from_mode(0o755)).unwrap();
     git_answers(sample, 0, &recorded("master", &commit(sample, "main")));
 }
 
