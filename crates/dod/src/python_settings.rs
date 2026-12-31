@@ -489,7 +489,7 @@ fn in_ini(text: &str) -> Vec<OfMypy> {
         }
         let Some(modules) = &section else { continue };
         if let (true, Some((.., value))) = (is_more, settings.last_mut()) {
-            value.push_str(&format!(" {line}"));
+            *value = format!("{value} {line}").trim_start().into();
         } else if let Some((key, value)) = line.split_once(['=', ':']) {
             settings.push((modules.clone(), key.trim().into(), value.trim().into()));
         }

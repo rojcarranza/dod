@@ -128,8 +128,13 @@ impl<S: Settings> OnMain<S> {
             for (new, old) in &old_names {
                 make_way(&tree.root, old).map_err(|why| format!("{old}: {why}"))?;
                 // One that cannot be read is left out, and the tool then says that it is missing.
-                if let Ok(text) = std::fs::read(sides.change.tree.root.join(new)) {
+                let (from, to) = (sides.change.tree.root.join(new), tree.root.join(old));
+                if let Ok(text) = std::fs::read(&from) {
                     put(&tree.root, old, text)?;
+                    // ruff asks whether a script may be started.
+                    std::fs::metadata(from)
+                        .and_then(|there| std::fs::set_permissions(to, there.permissions()))
+                        .map_err(|why| format!("{old}: {why}"))?;
                 }
             }
             replace(&tree, change, &settings)?;
