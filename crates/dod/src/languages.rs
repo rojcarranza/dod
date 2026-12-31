@@ -9,8 +9,14 @@ use dod_core::{File, Language};
 
 use crate::command_line::plain_words;
 
-/// The languages dod judges.
-pub const JUDGED: [Language; 2] = [Language::Rust, Language::Shell];
+/// The languages whose code dod judges.
+pub const JUDGED: [Language; 3] = [Language::Rust, Language::Shell, Language::Python];
+
+/// Those of them whose tests, skips, silenced checks and coverage it judges too.
+pub const TESTED: [Language; 2] = [Language::Rust, Language::Shell];
+
+/// What dod does not judge in a language that is not among those.
+pub const UNTESTED: &str = "tests, skips, silenced checks and coverage";
 
 /// The other ones.
 const EXTENSIONS: &[(&str, &[&str])] = &[
@@ -37,7 +43,6 @@ const EXTENSIONS: &[(&str, &[&str])] = &[
     ("PHP", &["php"]),
     ("Perl", &["pl", "pm"]),
     ("PowerShell", &["ps1", "psm1"]),
-    ("Python", &["py", "pyi"]),
     ("R", &["r"]),
     ("Ruby", &["rb"]),
     ("SQL", &["sql"]),
@@ -55,7 +60,14 @@ pub fn name(language: Language) -> &'static str {
     match language {
         Language::Rust => "Rust",
         Language::Shell => "Shell",
+        Language::Python => "Python",
     }
+}
+
+/// Whether dod judges the code in a language and leaves out what `UNTESTED` names.
+pub fn is_in_part(language: &str) -> bool {
+    let is_one = |of: &Language| name(*of) == language;
+    JUDGED.iter().any(is_one) && !TESTED.iter().any(is_one)
 }
 
 /// The language of a file by its ending alone. Rust's and Shell's tools take only small letters.
@@ -149,7 +161,6 @@ fn language(file: &File, program: impl FnOnce() -> Option<String>) -> Option<Str
         "node" => "JavaScript",
         "perl" => "Perl",
         "pwsh" => "PowerShell",
-        "python" => "Python",
         "ruby" => "Ruby",
         "zsh" => "Zsh",
         // An interpreter dod does not know keeps its whole name.

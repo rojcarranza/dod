@@ -211,7 +211,7 @@ fn r12_an_offline_dod_says_so_and_lists_no_change_to_the_block() {
     let run = gate(&sample);
     for line in [
         "rule file: pass: both markers of the standard's block stand in order in AGENTS.md",
-        "format: does not apply: no Rust or Shell file is tracked",
+        "format: does not apply: no Rust, Shell or Python file is tracked",
         &format!("proven merge: not run: dod could not read main's newest commit: {OFFLINE}"),
         "newest release of dod: not known, so no change to the standard's block in AGENTS.md is listed",
         "✗ proven merge  1 to fix",

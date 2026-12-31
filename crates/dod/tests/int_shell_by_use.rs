@@ -161,16 +161,16 @@ if [ -n \"$ZSH_VERSION\" ]; then
 	. ./init.zsh
 fi
 load() {
-	python3 \"$1\"
+	ruby \"$1\"
 }
-load ./table.py
+load ./table.rb
 ";
     let change = [
         ("run.sh", script),
         ("tool.sh", "#!/bin/sh\necho 1\n"),
         ("notes.txt", "A  note   of a person.\n"),
         ("init.zsh", "print   ${(k)commands}\n"),
-        ("table.py", "print(  1 )\n"),
+        ("table.rb", "puts(  1 )\n"),
     ];
     assert_eq!(
         by(&report("no-shell", &[], &change), "format", "shfmt"),

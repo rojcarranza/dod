@@ -26,6 +26,7 @@ def name : Status → String
 def language : String → IO Language
   | "rust" => pure .rust
   | "shell" => pure .shell
+  | "python" => pure .python
   | word => throw <| IO.userError s!"no language is named {word}"
 
 def file (word : String) : IO File :=

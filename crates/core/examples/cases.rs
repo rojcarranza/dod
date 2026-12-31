@@ -88,6 +88,7 @@ fn language(word: &str) -> Language {
     match word {
         "rust" => Language::Rust,
         "shell" => Language::Shell,
+        "python" => Language::Python,
         _ => panic!("no language is named {word}"),
     }
 }

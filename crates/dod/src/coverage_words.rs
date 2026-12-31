@@ -72,6 +72,7 @@ pub fn too_few(language: Language, lines: Share, whole: &str, untested: &str, hi
                 release(OLDEST)
             ),
         ),
+        Language::Python => ("a layer's command runs", "whatever mark it carries".into()),
     };
     Fix {
         saw: format!("{}. {whole}", told(lines)),
@@ -140,6 +141,7 @@ pub fn unread(language: Language, name: &str, why: &str) -> Fix {
     let takes = match language {
         Language::Rust => "a stable compiler",
         Language::Shell => "shfmt",
+        Language::Python => "the Python that the project pins",
     };
     Fix {
         saw: format!(
@@ -176,6 +178,7 @@ pub fn no_report(language: Language) -> Fix {
             "mend what the log names. Where that is a gem or Ruby itself, install bashcov anew \
              with the Ruby on the search path",
         ),
+        Language::Python => ("coverage.py", "mend what the log names"),
     };
     Fix {
         saw: format!("{tool} gave no report of the lines that the tests ran"),

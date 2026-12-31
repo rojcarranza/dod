@@ -45,6 +45,8 @@ impl TestFiles {
                 let mut folders = Path::new(name).parent().into_iter().flatten();
                 name.ends_with(".bats") || folders.any(|folder| folder == "test" || folder == TESTS)
             }
+            // `languages::TESTED` leaves Python out, so no rule on tests asks for its files.
+            Language::Python => false,
         }
     }
 

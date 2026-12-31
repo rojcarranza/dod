@@ -201,6 +201,7 @@ impl CoveredLines {
                     words::left_out(&self.untested(&covered, is_left_out))
                 }
                 Language::Shell => self.unnoted(&covered),
+                Language::Python => String::new(),
             };
             let fix = words::too_few(language, lines, &whole, &untested, &(hint + alone));
             let issues = self

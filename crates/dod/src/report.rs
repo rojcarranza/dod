@@ -11,7 +11,7 @@ use crate::covered_lines::CoveredLines;
 use crate::github::Answer;
 use crate::issues::{self, Issue, Wait};
 use crate::proven_merge::Standing;
-use crate::standard;
+use crate::{languages, standard};
 
 const LEAVES_OUT: &str = "https://github.com/rojcarranza/dod/blob/main/docs/pass-leaves-out.md";
 
@@ -194,7 +194,11 @@ pub struct Report {
     pub score: ScoreEntry,
     pub does_not_apply: Vec<String>,
     pub languages_judged: Vec<String>,
-    pub unjudged: Vec<Unjudged>,
+    pub unjudged: Vec<LanguageShare>,
+    /// The languages whose code is judged and whose tests, skips, silenced checks and coverage are
+    /// not.
+    #[serde(default)]
+    pub judged_in_part: Vec<LanguageShare>,
     pub rules_for_agents: Vec<String>,
     pub leaves_out: String,
     /// What the host answered, by the checksum of each answer.
@@ -282,7 +286,7 @@ pub struct ScoreEntry {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Unjudged {
+pub struct LanguageShare {
     pub language: String,
     pub lines: u64,
     /// Of the non-blank lines of all tracked code.
@@ -320,22 +324,27 @@ impl Report {
         let mut judged_languages: Vec<String> = checks
             .iter()
             .filter(|c| !c.files.is_empty())
-            .filter_map(|c| c.language.map(String::from))
+            .filter_map(|c| c.language)
+            .filter(|language| !languages::is_in_part(language))
+            .map(String::from)
             .collect();
         judged_languages.sort_unstable();
         judged_languages.dedup();
-        let unjudged = run
-            .lines
-            .iter()
-            .filter(|(language, _)| !checks.iter().any(|c| c.language == Some(language)))
-            .map(|(language, lines)| Unjudged {
+        let shares = |is_one: &dyn Fn(&str) -> bool| {
+            let of = run.lines.iter().filter(|(language, _)| is_one(language));
+            of.map(|(language, lines)| LanguageShare {
                 language: language.clone(),
                 lines: *lines,
                 share_percent: (lines * 100 + total / 2)
                     .checked_div(total)
                     .unwrap_or_default(),
             })
-            .collect();
+            .collect()
+        };
+        let is_judged = |language: &str| checks.iter().any(|c| c.language == Some(language));
+        let unjudged = shares(&|language| !is_judged(language));
+        let judged_in_part =
+            shares(&|language| is_judged(language) && languages::is_in_part(language));
 
         let mut report = Self {
             dod: env!("CARGO_PKG_VERSION").into(),
@@ -359,6 +368,7 @@ impl Report {
             does_not_apply: Vec::new(),
             languages_judged: judged_languages,
             unjudged,
+            judged_in_part,
             rules: Vec::new(),
             issues: issues::all(&checks),
             waiting: issues::waiting(&checks),

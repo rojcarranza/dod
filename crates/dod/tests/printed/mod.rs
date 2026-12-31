@@ -340,7 +340,7 @@ fn a_piece_of_a_passphrase_is_not_printed() {
 // A file with a secret may name others, and a password may begin as a folder does.
 #[test]
 fn the_name_of_a_file_is_printed_whole() {
-    let name = "infrastructure/Report2026.py";
+    let name = "infrastructure/Report2026.rb";
     let settings = format!(
         "TOKEN={}\nRUN={name}\nNOTES=https://example.com/blob/main/docs/releases/1.0.0.md\n",
         token()

@@ -98,7 +98,7 @@ impl Example {
     fn of(&self, language: Language) -> &'static str {
         match language {
             Language::Rust => self.rust,
-            Language::Shell => self.shell,
+            Language::Shell | Language::Python => self.shell,
         }
     }
 }

@@ -144,9 +144,9 @@ fn a_file_that_git_rewrites_on_checkout_is_an_edit_only_when_somebody_edits_it()
 #[test]
 fn a_moved_file_with_windows_line_endings_is_still_the_one_on_main() {
     let short = "a\n\n\nb\n\n\nc\n\n\n";
-    let sample = Sample::beside(&[("AGENTS.md", BATS_LAYERS), ("old.py", short)], &[]);
-    sample.git(&["mv", "old.py", "new.py"]);
-    sample.commit(&[("new.py", &short.replace('c', "d"))]);
+    let sample = Sample::beside(&[("AGENTS.md", BATS_LAYERS), ("old.rb", short)], &[]);
+    sample.git(&["mv", "old.rb", "new.rb"]);
+    sample.commit(&[("new.rb", &short.replace('c', "d"))]);
     let plain = sample.check();
     as_on_windows(&sample);
     assert_eq!(untimed(&sample.check()), untimed(&plain));
@@ -155,7 +155,7 @@ fn a_moved_file_with_windows_line_endings_is_still_the_one_on_main() {
 #[test]
 fn a_real_edit_in_a_file_with_windows_line_endings_counts() {
     let long = "x = 1\n".repeat(1000);
-    let sample = both(&[("long.py", &long)], &[]);
+    let sample = both(&[("long.rb", &long)], &[]);
     as_on_windows(&sample);
     let run = sample.check();
     run.expect(0, NO_EDIT);
@@ -184,7 +184,7 @@ fn a_real_edit_in_a_file_with_windows_line_endings_counts() {
         "format: fail: rustfmt would change or cannot read the code",
     );
 
-    sample.write("long.py", format!("{long}x = 2\n").replace('\n', "\r\n"));
+    sample.write("long.rb", format!("{long}x = 2\n").replace('\n', "\r\n"));
     sample
         .check()
         .expect(1, "files: fail: code files over 1000 lines: 1");

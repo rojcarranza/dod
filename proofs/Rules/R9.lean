@@ -6,8 +6,8 @@ import Rules.ExceptionCase
 
 /-
 R9: a rule is set aside only when the condition it names holds on the tracked files or on the
-change. The rules built so far are Types, whose condition is that no Rust file is tracked, Format
-and Lint, whose condition is that no file in Rust or Shell is, Files, Secrets and What was asked
+change. The rules built so far are Types, whose condition is that no file in Rust or Python is
+tracked, Format and Lint, whose condition is that no file in Rust, Shell or Python is, Files, Secrets and What was asked
 for, which name no condition and so are never set aside, Tests run, whose condition is that no
 tracked file is code, with a condition of its own for the smoke and the contract tests in it,
 Release, whose condition is that no version file is tracked, on main or in the change, Coverage,
@@ -20,8 +20,9 @@ which judges one layer of Tests run, and `release_status` in `crates/core/src/li
 `crates/core/src/acceptance.rs`, and `honest_tests_status`, `fixes_status` and `exceptions_status` in
 `crates/core/src/exceptions.rs`: a check of a tool is set aside only when no tracked file is in
 its language, a rule only when one of its checks is and each of the others is too or is a stated
-line, and so Format, with a check for each language, and Lint, with one for Rust and two for Shell,
-only when every tracked file is in neither; a layer only when no tracked file is code, but for
+line, and so Format, with a check for each language, and Lint, with one for Rust and two for each of
+Shell and Python, only when every tracked file is in none of them, and Types, with one for Rust and
+one for Python, only when every tracked file is in neither of those; a layer only when no tracked file is code, but for
 these: a smoke test also when every package is known, none has a program or may go to a registry, by
 the change or by main, and no script starts with `#!`, the contract test of a library also when
 every package is known and none with a library may go there, and that of a program also when none
@@ -44,15 +45,22 @@ theorem R9 :
     (∀ checks : List Status, ruleStatus checks = Status.doesNotApply →
       Status.doesNotApply ∈ checks ∧
         ∀ status ∈ checks, status = Status.doesNotApply ∨ status = Status.stated) ∧
-    (∀ (tracked : List File) (rustPin shellPin : Pin) (rustRun shellRun : Option ToolRun),
+    (∀ (tracked : List File) (rustPin shellPin pythonPin : Pin)
+        (rustRun shellRun pythonRun : Option ToolRun),
       ruleStatus [toolStatus .rust tracked rustPin rustRun,
-        toolStatus .shell tracked shellPin shellRun] = Status.doesNotApply →
+        toolStatus .shell tracked shellPin shellRun,
+        toolStatus .python tracked pythonPin pythonRun] = Status.doesNotApply →
           ∀ file ∈ tracked, ∀ language : Language, language.holds file = false) ∧
-    (∀ (tracked : List File) (clippy shellcheck shfmt : Pin)
-        (a b c d e f g h i : Option (List Finding)),
+    (∀ (tracked : List File) (clippy shellcheck shfmt ruff python : Pin)
+        (a b c d e f g h i j k l m n o : Option (List Finding)),
       ruleStatus [lintStatus .rust tracked clippy a b c, lintStatus .shell tracked shellcheck d e f,
-        lintStatus .shell tracked shfmt g h i] = Status.doesNotApply →
+        lintStatus .shell tracked shfmt g h i, lintStatus .python tracked ruff j k l,
+        lintStatus .python tracked python m n o] = Status.doesNotApply →
           ∀ file ∈ tracked, ∀ language : Language, language.holds file = false) ∧
+    (∀ (tracked : List File) (rustPin pythonPin : Pin) (rustRun pythonRun : Option ToolRun),
+      ruleStatus [toolStatus .rust tracked rustPin rustRun,
+        toolStatus .python tracked pythonPin pythonRun] = Status.doesNotApply →
+          ∀ file ∈ tracked, Language.rust.holds file = false ∧ Language.python.holds file = false) ∧
     (∀ (pin : Pin) (own mains : Option (List Version)),
       secretStatus pin own mains ≠ Status.doesNotApply) ∧
     (∀ files : Option (List (Held × Option Held)), filesStatus files ≠ Status.doesNotApply) ∧
@@ -153,17 +161,23 @@ theorem R9 :
     rcases (rule _ aside).2 _ member with is | is
     · exact tool _ _ _ _ is
     · exact absurd is (ran _ _ _ _)
-  refine ⟨tool, fun language tracked pin own mains main => tool language tracked pin _, rule, ?_, ?_,
+  refine ⟨tool, fun language tracked pin own mains main => tool language tracked pin _, rule, ?_, ?_, ?_,
     fun pin own mains => applies pin _, fun files => ?_, ?_, ?_, ?_,
     fun site issues ran isWhole aside => ?_, ?_, ?_, always⟩
-  · intro tracked rustPin shellPin rustRun shellRun aside file member language
+  · intro tracked rustPin shellPin pythonPin rustRun shellRun pythonRun aside file member language
     cases language
     · exact alone .rust tracked rustPin rustRun _ aside (by simp) file member
     · exact alone .shell tracked shellPin shellRun _ aside (by simp) file member
-  · intro tracked clippy shellcheck shfmt a b c d e f g h i aside file member language
+    · exact alone .python tracked pythonPin pythonRun _ aside (by simp) file member
+  · intro tracked clippy shellcheck shfmt ruff python a b c d e f g h i j k l m n o aside file member
+      language
     cases language
     · exact alone .rust tracked clippy _ _ aside (.head _) file member
     · exact alone .shell tracked shellcheck _ _ aside (.tail _ (.head _)) file member
+    · exact alone .python tracked ruff _ _ aside (.tail _ (.tail _ (.tail _ (.head _)))) file member
+  · intro tracked rustPin pythonPin rustRun pythonRun aside file member
+    exact ⟨alone .rust tracked rustPin rustRun _ aside (by simp) file member,
+      alone .python tracked pythonPin pythonRun _ aside (by simp) file member⟩
   · unfold filesStatus
     split
     · decide

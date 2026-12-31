@@ -39,6 +39,7 @@ def allPins (pins : List Pin) : Pin :=
 inductive Language where
   | rust
   | shell
+  | python
   deriving DecidableEq
 
 structure File where
@@ -53,9 +54,14 @@ def isShell (file : File) : Bool :=
   [".sh", ".bash", ".bats", ".ksh"].any (file.path.endsWith ·) ||
     file.program.any (["sh", "ash", "bash", "bats", "dash", "ksh"].contains ·)
 
+/-- An ending counts whatever its capitals are. -/
+def isPython (file : File) : Bool :=
+  [".py", ".pyi"].any (file.path.map Char.toLower |>.endsWith ·) || file.program == some "python"
+
 def Language.holds : Language → File → Bool
   | .rust, file => isRust file.path
   | .shell, file => isShell file
+  | .python, file => isPython file
 
 /-- What a tool's run says for a rule that applies. -/
 def ranStatus (pin : Pin) (run : Option ToolRun) : Status :=

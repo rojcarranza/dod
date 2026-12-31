@@ -406,7 +406,7 @@ dod's side of its replay is the same there: a branch that lacks part of main is 
 2. roj is the first pilot, with its own merge rule and a planted fault.
 3. Swift and private projects start once that pilot has begun, and PraiseLineup is their pilot, with its push guard and a planted fault.
 4. The first version is done as section 7 of the PRD says, which Swift, private projects and work support are no part of.
-5. Work support starts after the first release. Its first release holds Java and Bitbucket, and is tried on a Windows test computer before the work computer. Python and Go follow.
+5. Work support starts after the first release. Its first release holds Python and Bitbucket, and is tried on a Windows test computer before the work computer. Java and Go follow.
 
 A release that gives wrong verdicts is mended by a newer release, since every project takes the newest.
 Deleting the bad release on GitHub makes the one before it the newest again.

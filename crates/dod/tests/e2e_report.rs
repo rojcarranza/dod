@@ -24,9 +24,9 @@ rule file: pass: both markers of the standard's block stand in order in AGENTS.m
 proven merge: pass: the checked-out commit holds main's newest commit on GitHub, {main}, and a merge there \
 needs the check plan-first
   dod {dod} read 4 answers from GitHub
-format: does not apply: no Rust or Shell file is tracked
-lint: does not apply: no Rust or Shell file is tracked
-types: does not apply: no Rust file is tracked
+format: does not apply: no Rust, Shell or Python file is tracked
+lint: does not apply: no Rust, Shell or Python file is tracked
+types: does not apply: no Rust or Python file is tracked
 files: pass: tracked files read by dod: 4
   dod {dod} read 4 files
 secrets: pass: tracked files given to betterleaks: 4, and commits: 1

@@ -129,6 +129,9 @@ impl<'a> Marked<'a> {
                     match one.language {
                         Language::Rust => "`#[cfg_attr(windows, ignore = \"needs a pipe\")]`",
                         Language::Shell => "`[ -e /dev/kvm ] || skip \"needs KVM\"`",
+                        Language::Python => {
+                            "`@pytest.mark.skipif(os.name == \"nt\", reason=\"needs a pipe\")`"
+                        }
                     }
                 ),
             ),
@@ -159,7 +162,7 @@ impl<'a> Marked<'a> {
     fn mark(&self, one: &Noted) -> String {
         let sign = match one.language {
             Language::Rust => "//",
-            Language::Shell => "#",
+            Language::Shell | Language::Python => "#",
         };
         let issue = match self.site {
             Site::GitHub => "#123",

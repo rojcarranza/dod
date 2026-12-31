@@ -22,6 +22,8 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | bats on the search path, and the libraries that `BATS_LIB_PATH` names | Which tests ran and how each ended, when the release of bats is the pinned one |
 | TLC in the `tla2tools.jar` on the search path, and the Java that runs it | Which verdict each config of a model gives, when the file has the pinned checksum and Java is the pinned release |
 | shfmt and shellcheck on the search path | The format and lint of Shell files, and the lines of a Shell function, when their release is the pinned one |
+| Python, ruff, Black and mypy, in the project's `.venv` or on the search path | The format, lint and types of Python files, and the lines of a Python function, when their release is the pinned one |
+| The packages that a Python project installed, and the plugins of mypy that it names | The types that mypy takes from them. dod does not compare them with a lock |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
 | GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
 | The jobs of GitHub Actions, and the actions that the workflow names by their commits | That each result file reaches `dod join` as `dod check` wrote it, on the system it names |
@@ -83,6 +85,7 @@ It shows them after the change is on main, and refuses nothing then.
 ## Code dod does not judge
 
 - A language dod cannot judge is named in the report with its share of the code. The verdict can still read done, for the languages checked.
+- Python is judged in part: its format, lint, types and function length, and not its tests, skips, silenced checks and coverage. The report names it as judged in part, with its share of the code.
 - Files and secrets are checked whatever the language.
 - A language dod does not know by its extension or its `#!` line is not counted at all, and its files may have any length. Of a file of Shell code with neither, which other scripts read, dod counts the lines and judges nothing else that it asks of Shell.
 - A submodule's files are not read.
@@ -108,6 +111,11 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
+| Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off` or a `fmt: skip` in a Python file hides. It needs no `dod:` mark yet, and is not listed |
+| Lint, types | Python in a file that ends in `.pyw` or `.ipynb`. dod does not count it as Python |
+| Types | The body of a Python function with no types, which mypy checks only under `check_untyped_defs` |
+| Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
+| Lint | A long run of Python code outside any function, and a Python function kept short by a long docstring, which is not counted |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
 | Lint | A Shell function kept short by joining its commands with `&&` or `|` on one line, which shfmt leaves as it is |
 | Lint | A Rust function of over 100 lines with `/*` in a text of it, such as `"src/*"`, where the function stands in the body of a `macro_rules!`, or in a file that `include!` takes in and whose name does not end in `.rs`. clippy counts no line after that text, and dod's own count reads neither place |

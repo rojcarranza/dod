@@ -10,7 +10,8 @@ use crate::coverage_words::percent;
 use crate::inert::{code, sentence};
 use crate::issues::{Issue, and};
 use crate::joined::on;
-use crate::report::{CheckEntry, Report};
+use crate::languages;
+use crate::report::{CheckEntry, LanguageShare, Report};
 use crate::run_jobs::{Missing, Why};
 use crate::view::{View, share};
 use crate::{
@@ -614,7 +615,8 @@ impl Comment<'_> {
             });
         }
         met.push('.');
-        if !report.unjudged.is_empty() {
+        let in_part = &report.judged_in_part;
+        if !report.unjudged.is_empty() || !in_part.is_empty() {
             let judged: Vec<String> = report
                 .languages_judged
                 .iter()
@@ -623,16 +625,21 @@ impl Comment<'_> {
             if self.passes() && !judged.is_empty() {
                 met.push_str(&format!(" Done for {}.", and(&judged)));
             }
-            let shares = report.unjudged.iter().enumerate().map(|(at, unjudged)| {
-                let of = if at == 0 { " of the code" } else { "" };
-                format!(
-                    "{} ({}%{of})",
-                    sentence(&unjudged.language),
-                    share(unjudged)
-                )
-            });
-            let shares: Vec<String> = shares.collect();
-            met.push_str(&format!(" Not judged: {}.", and(&shares)));
+            let shares = |languages: &[LanguageShare]| {
+                let shares = languages.iter().enumerate().map(|(at, one)| {
+                    let of = if at == 0 { " of the code" } else { "" };
+                    format!("{} ({}%{of})", sentence(&one.language), share(one))
+                });
+                and(&shares.collect::<Vec<_>>())
+            };
+            if !in_part.is_empty() {
+                let left = languages::UNTESTED;
+                let shares = shares(in_part);
+                met.push_str(&format!(" Judged in part, without {left}: {shares}."));
+            }
+            if !report.unjudged.is_empty() {
+                met.push_str(&format!(" Not judged: {}.", shares(&report.unjudged)));
+            }
         }
         let whole = match &report.run {
             Some(run) => format!("[Full report]({run})"),

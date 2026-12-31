@@ -6,6 +6,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dod_core::File;
 
@@ -18,10 +19,6 @@ use crate::languages;
 use crate::line_endings;
 use crate::nextest_config;
 use crate::settings::{Mains, Settings};
-
-/// The copies that Shell's tools need, by their folder's name.
-pub const SHELL_UNDER_MAIN: &str = "shell-under-main";
-pub const SHELL_MOVED: &str = "shell-moved";
 
 /// A copy of the project as it is on one side.
 pub struct Tree {
@@ -149,6 +146,8 @@ pub struct Sides {
     /// Or why main could not be found.
     pub main: Result<Main, String>,
     pub under_main: Option<UnderMain>,
+    /// The folder of each copy that holds files of the project, in `folder`.
+    copies: Mutex<Vec<String>>,
     folder: Folder,
 }
 
@@ -190,6 +189,7 @@ impl Sides {
             change,
             main,
             under_main,
+            copies: Mutex::new(["change", "main", "under-main"].map(String::from).into()),
             folder,
         })
     }
@@ -198,7 +198,12 @@ impl Sides {
     pub fn copy_of_change(&self, name: &str) -> Result<Tree, String> {
         let tree = Tree::new(self.folder.0.join(name), self.change.tree.tracked.clone());
         copy(&self.change.tree.root, &tree)?;
+        self.copies().push(name.into());
         Ok(tree)
+    }
+
+    fn copies(&self) -> MutexGuard<'_, Vec<String>> {
+        self.copies.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The folder that holds the copies. A tool that looks for its settings in the folders above
@@ -210,14 +215,8 @@ impl Sides {
     /// Names files from the project's root, so that a log reads the same from any run.
     pub fn plain(&self, log: &str) -> String {
         let mut log = log.to_string();
-        for side in [
-            "change",
-            "main",
-            "under-main",
-            SHELL_UNDER_MAIN,
-            SHELL_MOVED,
-        ] {
-            log = log.replace(&format!("{}/", self.folder.0.join(side).display()), "");
+        for copy in self.copies().iter() {
+            log = log.replace(&format!("{}/", self.folder.0.join(copy).display()), "");
         }
         log.replace(&format!("{}/", self.folder.0.display()), "")
     }

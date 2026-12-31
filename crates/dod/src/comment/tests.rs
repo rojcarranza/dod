@@ -171,6 +171,25 @@ fn rpt_5_seven_lines_hold_each_rule_once() {
     assert_eq!(standard::rules().len(), passed.rules.len());
 }
 
+// WRK-1: the comment does not say done for a language whose tests nobody judged.
+#[test]
+fn rpt_5_a_language_judged_in_part_is_not_said_to_be_done() {
+    let mut json: serde_json::Value = serde_json::from_str(PASSED).unwrap();
+    json["judged_in_part"] = serde_json::json!([
+        {"language": "Python", "lines": 300, "share_percent": 25}
+    ]);
+    json["unjudged"] = serde_json::json!([]);
+    let comment = written(&read(&json.to_string()));
+    let foot = comment.lines().find(|line| line.contains("rules met"));
+    assert_eq!(
+        foot,
+        Some(
+            "14 of 14 rules met. Done for Rust and Shell. Judged in part, without tests, skips, \
+             silenced checks and coverage: Python (25% of the code)."
+        )
+    );
+}
+
 #[test]
 fn rpt_5_the_comment_says_why_a_system_gave_no_result() {
     let with = |why| {

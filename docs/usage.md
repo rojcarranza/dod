@@ -24,6 +24,9 @@ dod installs nothing.
 | Shell scripts | shfmt and shellcheck | `shfmt = "3.15.0"` and `shellcheck = "0.12.0"` under `[tools]` in `mise.toml` |
 | Shell tests | bats 1.9 or later | `bats = "1.14.0"` under `[tools]` in `mise.toml` |
 | Shell tests | [bashcov](https://github.com/infertux/bashcov), which counts the lines they ran | `"gem:bashcov" = "4.0.3"` under `[tools]` in `mise.toml` |
+| Python files | Python and ruff | `python = "3.12.16"` and `ruff = "0.17.8"` under `[tools]` in `mise.toml` |
+| Python files | [mypy](https://mypy-lang.org), which mise fetches with uv | `"pipx:mypy" = "2.5.0"` under `[tools]` in `mise.toml` |
+| Python files that Black lays out | Black, which then judges the layout in place of ruff | `black = "26.12.0"` under `[tools]` in `mise.toml` |
 | Models in TLA+ | Java | `java = "temurin-21.0.12.1+1.0.LTS"` under `[tools]` in `mise.toml` |
 | Models in TLA+ | The file with TLC, by its checksum | The lines below, in `mise.toml` |
 
@@ -39,6 +42,9 @@ checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050
 A project that pins bats and keeps a `mise.lock` needs mise 2026.12.22 or later. An older one can fail that install when github.com loses two requests.
 
 bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the search path, which macOS does not have: `brew install bash` installs one.
+
+A Python project whose `uv.lock`, `poetry.lock`, `Pipfile.lock` or `requirements-dev.txt` names an exact ruff, mypy or Black needs no second pin for it.
+Install the project's packages before you run dod, in a `.venv` at its root or in the Python on the search path, since mypy reads their types. mise installs mypy only where it finds uv, so pin `uv` beside it if you have none.
 
 More: [which files count as a pin](design/checks.md#pins).
 
@@ -490,7 +496,7 @@ Then commit it, and start it by its name:
 
 ## How dod judges
 
-- Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line.
+- Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line. Python is judged with ruff, or Black where you pin it, mypy and dod's own count. dod does not judge the tests, skips, silenced checks and coverage of Python yet, and the report says so.
 - Files and secrets cover every tracked file. A code file over 1,000 lines, a built binary or a secret refuses.
 - Lint, files and secrets are judged beside main: what main has too is listed, and what is new refuses. Format and types cover the whole project. [Settings](design/checks.md#settings) says how main's settings count.
 - dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do.

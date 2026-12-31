@@ -2516,6 +2516,328 @@ tool shell absent not-started
 tool shell absent clean
 tool shell absent findings
 tool shell absent unavailable
+tool python matches not-started
+tool python matches clean
+tool python matches findings
+tool python matches unavailable
+tool python differs not-started
+tool python differs clean
+tool python differs findings
+tool python differs unavailable
+tool python absent not-started
+tool python absent clean
+tool python absent findings
+tool python absent unavailable
+lint python matches - - -
+lint python matches ? - -
+tool python matches not-started a.py
+tool python matches clean a.py
+tool python matches findings a.py
+tool python matches unavailable a.py
+tool python differs not-started a.py
+tool python differs clean a.py
+tool python differs findings a.py
+tool python differs unavailable a.py
+tool python absent not-started a.py
+tool python absent clean a.py
+tool python absent findings a.py
+tool python absent unavailable a.py
+lint python matches - - - a.py
+lint python matches ? - - a.py
+tool python matches not-started a.pyi
+tool python matches clean a.pyi
+tool python matches findings a.pyi
+tool python matches unavailable a.pyi
+tool python differs not-started a.pyi
+tool python differs clean a.pyi
+tool python differs findings a.pyi
+tool python differs unavailable a.pyi
+tool python absent not-started a.pyi
+tool python absent clean a.pyi
+tool python absent findings a.pyi
+tool python absent unavailable a.pyi
+lint python matches - - - a.pyi
+lint python matches ? - - a.pyi
+tool python matches not-started a.PY
+tool python matches clean a.PY
+tool python matches findings a.PY
+tool python matches unavailable a.PY
+tool python differs not-started a.PY
+tool python differs clean a.PY
+tool python differs findings a.PY
+tool python differs unavailable a.PY
+tool python absent not-started a.PY
+tool python absent clean a.PY
+tool python absent findings a.PY
+tool python absent unavailable a.PY
+lint python matches - - - a.PY
+lint python matches ? - - a.PY
+tool python matches not-started a.Pyi
+tool python matches clean a.Pyi
+tool python matches findings a.Pyi
+tool python matches unavailable a.Pyi
+tool python differs not-started a.Pyi
+tool python differs clean a.Pyi
+tool python differs findings a.Pyi
+tool python differs unavailable a.Pyi
+tool python absent not-started a.Pyi
+tool python absent clean a.Pyi
+tool python absent findings a.Pyi
+tool python absent unavailable a.Pyi
+lint python matches - - - a.Pyi
+lint python matches ? - - a.Pyi
+tool python matches not-started .py
+tool python matches clean .py
+tool python matches findings .py
+tool python matches unavailable .py
+tool python differs not-started .py
+tool python differs clean .py
+tool python differs findings .py
+tool python differs unavailable .py
+tool python absent not-started .py
+tool python absent clean .py
+tool python absent findings .py
+tool python absent unavailable .py
+lint python matches - - - .py
+lint python matches ? - - .py
+tool python matches not-started py
+tool python matches clean py
+tool python matches findings py
+tool python matches unavailable py
+tool python differs not-started py
+tool python differs clean py
+tool python differs findings py
+tool python differs unavailable py
+tool python absent not-started py
+tool python absent clean py
+tool python absent findings py
+tool python absent unavailable py
+lint python matches - - - py
+lint python matches ? - - py
+tool python matches not-started a.pyw
+tool python matches clean a.pyw
+tool python matches findings a.pyw
+tool python matches unavailable a.pyw
+tool python differs not-started a.pyw
+tool python differs clean a.pyw
+tool python differs findings a.pyw
+tool python differs unavailable a.pyw
+tool python absent not-started a.pyw
+tool python absent clean a.pyw
+tool python absent findings a.pyw
+tool python absent unavailable a.pyw
+lint python matches - - - a.pyw
+lint python matches ? - - a.pyw
+tool python matches not-started a.pyx
+tool python matches clean a.pyx
+tool python matches findings a.pyx
+tool python matches unavailable a.pyx
+tool python differs not-started a.pyx
+tool python differs clean a.pyx
+tool python differs findings a.pyx
+tool python differs unavailable a.pyx
+tool python absent not-started a.pyx
+tool python absent clean a.pyx
+tool python absent findings a.pyx
+tool python absent unavailable a.pyx
+lint python matches - - - a.pyx
+lint python matches ? - - a.pyx
+tool python matches not-started a.py.bak
+tool python matches clean a.py.bak
+tool python matches findings a.py.bak
+tool python matches unavailable a.py.bak
+tool python differs not-started a.py.bak
+tool python differs clean a.py.bak
+tool python differs findings a.py.bak
+tool python differs unavailable a.py.bak
+tool python absent not-started a.py.bak
+tool python absent clean a.py.bak
+tool python absent findings a.py.bak
+tool python absent unavailable a.py.bak
+lint python matches - - - a.py.bak
+lint python matches ? - - a.py.bak
+tool python matches not-started a.py/notes.md
+tool python matches clean a.py/notes.md
+tool python matches findings a.py/notes.md
+tool python matches unavailable a.py/notes.md
+tool python differs not-started a.py/notes.md
+tool python differs clean a.py/notes.md
+tool python differs findings a.py/notes.md
+tool python differs unavailable a.py/notes.md
+tool python absent not-started a.py/notes.md
+tool python absent clean a.py/notes.md
+tool python absent findings a.py/notes.md
+tool python absent unavailable a.py/notes.md
+lint python matches - - - a.py/notes.md
+lint python matches ? - - a.py/notes.md
+tool python matches not-started a.sh@python
+tool python matches clean a.sh@python
+tool python matches findings a.sh@python
+tool python matches unavailable a.sh@python
+tool python differs not-started a.sh@python
+tool python differs clean a.sh@python
+tool python differs findings a.sh@python
+tool python differs unavailable a.sh@python
+tool python absent not-started a.sh@python
+tool python absent clean a.sh@python
+tool python absent findings a.sh@python
+tool python absent unavailable a.sh@python
+lint python matches - - - a.sh@python
+lint python matches ? - - a.sh@python
+tool python matches not-started a@python
+tool python matches clean a@python
+tool python matches findings a@python
+tool python matches unavailable a@python
+tool python differs not-started a@python
+tool python differs clean a@python
+tool python differs findings a@python
+tool python differs unavailable a@python
+tool python absent not-started a@python
+tool python absent clean a@python
+tool python absent findings a@python
+tool python absent unavailable a@python
+lint python matches - - - a@python
+lint python matches ? - - a@python
+tool python matches not-started a@Python
+tool python matches clean a@Python
+tool python matches findings a@Python
+tool python matches unavailable a@Python
+tool python differs not-started a@Python
+tool python differs clean a@Python
+tool python differs findings a@Python
+tool python differs unavailable a@Python
+tool python absent not-started a@Python
+tool python absent clean a@Python
+tool python absent findings a@Python
+tool python absent unavailable a@Python
+lint python matches - - - a@Python
+lint python matches ? - - a@Python
+tool python matches not-started a@pythonw
+tool python matches clean a@pythonw
+tool python matches findings a@pythonw
+tool python matches unavailable a@pythonw
+tool python differs not-started a@pythonw
+tool python differs clean a@pythonw
+tool python differs findings a@pythonw
+tool python differs unavailable a@pythonw
+tool python absent not-started a@pythonw
+tool python absent clean a@pythonw
+tool python absent findings a@pythonw
+tool python absent unavailable a@pythonw
+lint python matches - - - a@pythonw
+lint python matches ? - - a@pythonw
+tool python matches not-started a.py@bash
+tool python matches clean a.py@bash
+tool python matches findings a.py@bash
+tool python matches unavailable a.py@bash
+tool python differs not-started a.py@bash
+tool python differs clean a.py@bash
+tool python differs findings a.py@bash
+tool python differs unavailable a.py@bash
+tool python absent not-started a.py@bash
+tool python absent clean a.py@bash
+tool python absent findings a.py@bash
+tool python absent unavailable a.py@bash
+lint python matches - - - a.py@bash
+lint python matches ? - - a.py@bash
+tool python matches not-started src/deep/run.py
+tool python matches clean src/deep/run.py
+tool python matches findings src/deep/run.py
+tool python matches unavailable src/deep/run.py
+tool python differs not-started src/deep/run.py
+tool python differs clean src/deep/run.py
+tool python differs findings src/deep/run.py
+tool python differs unavailable src/deep/run.py
+tool python absent not-started src/deep/run.py
+tool python absent clean src/deep/run.py
+tool python absent findings src/deep/run.py
+tool python absent unavailable src/deep/run.py
+lint python matches - - - src/deep/run.py
+lint python matches ? - - src/deep/run.py
+tool python matches not-started ü.py
+tool python matches clean ü.py
+tool python matches findings ü.py
+tool python matches unavailable ü.py
+tool python differs not-started ü.py
+tool python differs clean ü.py
+tool python differs findings ü.py
+tool python differs unavailable ü.py
+tool python absent not-started ü.py
+tool python absent clean ü.py
+tool python absent findings ü.py
+tool python absent unavailable ü.py
+lint python matches - - - ü.py
+lint python matches ? - - ü.py
+tool python matches not-started a.rs
+tool python matches clean a.rs
+tool python matches findings a.rs
+tool python matches unavailable a.rs
+tool python differs not-started a.rs
+tool python differs clean a.rs
+tool python differs findings a.rs
+tool python differs unavailable a.rs
+tool python absent not-started a.rs
+tool python absent clean a.rs
+tool python absent findings a.rs
+tool python absent unavailable a.rs
+lint python matches - - - a.rs
+lint python matches ? - - a.rs
+tool python matches not-started a.sh
+tool python matches clean a.sh
+tool python matches findings a.sh
+tool python matches unavailable a.sh
+tool python differs not-started a.sh
+tool python differs clean a.sh
+tool python differs findings a.sh
+tool python differs unavailable a.sh
+tool python absent not-started a.sh
+tool python absent clean a.sh
+tool python absent findings a.sh
+tool python absent unavailable a.sh
+lint python matches - - - a.sh
+lint python matches ? - - a.sh
+tool python matches not-started notes.md
+tool python matches clean notes.md
+tool python matches findings notes.md
+tool python matches unavailable notes.md
+tool python differs not-started notes.md
+tool python differs clean notes.md
+tool python differs findings notes.md
+tool python differs unavailable notes.md
+tool python absent not-started notes.md
+tool python absent clean notes.md
+tool python absent findings notes.md
+tool python absent unavailable notes.md
+lint python matches - - - notes.md
+lint python matches ? - - notes.md
+tool python matches not-started notes.md a.py
+tool python matches clean notes.md a.py
+tool python matches findings notes.md a.py
+tool python matches unavailable notes.md a.py
+tool python differs not-started notes.md a.py
+tool python differs clean notes.md a.py
+tool python differs findings notes.md a.py
+tool python differs unavailable notes.md a.py
+tool python absent not-started notes.md a.py
+tool python absent clean notes.md a.py
+tool python absent findings notes.md a.py
+tool python absent unavailable notes.md a.py
+lint python matches - - - notes.md a.py
+lint python matches ? - - notes.md a.py
+tool python matches not-started notes.md a@python
+tool python matches clean notes.md a@python
+tool python matches findings notes.md a@python
+tool python matches unavailable notes.md a@python
+tool python differs not-started notes.md a@python
+tool python differs clean notes.md a@python
+tool python differs findings notes.md a@python
+tool python differs unavailable notes.md a@python
+tool python absent not-started notes.md a@python
+tool python absent clean notes.md a@python
+tool python absent findings notes.md a@python
+tool python absent unavailable notes.md a@python
+lint python matches - - - notes.md a@python
+lint python matches ? - - notes.md a@python
 secrets matches ? ?
 secrets matches ? -/-
 secrets matches ? k:a.env:x/-

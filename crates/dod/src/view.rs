@@ -1,10 +1,11 @@
 //! What a person reads of a report: the numbered list, one issue opened, and the whole of it.
 //! `handover` holds what a coding agent reads.
 
-use crate::issues::{Issue, and};
+use crate::issues::{Issue, and, or};
+use crate::languages;
 use crate::limits::thousands;
 use crate::proven_merge;
-use crate::report::{CheckEntry, Report, Unjudged};
+use crate::report::{CheckEntry, LanguageShare, Report};
 use crate::terminal::{Line, Look, clip, length, wrap};
 
 /// How many issues of one rule the list shows in a window.
@@ -222,18 +223,29 @@ impl View<'_> {
             };
         }
         let mut facts = format!("{} of {} rules met", report.score.met, report.score.of);
-        let unjudged = report.unjudged.iter();
-        let unjudged = unjudged.map(|one| format!("{} {}%", one.language, share(one)));
-        let unjudged: Vec<String> = unjudged.collect();
-        if !unjudged.is_empty() {
-            facts.push_str(&format!(", not judged: {}", unjudged.join(", ")));
+        let in_part = &report.judged_in_part;
+        for (what, languages) in [
+            ("judged in part", in_part),
+            ("not judged", &report.unjudged),
+        ] {
+            let shares = languages.iter();
+            let shares = shares.map(|one| format!("{} {}%", one.language, share(one)));
+            let shares: Vec<String> = shares.collect();
+            if !shares.is_empty() {
+                facts.push_str(&format!(", {what}: {}", shares.join(", ")));
+            }
         }
         if report.verdict != "done" {
             return Line::new("not done", Look::NotDone)
                 .and(format!("  {left} to fix, {facts}"), Look::Bold);
         }
-        let done = match &report.languages_judged[..] {
-            _ if unjudged.is_empty() => "done".into(),
+        let in_part = in_part
+            .iter()
+            .map(|one| format!("{} in part", one.language));
+        let judged = report.languages_judged.iter().cloned().chain(in_part);
+        let judged: Vec<String> = judged.collect();
+        let done = match &judged[..] {
+            _ if report.unjudged.is_empty() && report.judged_in_part.is_empty() => "done".into(),
             [] => "done for the languages checked, none".into(),
             judged => format!("done for the languages checked, {}", judged.join(", ")),
         };
@@ -558,7 +570,7 @@ impl View<'_> {
         let why = if languages.is_empty() {
             check.detail.clone()
         } else {
-            format!("no {} file is tracked", languages.join(" or "))
+            format!("no {} file is tracked", or(&languages))
         };
         Some(format!("{}: {}: {why}", check.rule, check.result))
     }
@@ -609,6 +621,13 @@ impl View<'_> {
                 out.push(Line::plain(format!(
                     "does not apply, left out of the score: {}",
                     report.does_not_apply.join(", ")
+                )));
+            }
+            for one in &report.judged_in_part {
+                out.push(Line::plain(format!(
+                    "judged in part: the {} of {} were not checked",
+                    languages::UNTESTED,
+                    one.language
                 )));
             }
             if !report.unjudged.is_empty() {
@@ -832,8 +851,8 @@ fn rule_and_layer(check: &CheckEntry) -> String {
 }
 
 /// The share of the code that a language is, in percent.
-pub fn share(unjudged: &Unjudged) -> String {
-    match unjudged.share_percent {
+pub fn share(of: &LanguageShare) -> String {
+    match of.share_percent {
         0 => "under 1".into(),
         share => share.to_string(),
     }
