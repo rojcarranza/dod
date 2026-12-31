@@ -17,7 +17,7 @@ black = "26.12.0"
 uv = "0.14.0"
 "pipx:coverage" = "7.18.1"
 "pipx:mypy" = "2.5.0"
-"pipx:pytest" = { version = "9.2.0", uvx_args = "--with hypothesis==6.179.0" }
+"pipx:pytest" = { version = "9.2.0", with = ["hypothesis==6.179.0"] }
 
 [tools."http:tla2tools"]
 version = "1.7.4"
