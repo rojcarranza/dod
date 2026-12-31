@@ -1,6 +1,7 @@
 mod acceptance_lines;
 mod after_merge;
 mod alone;
+mod as_shell;
 mod asked_for;
 mod bash_trace;
 mod bashcov;
@@ -89,7 +90,6 @@ mod shell_tree;
 mod shellcheck;
 mod shfmt;
 mod sides;
-mod sourced;
 mod sources;
 mod standard;
 mod systems;
@@ -389,6 +389,7 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         checks,
         first,
         hidden,
+        files,
         ..
     } = judged;
     let code = if asked.only_static {
@@ -524,6 +525,8 @@ struct Judged {
     /// The exit code of the first stage alone.
     first: u8,
     hidden: Hidden,
+    /// Every tracked file, with those that a script has a shell run marked as Shell.
+    files: Vec<File>,
     /// What the host answered while the code was judged.
     answers: Vec<github::Answer>,
 }
@@ -569,18 +572,34 @@ fn judged(
     } = *known;
     let is_judged = |file: &File| languages::JUDGED.iter().any(|l| l.holds(file));
     // A project with no such file needs no copy and no tool.
-    let sides = if stop.is_none() && files.iter().any(is_judged) {
+    let mut sides = if stop.is_none() && files.iter().any(is_judged) {
         Some(sides::Sides::open(project, tracked, main)?)
     } else {
         None
     };
+    let root = &project.root;
+    let tools = match &mut sides {
+        Some(sides) if files.iter().any(|file| Language::Shell.holds(file)) => {
+            let tools = Shell::new(root, sides)?;
+            as_shell::find(&tools, sides);
+            Some(tools)
+        }
+        _ => None,
+    };
+    let files = files.to_vec();
+    let files = match &sides {
+        Some(sides) => sides.change.tree.mark(files),
+        None => files,
+    };
+    let files = &files;
     let (mut rust, mut shell) = (None, None);
     if let Some(sides) = &sides {
-        let root = &project.root;
         rust = Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?;
-        shell = Code::gather(Language::Shell, files, sides, |scripts| {
-            Shell::gather(root, sides, scripts)
-        })?;
+        if let Some(tools) = tools {
+            shell = Code::gather(Language::Shell, files, sides, |scripts| {
+                tools.beside_main(sides, scripts)
+            })?;
+        }
     }
     let (rust, shell) = (rust.as_ref(), shell.as_ref());
     let mut checks = vec![
@@ -618,7 +637,7 @@ fn judged(
             proven.listed.extend(workflows::listed(project, &contents)?);
         }
         progress::on(limits::RULE.0, limits::RULE.1);
-        checks.push(limits::check(project, &contents, shell)?);
+        checks.push(limits::check(project, &contents, sides.as_ref())?);
         progress::on(secrets::RULE.0, secrets::RULE.1);
         let (secrets, seen) = secrets::check(project, &contents, files)?;
         checks.push(secrets);
@@ -680,6 +699,7 @@ fn judged(
         checks,
         first,
         hidden,
+        files: files.clone(),
         answers,
     })
 }

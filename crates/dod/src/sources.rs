@@ -139,7 +139,7 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn side(&mut self, tree: &Tree, unread: &mut Vec<(String, String)>) -> Files {
         let mut texts = Vec::new();
-        let tracked = languages::read(&tree.root, &tree.tracked);
+        let tracked = tree.files();
         for language in languages::JUDGED {
             for name in languages::only(language, &tracked) {
                 let path = tree.root.join(&name);

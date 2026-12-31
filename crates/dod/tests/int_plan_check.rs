@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{File, Permissions};
+use std::ops::Deref;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -42,9 +43,28 @@ echo '1 passed'
 /// How long a case script may take. The first ones wait here while cargo compiles, on a busy computer.
 const PATIENCE: Duration = Duration::from_secs(120);
 
+/// The folder of one test. It goes with the test.
+struct Folder(PathBuf);
+
+impl Deref for Folder {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
 /// An empty Git repository. `name` keeps those of tests that run at the same time apart.
-fn repository(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("plan-check-{name}"));
+fn repository(name: &str) -> Folder {
+    // Two runs of the tests may share the folder of cargo.
+    let name = format!("plan-check-{name}-{}", std::process::id());
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).unwrap();
     let git = Command::new("git")
@@ -52,7 +72,7 @@ fn repository(name: &str) -> PathBuf {
         .current_dir(&root)
         .status();
     assert!(git.unwrap().success());
-    root
+    Folder(root)
 }
 
 /// The script, started there. Bash runs it and not its own `sh`, since dod counts the lines of a
@@ -215,8 +235,7 @@ fn case_scripts_that_run_side_by_side_answer_every_case() {
 // The same bug, for the scripts whose program is dod itself.
 #[test]
 fn each_replay_has_a_folder_for_dod_that_no_other_run_uses() {
-    // Of its own, since a second run of the test may go on beside it.
-    let root = repository(&format!("replays-{}", std::process::id()));
+    let root = repository("replays");
     let path = with_programs(&root, &[("cargo", REPLAYED)]);
     let rules = rules(false);
     assert!(rules.len() > 1, "{rules:?}");
@@ -229,5 +248,4 @@ fn each_replay_has_a_folder_for_dod_that_no_other_run_uses() {
     assert_eq!(folders.len(), 2 * rules.len(), "{calls}");
     let left: Vec<_> = folders.iter().filter(|at| Path::new(at).exists()).collect();
     assert!(left.is_empty(), "{left:?}");
-    std::fs::remove_dir_all(root).ok();
 }

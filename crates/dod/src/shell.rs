@@ -53,7 +53,8 @@ pub struct Batch<'a> {
 }
 
 impl Shell {
-    pub fn gather(root: &Path, sides: &Sides, files: &[String]) -> Result<Self, String> {
+    /// Enough to read a script. `beside_main` adds what it takes to judge one.
+    pub fn new(root: &Path, sides: &Sides) -> Result<Self, String> {
         let above = sides.above();
         // The nearest `.shellcheckrc` counts and no other, and `root` ends the search for an
         // `.editorconfig`. Without these two a file above the temporary folder could count.
@@ -61,18 +62,21 @@ impl Shell {
         put(above, ".editorconfig", "root = true\n")?;
         let home = above.join("home");
         std::fs::create_dir_all(&home).map_err(|why| format!("no temporary folder: {why}"))?;
-        let settings = Settings::read(&sides.change.tree);
-        let main = match &sides.main {
-            Ok(main) => Some(OnMain::gather(sides, main, files, &settings)?),
-            Err(_) => None,
-        };
         Ok(Self {
             shfmt: find(root, "shfmt"),
             shellcheck: find(root, "shellcheck"),
             home,
-            settings,
-            main,
+            settings: Settings::read(&sides.change.tree),
+            main: None,
         })
+    }
+
+    /// `files` are the scripts of the change.
+    pub fn beside_main(mut self, sides: &Sides, files: &[String]) -> Result<Self, String> {
+        if let Ok(main) = &sides.main {
+            self.main = Some(OnMain::gather(sides, main, files, &self.settings)?);
+        }
+        Ok(self)
     }
 
     fn program(&self, tool: Tool) -> &Result<PathBuf, String> {
@@ -129,7 +133,6 @@ impl OnMain {
         change: &Settings,
     ) -> Result<Self, String> {
         let settings = Settings::read(&main.side.tree);
-        let tracked = languages::read(&main.side.tree.root, &main.side.tree.tracked);
         let old_names: BTreeMap<String, String> = main
             .renames
             .iter()
@@ -166,7 +169,7 @@ impl OnMain {
         };
         Ok(Self {
             settings,
-            files: languages::only(Language::Shell, &tracked),
+            files: languages::only(Language::Shell, &main.side.tree.files()),
             under_main,
             moved,
             old_names,

@@ -117,7 +117,7 @@ pub fn lines(root: &Path, tracked: &[File]) -> BTreeMap<String, u64> {
 pub fn code(root: &Path, tracked: &[File]) -> Vec<bool> {
     tracked
         .iter()
-        .map(|file| language(file, || program(&root.join(&file.path))).is_some())
+        .map(|file| of(root, file).is_some())
         .collect()
 }
 
@@ -130,6 +130,11 @@ pub fn is_code(name: &str, content: &[u8]) -> bool {
         program: program.as_deref().map(|program| unnumbered(program).into()),
     };
     language(&file, || program).is_some()
+}
+
+/// The language of a file by what it says of itself.
+pub fn of(root: &Path, file: &File) -> Option<String> {
+    language(file, || program(&root.join(&file.path)))
 }
 
 /// `program` gives the whole name of the one that the file's first line names.

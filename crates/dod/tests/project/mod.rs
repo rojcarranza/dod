@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+/// Its folders go with it.
 pub struct Project {
     pub root: PathBuf,
     /// What stands beside it: the stand-in for curl with the answers it gives, and dod's cache.
@@ -12,6 +13,8 @@ pub struct Project {
 impl Project {
     /// `name` keeps the projects of tests that run at the same time apart.
     pub fn new(name: &str, file: &str, content: &str) -> Self {
+        // Two runs of the tests may share the folder of cargo.
+        let name = format!("{name}-{}", std::process::id());
         let beside = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
         std::fs::remove_dir_all(&beside).ok();
         let root = beside.join("project");
@@ -40,5 +43,11 @@ impl Project {
             .env("XDG_CACHE_HOME", self.beside.join("cache"))
             .output()
             .unwrap()
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.beside).ok();
     }
 }
