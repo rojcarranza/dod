@@ -3,6 +3,9 @@
 How a project gets from its first `dod check` to a pass.
 Each step ends with a link to the exact rules.
 
+Install dod by the line in the [README](../README.md#install), and keep it at the newest release, since an older one judges nothing.
+mise hides every release for its first 24 hours. The end of that line turns this off for dod alone, so `mise upgrade` finds a new dod at once.
+
 ## 1. Pin the tools
 
 dod runs a tool only at the exact release that a tracked file of your project names.
@@ -329,7 +332,7 @@ More: [skips](design/checks.md#honest-tests), and [what silences a check](design
 [`standard/gate.yml`](../standard/gate.yml) is a workflow to copy.
 It runs `dod check` on each system for every pull request. Then its job `gate` runs `dod join`, which is the one check a merge has to need.
 
-1. Copy the file to `.github/workflows/gate.yml`. Each run installs dod's newest release. Until dod has its first one, copy [the form that builds a commit of dod](https://github.com/rojcarranza/dod/blob/1cd61139215e978ff913a40917bbf20a91edaedc/standard/gate.yml), and write that commit after `DOD:`.
+1. Copy the file to `.github/workflows/gate.yml`. Each run installs dod's newest release.
 2. Keep the systems of your `Systems:` line under `matrix`. With no such line, keep one.
 3. The job installs what `rust-toolchain.toml` and `mise.toml` pin. Add a step for anything else your tests need.
 4. Open a pull request, so that GitHub learns the name of the check.

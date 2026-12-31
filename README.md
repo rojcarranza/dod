@@ -19,11 +19,13 @@ It calls no AI model and changes none of your files.
 
 ## Install
 
-You need Git, curl and a recent Rust toolchain, on Linux or macOS.
+You need Git, curl and [mise](https://mise.jdx.dev), on Linux or macOS.
 
 ```sh
-cargo install --locked --git https://github.com/rojcarranza/dod dod
+mise use --global "github:rojcarranza/dod[minimum_release_age=0s]"
 ```
+
+Without mise, take [a release](https://github.com/rojcarranza/dod/releases/latest).
 
 ## Quick start
 
