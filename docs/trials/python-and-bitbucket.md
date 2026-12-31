@@ -19,7 +19,7 @@ The five shares were the static rules, coverage, honest tests, the test layers, 
 Each is refused now, and [the record of wrong passes](../wrong-passes.md) has its row and its sample.
 Every command and option that this support added refused a failing sample.
 
-An independent review of those repairs then found more ways, rows 70 to 75 of that record, and they are refused too.
+An independent review of those repairs then found more ways, rows 70 to 76 of that record, and they are refused too.
 It also found sound projects refused: an `async def` test of a `TestCase` that runs it another way, and a data class whose name starts with `Test`.
 Both pass now.
 
