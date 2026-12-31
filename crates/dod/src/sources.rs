@@ -45,7 +45,7 @@ struct Shfmt<'a> {
 }
 
 impl<'a> Sources<'a> {
-    /// `sides` is `None` when no Rust or Shell file is tracked, and `shell` when no Shell file is.
+    /// `sides` is `None` when no code file that dod judges is tracked, and `shell` when no Shell file is.
     pub fn gather(sides: Option<&Sides>, shell: Option<&'a Code<'a, Shell>>) -> Self {
         let mut sources = Self {
             change: Files::new(),

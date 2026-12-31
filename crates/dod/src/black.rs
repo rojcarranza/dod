@@ -10,6 +10,10 @@ use crate::python_settings::{Tool, speaks_to_black};
 use crate::under_main::{Batch, Settles};
 use crate::{pins, python_format};
 
+/// The longest path of a temporary folder that Black is left with. Its processes meet at a socket
+/// some 32 letters further down, and macOS takes 103 for the whole.
+const LONGEST: usize = 60;
+
 pub const RULE: Rule<Python> = python_format::rule(
     "black",
     &pins::BLACK,
@@ -32,6 +36,7 @@ pub fn diffs(python: &Python, batch: &Batch) -> Result<Vec<Output>, String> {
         let settings = settings(python, batch.root, place);
         by_settings.entry(settings).or_default().push(place);
     }
+    let is_long = std::env::temp_dir().as_os_str().len() > LONGEST;
     let mut outs = Vec::new();
     for (settings, files) in by_settings {
         outs.extend(python.run(Tool::Black, batch, &files, |command| {
@@ -41,6 +46,9 @@ pub fn diffs(python: &Python, batch: &Batch) -> Result<Vec<Output>, String> {
                 .args(["--force-exclude", ""])
                 .arg("--config")
                 .arg(&settings);
+            if is_long {
+                command.env("TMPDIR", "/tmp");
+            }
         })?);
     }
     Ok(outs)

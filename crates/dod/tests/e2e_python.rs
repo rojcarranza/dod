@@ -11,11 +11,11 @@ mod shell_tools;
 
 use std::process::Command;
 
-use common::{FORMATTED, UNFORMATTED};
+use common::{FORMATTED, Sample, UNFORMATTED, run};
 use json::{check_of, with_json};
 use opened::Opened;
-use python_project::{CLEAN, project, three_languages};
-use python_tools::version;
+use python_project::{CLEAN, pinned, project, three_languages};
+use python_tools::{python_pins, version};
 use refused::Refused;
 use serde_json::json;
 
@@ -125,4 +125,25 @@ fn r1_the_command_a_refusal_of_a_python_layout_writes_mends_it() {
         assert!(shell.status.success(), "{command}: {shell:?}");
     }
     sample.check().ended(0);
+}
+
+// WRK-2. Black gives several files to processes that meet at a socket in the temporary folder, and
+// a system limits how long the path of a socket may be. A Mac's run of the gate met that limit.
+#[test]
+fn black_judges_several_files_where_the_path_of_the_temporary_folder_is_long() {
+    let pins = format!("black {}\n{}", version("black"), python_pins());
+    let main = [("app.py", CLEAN), ("more.py", CLEAN)];
+    let sample = pinned(&pins, &main, &[]);
+    let temporary = Sample::new(&[]);
+    let long = temporary.root.join("a-folder-of-a-build".repeat(5));
+    std::fs::create_dir(&long).unwrap();
+    let env = [("TMPDIR", long.to_str().unwrap())];
+
+    let clean = run(&sample.root, &["check"], &env);
+    clean.expect(1, "format: pass: Python files read by black: 2");
+    sample.commit(&[("app.py", QUOTED), ("more.py", QUOTED)]);
+    let changed = run(&sample.root, &["check"], &env);
+    for file in ["app.py", "more.py"] {
+        changed.expect(1, &format!("  saw: black would change {file}"));
+    }
 }

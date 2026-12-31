@@ -352,7 +352,7 @@ A project sets ruff in `ruff.toml`, `.ruff.toml` or `pyproject.toml`, in any fol
 Where main's differ from the change's, the tool runs on the change a second time with main's in their place.
 
 - dod names every Python file to each tool, so no `exclude` in a settings file takes one out.
-- Black takes one settings file for a whole run. dod gives it the nearest `pyproject.toml` above each file that speaks to Black.
+- Black takes one settings file for a whole run. dod gives it the nearest `pyproject.toml` above each file that speaks to Black. Where the path of the temporary folder is long, Black gets `/tmp` as its own, since its processes meet at a socket there and the system limits how long the path of a socket may be.
 - A file that moved is judged by the settings of ruff and Black that it had on main, and a new one by those that main has for its place. mypy judges a moved file at its new place alone, since each file that imports it knows it by that place.
 - Nothing from outside the project counts: no settings file in the home folder or above the copies, and no variable of the shell that sets Python, ruff, Black or mypy.
 - A file that does not parse refuses, and leaves Lint not run. On main such a file gives the findings it can, and the report says so. A setting that a tool does not know or cannot read leaves its check not run, also where mypy or Black only says so and goes on without it. Under main's settings what those two go on without does not count, so that a change can mend it.
