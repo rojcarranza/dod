@@ -17,6 +17,7 @@ use crate::github::without_token;
 use crate::llvm_cov::LlvmCov;
 use crate::needs::Library;
 use crate::nextest::{self, Nextest};
+use crate::own_repository::unled;
 use crate::pins::{self, State};
 use crate::prop;
 use crate::report::Listed;
@@ -269,7 +270,7 @@ pub fn shell(program: &Path, at: &Path) -> Command {
             command.env_remove(&name);
         }
     }
-    without_token(&mut command)
+    unled(without_token(&mut command))
         .current_dir(at)
         .env("LC_ALL", LOCALE)
         .stdin(Stdio::null());

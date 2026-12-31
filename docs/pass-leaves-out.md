@@ -42,6 +42,19 @@ Format, lint and types pass over line endings that only this computer gave them.
 Files and secrets read what Git holds, and the working copy for an edit that is not committed.
 A report that says "with uncommitted changes" judged something other than the commit it names.
 
+## What a test sees
+
+dod runs the tests and build scripts in a copy of the tracked files, in a temporary folder.
+The copy has a Git repository of its own at the same commit, with the same branches, tags, tracked files, edits and attributes.
+
+A test can still tell the copy from the checkout, so one may pass there and fail for you, or the other way round:
+
+- files that Git does not track are missing, and so are the files of submodules;
+- the repository has no remote, and no setting, hook or `info/attributes` of your own `.git`;
+- a setting that dod takes out of its copy, and a link that leads out of the project, read as edits.
+
+Git in that folder cannot change the project. A test can still reach it by its path, since it may do all that you may do.
+
 ## Rules dod does not check
 
 | Rule | Built in piece |

@@ -17,6 +17,7 @@ use crate::issues::Issue;
 use crate::languages;
 use crate::line_endings;
 use crate::nextest_config;
+use crate::own_repository::{self, From};
 use crate::settings::{Mains, Settings};
 
 /// The copies that Shell's tools need, by their folder's name.
@@ -166,6 +167,7 @@ impl Sides {
         let settled = folder.0.join("change-lines");
         line_endings::settle(project, &entries, &tree, &attributes, &settled)?;
         let change = Side::read(tree)?;
+        own_repository::give(From::Project(&project.root), &change.tree, &entries, None)?;
         let main = match main {
             Ok(commit) => {
                 let root = folder.0.join("main");
@@ -175,8 +177,10 @@ impl Sides {
                 let entries = git(Some(&project.root), &list)?;
                 let settled = folder.0.join("main-lines");
                 line_endings::settle(project, &entries, &tree, &attributes, &settled)?;
+                let side = Side::read(tree)?;
+                own_repository::give(From::Copy(&change.tree), &side.tree, &entries, Some(commit))?;
                 Ok(Main {
-                    side: Side::read(tree)?,
+                    side,
                     renames: project.renames(commit, &At::WorkingCopy)?,
                 })
             }
@@ -186,6 +190,10 @@ impl Sides {
             Ok(main) => under_main(&folder, &change, main)?,
             Err(_) => None,
         };
+        if let Some(under_main) = &under_main {
+            let from = From::Copy(&change.tree);
+            own_repository::give(from, &under_main.tree, &entries, None)?;
+        }
         Ok(Self {
             change,
             main,
