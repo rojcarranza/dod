@@ -100,6 +100,11 @@ def five():
 # Say `noqa` to nothing.
 # mypy: disallow-untyped-defs
 six = 6  # fmt: skip
+# isort: off
+import sys  # isort: skip
+# isort: split
+import json
+# ruff: isort: skip_file
 ";
     let said = said("exceptions", &[("app.py", code)]);
     let none = "names no issue and no end date";
@@ -119,11 +124,15 @@ six = 6  # fmt: skip
         "14 `# ruff: disable[E501]` on TEXT = \"# noqa and # type: ignore\"",
         "18 `@typing.no_type_check` on def five",
         "25 `# fmt: skip` on six = 6",
+        "26 `# isort: off` on import sys  # isort: skip",
+        "27 `# isort: skip` on import sys",
+        "28 `# isort: split` on import json",
+        "30 `# ruff: isort: skip_file` on the whole file",
     ]
     .iter()
     .map(|line| format!("app.py:{line} {none}"))
     .collect();
-    assert_eq!(said[0], "fail: silenced checks that do not hold: 15");
+    assert_eq!(said[0], "fail: silenced checks that do not hold: 19");
     assert_eq!(said[1..=lines.len()], lines);
 }
 

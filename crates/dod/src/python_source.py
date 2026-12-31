@@ -56,6 +56,10 @@ SILENCES = (
     (r"#\s*type:\s*ignore(?:\s*\[([^\]]*)\])?", False),
     (r"#\s*mypy:\s*(.+)", True),
     (r"#\s*(?:fmt|yapf):\s*(?:off|skip|disable)\b", False),
+    # ruff obeys these of isort's, and takes `isort: skip` from anywhere in a comment.
+    (r"#\s*(?:ruff\s*:\s*)?isort\s*:\s*skip_file\b", True),
+    (r"#\s*(?:ruff\s*:\s*)?isort\s*:\s*(?:off|split)\b", False),
+    (r"(?:#\s*)?(?:ruff\s*:\s*)?isort\s*:\s*skip\b", False),
 )
 WHOLE = "the whole file"
 
