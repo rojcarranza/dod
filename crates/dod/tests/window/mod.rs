@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use rustix::process::{ioctl_tiocsctty, setsid};
@@ -91,7 +91,8 @@ impl Window {
         self.wait(whole, |shown| shown == whole);
     }
 
-    fn wait(&mut self, wanted: &str, is_there: impl Fn(&str) -> bool) -> String {
+    /// The window once this holds for it. `wanted` says what that is, for whoever reads a failure.
+    pub fn wait(&mut self, wanted: &str, is_there: impl Fn(&str) -> bool) -> String {
         let since = Instant::now();
         loop {
             let shown = screen(&self.raw);
@@ -108,8 +109,18 @@ impl Window {
 
     /// The exit code, and what stays in the window when dod is gone.
     pub fn end(&mut self) -> (i32, String) {
-        while let Ok(more) = self.drawn.recv_timeout(PATIENCE) {
-            self.take(&more);
+        loop {
+            match self.drawn.recv_timeout(PATIENCE) {
+                Ok(more) => self.take(&more),
+                Err(RecvTimeoutError::Disconnected) => break,
+                // dod may wait for a key that the test never presses, and `Child::wait` has no limit.
+                Err(RecvTimeoutError::Timeout) => {
+                    panic!(
+                        "dod never ends, and the window stays at\n{}",
+                        screen(&self.raw)
+                    )
+                }
+            }
         }
         let code = self.child.wait().unwrap().code().unwrap();
         (code, screen(&self.raw))

@@ -335,6 +335,31 @@ fn wrk_5_the_list_on_a_terminal_offers_nothing_for_what_dod_cannot_read() {
     assert!(words(&shown).contains(&words(UNKNOWN)), "{shown}");
 }
 
+// RUN-3: every run on one commit reaches the same lines of dod. The line that names the check that
+// runs (docs/ARCHITECTURE.md) is drawn again only while a check goes on, and a fast computer ends
+// before that. So Git answers here only once the window has counted a second.
+#[test]
+fn the_line_that_names_the_check_that_runs_counts_the_seconds() {
+    let sample = documents();
+    let hold = github(&sample.root).join("hold");
+    std::fs::write(&hold, "").unwrap();
+    let mut dod = dod(&sample.root, &["check"]);
+    dod.env("TERM", "xterm-256color").env_remove("NO_COLOR");
+    let mut window = Window::open(dod, 100, 30);
+    window.wait("checking proven merge with a later second", |shown| {
+        let line = shown.strip_prefix("checking proven merge with ");
+        let since = line.and_then(|line| line.split_once(", "));
+        since.is_some_and(|(_, since)| since.ends_with(" s") && since != "0 s")
+    });
+    std::fs::remove_file(hold).unwrap();
+    let shown = window.until("q quits");
+    assert!(!shown.contains("checking"), "{shown}");
+    window.press("q");
+    let (code, left) = window.end();
+    assert_eq!(code, 1);
+    assert!(!left.contains("checking"), "{left}");
+}
+
 // WRK-4, with Git itself: it reads a project from a folder, and a branch pushed as `x/HEAD` is not
 // taken for its main.
 #[test]
