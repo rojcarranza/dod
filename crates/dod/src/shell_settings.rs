@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::report::Listed;
 use crate::settings::listed;
 use crate::sides::Tree;
+use crate::under_main::{File, Settings};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -15,14 +16,7 @@ pub enum Tool {
 }
 
 /// Each settings file by the path from the root that the tools open.
-pub struct Settings(BTreeMap<String, File>);
-
-/// The name that Git tracks, which macOS may take for the one that the tools open, and what the file
-/// holds. It is kept as bytes, since both tools follow a file that is not UTF-8.
-pub struct File {
-    name: String,
-    pub text: Vec<u8>,
-}
+pub struct ShellSettings(BTreeMap<String, File>);
 
 const EDITORCONFIG: &str = ".editorconfig";
 const RCS: [&str; 2] = [".shellcheckrc", "shellcheckrc"];
@@ -43,8 +37,12 @@ fn folder(name: &str) -> &str {
     name.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
-impl Settings {
-    pub fn read(tree: &Tree) -> Self {
+impl Settings for ShellSettings {
+    type Tool = Tool;
+    const TOOLS: &'static [Tool] = &[Tool::Shfmt, Tool::Shellcheck];
+    const NAME: &'static str = "shell";
+
+    fn read(tree: &Tree) -> Self {
         let opened = tree.opened(&[EDITORCONFIG, RCS[0], RCS[1]]).into_iter();
         let read = |(path, name): (String, String)| {
             let text = std::fs::read(tree.root.join(&name)).ok()?;
@@ -53,32 +51,33 @@ impl Settings {
         Self(opened.filter_map(read).collect())
     }
 
-    pub fn files(&self) -> impl Iterator<Item = (&String, &File)> {
-        self.0.iter()
+    fn files(&self) -> &BTreeMap<String, File> {
+        &self.0
     }
 
-    /// Those that a tool reads. shellcheck follows only keys of its own in `.editorconfig`.
-    fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
-        self.files().filter(move |(path, file)| match tool {
-            Tool::Shfmt => is_editorconfig(path),
-            Tool::Shellcheck => {
-                is_rc(path) || String::from_utf8_lossy(&file.text).contains(SHELLCHECK_KEY)
-            }
-        })
-    }
-
-    pub fn is_same(&self, other: &Self, tool: Tool) -> bool {
+    fn is_same(&self, other: &Self, tool: Tool) -> bool {
         fn texts<'a>((path, file): (&'a String, &'a File)) -> (&'a String, &'a [u8]) {
             (path, &file.text)
         }
         self.of(tool).map(texts).eq(other.of(tool).map(texts))
     }
 
-    /// Whether these may say one thing for a script at one place and another at the other.
-    pub fn may_differ(&self, tool: Tool, one: &str, other: &str) -> bool {
+    fn may_differ(&self, tool: Tool, one: &str, other: &str) -> bool {
         let one = self.reaching(tool, one);
         // A section of an `.editorconfig` names files, so moving one is enough.
         one != self.reaching(tool, other) || one.iter().any(|name| is_editorconfig(name))
+    }
+}
+
+impl ShellSettings {
+    /// Those that a tool reads. shellcheck follows only keys of its own in `.editorconfig`.
+    fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
+        self.0.iter().filter(move |(path, file)| match tool {
+            Tool::Shfmt => is_editorconfig(path),
+            Tool::Shellcheck => {
+                is_rc(path) || String::from_utf8_lossy(&file.text).contains(SHELLCHECK_KEY)
+            }
+        })
     }
 
     /// The files that a tool reads for a script: every `.editorconfig` above it, and the nearest

@@ -1,0 +1,149 @@
+//! Piece 66 of the build plan: a project with Python code from its commit to dod's whole answer.
+//! Every sample names its rule or requirement and expects its result and reason (TST-1, TST-2).
+
+mod common;
+mod json;
+mod opened;
+mod python_project;
+mod python_tools;
+mod refused;
+mod shell_tools;
+
+use std::process::Command;
+
+use common::{FORMATTED, Sample, UNFORMATTED, run};
+use json::{check_of, with_json};
+use opened::Opened;
+use python_project::{CLEAN, pinned, project, three_languages};
+use python_tools::{python_pins, version};
+use refused::Refused;
+use serde_json::json;
+
+/// One finding of ruff, F401 in line 1.
+const UNUSED: &str = "import os\n\nprint(\"one\")\n";
+/// ruff and Black write double quotes.
+const QUOTED: &str = "print('one')\n";
+const ONE_NEW: &str = "lint: fail: findings that main lacks: 1";
+const TYPES_PASS: &str = "types: pass: Python files read by mypy: 1";
+const WOULD_CHANGE: &str = "format: fail: ruff would change or cannot read the code";
+
+#[test]
+fn r5_a_new_finding_of_ruff_refuses() {
+    let sample = project(&[("app.py", CLEAN)], &[("app.py", UNUSED)]);
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    for line in [
+        "format: pass: Python files read by ruff: 1",
+        ONE_NEW,
+        "  cause: main does not have these findings, so the change brings them",
+        "  saw: `os` imported but unused",
+        "    1 | import os",
+        "      |        ^",
+        "lint: pass: Python functions measured: 0",
+        TYPES_PASS,
+        "refused",
+    ] {
+        run.expect(1, line);
+    }
+    run.opens(1, "app.py:1:8", "F401");
+    run.refuses(1, &["lint"]);
+    let lint = check_of(&report, "lint", "ruff");
+    assert_eq!((&lint["passed"], &lint["failed"]), (&json!(0), &json!(1)));
+    assert_eq!(lint["tool_version"], version("ruff"));
+    assert_eq!(lint["files"], json!(["app.py"]));
+}
+
+// WRK-1. The rules on tests, skips, silenced checks and coverage say nothing about Python yet, and
+// the report says so wherever it says what was judged.
+#[test]
+fn r9_python_is_named_as_judged_in_part() {
+    let sample = three_languages(FORMATTED, CLEAN);
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.expect(
+        0,
+        "not done  0 to fix, 11 of 14 rules met, judged in part: Python 17%",
+    );
+    run.expect(
+        0,
+        "judged in part: the tests, skips, silenced checks and coverage of Python were not checked",
+    );
+    assert_eq!(report["languages_judged"], json!(["Rust", "Shell"]));
+    assert_eq!(report["unjudged"], json!([]));
+    assert_eq!(
+        report["judged_in_part"],
+        json!([{"language": "Python", "lines": 1, "share_percent": 17}])
+    );
+}
+
+#[test]
+fn r8_a_broken_marker_stops_the_checks_of_python_too() {
+    let marker = "<!-- dod:standard start -->\n";
+    let sample = three_languages(UNFORMATTED, QUOTED);
+    sample.commit(&[("AGENTS.md", marker)]);
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.refuses(1, &["rule file"]);
+    for (rule, tool) in [
+        ("format", "rustfmt"),
+        ("format", "ruff"),
+        ("lint", "ruff"),
+        ("lint", "python"),
+        ("types", "mypy"),
+    ] {
+        assert_eq!(check_of(&report, rule, tool)["result"], "not run");
+    }
+}
+
+#[test]
+fn run_5_a_project_with_python_is_left_as_it_was() {
+    let sample = project(&[("app.py", CLEAN)], &[("app.py", QUOTED)]);
+    let state = || {
+        (
+            sample.git(&["status", "--porcelain", "--ignored"]),
+            std::fs::read_to_string(sample.root.join("app.py")).unwrap(),
+        )
+    };
+    let before = state();
+    sample.check().expect(1, WOULD_CHANGE);
+    assert_eq!(state(), before);
+}
+
+#[test]
+fn r1_the_command_a_refusal_of_a_python_layout_writes_mends_it() {
+    let sample = project(&[], &[("it's here.py", QUOTED), ("-n.py", QUOTED)]);
+    let run = sample.check();
+    let commands = run.out.lines().filter_map(|line| {
+        let command = line.strip_prefix("  write: run `")?;
+        command.strip_suffix('`')
+    });
+    let commands: Vec<&str> = commands.collect();
+    assert!(!commands.is_empty(), "{}", run.out);
+    for command in commands {
+        let shell = Command::new("sh")
+            .current_dir(&sample.root)
+            .args(["-c", command])
+            .output()
+            .unwrap();
+        assert!(shell.status.success(), "{command}: {shell:?}");
+    }
+    sample.check().ended(0);
+}
+
+// WRK-2. Black gives several files to processes that meet at a socket in the temporary folder, and
+// a system limits how long the path of a socket may be. A Mac's run of the gate met that limit.
+#[test]
+fn black_judges_several_files_where_the_path_of_the_temporary_folder_is_long() {
+    let pins = format!("black {}\n{}", version("black"), python_pins());
+    let main = [("app.py", CLEAN), ("more.py", CLEAN)];
+    let sample = pinned(&pins, &main, &[]);
+    let temporary = Sample::new(&[]);
+    let long = temporary.root.join("a-folder-of-a-build".repeat(5));
+    std::fs::create_dir(&long).unwrap();
+    let env = [("TMPDIR", long.to_str().unwrap())];
+
+    let clean = run(&sample.root, &["check"], &env);
+    clean.expect(1, "format: pass: Python files read by black: 2");
+    sample.commit(&[("app.py", QUOTED), ("more.py", QUOTED)]);
+    let changed = run(&sample.root, &["check"], &env);
+    for file in ["app.py", "more.py"] {
+        changed.expect(1, &format!("  saw: black would change {file}"));
+    }
+}

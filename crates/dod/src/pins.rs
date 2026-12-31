@@ -7,6 +7,7 @@ use dod_core::{File, Pin, all_pins, pin_state};
 use toml::Value;
 
 use crate::issues::Issue;
+use crate::python_packages;
 use crate::report::Fix;
 use crate::toml_text::table;
 
@@ -17,17 +18,29 @@ pub struct Pinned {
     /// Its names in mise's files, each for one place mise fetches it from. A fix writes the first, so
     /// that one has to be a name that mise can install: a test holds it to dod's own `mise.toml`.
     names: &'static [&'static str],
-    /// Whether rustup's files pin it. Its programs then come with the Rust release.
-    is_rust: bool,
+    /// The files that pin it beside mise's.
+    beside: Beside,
     /// The one release that a pin names, or `None` for a pin such as `stable` or `1.97`, which
     /// would let two computers run two versions.
     release: fn(&str) -> Option<String>,
 }
 
+/// The files that pin a thing and that another program than mise reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    Nothing,
+    /// rustup's. The programs then come with the Rust release.
+    Rustup,
+    /// `.python-version`.
+    Python,
+    /// The locks and the lists of what a Python project installs.
+    PythonPackages,
+}
+
 pub const RUST: Pinned = Pinned {
     name: "Rust",
     names: &["rust", "core:rust"],
-    is_rust: true,
+    beside: Beside::Rustup,
     release: three_numbers,
 };
 
@@ -40,7 +53,7 @@ pub const SHFMT: Pinned = Pinned {
         "ubi:mvdan/sh",
         "go:mvdan.cc/sh/v3/cmd/shfmt",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -52,7 +65,7 @@ pub const SHELLCHECK: Pinned = Pinned {
         "github:koalaman/shellcheck",
         "ubi:koalaman/shellcheck",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -65,7 +78,7 @@ pub const NEXTEST: Pinned = Pinned {
         "ubi:nextest-rs/nextest",
         "cargo:cargo-nextest",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -78,7 +91,7 @@ pub const BATS: Pinned = Pinned {
         "ubi:bats-core/bats-core",
         "npm:bats",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -92,7 +105,7 @@ pub const LLVM_COV: Pinned = Pinned {
         "ubi:taiki-e/cargo-llvm-cov",
         "cargo:cargo-llvm-cov",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -107,7 +120,7 @@ pub const SEMVER_CHECKS: Pinned = Pinned {
         "cargo:cargo-semver-checks",
         "cargo-semver-checks",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -115,7 +128,7 @@ pub const SEMVER_CHECKS: Pinned = Pinned {
 pub const BASHCOV: Pinned = Pinned {
     name: "bashcov",
     names: &["gem:bashcov", "bashcov"],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -127,7 +140,7 @@ pub const BETTERLEAKS: Pinned = Pinned {
         "github:betterleaks/betterleaks",
         "ubi:betterleaks/betterleaks",
     ],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: three_numbers,
 };
 
@@ -136,9 +149,111 @@ pub const BETTERLEAKS: Pinned = Pinned {
 pub const JAVA: Pinned = Pinned {
     name: "java",
     names: &["java", "core:java"],
-    is_rust: false,
+    beside: Beside::Nothing,
     release: java,
 };
+
+pub const PYTHON: Pinned = Pinned {
+    name: "Python",
+    names: &["python", "core:python"],
+    beside: Beside::Python,
+    release: three_numbers,
+};
+
+pub const RUFF: Pinned = Pinned {
+    name: "ruff",
+    names: &[
+        "ruff",
+        "aqua:astral-sh/ruff",
+        "github:astral-sh/ruff",
+        "ubi:astral-sh/ruff",
+        "pipx:ruff",
+        "pypi:ruff",
+    ],
+    beside: Beside::PythonPackages,
+    release: three_numbers,
+};
+
+pub const BLACK: Pinned = Pinned {
+    name: "black",
+    names: &[
+        "black",
+        "aqua:psf/black",
+        "github:psf/black",
+        "ubi:psf/black",
+        "pipx:black",
+        "pypi:black",
+    ],
+    beside: Beside::PythonPackages,
+    release: three_numbers,
+};
+
+/// mise has no short name for it.
+pub const MYPY: Pinned = Pinned {
+    name: "mypy",
+    names: &["pipx:mypy", "pypi:mypy", "mypy"],
+    beside: Beside::PythonPackages,
+    release: three_numbers,
+};
+
+/// The formatters of Python that dod does not run.
+const OTHER_FORMATTERS: [(&str, &[&str]); 4] = [
+    ("yapf", &["yapf", "pipx:yapf", "pypi:yapf"]),
+    ("autopep8", &["autopep8", "pipx:autopep8", "pypi:autopep8"]),
+    ("blue", &["blue", "pipx:blue", "pypi:blue"]),
+    ("pyink", &["pyink", "pipx:pyink", "pypi:pyink"]),
+];
+
+/// The formatter that a Python project's own files name.
+pub enum Formatter {
+    /// Also where they name none.
+    Ruff,
+    Black,
+    Other(&'static str),
+    /// They name none, and one of them cannot be read. This says which, and why.
+    Unread(String),
+}
+
+/// What the project sets comes before what it lists, so that a project whose list names Black for
+/// something else can still say what lays its code out. A lock says neither: it also holds what
+/// other packages need.
+pub fn python_formatter(root: &Path, tracked: &[File]) -> Formatter {
+    let sets: [(String, Reader); 3] = [
+        ("pyproject.toml".into(), python_packages::sets),
+        ("ruff.toml".into(), python_packages::ruff_sets),
+        (".ruff.toml".into(), python_packages::ruff_sets),
+    ];
+    let mut lists: Vec<(String, Reader)> = vec![
+        ("pyproject.toml".into(), python_packages::project),
+        ("Pipfile".into(), python_packages::pipfile_lists),
+    ];
+    let pins = Beside::PythonPackages.files(tracked).into_iter();
+    lists.extend(pins.filter(|(file, _)| !file.ends_with(".lock")));
+    named_formatter(root, tracked, &sets)
+        .or_else(|| named_formatter(root, tracked, &lists))
+        .or_else(|| {
+            let read = read_all(root, tracked, &sets, &[]);
+            let read = read.and_then(|_| read_all(root, tracked, &lists, &[]));
+            read.err().map(Formatter::Unread)
+        })
+        .unwrap_or(Formatter::Ruff)
+}
+
+fn named_formatter(root: &Path, tracked: &[File], files: &[(String, Reader)]) -> Option<Formatter> {
+    let is_named = |names| {
+        // One by one, since a file that cannot be read does not unsay what another one names.
+        let mut files = files.iter().map(std::slice::from_ref);
+        files.any(|file| read_all(root, tracked, file, names).is_ok_and(|named| !named.is_empty()))
+    };
+    if is_named(BLACK.names) {
+        return Some(Formatter::Black);
+    }
+    if is_named(&[python_packages::RUFF_FORMAT]) {
+        return Some(Formatter::Ruff);
+    }
+    let other = OTHER_FORMATTERS.iter().find(|(_, names)| is_named(names));
+    other.map(|(name, _)| Formatter::Other(name))
+}
 
 /// The file that holds the model checker, as mise's files name it. mise fetches it by its address,
 /// with a checksum beside the version.
@@ -184,7 +299,7 @@ fn numbers(version: &str) -> Option<Vec<&str>> {
 
 /// What one pin file says.
 struct Source {
-    file: &'static str,
+    file: String,
     /// Every version it names, exact or not.
     named: Vec<String>,
 }
@@ -234,15 +349,46 @@ pub struct State {
     pub log: String,
 }
 
+impl Beside {
+    /// Every pin file, whether or not one is tracked, with what reads it.
+    fn files(self, tracked: &[File]) -> Vec<(String, Reader)> {
+        let named = |files: &[(&str, Reader)]| -> Vec<(String, Reader)> {
+            let files = files.iter();
+            files.map(|(file, read)| ((*file).into(), *read)).collect()
+        };
+        let mut files = match self {
+            Self::Nothing => Vec::new(),
+            Self::Rustup => named(&RUSTUP),
+            Self::Python => named(&[(".python-version", |text, _| {
+                Ok(python_packages::lines(text).map(String::from).collect())
+            })]),
+            Self::PythonPackages => {
+                let mut files = named(&[
+                    ("uv.lock", python_packages::lock),
+                    ("poetry.lock", python_packages::lock),
+                    ("Pipfile.lock", python_packages::pipfile),
+                ]);
+                let lists = tracked.iter().map(|file| file.path.as_str());
+                let lists = lists.filter(|file| python_packages::is_list(file));
+                files.extend(lists.map(|file| (file.into(), python_packages::list as Reader)));
+                files
+            }
+        };
+        files.extend(named(&MISE));
+        files
+    }
+}
+
 /// What each of the pin files that is tracked says of the names.
-fn read_all<'f>(
+fn read_all(
     root: &Path,
     tracked: &[File],
-    files: impl Iterator<Item = &'f (&'static str, Reader)>,
+    files: &[(impl AsRef<str>, Reader)],
     names: &[&str],
 ) -> Result<Vec<Source>, String> {
     let mut sources = Vec::new();
-    for &(file, read) in files {
+    for (file, read) in files {
+        let file = file.as_ref();
         if !tracked.iter().any(|tracked| tracked.path == file) {
             continue;
         }
@@ -251,7 +397,10 @@ fn read_all<'f>(
             .and_then(|text| read(&text, names))
             .map_err(|why| format!("{file} cannot be read: {why}"))?;
         if !named.is_empty() {
-            sources.push(Source { file, named });
+            sources.push(Source {
+                file: file.into(),
+                named,
+            });
         }
     }
     Ok(sources)
@@ -259,9 +408,7 @@ fn read_all<'f>(
 
 impl Pinned {
     fn sources(&self, root: &Path, tracked: &[File]) -> Result<Vec<Source>, String> {
-        let rustup = if self.is_rust { &RUSTUP[..] } else { &[] };
-        let files = rustup.iter().chain(&MISE);
-        read_all(root, tracked, files, self.names)
+        read_all(root, tracked, &self.beside.files(tracked), self.names)
     }
 
     /// `found` is the version of the tool that would run for the rule.
@@ -273,12 +420,13 @@ impl Pinned {
         rule: &str,
         tool: &str,
     ) -> State {
+        let is_rust = self.beside == Beside::Rustup;
         let sources = self.sources(root, tracked);
         let version = found.as_deref().ok();
         let exact: Vec<(&str, Vec<String>)> = sources
             .iter()
             .flatten()
-            .map(|source| (source.file, source.exact(self.release)))
+            .map(|source| (source.file.as_str(), source.exact(self.release)))
             .filter(|(_, versions)| !versions.is_empty())
             .collect();
         let versions: Vec<Vec<String>> = exact.iter().map(|(_, v)| v.clone()).collect();
@@ -306,7 +454,7 @@ impl Pinned {
                     .iter()
                     .find(|version| versions.iter().all(|all| all.contains(version)));
                 let write = match agreed {
-                    Some(pinned) if self.is_rust => format!(
+                    Some(pinned) if is_rust => format!(
                         "install Rust {pinned} with its {tool}, and have its rustc and {tool} \
                          first on the search path"
                     ),
@@ -326,7 +474,7 @@ impl Pinned {
                     .map(|source| format!("; {} says {}", source.file, source.named()))
                     .collect();
                 let release = version.unwrap_or("<three numbers, such as 1.97.0>");
-                let write = if self.is_rust {
+                let write = if is_rust {
                     format!(
                         "`channel = \"{release}\"` under `[toolchain]` in rust-toolchain.toml, \
                          and commit it"
@@ -341,16 +489,16 @@ impl Pinned {
                 let saw = format!(
                     "no tracked pin file names an exact {name} version, found {shown}{loose}"
                 );
-                let own = if self.is_rust {
+                let own = if is_rust {
                     "rust-toolchain.toml"
                 } else {
                     "mise.toml"
                 };
-                let file = sources.first().map_or(own, |source| source.file);
+                let file = sources.first().map_or(own, |source| &source.file);
                 Some((saw, write, file, format!("{name} has no pinned version")))
             }
         };
-        let of = if self.is_rust {
+        let of = if is_rust {
             format!("{tool} of the Rust release")
         } else {
             format!("{name} release")
@@ -390,8 +538,8 @@ pub fn tla2tools(
     found: Result<String, String>,
     rule: &str,
 ) -> State {
-    let versions = read_all(root, tracked, MISE.iter(), &TLA2TOOLS);
-    let pairs = read_all(root, tracked, CHECKSUMS.iter(), &TLA2TOOLS);
+    let versions = read_all(root, tracked, &MISE, &TLA2TOOLS);
+    let pairs = read_all(root, tracked, &CHECKSUMS, &TLA2TOOLS);
     let (versions, pairs) = match (versions, pairs) {
         (Ok(versions), Ok(pairs)) => (versions, pairs),
         (Err(why), _) | (_, Err(why)) => {
@@ -461,7 +609,7 @@ pub fn tla2tools(
                 .into(),
         ),
     };
-    let file = versions.first().map_or("mise.toml", |source| source.file);
+    let file = versions.first().map_or("mise.toml", |source| &source.file);
     let words = match (pin, &found) {
         (Pin::Absent, _) => "tla2tools has no pinned version and checksum",
         (_, Err(why)) => why,
@@ -595,7 +743,7 @@ mod tests {
     const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
     const MAC_CHECK: &str = include_str!("../../../scripts/mac-check.sh");
     /// Every tool that mise installs. rustup installs Rust.
-    const FROM_MISE: [&Pinned; 9] = [
+    const FROM_MISE: [&Pinned; 13] = [
         &SHFMT,
         &SHELLCHECK,
         &NEXTEST,
@@ -605,6 +753,10 @@ mod tests {
         &BASHCOV,
         &BETTERLEAKS,
         &JAVA,
+        &PYTHON,
+        &RUFF,
+        &BLACK,
+        &MYPY,
     ];
 
     fn tools(toml: &str) -> Table {

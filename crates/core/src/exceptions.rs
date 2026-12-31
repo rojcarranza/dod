@@ -100,7 +100,7 @@ pub struct Terms {
 pub fn terms(site: Site, language: Language, words: &[&str]) -> Terms {
     let sign = match language {
         Language::Rust => "//",
-        Language::Shell => "#",
+        Language::Shell | Language::Python => "#",
     };
     let (number, day) = match words {
         [first, "dod:", number, "until", day] if *first == sign => (Some(number), Some(day)),

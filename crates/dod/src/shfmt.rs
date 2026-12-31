@@ -6,9 +6,10 @@ use dod_core::{Language, Pin, ToolRun};
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
 use crate::pins;
-use crate::shell::{Batch, Shell, named};
+use crate::shell::Shell;
 use crate::shell_settings::Tool;
 use crate::toolchain::text;
+use crate::under_main::{Batch, Settles, named};
 
 pub const RULE: Rule<Shell> = Rule {
     name: format::RULE,
@@ -16,7 +17,7 @@ pub const RULE: Rule<Shell> = Rule {
     tool: "shfmt",
     pinned: &pins::SHFMT,
     version,
-    looser: |shell| shell.tools.settings.looser_formats(),
+    looser: |shell| shell.tools.settled().change.looser_formats(),
     judge,
 };
 

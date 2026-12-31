@@ -7,9 +7,10 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::shell::{Shell, named};
+use crate::shell::Shell;
 use crate::shell_settings::Tool;
 use crate::toolchain::text;
+use crate::under_main::named;
 
 /// What `ask` finds in the tree of a script, or why there is no tree.
 pub fn read<T: Send>(

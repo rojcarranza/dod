@@ -272,9 +272,20 @@ fn once(left: &[String]) -> String {
 }
 
 pub fn and<T: AsRef<str>>(names: &[T]) -> String {
+    joined(names, "and")
+}
+
+/// The same, for names of which one is enough.
+pub fn or<T: AsRef<str>>(names: &[T]) -> String {
+    joined(names, "or")
+}
+
+fn joined<T: AsRef<str>>(names: &[T], word: &str) -> String {
     let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
     match names.split_last() {
-        Some((last, before)) if !before.is_empty() => format!("{} and {last}", before.join(", ")),
+        Some((last, before)) if !before.is_empty() => {
+            format!("{} {word} {last}", before.join(", "))
+        }
         _ => names.concat(),
     }
 }

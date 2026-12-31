@@ -23,7 +23,7 @@ pub fn skips(detail: &str) -> Option<usize> {
 pub struct Project<'a> {
     /// Of each tracked file, whether it is code.
     pub code: &'a [bool],
-    /// `None` when no Rust or Shell file is tracked.
+    /// `None` when no code file that dod judges is tracked.
     pub sides: Option<&'a Sides>,
     pub sources: &'a Sources<'a>,
     /// When dod began to read them, and for how long.

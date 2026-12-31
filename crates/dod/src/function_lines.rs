@@ -10,8 +10,9 @@ use crate::check::{Code, Outcome, Rule};
 use crate::lint::{self, Beside, Found, Linted, Words};
 use crate::report::Listed;
 use crate::settings::FUNCTION_LINES;
-use crate::shell::{Batch, Shell};
+use crate::shell::Shell;
 use crate::shell_tree::{self, line, offset};
+use crate::under_main::Batch;
 use crate::{pins, shfmt};
 
 pub const RULE: Rule<Shell> = Rule {
@@ -26,10 +27,10 @@ pub const RULE: Rule<Shell> = Rule {
 
 const CHECK: &str = "function length";
 
-struct Function {
+pub struct Function {
     /// The line it is declared in, counted from 1.
-    at: usize,
-    lines: usize,
+    pub at: usize,
+    pub lines: usize,
 }
 
 fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
@@ -81,32 +82,36 @@ fn measure(shell: &Shell, batch: &Batch) -> (Linted, usize) {
             }
         };
         measured += functions.len();
-        for Function { at, lines } in functions {
-            if lines <= FUNCTION_LINES as usize {
-                continue;
-            }
-            let line = source.split(|byte| *byte == b'\n').nth(at - 1);
-            let line = String::from_utf8_lossy(line.unwrap_or_default().trim_ascii());
-            let code = format!("{at} | {line}");
-            linted.found.push(Found {
-                shown: format!(
-                    "{name}:{at}: {CHECK}: {lines} lines, over the standard's {FUNCTION_LINES}\n    \
-                     {line}\n"
-                ),
-                finding: Finding {
-                    check: CHECK.into(),
-                    file: name.clone(),
-                    line: line.into(),
-                },
-                is_named: true,
-                at,
-                column: None,
-                words: format!("{lines} lines, and the limit is {FUNCTION_LINES}"),
-                code,
-            });
-        }
+        linted.found.extend(too_long(name, &source, &functions));
     }
     (linted, measured)
+}
+
+/// The functions of a file that hold more lines than the standard takes.
+pub fn too_long(name: &str, source: &[u8], functions: &[Function]) -> Vec<Found> {
+    let long = functions.iter();
+    let long = long.filter(|function| function.lines > FUNCTION_LINES as usize);
+    long.map(|Function { at, lines }| {
+        let line = source.split(|byte| *byte == b'\n').nth(at - 1);
+        let line = String::from_utf8_lossy(line.unwrap_or_default().trim_ascii());
+        Found {
+            shown: format!(
+                "{name}:{at}: {CHECK}: {lines} lines, over the standard's {FUNCTION_LINES}\n    \
+                 {line}\n"
+            ),
+            code: format!("{at} | {line}"),
+            finding: Finding {
+                check: CHECK.into(),
+                file: name.into(),
+                line: line.into(),
+            },
+            is_named: true,
+            at: *at,
+            column: None,
+            words: format!("{lines} lines, and the limit is {FUNCTION_LINES}"),
+        }
+    })
+    .collect()
 }
 
 fn functions(

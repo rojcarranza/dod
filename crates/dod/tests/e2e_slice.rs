@@ -97,7 +97,7 @@ fn r9_a_project_with_no_code_reads_as_does_not_apply() {
     let run = sample.check();
     run.expect(
         0,
-        "format: does not apply: no Rust or Shell file is tracked",
+        "format: does not apply: no Rust, Shell or Python file is tracked",
     );
     run.ended(0);
 }

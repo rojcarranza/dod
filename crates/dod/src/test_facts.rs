@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use dod_core::Language;
 
+use crate::languages;
 use crate::marks::Function;
 use crate::sources::{Files, Read, Sources};
 
@@ -80,7 +81,7 @@ pub fn is_of_tests(path: &str) -> bool {
 /// The tests that nothing can fail but a crash of the code.
 pub fn check_nothing(files: &Files) -> Vec<String> {
     let mut nothing = Vec::new();
-    for language in [Language::Rust, Language::Shell] {
+    for language in languages::TESTED {
         let functions = || of(files, language);
         let own: BTreeSet<&str> = functions().map(|(_, one)| one.name()).collect();
         // Any other command of a Shell test ends it when it fails.
@@ -162,7 +163,7 @@ fn is_unit(file: &str, read: &Read, unit: &[String]) -> bool {
         Language::Rust => !file
             .split('/')
             .any(|folder| ["benches", "examples", "tests"].contains(&folder)),
-        Language::Shell => unit.iter().any(|path| {
+        Language::Shell | Language::Python => unit.iter().any(|path| {
             let path = path.trim_start_matches("./").trim_end_matches('/');
             let below = file.strip_prefix(path);
             path == "." || below.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))

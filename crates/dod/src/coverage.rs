@@ -36,6 +36,7 @@ use crate::{languages, progress, rust_lines, shell_lines};
 pub const RULE: &str = "coverage";
 pub const LLVM_COV: &str = "cargo-llvm-cov";
 pub const BASHCOV: &str = "bashcov";
+const COVERAGE_PY: &str = "coverage.py";
 
 /// What the rule is judged on.
 pub struct Project<'a> {
@@ -72,6 +73,9 @@ pub struct Coverage<'a> {
 
 /// The files in one language that the change edits, or why one of them cannot be read.
 type Edits = Result<Vec<Edit>, Fix>;
+
+/// Those of a language that `languages::TESTED` leaves out.
+static NO_EDITS: Edits = Ok(Vec::new());
 
 struct Edit {
     name: String,
@@ -255,6 +259,7 @@ impl<'a> Coverage<'a> {
                 let state = self.bash.as_ref().map(|bash| &bash.state);
                 (&self.shell, state, BASHCOV)
             }
+            Language::Python => (&NO_EDITS, None, COVERAGE_PY),
         }
     }
 
@@ -281,12 +286,13 @@ impl<'a> Coverage<'a> {
             let outcome = Outcome::refused(status, fix.clone(), String::new());
             return vec![outcome.check(RULE, (LLVM_COV, None), Vec::new(), None)];
         }
-        let languages = [Language::Rust, Language::Shell].into_iter();
+        let languages = languages::TESTED.into_iter();
         let mut checks: Vec<Check> = languages
             .filter_map(|language| {
                 let ran = match language {
                     Language::Rust => before.rust.take(),
                     Language::Shell => before.shell.take(),
+                    Language::Python => None,
                 };
                 let last = before.of_tests.contains(&language).then_some(last);
                 self.of(language, layers, ran, last)
@@ -405,6 +411,7 @@ impl<'a> Coverage<'a> {
                 let root = &self.sides.ok_or(UNNOTED)?.change.tree.root;
                 bash.bashcov.hits(&bash.trace.read(root)?)
             }
+            Language::Python => Err(UNNOTED.into()),
         }
     }
 

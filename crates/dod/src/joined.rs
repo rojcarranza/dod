@@ -104,6 +104,7 @@ impl Runs {
         report.system = self.all(|run| std::slice::from_ref(&run.system)).join(", ");
         report.languages_judged = self.all(|run| &run.languages_judged);
         report.unjudged.clone_from(&first.unjudged);
+        report.judged_in_part.clone_from(&first.judged_in_part);
         for issue in self.runs.iter().flat_map(|run| &run.github_issues) {
             if !report.github_issues.contains(issue) {
                 report.github_issues.push(issue.clone());

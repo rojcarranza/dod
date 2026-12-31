@@ -11,8 +11,10 @@ use crate::pins;
 use crate::report::{Fix, Listed};
 use crate::toolchain::Toolchain;
 
+pub const NAME: &str = "types";
+
 pub const RULE: Rule<Toolchain> = Rule {
-    name: "types",
+    name: NAME,
     language: Language::Rust,
     tool: "cargo",
     pinned: &pins::RUST,

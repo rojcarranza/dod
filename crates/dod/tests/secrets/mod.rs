@@ -123,7 +123,7 @@ fn a_user_name_beside_a_password_is_no_secret() {
     let login = |user: &str| format!("username: {user}\npassword: \"k9$Vr2pLx7QwZt\"\n");
     let sample = Sample::beside(
         &[("AGENTS.md", BATS_LAYERS), ("app.yml", &login("alice"))],
-        &[("app.yml", &login("report")), ("report.py", &script(600))],
+        &[("app.yml", &login("report")), ("report.rb", &script(600))],
     );
     let run = sample.check();
     run.expect(
@@ -132,7 +132,7 @@ fn a_user_name_beside_a_password_is_no_secret() {
     );
     run.expect(
         0,
-        "  ·   code files from 500 lines: report.py has 600 lines",
+        "  ·   code files from 500 lines: report.rb has 600 lines",
     );
 }
 

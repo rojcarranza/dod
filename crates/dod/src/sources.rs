@@ -45,7 +45,7 @@ struct Shfmt<'a> {
 }
 
 impl<'a> Sources<'a> {
-    /// `sides` is `None` when no Rust or Shell file is tracked, and `shell` when no Shell file is.
+    /// `sides` is `None` when no code file that dod judges is tracked, and `shell` when no Shell file is.
     pub fn gather(sides: Option<&Sides>, shell: Option<&'a Code<'a, Shell>>) -> Self {
         let mut sources = Self {
             change: Files::new(),
@@ -140,7 +140,7 @@ impl Reader<'_> {
     fn side(&mut self, tree: &Tree, unread: &mut Vec<(String, String)>) -> Files {
         let mut texts = Vec::new();
         let tracked = tree.files();
-        for language in languages::JUDGED {
+        for language in languages::TESTED {
             for name in languages::only(language, &tracked) {
                 let path = tree.root.join(&name);
                 // A link's file is read under its own name.
@@ -186,7 +186,7 @@ impl Reader<'_> {
         let is_bats = is_bats(name);
         let beside = match language {
             Language::Rust => macros.key.clone(),
-            Language::Shell => Rc::default(),
+            Language::Shell | Language::Python => Rc::default(),
         };
         let key = (languages::name(language), is_bats, beside, text);
         let source = match self.known.get(&key) {
@@ -200,7 +200,7 @@ impl Reader<'_> {
                             Some(shell_marks::read(tree, text, is_bats))
                         })
                     }
-                    (Language::Shell, _) => Ok(Source::default()),
+                    (Language::Shell | Language::Python, _) => Ok(Source::default()),
                 };
                 self.known.insert(key.clone(), read.clone());
                 read

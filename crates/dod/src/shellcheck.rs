@@ -7,12 +7,13 @@ use dod_core::{Finding, Language, Pin};
 use serde::Deserialize;
 
 use crate::check::{Code, Outcome, Rule};
-use crate::lint::{self, Beside, Found, Linted, Words};
+use crate::lint::{self, Beside, Found, Linted, Words, marked};
 use crate::pins;
 use crate::report::Listed;
-use crate::shell::{Batch, Shell, named};
+use crate::shell::Shell;
 use crate::shell_settings::Tool;
 use crate::toolchain::text;
+use crate::under_main::{Batch, Settles, named};
 
 pub const RULE: Rule<Shell> = Rule {
     name: lint::RULE,
@@ -23,7 +24,7 @@ pub const RULE: Rule<Shell> = Rule {
         let root = &shell.sides.change.tree.root;
         shell.tools.version(Tool::Shellcheck, root)
     },
-    looser: |shell| shell.tools.settings.looser_lints(),
+    looser: |shell| shell.tools.settled().change.looser_lints(),
     judge,
 };
 
@@ -173,14 +174,4 @@ fn line(file: &std::path::Path, number: usize) -> String {
     let mut lines = text.split(|byte| *byte == b'\n');
     let line = lines.nth(number.saturating_sub(1)).unwrap_or_default();
     String::from_utf8_lossy(line).into_owned()
-}
-
-/// A line of code with its number, and a mark under the column that is meant.
-fn marked(line: &str, number: usize, column: usize) -> String {
-    let code = line.trim_end();
-    let start = code.trim_start();
-    let cut = code.chars().count() - start.chars().count();
-    let margin = " ".repeat(number.to_string().len());
-    let before = " ".repeat(column.saturating_sub(cut + 1));
-    format!("{number} | {start}\n{margin} | {before}^")
 }

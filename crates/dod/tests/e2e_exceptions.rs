@@ -670,7 +670,7 @@ fn r9_honest_tests_apply_to_a_project_with_any_code() {
     let run = Sample::new(&[("notes.md", "# Notes\n")]).check();
     run.expect(0, "honest tests: does not apply: no code is tracked");
     run.expect(0, "exceptions: pass: silenced checks: 0");
-    let run = Sample::new(&[("tool.py", "print(1)\n")]).check();
+    let run = Sample::new(&[("tool.rb", "puts 1\n")]).check();
     run.expect(1, "honest tests: pass: tests read: 0, skips: 0");
 }
 
@@ -865,11 +865,11 @@ fn a_change_to_code_that_changes_no_test_is_listed() {
     assert_eq!(
         of(&[
             ("src/lib.rs", &edited),
-            ("start.py", "print(1)\n"),
+            ("start.rb", "puts 1\n"),
             ("tests/int_one.rs", comment),
             ("tests/README.md", "# Tests\n"),
         ]),
-        [passes(3, 0), listed("src/lib.rs, start.py")]
+        [passes(3, 0), listed("src/lib.rs, start.rb")]
     );
     let no_test = edited.split("\n#[cfg(test)]").next().unwrap();
     assert_eq!(

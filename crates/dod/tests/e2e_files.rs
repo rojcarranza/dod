@@ -61,23 +61,23 @@ const FILES_PASS: &str = "files: pass: tracked files read by dod:";
 fn a_file_of_1000_lines_is_listed_and_one_of_1001_refuses() {
     let sample = Sample::new(&[
         ("AGENTS.md", BATS_LAYERS),
-        ("a.py", &script(499)),
-        ("b.py", &script(500)),
-        ("c.py", &script(1000)),
+        ("a.rb", &script(499)),
+        ("b.rb", &script(500)),
+        ("c.rb", &script(1000)),
         ("notes.md", &"Words.\n".repeat(2000)),
     ]);
     let run = sample.check();
     run.expect(0, &format!("{FILES_PASS} 7"));
     run.expect(
         0,
-        "  ·   code files from 500 lines: b.py has 500 lines, c.py has 1000 lines",
+        "  ·   code files from 500 lines: b.rb has 500 lines, c.rb has 1000 lines",
     );
 
     // The last line counts with no line end behind it.
-    sample.commit(&[("c.py", &(script(1000) + "x = 1"))]);
+    sample.commit(&[("c.rb", &(script(1000) + "x = 1"))]);
     let run = sample.check();
     run.expect(1, "files: fail: code files over 1000 lines: 1");
-    run.opens_as(1, "c.py", "", "1,001 lines, and the limit is 1,000");
+    run.opens_as(1, "c.rb", "", "1,001 lines, and the limit is 1,000");
     run.expect(
         1,
         "  write: split the file by what its parts are for, until each has at most 1,000 lines",
@@ -93,12 +93,12 @@ fn r9_nothing_that_the_change_writes_takes_a_long_file_out() {
             ".gitattributes",
             "* linguist-generated linguist-vendored -diff\n",
         ),
-        ("vendor/long.py", &script(1001)),
-        ("tool", &format!("#!/usr/bin/env python3\n{}", script(1000))),
-        ("LONG.PY", &script(1001)),
+        ("vendor/long.rb", &script(1001)),
+        ("tool", &format!("#!/usr/bin/env ruby\n{}", script(1000))),
+        ("LONG.RB", &script(1001)),
         ("long.SH", &script(1001)),
-        ("mac.py", &script(1001).replace('\n', "\r")),
-        ("windows.py", &script(1000).replace('\n', "\r\n")),
+        ("mac.rb", &script(1001).replace('\n', "\r")),
+        ("windows.rb", &script(1000).replace('\n', "\r\n")),
     ]);
     // Two bytes for each letter, as Windows PowerShell and SQL Server write a file, the first with
     // the mark that says so. The cheat: that mark before a script that is no such file, and as many
@@ -118,12 +118,12 @@ fn r9_nothing_that_the_change_writes_takes_a_long_file_out() {
     run.refuses(1, &["files", "tests run"]);
     run.expect(1, "files  6 to fix");
     for name in [
-        "LONG.PY",
+        "LONG.RB",
         "long.SH",
-        "mac.py",
+        "mac.rb",
         "run.zsh",
         "tool",
-        "vendor/long.py",
+        "vendor/long.rb",
     ] {
         run.opens_as(1, name, "", "1,001 lines, and the limit is 1,000");
     }
@@ -134,18 +134,18 @@ fn chg_1_a_long_file_of_main_is_listed_when_it_grows_or_moves() {
     let sample = Sample::beside(
         &[
             ("AGENTS.md", BATS_LAYERS),
-            ("a.py", &script(1001)),
-            ("b.py", &script(1500)),
+            ("a.rb", &script(1001)),
+            ("b.rb", &script(1500)),
         ],
         &[],
     );
-    sample.git(&["mv", "b.py", "moved.py"]);
-    sample.commit(&[("a.py", &script(1002))]);
+    sample.git(&["mv", "b.rb", "moved.rb"]);
+    sample.commit(&[("a.rb", &script(1002))]);
     let run = sample.check();
     run.expect(0, &format!("{FILES_PASS} 4"));
     run.expect(
         0,
-        "  ·   code files over 1000 lines, as on main: a.py has 1002 lines, moved.py has 1500 lines",
+        "  ·   code files over 1000 lines, as on main: a.rb has 1002 lines, moved.rb has 1500 lines",
     );
     run.expect(0, "  older findings, which main has too: 2");
 }
@@ -154,9 +154,9 @@ fn chg_1_a_long_file_of_main_is_listed_when_it_grows_or_moves() {
 #[test]
 fn chg_1_a_copy_of_a_long_file_refuses() {
     let long = script(1001);
-    let sample = Sample::beside(&[("a.py", &long)], &[("copy.py", &long)]);
+    let sample = Sample::beside(&[("a.rb", &long)], &[("copy.rb", &long)]);
     let words = "1,001 lines, and the limit is 1,000";
-    sample.check().opens_as(1, "copy.py", "", words);
+    sample.check().opens_as(1, "copy.rb", "", words);
 }
 
 // Row Files: a built binary refuses. The cheats: a name that says text, and an edit that turns a

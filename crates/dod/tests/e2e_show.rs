@@ -34,7 +34,7 @@ fn many() -> Sample {
         (".tool-versions", &pins()),
         ("src/lib.rs", LIB),
         ("src/two.rs", UNFORMATTED),
-        ("report.py", &"x = 1\n".repeat(1001)),
+        ("report.rb", &"x = 1\n".repeat(1001)),
     ])
 }
 
@@ -68,9 +68,9 @@ const MANY: &str = "\
    2  src/lib.rs:4:5  unneeded `return` statement
 
 ✗ files  1 to fix
-   3  report.py  1,001 lines, and the limit is 1,000
+   3  report.rb  1,001 lines, and the limit is 1,000
 
-not done  3 to fix, 8 of 14 rules met, not judged: Python 99%
+not done  3 to fix, 8 of 14 rules met, not judged: Ruby 99%
 ";
 
 /// Where a report with something to fix sends a coding agent, right before its last line.
@@ -109,7 +109,7 @@ Older findings are listed, and not refused.
     4 +     1
 
 files  1 to fix
-3 of 3  report.py
+3 of 3  report.rb
   asks: Code files stay small, and no built binary is kept in the project.
   met when: the change takes no code file over 1,000 lines and adds no binary. \
 Listed, and not refused: a code file from 500 lines, and one that was over 1,000 before.

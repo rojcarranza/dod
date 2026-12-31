@@ -68,6 +68,23 @@ url = "https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/bette
 url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/891866110"
 provenance = "cosign"
 
+[[tools.black]]
+version = "26.12.0"
+backend = "aqua:psf/black"
+specifiers = ["26.12.0"]
+
+[tools.black."platforms.linux-x64"]
+checksum = "sha256:492257bbc11cc1e74fde3ba9c8f4c92334e91de89d314c498d307e1ccb0bbc8f"
+checksum_source = "mise-versions"
+url = "https://github.com/psf/black/releases/download/26.12.0/black_linux"
+url_api = "https://api.github.com/repos/psf/black/releases/assets/839332411"
+
+[tools.black."platforms.macos-arm64"]
+checksum = "sha256:4f7f6ef21fe010aa4077a3a8909c88add22368d22f04fe246828c3f67458bf4d"
+checksum_source = "mise-versions"
+url = "https://github.com/psf/black/releases/download/26.12.0/black_macos"
+url_api = "https://api.github.com/repos/psf/black/releases/assets/839333278"
+
 [[tools."gem:bashcov"]]
 version = "4.0.3"
 backend = "gem:bashcov"
@@ -116,6 +133,27 @@ url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0
 checksum = "sha256:3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
 url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.12.1_1.tar.gz"
 
+[[tools."pipx:mypy"]]
+version = "2.5.0"
+backend = "pipx:mypy"
+specifiers = ["2.5.0"]
+uv = { path = ".mise/locks/pipx-mypy/2.5.0", digest = "sha256:70edd64d71adb5ea455d5f8bc267c8a7b778fd0beb1a4068232b0f3d83e4b097" }
+
+[[tools.python]]
+version = "3.12.16"
+backend = "core:python"
+specifiers = ["3.12.16"]
+
+[tools.python."platforms.linux-x64"]
+checksum = "sha256:482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
+[tools.python."platforms.macos-arm64"]
+checksum = "sha256:608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
 [[tools.ruby]]
 version = "3.4.7"
 backend = "core:ruby"
@@ -135,6 +173,23 @@ provenance = "github-attestations"
 [tools.ruby."platforms.macos-arm64"]
 checksum = "sha256:4e0c42a18812df7fcfdb13b968a29d8449f667c6f5a6a455746b2895847c0a0a"
 url = "https://github.com/jdx/ruby/releases/download/3.4.7-6/ruby-3.4.7.macos.tar.gz"
+provenance = "github-attestations"
+
+[[tools.ruff]]
+version = "0.17.8"
+backend = "aqua:astral-sh/ruff"
+specifiers = ["0.17.8"]
+
+[tools.ruff."platforms.linux-x64"]
+checksum = "sha256:eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5"
+url = "https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/896881758"
+provenance = "github-attestations"
+
+[tools.ruff."platforms.macos-arm64"]
+checksum = "sha256:4a03725c823daa642e533db3a50b8d76b11149626ec39b0bcc1ad4b356704f5b"
+url = "https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/896881325"
 provenance = "github-attestations"
 
 [[tools.shellcheck]]
@@ -170,3 +225,20 @@ checksum = "sha256:f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e36465
 checksum_source = "mise-versions"
 url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwin_arm64"
 url_api = "https://api.github.com/repos/mvdan/sh/releases/assets/817762072"
+
+[[tools.uv]]
+version = "0.14.0"
+backend = "aqua:astral-sh/uv"
+specifiers = ["0.14.0"]
+
+[tools.uv."platforms.linux-x64"]
+checksum = "sha256:5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898258101"
+provenance = "github-attestations"
+
+[tools.uv."platforms.macos-arm64"]
+checksum = "sha256:9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/898257654"
+provenance = "github-attestations"

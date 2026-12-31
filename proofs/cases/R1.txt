@@ -1042,6 +1042,162 @@ lint shell absent - - k:a.sh:x,k:a.sh:x a.sh
 lint shell absent - - k:a.sh:y a.sh
 lint shell absent - - k:a.sh:x,k:a.sh:y a.sh
 lint shell absent - - ? a.sh
+tool python matches not-started a.py
+tool python matches clean a.py
+tool python matches findings a.py
+tool python matches unavailable a.py
+tool python differs not-started a.py
+tool python differs clean a.py
+tool python differs findings a.py
+tool python differs unavailable a.py
+tool python absent not-started a.py
+tool python absent clean a.py
+tool python absent findings a.py
+tool python absent unavailable a.py
+tool python matches not-started a@python
+tool python matches clean a@python
+tool python matches findings a@python
+tool python matches unavailable a@python
+tool python differs not-started a@python
+tool python differs clean a@python
+tool python differs findings a@python
+tool python differs unavailable a@python
+tool python absent not-started a@python
+tool python absent clean a@python
+tool python absent findings a@python
+tool python absent unavailable a@python
+tool python matches not-started a.rs
+tool python matches clean a.rs
+tool python matches findings a.rs
+tool python matches unavailable a.rs
+tool python differs not-started a.rs
+tool python differs clean a.rs
+tool python differs findings a.rs
+tool python differs unavailable a.rs
+tool python absent not-started a.rs
+tool python absent clean a.rs
+tool python absent findings a.rs
+tool python absent unavailable a.rs
+tool python matches not-started a.fish a.py
+tool python matches clean a.fish a.py
+tool python matches findings a.fish a.py
+tool python matches unavailable a.fish a.py
+tool python differs not-started a.fish a.py
+tool python differs clean a.fish a.py
+tool python differs findings a.fish a.py
+tool python differs unavailable a.fish a.py
+tool python absent not-started a.fish a.py
+tool python absent clean a.fish a.py
+tool python absent findings a.fish a.py
+tool python absent unavailable a.fish a.py
+lint python matches - - - a.py
+lint python matches - - k:a.py:x a.py
+lint python matches - - k:a.py:x,k:a.py:x a.py
+lint python matches - - k:a.py:y a.py
+lint python matches - - k:a.py:x,k:a.py:y a.py
+lint python matches - - ? a.py
+lint python matches - k:a.py:x - a.py
+lint python matches - k:a.py:x k:a.py:x a.py
+lint python matches - k:a.py:x,k:a.py:x - a.py
+lint python matches - k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches - k:a.py:y - a.py
+lint python matches - k:a.py:y k:a.py:y a.py
+lint python matches - k:a.py:x,k:a.py:y - a.py
+lint python matches - k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches - ? - a.py
+lint python matches - ? ? a.py
+lint python matches k:a.py:x - - a.py
+lint python matches k:a.py:x - k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:x - a.py
+lint python matches k:a.py:x k:a.py:x k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:x k:a.py:y a.py
+lint python matches k:a.py:x k:a.py:x k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x k:a.py:x ? a.py
+lint python matches k:a.py:x k:a.py:x,k:a.py:x k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:y k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:y k:a.py:y a.py
+lint python matches k:a.py:x k:a.py:x,k:a.py:y k:a.py:x a.py
+lint python matches k:a.py:x k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x ? k:a.py:x a.py
+lint python matches k:a.py:x ? ? a.py
+lint python matches k:a.py:x,k:a.py:x - - a.py
+lint python matches k:a.py:x,k:a.py:x - k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x - a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x ? a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:y k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:y k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:y k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:x ? k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:x ? ? a.py
+lint python matches k:a.py:y - - a.py
+lint python matches k:a.py:y - k:a.py:y a.py
+lint python matches k:a.py:y k:a.py:x k:a.py:x a.py
+lint python matches k:a.py:y k:a.py:x k:a.py:y a.py
+lint python matches k:a.py:y k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:y k:a.py:x,k:a.py:x k:a.py:y a.py
+lint python matches k:a.py:y k:a.py:y - a.py
+lint python matches k:a.py:y k:a.py:y k:a.py:x a.py
+lint python matches k:a.py:y k:a.py:y k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:y k:a.py:y k:a.py:y a.py
+lint python matches k:a.py:y k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:y k:a.py:y ? a.py
+lint python matches k:a.py:y k:a.py:x,k:a.py:y k:a.py:y a.py
+lint python matches k:a.py:y k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:y ? k:a.py:y a.py
+lint python matches k:a.py:y ? ? a.py
+lint python matches k:a.py:x,k:a.py:y - - a.py
+lint python matches k:a.py:x,k:a.py:y - k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:x k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:y k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y - a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y k:a.py:x,k:a.py:x a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y ? a.py
+lint python matches k:a.py:x,k:a.py:y ? k:a.py:x,k:a.py:y a.py
+lint python matches k:a.py:x,k:a.py:y ? ? a.py
+lint python matches ? - - a.py
+lint python matches ? - ? a.py
+lint python matches ? k:a.py:x k:a.py:x a.py
+lint python matches ? k:a.py:x ? a.py
+lint python matches ? k:a.py:x,k:a.py:x k:a.py:x,k:a.py:x a.py
+lint python matches ? k:a.py:x,k:a.py:x ? a.py
+lint python matches ? k:a.py:y k:a.py:y a.py
+lint python matches ? k:a.py:y ? a.py
+lint python matches ? k:a.py:x,k:a.py:y k:a.py:x,k:a.py:y a.py
+lint python matches ? k:a.py:x,k:a.py:y ? a.py
+lint python matches ? ? - a.py
+lint python matches ? ? k:a.py:x a.py
+lint python matches ? ? k:a.py:x,k:a.py:x a.py
+lint python matches ? ? k:a.py:y a.py
+lint python matches ? ? k:a.py:x,k:a.py:y a.py
+lint python matches ? ? ? a.py
+lint python differs - - - a.py
+lint python differs - - k:a.py:x a.py
+lint python differs - - k:a.py:x,k:a.py:x a.py
+lint python differs - - k:a.py:y a.py
+lint python differs - - k:a.py:x,k:a.py:y a.py
+lint python differs - - ? a.py
+lint python absent - - - a.py
+lint python absent - - k:a.py:x a.py
+lint python absent - - k:a.py:x,k:a.py:x a.py
+lint python absent - - k:a.py:y a.py
+lint python absent - - k:a.py:x,k:a.py:y a.py
+lint python absent - - ? a.py
 release 0.0.0 ?
 release 0.0.0 -
 release 0.0.0 v0.0.0

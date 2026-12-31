@@ -109,7 +109,7 @@ findings are listed, and not refused.
     8 +     one() + two::one()
   done when: `dod check --static` no longer lists it
 
-5 of 5  files  report.py
+5 of 5  files  report.rb
   asks: Code files stay small, and no built binary is kept in the project.
   met when: the change takes no code file over 1,000 lines and adds no binary. Listed, and not \
 refused: a code file from 500 lines, and one that was over 1,000 before.
@@ -188,7 +188,7 @@ fn rpt_3_the_full_hand_over_typed_by_hand() {
         ("src/lib.rs", LIB),
         ("src/two.rs", UNFORMATTED),
         ("src/three.rs", FORMATTED),
-        ("report.py", &"x = 1\n".repeat(1001)),
+        ("report.rb", &"x = 1\n".repeat(1001)),
     ]);
     main_moves_on(&sample);
     gate(&sample).ended(1);

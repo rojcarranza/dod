@@ -27,7 +27,7 @@ pub struct Gathered<'a> {
     pub main_day: &'a Result<u64, String>,
     /// Where the project is, which says what names an issue.
     pub site: Site,
-    /// `None` when no Rust or Shell file is tracked.
+    /// `None` when no code file that dod judges is tracked.
     pub sides: Option<&'a Sides>,
     /// The checks before this one, which name the settings and claims themselves.
     pub checks: &'a [Check],

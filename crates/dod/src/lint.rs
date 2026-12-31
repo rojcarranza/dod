@@ -207,3 +207,13 @@ fn fail(status: Status, new: &[&Found], only_mains: &[&Found]) -> Outcome {
         )
     }
 }
+
+/// A line of code with its number, and a mark under the column that is meant.
+pub fn marked(line: &str, number: usize, column: usize) -> String {
+    let code = line.trim_end();
+    let start = code.trim_start();
+    let cut = code.chars().count() - start.chars().count();
+    let margin = " ".repeat(number.to_string().len());
+    let before = " ".repeat(column.saturating_sub(cut + 1));
+    format!("{number} | {start}\n{margin} | {before}^")
+}

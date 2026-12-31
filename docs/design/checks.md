@@ -14,7 +14,7 @@ Swift is a file that ends in `.swift`.
 Java ends in `.java`, Go in `.go`, and Python in `.py` or `.pyi` or a `#!` line that names `python`.
 
 What this page says of Swift, the stored proof, the push guard and a private project's unproven commits is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
-What it says of Java, Python and Go is not built yet either. Pieces 62 to 69 build it.
+What it says of Java, of Go, and of tests, skips, silenced checks and coverage in Python is not built yet either. Pieces 62 to 69 build it, and piece 66 has built the format, lint, types and function length of Python.
 
 ## The 14 rules
 
@@ -82,14 +82,15 @@ The rules above hold for these too. Gradle's and Eclipse's own two numbers are e
 | google-java-format, PMD and Checkstyle where dod runs them itself | the four tool manager files | the version of a Maven or Gradle plugin, which is not the tool's |
 | JaCoCo | the `jacoco-maven-plugin` version or Gradle's `toolVersion`, or the four tool manager files | |
 | Spotless and its formatter | the build file that sets it up, which names both versions | a setup that leaves the formatter's version to Spotless |
-| Python | `.python-version`, or the four tool manager files | `requires-python` |
+| Python | `.python-version`, or the four tool manager files | `requires-python`, and a `.python-version` of two numbers, such as `3.12` |
 | ruff, mypy and Black | the four tool manager files, `uv.lock`, `poetry.lock`, `Pipfile.lock`, or a `==` line of `requirements.txt` or `requirements-<name>.txt` at the root | `pyproject.toml`, `setup.py` and `setup.cfg`, which say what is asked and not what is installed |
 | pytest, its plugins, coverage.py and Hypothesis | the lock and requirements files of the row above | the same |
 | Go and gofmt | the four tool manager files | the `go` and `toolchain` lines of `go.mod`, which are minimums |
 | golangci-lint | the four tool manager files | |
 | rapid | the `go.mod` that the property layer's command reads | |
 
-dod runs the Maven, Gradle, Python and Go on the search path.
+dod runs the Maven, Gradle and Go on the search path.
+For Python, ruff, Black and mypy it first takes the project's own `.venv` at the root, whether or not the shell uses it, and then the search path.
 It runs no wrapper script, installs no package and sets `GOTOOLCHAIN=local`, so Go downloads no other toolchain.
 
 ## Settings
@@ -193,7 +194,7 @@ A project with a published library and a program has two rows for `contract`: th
 
 - **Counting.** dod counts each test case of a JUnit file and never its total, which for Maven said 1 where 257 ran. A `flakyFailure` element is a retry. Go's tests are counted from `go test -json`, run with `-count=1` so that no cached result counts.
 - The same runners serve the unit, integration, end-to-end, smoke and contract layers.
-- **pytest** runs with `-p no:rerunfailures`.
+- **pytest** runs with `-p no:rerunfailures`. A project installed in Python's editable mode is imported from the folder it was installed from, and not from dod's copy. A test that takes the project's code from outside the copy leaves its layer not run, and never passes.
 - **The project's settings.** As for cargo-nextest, dod takes out of its copy, and lists, each setting that would leave out a test or count a failed one as passed. Among them are `--deselect` and `--ignore` in pytest's `addopts`, the `excludes`, `skipTests` and `testFailureIgnore` of Surefire, a test filter or `ignoreFailures` of Gradle, and `-run` or `-skip` in `GOFLAGS`.
 - **Property layer.** Java: a JUnit parameterized test whose arguments are dod's seeds. Python: a test that `parametrize` gives the seeds, or a Hypothesis test under a profile of 256 examples and a fixed seed that dod sets. Go: rapid, with 256 checks and a fixed seed. Fewer than 256 is a fail. jqwik is not used.
 - **Fuzz.** Java and Python: a test that takes bytes made from dod's seeds, which no trial has run yet. Go: dod writes its 256 inputs to `testdata/fuzz` in its own copy.
@@ -279,10 +280,10 @@ A project with a published library and a program has two rows for `contract`: th
 - Settings that a linter or formatter reads from a file are applied twice, main's and the change's, and the findings of both runs count (R2). For a number in dod's own settings, the stricter value counts.
 - Types and Format judge the whole project. Lint judges the change against main. A function over 100 lines is a lint finding: clippy's `too_many_lines` and dod's own count for Rust, for Shell the lines of each function in shfmt's syntax tree, and for Swift dod's own count from the parser, because SwiftLint's passes over computed properties.
 - For Swift, swift-format is the formatter, SwiftLint the linter and the compiler the type check. Lint leaves `.build` folders out, which hold generated code. A setting of either tool that turns a rule off or raises a limit is listed as looser.
-- **The team's own formatter counts where the project pins it.** For Java it is the one that the project's Spotless setup names, such as google-java-format, Palantir's or Eclipse's with the team's settings file, run through Maven or Gradle. With no Spotless setup, google-java-format as the tool manager files pin it judges the layout. A build that sets up a formatter plugin other than Spotless leaves Format not run, so dod's own pick never overrules the team's. For Python it is Black where the project pins Black, and `ruff format` where it pins no other formatter. One that pins another, such as yapf or autopep8, leaves Format not run. For Go it is gofmt.
+- **The team's own formatter counts where the project pins it.** For Java it is the one that the project's Spotless setup names, such as google-java-format, Palantir's or Eclipse's with the team's settings file, run through Maven or Gradle. With no Spotless setup, google-java-format as the tool manager files pin it judges the layout. A build that sets up a formatter plugin other than Spotless leaves Format not run, so dod's own pick never overrules the team's. For Python it is Black where the project's own files name Black, and `ruff format` where they name no other formatter. A project that names another, such as yapf or autopep8, leaves Format not run. For Go it is gofmt.
 - A Spotless setting that leaves files out is listed as looser. One that checks changed files alone, as `ratchetFrom` does, is taken out of dod's copy and listed.
 - For Java, PMD is the linter, with the rule set that the project names, else its quickstart set. Checkstyle counts `MethodLength` at 100 lines, without blank lines and comments, under a config of dod's own.
-- For Python, `ruff check` is the linter and dod counts function lines from the end line that `ast` gives each function. mypy checks every tracked Python file.
+- For Python, `ruff check` is the linter, dod counts function lines from what `ast` gives each function, and mypy checks every tracked Python file. [Python under main's settings](#python-under-mains-settings) says how.
 - For Go, golangci-lint runs with `funlen` at 100 lines, and `go vet` with it. Types is the compiler, on each package and its tests.
 - Code has to be laid out as main's settings and the change's both ask, but for a file that the change only lays out anew.
 - A code file over 1,000 lines refuses and one from 500 is listed. Files, below, says how dod counts.
@@ -344,6 +345,33 @@ Where main's differ from the change's, the tool runs on the change a second time
 - dod counts the lines between a function's brackets, without blank lines and lines that hold a comment alone, as clippy does. A `#` in a here-document is text and counts.
 - A function within another counts for both, and a `@test` of bats is a function.
 - No setting moves the limit. shfmt splits statements joined by `;`, so Format refuses a function that hides its length on one line.
+
+### Python under main's settings
+
+A project sets ruff in `ruff.toml`, `.ruff.toml` or `pyproject.toml`, in any folder, and in a file that one of these names under `extend`. It sets Black in `pyproject.toml`, and mypy at the root in `mypy.ini`, `.mypy.ini`, `pyproject.toml` or `setup.cfg`.
+Where main's differ from the change's, the tool runs on the change a second time with main's in their place.
+
+- dod names every Python file to each tool, so no `exclude` in a settings file takes one out.
+- Black takes one settings file for a whole run. dod gives it the nearest `pyproject.toml` above each file that speaks to Black. Where the path of the temporary folder is long, Black gets `/tmp` as its own, since its processes meet at a socket there and the system limits how long the path of a socket may be.
+- A file that moved is judged by the settings of ruff and Black that it had on main, and a new one by those that main has for its place. mypy judges a moved file at its new place alone, since each file that imports it knows it by that place.
+- Nothing from outside the project counts: no settings file in the home folder or above the copies, and no variable of the shell that sets Python, ruff, Black or mypy.
+- A file that does not parse refuses, and leaves Lint not run. On main such a file gives the findings it can, and the report says so. A setting that a tool does not know or cannot read leaves its check not run, also where mypy or Black only says so and goes on without it. Under main's settings what those two go on without does not count, so that a change can mend it.
+- The project's own files at its root choose the formatter of Python, and a lock only gives its version, since a lock also holds what other packages need. What they set comes first: `[tool.black]`, then `[tool.ruff.format]`, or `[format]` in ruff's own file, then the table of a formatter that dod does not run, such as `[tool.yapf]`. Next comes what they list, at whatever version: Black, then such another formatter. ruff is a linter too, so its name in a list chooses nothing. Where none of these files names a formatter and one of them cannot be read, Format reads as not run and names that file.
+- The lists are those of `pyproject.toml` as Python's standards, uv and Poetry write them, the groups of a `Pipfile`, `requirements.txt` and `requirements-<name>.txt`, and the tool manager's files other than `mise.lock`. A requirements file that a program wrote counts as one too, so where it holds Black for another package, `[tool.ruff.format]` chooses ruff.
+- Listed as looser: for ruff and Black a `line-length` over 88, for ruff each lint setting that may take a finding away, such as `ignore`, `per-file-ignores` or a `select`, and for mypy each that may take an error away, such as `ignore_errors`, `disable_error_code` or `follow_imports`, for all modules or for some.
+
+### Python types
+
+- mypy runs under the Python that the project pins, with the packages that this Python has. So it sees what the project installed, and one that is missing is an error of mypy. dod installs nothing.
+- mypy takes one file for each module name. Where it stops at two files of the same one, such as `one/run.py` and `two/run.py`, dod starts it once more for all of the folder that one of them is imported from. A module with a stub beside it, such as `fast.py` with `fast.pyi`, comes in one more start for its folder. So each file finds the modules beside it before those of another folder. The names are mypy's own, as the project's settings have it make them.
+- Where another Python than the pinned one is found, Types reads as not run.
+- mypy's defaults hold, so the body of a function with no types is not checked unless the project sets `check_untyped_defs`.
+
+### The lines of a Python function
+
+- dod counts the lines of a function's body without its docstring, blank lines and lines that hold a comment alone. A `#` within a text over several lines is text and counts.
+- A function within another counts for both. An `async` function and a `lambda` are functions, and a class is none.
+- The pinned Python reads the syntax. No setting moves the limit, and a statement that `;` joins to another is split by the formatter.
 
 ### Rust types
 
@@ -617,5 +645,5 @@ The report names them. The hand-over holds what each asks.
 - A stated line never counts. A rule is met when its program checks passed, and a rule with nothing but stated lines is not met.
 - The score is the rules met, out of the rules that applied and were checked.
 - The verdict is done when every applying rule is met (R6). Older gaps are listed beside it.
-- A language dod cannot judge is named with its share of the tracked code lines.
+- A language dod cannot judge is named with its share of the tracked code lines. So is one that dod judges in part, with what it leaves out: for Python that is tests, skips, silenced checks and coverage until piece 67 is built. Neither counts among the languages that the verdict calls done.
 - An older gap, for a tool that keeps no list, is a finding that the run on main has too.

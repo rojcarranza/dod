@@ -1,4 +1,5 @@
 mod acceptance_lines;
+mod adapters;
 mod after_merge;
 mod alone;
 mod as_shell;
@@ -8,6 +9,7 @@ mod bashcov;
 mod bats;
 mod betterleaks;
 mod binaries;
+mod black;
 mod bolero;
 mod build_settings;
 mod cargo;
@@ -53,6 +55,7 @@ mod lint;
 mod llvm_cov;
 mod marked;
 mod marks;
+mod mypy;
 mod needs;
 mod nextest;
 mod nextest_config;
@@ -65,9 +68,15 @@ mod programs;
 mod progress;
 mod prop;
 mod proven_merge;
+mod python;
+mod python_format;
+mod python_functions;
+mod python_packages;
+mod python_settings;
 mod release;
 mod report;
 mod results;
+mod ruff;
 mod rule_file;
 mod run_jobs;
 mod runners;
@@ -103,6 +112,8 @@ mod tlc;
 mod toml_text;
 mod toolchain;
 mod types;
+mod under_main;
+mod unified_diff;
 mod versions;
 mod view;
 mod workflows;
@@ -113,8 +124,8 @@ use std::process::ExitCode;
 
 use dod_core::{File, Language, Site, commit_day};
 
+use adapters::Adapters;
 use asked_for::AskedFor;
-use check::Code;
 use hidden::Hidden;
 use opened::Opened;
 use progress::Progress;
@@ -124,7 +135,6 @@ use saved::State;
 use shell::Shell;
 use systems::Systems;
 use terminal::{Line, Look, Paper};
-use toolchain::Toolchain;
 use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
@@ -507,7 +517,7 @@ fn at_most(files: &[File], asked: &Asked) -> usize {
     let holds = |language: Language| usize::from(files.iter().any(|file| language.holds(file)));
     // Proven merge, the rule file, what was asked for, files, secrets, release and the three rules
     // on tests and exceptions are about no language.
-    let first = 9 + 3 * holds(Language::Rust) + 3 * holds(Language::Shell);
+    let first = 9 + adapters::at_most(files);
     // Eight layers of tests and that of a library's contract, and the coverage of each language.
     let layers = match asked.only_static {
         true => 0,
@@ -586,11 +596,11 @@ fn judged(
         None
     };
     let root = &project.root;
-    let tools = match &mut sides {
+    let shell = match &mut sides {
         Some(sides) if files.iter().any(|file| Language::Shell.holds(file)) => {
-            let tools = Shell::new(root, sides)?;
-            as_shell::find(&tools, sides);
-            Some(tools)
+            let shell = Shell::new(root, sides)?;
+            as_shell::find(&shell, sides);
+            Some(shell)
         }
         _ => None,
     };
@@ -600,25 +610,13 @@ fn judged(
         None => files,
     };
     let files = &files;
-    let (mut rust, mut shell) = (None, None);
-    if let Some(sides) = &sides {
-        rust = Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?;
-        if let Some(tools) = tools {
-            shell = Code::gather(Language::Shell, files, sides, |scripts| {
-                tools.beside_main(sides, scripts)
-            })?;
-        }
-    }
-    let (rust, shell) = (rust.as_ref(), shell.as_ref());
-    let mut checks = vec![
-        whole.rule_file,
-        rustfmt::RULE.check(files, rust, stop),
-        shfmt::RULE.check(files, shell, stop),
-        clippy::RULE.check(files, rust, stop),
-        shellcheck::RULE.check(files, shell, stop),
-        function_lines::RULE.check(files, shell, stop),
-        types::RULE.check(files, rust, stop),
-    ];
+    let code = match &sides {
+        Some(sides) => Adapters::gather(root, files, sides, shell)?,
+        None => Adapters::default(),
+    };
+    let (rust, shell) = (code.rust.as_ref(), code.shell.as_ref());
+    let mut checks = vec![whole.rule_file];
+    checks.extend(code.check(files, stop));
     let mut hidden = Hidden::default();
     let (mut later, mut answers) = (Vec::new(), Vec::new());
     if let Some(why) = stop {
@@ -721,7 +719,7 @@ struct Tests<'a> {
     tracked: &'a [File],
     contents: &'a contents::Contents,
     sides: Option<&'a sides::Sides>,
-    shell: Option<&'a Code<'a, Shell>>,
+    shell: Option<&'a check::Code<'a, Shell>>,
 }
 
 impl Tests<'_> {
