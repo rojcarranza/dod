@@ -193,6 +193,8 @@ def one(): ...
 # isort:skip_file
 # ruff: isort: off
 import sys  # note isort:skip
+import io  # note isort: skip_file
+import ast  # isort: skipped
 
 # isort: split
 import json
@@ -216,7 +218,9 @@ import json
             ("@no_type_check", "def one"),
             ("# isort:skip_file", whole),
             ("# ruff: isort: off", "import sys  # note isort:skip"),
-            ("isort:skip", "import sys"),
+            ("# note isort:skip", "import sys"),
+            ("# note isort: skip_file", "import io"),
+            ("# isort: skipped", "import ast"),
             ("# isort: split", "import json"),
         ]
     );
