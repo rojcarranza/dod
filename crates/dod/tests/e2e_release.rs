@@ -268,7 +268,7 @@ fn r9_a_version_file_that_the_change_deletes_keeps_the_rule() {
     let sample = Sample::beside(&[("MYVERSION", "1.0.0\n")], &[("MYVERSION", "1.1.0\n")]);
     sample.check().expect(
         0,
-        "release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change",
+        "release: does not apply: no Cargo.toml, pyproject.toml or VERSION file is tracked, on main or in the change",
     );
 }
 
@@ -416,7 +416,7 @@ fn rel_1_a_tag_misses_the_parts_that_a_change_does() {
     let sample = Sample::new(&[("notes.md", "Words.\n")]);
     release(&sample, "v1.1.0").expect(
         1,
-        "release: fail: no tracked Cargo.toml or VERSION file gives a version",
+        "release: fail: no tracked Cargo.toml, pyproject.toml or VERSION file gives a version",
     );
 }
 

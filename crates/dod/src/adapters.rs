@@ -19,9 +19,11 @@ use crate::{
 /// The code in each language, or `None` for one that no tracked file is in.
 #[derive(Default)]
 pub struct Adapters<'a> {
+    /// Every tracked file.
+    pub tracked: &'a [File],
     pub rust: Option<Code<'a, Toolchain>>,
     pub shell: Option<Code<'a, Shell>>,
-    python: Option<Code<'a, Python>>,
+    pub python: Option<Code<'a, Python>>,
 }
 
 impl<'a> Adapters<'a> {
@@ -39,6 +41,7 @@ impl<'a> Adapters<'a> {
             None => None,
         };
         Ok(Self {
+            tracked: files,
             rust: Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?,
             shell,
             python: Code::gather(Language::Python, files, sides, |own| {

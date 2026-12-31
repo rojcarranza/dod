@@ -69,11 +69,16 @@ mod programs;
 mod progress;
 mod prop;
 mod proven_merge;
+mod pytest;
+mod pytest_settings;
 mod python;
 mod python_format;
 mod python_functions;
 mod python_packages;
 mod python_settings;
+mod python_source;
+mod python_tests;
+mod python_watch;
 mod release;
 mod report;
 mod results;
@@ -86,6 +91,7 @@ mod rust_functions;
 mod rust_lines;
 mod rust_macros;
 mod rust_marks;
+mod rust_tests;
 mod rustfmt;
 mod saved;
 mod scan;
@@ -98,6 +104,7 @@ mod shell;
 mod shell_lines;
 mod shell_marks;
 mod shell_settings;
+mod shell_tests;
 mod shell_tree;
 mod shellcheck;
 mod shfmt;
@@ -108,6 +115,7 @@ mod systems;
 mod terminal;
 mod test_facts;
 mod test_files;
+mod tested;
 mod tests_run;
 mod tlc;
 mod toml_text;
@@ -136,6 +144,7 @@ use saved::State;
 use shell::Shell;
 use systems::Systems;
 use terminal::{Line, Look, Paper};
+use tested::TESTED;
 use view::View;
 
 const USAGE: &str = "usage: dod check [--static] [--json <file>], dod report [--json <file>], \
@@ -515,14 +524,15 @@ fn judge_tag(tag: &str) -> Result<u8, String> {
 
 /// How many checks this run may start.
 fn at_most(files: &[File], asked: &Asked) -> usize {
-    let holds = |language: Language| usize::from(files.iter().any(|file| language.holds(file)));
+    let holds = |language: Language| files.iter().any(|file| language.holds(file));
     // Proven merge, the rule file, what was asked for, files, secrets, release and the three rules
     // on tests and exceptions are about no language.
     let first = 9 + adapters::at_most(files);
-    // Eight layers of tests and that of a library's contract, and the coverage of each language.
+    // Eight layers of tests, and of each language those it alone has and its coverage.
+    let tested = TESTED.into_iter().filter(|one| holds(one.language));
     let layers = match asked.only_static {
         true => 0,
-        false => 8 + 2 * holds(Language::Rust) + holds(Language::Shell),
+        false => 8 + tested.map(|one| 1 + one.own_layers).sum::<usize>(),
     };
     first + layers
 }
@@ -615,7 +625,6 @@ fn judged(
         Some(sides) => Adapters::gather(root, files, sides, shell)?,
         None => Adapters::default(),
     };
-    let (rust, shell) = (code.rust.as_ref(), code.shell.as_ref());
     let mut checks = vec![whole.rule_file];
     checks.extend(code.check(files, stop));
     let mut hidden = Hidden::default();
@@ -631,12 +640,8 @@ fn judged(
             tests_run::RULE,
         ];
         checks.extend(others.map(|rule| Check::stopped(rule, None, "dod", why)));
-        checks.push(Check::stopped(
-            coverage::RULE,
-            None,
-            coverage::LLVM_COV,
-            why,
-        ));
+        let tool = TESTED[0].words.tool;
+        checks.push(Check::stopped(coverage::RULE, None, tool, why));
         checks.push(Check::stopped(asked_for::RULE, None, "dod", why));
     } else {
         let contents = contents::Contents::read(project, main)?;
@@ -658,15 +663,14 @@ fn judged(
             tracked: files,
             contents: &contents,
             sides: sides.as_ref(),
-            shell,
+            code: &code,
         };
         checks.extend(tests.check(&checks)?);
         let coverage = coverage::Coverage::gather(&coverage::Project {
             root: &project.root,
             tracked: files,
             sides: sides.as_ref(),
-            toolchain: rust.map(|rust| &rust.tools),
-            shell: shell.map(|shell| &shell.tools),
+            code: &code,
             only_static: asked.only_static,
             systems,
         })?;
@@ -677,7 +681,7 @@ fn judged(
             names: tracked,
             tracked: files,
             sides: sides.as_ref(),
-            toolchain: rust.map(|rust| &rust.tools),
+            code: &code,
             only_static: asked.only_static,
             notes: coverage.notes(),
         };
@@ -720,7 +724,7 @@ struct Tests<'a> {
     tracked: &'a [File],
     contents: &'a contents::Contents,
     sides: Option<&'a sides::Sides>,
-    shell: Option<&'a check::Code<'a, Shell>>,
+    code: &'a Adapters<'a>,
 }
 
 impl Tests<'_> {
@@ -728,7 +732,7 @@ impl Tests<'_> {
     fn check(&self, before: &[Check]) -> Result<[Check; 3], String> {
         let root = &self.project.root;
         progress::on(honest_tests::RULE, "dod");
-        let (sources, took) = timed(|| sources::Sources::gather(self.sides, self.shell));
+        let (sources, took) = timed(|| sources::Sources::gather(self.sides, self.code));
         // Not today, so that one commit gets one verdict on any day.
         let main_day = match &self.contents.main {
             Ok(main) => Ok(commit_day(self.project.made(&main.commit)?)),

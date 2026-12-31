@@ -25,7 +25,8 @@ impl Package {
 pub struct Tracked<'a> {
     /// Of every tracked file, whether it is code.
     pub code: &'a [bool],
-    /// Of the same files, whether it is a script that starts with `#!`.
+    /// Of the same files, whether it runs or is taken in as it stands: a script that starts with
+    /// `#!`, or one in a language that needs no build.
     pub scripts: &'a [bool],
     /// `None` when a manifest of the change could not be read, or main is not known.
     pub packages: Option<&'a [Package]>,

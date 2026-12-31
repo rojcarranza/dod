@@ -31,13 +31,13 @@ files: pass: tracked files read by dod: 4
   dod {dod} read 4 files
 secrets: pass: tracked files given to betterleaks: 4, and commits: 1
   betterleaks {betterleaks} read 4 files
-release: does not apply: no Cargo.toml or VERSION file is tracked, on main or in the change
+release: does not apply: no Cargo.toml, pyproject.toml or VERSION file is tracked, on main or in the change
 honest tests: does not apply: no code is tracked
 fixes bring tests: does not apply: the change edits no code
 exceptions: pass: silenced checks: 0
   dod {dod} read 0 files
 tests run: does not apply: no code is tracked
-coverage: does not apply: the change adds no line of code in Rust or Shell
+coverage: does not apply: the change adds no line of code in Rust, Shell or Python
 what was asked for: fail: tests that issue #1 names and that no layer ran: doubles_two
   dod {dod} read 1 answer from GitHub
 

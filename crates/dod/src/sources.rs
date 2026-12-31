@@ -1,21 +1,19 @@
-//! The Rust and Shell sources of both sides, as the rules on skips, on silenced checks and on tests
-//! read them.
+//! The sources of both sides in each language that `tested` names, as the rules on skips, on
+//! silenced checks and on tests read them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::rc::Rc;
 
 use dod_core::{File, Language, Status};
 
-use crate::check::{Code, Outcome};
+use crate::adapters::Adapters;
+use crate::check::Outcome;
 use crate::issues::Issue;
+use crate::languages;
 use crate::marks::Source;
-use crate::own_skips::is_bats;
 use crate::report::Fix;
-use crate::rust_macros::Macros;
-use crate::shell::Shell;
 use crate::sides::{Main, Sides, Tree};
-use crate::{kept_from, languages, own_skips, pins, rust_marks, shell_marks, shell_tree, shfmt};
+use crate::tested::{Reader, Reading, TESTED};
 
 /// One file.
 pub struct Read {
@@ -35,39 +33,53 @@ pub struct Sources<'a> {
     /// The files that could not be read, each with why.
     unread: Vec<(String, String)>,
     main_unread: Vec<(String, String)>,
-    shfmt: Option<Shfmt<'a>>,
+    read_by: Vec<ReadBy<'a>>,
 }
 
-struct Shfmt<'a> {
+/// A program that read some of them.
+struct ReadBy<'a> {
     root: &'a Path,
     tracked: &'a [File],
-    version: Result<String, String>,
+    reader: Reader,
 }
 
 impl<'a> Sources<'a> {
-    /// `sides` is `None` when no code file that dod judges is tracked, and `shell` when no Shell file is.
-    pub fn gather(sides: Option<&Sides>, shell: Option<&'a Code<'a, Shell>>) -> Self {
+    /// `sides` is `None` when no code file that dod judges is tracked.
+    pub fn gather(sides: Option<&'a Sides>, code: &Adapters<'a>) -> Self {
         let mut sources = Self {
             change: Files::new(),
             main: Files::new(),
             unread: Vec::new(),
             main_unread: Vec::new(),
-            shfmt: shell.map(|shell| Shfmt {
-                root: &shell.sides.change.tree.root,
-                tracked: shell.tracked,
-                version: shfmt::version(shell),
-            }),
+            read_by: Vec::new(),
         };
         let Some(sides) = sides else {
             return sources;
         };
-        let mut reader = Reader {
-            shell: shell.map(|shell| &shell.tools),
-            known: HashMap::new(),
+        let readers = TESTED.into_iter().filter_map(|one| (one.reader)(code));
+        sources.read_by = readers
+            .map(|reader| ReadBy {
+                root: &sides.change.tree.root,
+                tracked: code.tracked,
+                reader,
+            })
+            .collect();
+        let mut known = HashMap::new();
+        let mut side = |tree: &Tree, unread: &mut _| {
+            let mut reading = Reading {
+                code,
+                tree,
+                known: &mut known,
+            };
+            read_side(&mut reading, unread)
         };
-        sources.change = reader.side(&sides.change.tree, &mut sources.unread);
-        if let Ok(Main { side, renames }) = &sides.main {
-            let main = reader.side(&side.tree, &mut sources.main_unread);
+        sources.change = side(&sides.change.tree, &mut sources.unread);
+        if let Ok(Main {
+            side: side_of_main,
+            renames,
+        }) = &sides.main
+        {
+            let main = side(&side_of_main.tree, &mut sources.main_unread);
             let named = main.into_iter().map(|(name, read)| {
                 let new = renames.get(&name).cloned();
                 (new.unwrap_or(name), read)
@@ -77,12 +89,17 @@ impl<'a> Sources<'a> {
         sources
     }
 
-    /// What a rule says when it cannot tell what the change holds. shfmt reads Shell for dod, so
-    /// it has to be the pinned one.
+    /// What a rule says when it cannot tell what the change holds. A program that reads a language
+    /// for dod has to be the pinned one.
     pub fn unknown(&self, rule: &str, status: Status) -> Option<Outcome> {
-        if let Some(shfmt) = &self.shfmt {
-            let found = shfmt.version.clone();
-            let state = pins::SHFMT.judge(shfmt.root, shfmt.tracked, found, rule, "shfmt");
+        for ReadBy {
+            root,
+            tracked,
+            reader,
+        } in &self.read_by
+        {
+            let found = reader.version.clone();
+            let state = reader.pinned.judge(root, tracked, found, rule, reader.tool);
             if let Some(fix) = state.fix {
                 return Some(Outcome {
                     issues: state.issues,
@@ -126,91 +143,44 @@ impl<'a> Sources<'a> {
     }
 }
 
-/// What a text is read by: its language, whether it holds tests of bats, the macros beside it, and
-/// itself.
-type Key = (&'static str, bool, Rc<str>, String);
-
-struct Reader<'a> {
-    shell: Option<&'a Shell>,
-    /// What each text holds. Most of them stand on both sides.
-    known: HashMap<Key, Result<Source, String>>,
-}
-
-impl Reader<'_> {
-    fn side(&mut self, tree: &Tree, unread: &mut Vec<(String, String)>) -> Files {
+fn read_side(reading: &mut Reading, unread: &mut Vec<(String, String)>) -> Files {
+    let tree = reading.tree;
+    let tracked = tree.files();
+    let mut files = Files::new();
+    for tested in TESTED {
         let mut texts = Vec::new();
-        let tracked = tree.files();
-        for language in languages::TESTED {
-            for name in languages::only(language, &tracked) {
-                let path = tree.root.join(&name);
-                // A link's file is read under its own name.
-                if path.is_symlink() {
-                    continue;
-                }
-                let text = std::fs::read(&path);
-                let text = text.map_err(|why| why.to_string()).and_then(|bytes| {
-                    String::from_utf8(bytes).map_err(|_| "it is not UTF-8".into())
-                });
-                match text {
-                    Ok(text) => texts.push((name, language, text)),
-                    Err(why) => unread.push((name, why)),
-                }
+        for name in languages::only(tested.language, &tracked) {
+            let path = tree.root.join(&name);
+            // A link's file is read under its own name.
+            if path.is_symlink() {
+                continue;
+            }
+            let text = std::fs::read(&path);
+            let text = text
+                .map_err(|why| why.to_string())
+                .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "it is not UTF-8".into()));
+            match text {
+                Ok(text) => texts.push((name, text)),
+                Err(why) => unread.push((name, why)),
             }
         }
-        let of_rust = texts
-            .iter()
-            .filter(|(_, language, _)| *language == Language::Rust);
-        let macros = Macros::of(of_rust.map(|(.., text)| text.as_str()));
-        let mut files = Files::new();
-        for (name, language, text) in texts {
-            match self.read(tree, &name, language, text, &macros) {
-                Ok(read) => {
+        for (name, text, source) in (tested.read)(reading, texts) {
+            match source {
+                Ok(source) => {
+                    let read = Read {
+                        name: name.clone(),
+                        language: tested.language,
+                        text,
+                        source,
+                    };
                     files.insert(name, read);
                 }
                 Err(why) => unread.push((name, why.trim().into())),
             }
         }
-        own_skips::take_out(&mut files);
-        kept_from::silence(&mut files, tree);
-        files
     }
-
-    fn read(
-        &mut self,
-        tree: &Tree,
-        name: &str,
-        language: Language,
-        text: String,
-        macros: &Macros,
-    ) -> Result<Read, String> {
-        let is_bats = is_bats(name);
-        let beside = match language {
-            Language::Rust => macros.key.clone(),
-            Language::Shell | Language::Python => Rc::default(),
-        };
-        let key = (languages::name(language), is_bats, beside, text);
-        let source = match self.known.get(&key) {
-            Some(known) => known.clone(),
-            None => {
-                let text = &key.3;
-                let read = match (language, self.shell) {
-                    (Language::Rust, _) => rust_marks::read(text, macros),
-                    (Language::Shell, Some(shell)) if is_bats || shell_marks::may_hold(text) => {
-                        shell_tree::read(shell, &tree.root, name, |tree| {
-                            Some(shell_marks::read(tree, text, is_bats))
-                        })
-                    }
-                    (Language::Shell | Language::Python, _) => Ok(Source::default()),
-                };
-                self.known.insert(key.clone(), read.clone());
-                read
-            }
-        };
-        Ok(Read {
-            name: name.into(),
-            language,
-            text: key.3,
-            source: source?,
-        })
+    for tested in TESTED {
+        (tested.settle)(&mut files, tree);
     }
+    files
 }

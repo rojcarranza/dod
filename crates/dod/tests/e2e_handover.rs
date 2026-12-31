@@ -355,7 +355,7 @@ Until then, `dod show handover` prints what it found next.
   met when: no earlier tag has the version, and the version has an entry in `CHANGELOG.md`, notes \
 in `docs/releases/`, and text under `## Roll back` in those notes. A release's tag names the \
 version that the files give, and each program that ships prints it.
-  saw: no tracked Cargo.toml or VERSION file gives a version
+  saw: no tracked Cargo.toml, pyproject.toml or VERSION file gives a version
   cause: v9 is the tag of a release, and a release has all its parts
   write: write the version in one of them
   done when: `dod release v9` no longer lists it

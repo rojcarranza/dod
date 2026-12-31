@@ -6,7 +6,7 @@
 
 use dod_core::LEAST_PERCENT;
 
-use crate::coverage_words::percent;
+use crate::coverage_words::{no_code, percent};
 use crate::inert::{code, sentence};
 use crate::issues::{Issue, and};
 use crate::joined::on;
@@ -515,7 +515,7 @@ impl Comment<'_> {
         let of = ran + not;
         if of == 0 {
             return match is_met {
-                true => "no changed line needs a test".into(),
+                true => no_code(),
                 false => self.open(&[coverage::RULE]),
             };
         }

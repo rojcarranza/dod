@@ -11,6 +11,7 @@ use dod_core::{
     UNIT_MILLISECONDS, done, layer_status, left_out, source, stage_tests, waits,
 };
 
+use crate::adapters::Adapters;
 use crate::after_merge::{self, Newest};
 use crate::check::Outcome;
 use crate::files::{self, text};
@@ -21,10 +22,10 @@ use crate::layer_rows::Rows;
 use crate::layer_table::{self, Command, Row};
 use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
-use crate::runners::{Notes, Ran, Runners, Selection};
+use crate::runners::{Ran, Runners, Selection, Undone};
 use crate::sides::{Sides, Tree};
-use crate::toolchain::Toolchain;
-use crate::{alone, build_settings, contract, languages, nextest, progress, prop, rule_file, tlc};
+use crate::tested::{self, Notes, TESTED, Tested};
+use crate::{alone, build_settings, contract, languages, progress, prop, rule_file, tlc};
 
 pub const RULE: &str = "tests run";
 
@@ -40,8 +41,8 @@ const BESIDE_END_TO_END: [Layer; 5] = [
     Layer::ProgramContract,
 ];
 
-/// What cargo-nextest ran in some layers, with the names of the tests in each.
-pub type Noted = Vec<(nextest::Selection, Vec<String>)>;
+/// What some layers ran, with the names of the tests in each.
+pub type Noted = Vec<(Selection, Vec<String>)>;
 
 /// The rule's checks up to the last stage, apart by what the first stage alone can judge.
 #[derive(Default)]
@@ -77,8 +78,8 @@ pub struct Project<'a> {
     pub tracked: &'a [File],
     /// `None` when no file is tracked in a language that dod judges.
     pub sides: Option<&'a Sides>,
-    /// `None` when no Rust file is tracked.
-    pub toolchain: Option<&'a Toolchain>,
+    /// The code in each language, with its tools.
+    pub code: &'a Adapters<'a>,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
     /// What notes the lines that the tests run, where coverage is judged.
@@ -88,13 +89,10 @@ pub struct Project<'a> {
 /// Every stage but the last. `first` holds the other checks of the first stage, which are the
 /// static layer's tests.
 pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'a>) {
-    let language = if languages::only(Language::Rust, project.tracked).is_empty() {
-        Language::Shell
-    } else {
-        Language::Rust
-    };
+    let holds = |language: Language| project.tracked.iter().any(|file| language.holds(file));
+    let examples = tested::of_project(holds);
     let table = text(project.root, project.names, rule_file::FILE)
-        .and_then(|text| layer_table::read(text.as_deref(), language));
+        .and_then(|text| layer_table::read(text.as_deref(), examples));
     let needs = Needs::read(project);
     let mut layers = Layers {
         project,
@@ -104,14 +102,14 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
             tree: &sides.change.tree,
             main: sides.main.as_ref().ok().map(|main| &main.side.tree),
             libraries: needs.libraries.clone(),
-            toolchain: project.toolchain,
+            code: project.code,
             notes: project.notes,
             tlc: OnceCell::new(),
         }),
         needs,
         rows: Rows {
             own: Vec::new(),
-            mains: mains(project, language),
+            mains: mains(project, examples),
         },
         change: OnceCell::new(),
         ran: RefCell::default(),
@@ -140,7 +138,7 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
             let needs = |layer| layers.needs.applies(layer) == Some(true);
             judged
                 .first
-                .push(entry(None, no_table(status, &why, language, needs)));
+                .push(entry(None, no_table(status, &why, examples, needs)));
             judged.waits = Some((
                 Wait::Stage(vec![RULE.into()]),
                 waits_for("the table of the test layers"),
@@ -184,15 +182,12 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
     (judged, layers)
 }
 
-/// The files and folders that the unit layer's command has bats run.
+/// The files and folders that the unit layer's commands name.
 pub fn unit_paths(root: &Path, tracked: &[File]) -> Vec<String> {
     let names: Vec<String> = tracked.iter().map(|file| file.path.clone()).collect();
     let rows = rows(root, &names).into_iter();
     let unit = rows.filter(|row| row.layer == Layer::Unit);
-    let paths = unit.filter_map(|row| match row.command.ok()?.selection {
-        Some(Selection::Bats(chosen)) => Some(chosen.paths().to_vec()),
-        _ => None,
-    });
+    let paths = unit.filter_map(|row| Some(row.command.ok()?.selection?.paths().to_vec()));
     paths.flatten().collect()
 }
 
@@ -209,8 +204,8 @@ pub fn scripts(tree: &Tree) -> Vec<String> {
 /// The table of a rule file, or no row where dod cannot read one.
 fn rows(root: &Path, names: &[String]) -> Vec<Row> {
     let text = text(root, names, rule_file::FILE).ok().flatten();
-    // The language is that of the example in a refusal, which nobody reads here.
-    layer_table::read(text.as_deref(), Language::Shell).unwrap_or_default()
+    // Nobody reads the examples of a refusal here.
+    layer_table::read(text.as_deref(), TESTED[0]).unwrap_or_default()
 }
 
 /// Why nothing of the later stages runs under `--static`.
@@ -232,18 +227,18 @@ fn waits_for(left: &str) -> Fix {
 }
 
 /// The commands on main, or `None` when main is not known. A main with no table names none.
-fn mains(project: &Project, language: Language) -> Option<Vec<Row>> {
+fn mains(project: &Project, examples: &Tested) -> Option<Vec<Row>> {
     let main = &project.sides?.main.as_ref().ok()?.side.tree;
     let text = text(&main.root, &main.tracked, rule_file::FILE)
         .ok()
         .flatten();
-    Some(layer_table::read(text.as_deref(), language).unwrap_or_default())
+    Some(layer_table::read(text.as_deref(), examples).unwrap_or_default())
 }
 
 fn no_table(
     status: Status,
     why: &str,
-    language: Language,
+    examples: &Tested,
     needs: impl Fn(Layer) -> bool,
 ) -> Outcome {
     let fix = Fix {
@@ -253,7 +248,7 @@ fn no_table(
         write: format!(
             "add a table such as this one to {}, with a command that runs tests in each layer:\n{}",
             rule_file::FILE,
-            layer_table::example(language, needs).trim_end()
+            layer_table::example(examples, needs).trim_end()
         ),
     };
     let words = why.strip_prefix("AGENTS.md has ").unwrap_or(why);
@@ -317,7 +312,7 @@ struct Known<'c> {
     selection: &'c Selection,
     /// `None` where the gate did not start the layer, and `Err` where its runner did not do its
     /// work.
-    ran: Option<Result<Ran, ()>>,
+    ran: Option<Result<Ran, Undone>>,
     /// The tests that the change's command finds, or why nobody knows, where main's run stands for
     /// the layer.
     found: Option<Result<Vec<bool>, String>>,
@@ -359,11 +354,8 @@ impl Layers<'_> {
         edited: &[Language],
         left: impl Fn(&Noted) -> Vec<Language>,
     ) -> Last {
-        // Bash takes several times as long where it notes each command.
-        if !edited.contains(&Language::Shell)
-            && let Some(runners) = &mut self.runners
-        {
-            runners.notes.shell = None;
+        if let Some(runners) = &mut self.runners {
+            runners.notes.keep(edited);
         }
         // Only what these ran tells whether an edited test is one of the end-to-end layer. Until
         // then that layer counts as waiting where it may, so that no test of theirs moves into it.
@@ -468,25 +460,33 @@ impl Layers<'_> {
     /// Where the layer runs. Main's run says nothing of the tests that a change edits, so the gate
     /// runs their layer whatever the table says.
     fn runs_in<'c>(&self, layer: Layer, command: &'c Command) -> &'c Runs {
-        let mut commands = self.rows.commands(layer);
-        // bats notes no line of Rust.
-        let of_rust = commands.any(|c| matches!(c.selection, Some(Selection::Nextest(_))));
-        let is_noted = |language: &Language| of_rust || *language == Language::Shell;
-        if layer == Layer::EndToEnd && self.edited.iter().any(is_noted) {
+        let mut edited = self.edited.iter();
+        let is_noted = |one: &Language| {
+            let mut commands = self.rows.commands(layer);
+            commands.any(|command| tested::is_noted(*one, command))
+        };
+        if layer == Layer::EndToEnd && edited.any(is_noted) {
             &Runs::Gate
         } else {
             &command.runs
         }
     }
 
+    fn holds(&self, language: Language) -> bool {
+        let mut tracked = self.project.tracked.iter();
+        tracked.any(|file| language.holds(file))
+    }
+
     /// The row's command, where its runner has something in the project to run.
     fn runs<'r>(&self, row: &'r Row) -> Result<&'r Command, Fix> {
         let command = row.command.as_ref().map_err(Fix::clone)?;
-        let is_rust = matches!(&command.selection, Some(Selection::Nextest(_)));
-        if is_rust && self.project.toolchain.is_none() {
-            return Err(no_files(row.layer, command, Some(Language::Rust)));
+        let selection = command.selection.as_ref();
+        match selection.and_then(Selection::needs_files_of) {
+            Some(language) if !self.holds(language) => {
+                Err(no_files(row.layer, command, Some(language)))
+            }
+            _ => Ok(command),
         }
-        Ok(command)
     }
 
     /// The static layer, whose tests are the other checks of the first stage.
@@ -530,13 +530,16 @@ impl Layers<'_> {
         };
         outcome.listed.extend(self.needs.gone());
         outcome.listed.extend(self.other_builds());
-        if let (Some(sides), Some(_)) = (self.project.sides, self.project.toolchain) {
-            let listed = sides.change.unfollowed.iter().map(|saw| Listed {
+        if let Some(sides) = self.project.sides {
+            let unfollowed = sides.change.unfollowed.iter();
+            let unfollowed = unfollowed.filter(|(language, _)| self.holds(*language));
+            outcome.listed.extend(unfollowed.map(|(_, saw)| Listed {
                 saw: saw.clone(),
                 write: "take that setting out once the tests pass without it".into(),
-            });
-            outcome.listed.extend(listed);
-            outcome.listed.extend(build_settings::listed(sides));
+            }));
+            if self.holds(Language::Rust) {
+                outcome.listed.extend(build_settings::listed(sides));
+            }
         }
         Check {
             waits,
@@ -548,9 +551,9 @@ impl Layers<'_> {
     /// test at an overflow and at a failed `debug_assert!`. A project may want that, so it refuses
     /// nothing.
     fn other_builds(&self) -> Vec<Listed> {
-        let profile = |command: &Command| match &command.selection {
-            Some(Selection::Nextest(chosen)) => chosen.profile().map(String::from),
-            _ => None,
+        let profile = |command: &Command| {
+            let profile = command.selection.as_ref()?.profile();
+            profile.map(String::from)
         };
         let of_row = |row: &Row| {
             let own = profile(row.command.as_ref().ok()?)?;
@@ -738,20 +741,21 @@ impl Layers<'_> {
         };
         let Known { ran, after, .. } = known;
         if let Some(Ok(ran)) = &ran {
-            let tests = ran.tests.iter().map(|(name, test)| RanTest {
-                layer,
-                name: name.clone(),
-                test: *test,
+            let tests = ran.tests.iter().flat_map(|(name, test)| {
+                let names = [Some(name.as_str()), selection.whole(name)];
+                names.into_iter().flatten().map(|name| RanTest {
+                    layer,
+                    name: name.into(),
+                    test: *test,
+                })
             });
             // An issue names tests that the project wrote, and dod itself compares a library.
             if layer != Layer::LibraryContract {
                 self.tests.borrow_mut().extend(tests);
             }
-            if let Selection::Nextest(chosen) = selection {
-                let names = ran.tests.iter().map(|(name, _)| name.clone());
-                let ran_too = (chosen.clone(), names.collect());
-                self.ran.borrow_mut().push(ran_too);
-            }
+            let names = ran.tests.iter().map(|(name, _)| name.clone());
+            let ran_too = (selection.clone(), names.collect());
+            self.ran.borrow_mut().push(ran_too);
             let faulty = failed(ran).len() + untried(layer, ran).len();
             outcome.counts = Some((ran.tests.len() - faulty, faulty));
             outcome.listed.extend(slow(layer, ran));
@@ -805,7 +809,8 @@ impl Layers<'_> {
         let mut faults = Faults::default();
         match (&known.ran, &known.after) {
             (Some(Ok(ran)), _) => faults.of_run(layer, command, ran, runners.tree),
-            (Some(Err(())), _) => {
+            (Some(Err(Some((saw, write)))), _) => faults.unread(saw, write),
+            (Some(Err(None)), _) => {
                 let tool = known.selection.tool();
                 let saw = match layer {
                     Layer::LibraryContract => format!("{tool} could not compare every library"),

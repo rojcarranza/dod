@@ -11,7 +11,8 @@ use dod_core::{Layer, Test, ToolRun, prop_test, tests_run};
 
 use crate::command_line::{all_tests_at, found};
 use crate::inputs;
-use crate::runners::{self, CASES, Notes, Ran};
+use crate::runners::{self, CASES, Ran};
+use crate::tested::Notes;
 use crate::toolchain::text;
 
 /// The option that has each test read raw bytes.
@@ -102,7 +103,7 @@ pub fn run(root: &Path, selection: &Selection, notes: Notes) -> (Ran, String) {
 /// One run of a test, or what it printed when it did not end with 0.
 fn ask(test: &Path, root: &Path, input: &Input, notes: Notes) -> Result<(), String> {
     let mut command = runners::shell(test, root);
-    notes.of_bash(&mut command);
+    notes.follow(&mut command);
     let out = match input {
         Input::Text(text) => command.arg(text).output(),
         Input::Bytes(bytes) => fed(&mut command, bytes),

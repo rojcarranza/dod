@@ -1,13 +1,14 @@
 //! What the report says of a test layer that ran: what a pass shows, and why a layer does not pass
 //! with what mends each point.
 
-use dod_core::{Language, Layer, UNIT_MILLISECONDS, fewest_inputs, is_generated};
+use dod_core::{Layer, UNIT_MILLISECONDS, fewest_inputs, is_generated};
 
 use crate::issues::Issue;
 use crate::layer_table::Command;
 use crate::report::{Fix, Listed};
 use crate::runners::{Ran, Selection};
 use crate::sides::Tree;
+use crate::tested::{self, TESTED};
 
 pub fn passed(layer: Layer, ran: &Ran) -> String {
     let passed = format!("tests that passed: {}", ran.tests.len());
@@ -157,15 +158,13 @@ impl Faults {
         let (few, none): (Vec<_>, Vec<_>) = untried(layer, ran)
             .into_iter()
             .partition(|(_, inputs)| *inputs > 0);
+        let language = command.selection.as_ref().and_then(Selection::language);
+        let tested = language.map_or(TESTED[0], tested::of);
+        let generated = &tested.generated;
         if !none.is_empty() {
-            let write = match command.selection.as_ref().and_then(Selection::language) {
-                _ if layer == Layer::Fuzz => {
-                    "use bolero's `check!` for them, or move them to another layer"
-                }
-                Some(Language::Shell) => {
-                    "write them as scripts that `dod prop` runs, or move them to another layer"
-                }
-                _ => "use proptest's `proptest!` for them, or move them to another layer",
+            let write = match layer {
+                Layer::Fuzz => generated.none_of_fuzz,
+                _ => generated.none,
             };
             let names: Vec<&str> = none.iter().map(|(name, _)| *name).collect();
             self.add(
@@ -181,14 +180,12 @@ impl Faults {
             }
         }
         if !few.is_empty() {
-            self.few(layer, &few);
+            self.few(layer, &few, generated.few);
         }
     }
 
-    /// Tests that set the number of their inputs themselves, which wins over the one dod sets.
-    fn few(&mut self, layer: Layer, few: &[(&str, usize)]) {
-        let write = "leave the number of cases out of what they give proptest's `TestRunner`, since \
-                     dod sets it";
+    /// Tests that ran on fewer inputs than dod asks for.
+    fn few(&mut self, layer: Layer, few: &[(&str, usize)], write: &str) {
         let fewest = fewest_inputs(layer);
         let each = few
             .iter()
@@ -305,7 +302,14 @@ fn failure(name: &str, said: &str, tree: &Tree) -> Issue {
         let (file, line) = place.split_once("test file ")?.1.rsplit_once(", line ")?;
         Some((file, line.parse().ok()?, None))
     });
-    let place = panicked.or(in_bats);
+    // The last line that pytest writes of a frame, such as `tests/test_one.py:5: AssertionError`.
+    let in_pytest = said.lines().rev().find_map(|line| {
+        let (place, _) = line.split_once(": ")?;
+        let (file, line) = place.rsplit_once(':')?;
+        let is_own = tree.tracked.iter().any(|name| name == file);
+        is_own.then_some((file, line.parse().ok()?, None))
+    });
+    let place = panicked.or(in_bats).or(in_pytest);
     let place = place.filter(|(file, ..)| tree.tracked.iter().any(|name| name == file));
     let file = place.map(|(file, ..)| file);
     // bats and `dod prop` call a test by its file.

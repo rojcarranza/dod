@@ -83,6 +83,15 @@ pub fn all_tests_at(runner: &str, words: &[String]) -> Result<Vec<String>, Strin
     words.iter().map(|word| tests_at(word)).collect()
 }
 
+/// Whether a file is one of these paths, or stands below one that is a folder.
+pub fn is_at(file: &str, paths: &[String]) -> bool {
+    paths.iter().any(|path| {
+        let path = path.trim_start_matches("./").trim_end_matches('/');
+        let below = file.strip_prefix(path);
+        path == "." || below.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
 /// The tests at these paths, by their names from the root: a file that is named, and in a folder
 /// each file that `is_test`.
 pub fn found(root: &Path, paths: &[String], is_test: fn(&Path) -> bool) -> Vec<String> {

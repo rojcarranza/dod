@@ -2,8 +2,8 @@
 //! One system's run judges its own lines, and `dod join` those of every system's run together.
 
 use dod_core::{
-    Changed, Command, Covered, Hits, Language, Pin, Reach, Status, count_once, coverage_status,
-    joined_lines, reach, share,
+    Changed, Command, Covered, Hits, Pin, Reach, Status, count_once, coverage_status, joined_lines,
+    reach, share,
 };
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +12,7 @@ use crate::code_lines::Range;
 use crate::coverage_words::{self as words, ranges, told};
 use crate::issues::{Issue, and};
 use crate::report::{Fix, Listed};
+use crate::tested::Tested;
 
 /// What is known of the changed lines in one language.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -173,7 +174,7 @@ impl CoveredLines {
     /// file holds.
     pub fn judge(
         &self,
-        language: Language,
+        tested: &Tested,
         pin: Pin,
         alone: &str,
         text: impl Fn(&str) -> Option<String>,
@@ -184,7 +185,7 @@ impl CoveredLines {
         let untold = self.untold(&covered);
         if status == Status::DoesNotApply {
             let detail = match &*untold {
-                "" => words::NO_CODE.into(),
+                "" => words::no_code(),
                 untold => format!("the change adds no line of code but {untold}"),
             };
             return Outcome::new(status, detail);
@@ -194,16 +195,8 @@ impl CoveredLines {
         let mut outcome = if status == Status::Pass {
             Outcome::new(status, format!("{}. {whole}", told(lines)))
         } else {
-            let hint = match language {
-                Language::Rust if self.whole.iter().all(|whole| whole.of == 0) => String::new(),
-                Language::Rust => {
-                    let is_left_out = |at: usize, line| !covered[at].hits.contains_key(&line);
-                    words::left_out(&self.untested(&covered, is_left_out))
-                }
-                Language::Shell => self.unnoted(&covered),
-                Language::Python => String::new(),
-            };
-            let fix = words::too_few(language, lines, &whole, &untested, &(hint + alone));
+            let hint = (tested.hint)(self, &covered);
+            let fix = words::too_few(&tested.words, lines, &whole, &untested, &(hint + alone));
             let issues = self
                 .files
                 .iter()
@@ -237,7 +230,7 @@ impl CoveredLines {
     }
 
     /// The untested lines that `which` holds for, given the place of the file and the line.
-    fn untested(&self, covered: &[Covered], which: impl Fn(usize, usize) -> bool) -> String {
+    pub fn untested(&self, covered: &[Covered], which: impl Fn(usize, usize) -> bool) -> String {
         let files = self.files.iter().zip(covered).enumerate();
         let named = files.filter_map(|(at, (file, covered))| {
             let lines = covered
@@ -251,19 +244,14 @@ impl CoveredLines {
         named.collect::<Vec<_>>().join("; ")
     }
 
-    /// The untested lines of Shell that Bash may have run and does not name.
-    fn unnoted(&self, covered: &[Covered]) -> String {
-        let is_within = |at: usize, line| {
-            let mut ranges = self.files[at].unnamed.iter();
-            ranges.any(|(first, last)| (*first..=*last).contains(&line))
-        };
-        let within = self.untested(covered, is_within);
-        let others = self.files.iter().zip(covered).filter(|(file, covered)| {
+    /// The files with such a line.
+    pub fn untested_files(&self, covered: &[Covered], which: impl Fn(usize) -> bool) -> Vec<&str> {
+        let files = self.files.iter().zip(covered).enumerate();
+        let named = files.filter(|(at, (_, covered))| {
             let mut lines = covered.changed.iter();
-            file.is_not_bash && lines.any(|line| reach(line, &covered.hits) == Reach::Untested)
+            which(*at) && lines.any(|line| reach(line, &covered.hits) == Reach::Untested)
         });
-        let others: Vec<&str> = others.map(|(file, _)| file.name.as_str()).collect();
-        words::unnoted(&within, &others.join(", "))
+        named.map(|(_, (file, _))| file.name.as_str()).collect()
     }
 
     /// The changed lines of code that no coverage file can hold, whether or not they ran.

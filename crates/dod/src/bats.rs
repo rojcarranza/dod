@@ -10,8 +10,9 @@ use dod_core::{Layer, Test};
 
 use crate::alone;
 use crate::command_line::tests_at;
-use crate::runners::{self, Notes, Ran};
+use crate::runners::{self, Ran, Undone};
 use crate::sides::Tree;
+use crate::tested::Notes;
 use crate::toolchain::{find, text};
 
 /// The name bats gives the report of a formatter that is not its own.
@@ -172,13 +173,13 @@ impl<'a> Bats<'a> {
         inside.and_then(Path::to_str).unwrap_or(file)
     }
 
-    pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, ()>, String) {
+    pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, Undone>, String) {
         if self.there(selection).is_empty() {
             return (Ok(Ran::none()), String::new());
         }
         let store = self.tree.target().join(format!("report-{layer:?}"));
         let command = self.command().map(|mut command| {
-            self.notes.of_bash(&mut command);
+            self.notes.follow(&mut command);
             command
         });
         self.ran(selection, &store, command, started)
@@ -186,9 +187,9 @@ impl<'a> Bats<'a> {
 
     /// Runs the same tests with no program on their search path but the most common ones, which
     /// bats itself needs. The lines that this run reaches count for no coverage.
-    pub fn alone(&self, selection: &Selection, limit: Duration) -> (Result<Ran, ()>, String) {
+    pub fn alone(&self, selection: &Selection, limit: Duration) -> (Result<Ran, Undone>, String) {
         let folder = self.tree.root.with_extension("alone-bats");
-        let path = alone::common(self.project, &folder.join("path"));
+        let path = alone::common(self.project, &folder);
         let command = path.and_then(|path| {
             let mut command = self.command()?;
             command.env("PATH", path);
@@ -204,11 +205,11 @@ impl<'a> Bats<'a> {
         store: &Path,
         command: Result<Command, String>,
         start: impl FnOnce(&mut Command) -> Result<Output, String>,
-    ) -> (Result<Ran, ()>, String) {
+    ) -> (Result<Ran, Undone>, String) {
         let timer = Instant::now();
         let command = command.and_then(|command| asked(selection, store, command));
         match command.and_then(|mut command| start(&mut command)) {
-            Err(why) => (Err(()), why),
+            Err(why) => (Err(None), why),
             Ok(out) => {
                 let milliseconds = timer.elapsed().as_millis() as u64;
                 let printed = String::from_utf8_lossy(&out.stdout);
@@ -219,7 +220,7 @@ impl<'a> Bats<'a> {
                         .filter(|ran| ran.agrees(code, FAILED)),
                     None => None,
                 };
-                (ran.ok_or(()), without_passed(&text(&out)))
+                (ran.ok_or(None), without_passed(&text(&out)))
             }
         }
     }

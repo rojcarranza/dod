@@ -9,19 +9,20 @@ use std::time::Duration;
 
 use dod_core::{File, Language, Layer, PROPERTY_INPUTS, Pin, Runner, Test};
 
-use crate::bash_trace::BashTrace;
+use crate::adapters::Adapters;
 use crate::bats::{self, Bats};
 use crate::contract::{self, Contract};
 use crate::generators;
 use crate::github::without_token;
-use crate::llvm_cov::LlvmCov;
 use crate::needs::Library;
 use crate::nextest::{self, Nextest};
 use crate::pins::{self, State};
 use crate::prop;
+use crate::pytest::{self, Pytest};
 use crate::report::Listed;
 use crate::shell::LOCALE;
 use crate::sides::Tree;
+use crate::tested::Notes;
 use crate::tests_run::RULE;
 use crate::tlc::{self, Tlc};
 use crate::toolchain::Toolchain;
@@ -36,6 +37,7 @@ pub enum Selection {
     Nextest(nextest::Selection),
     Bats(bats::Selection),
     Prop(prop::Selection),
+    Pytest(pytest::Selection),
     Tlc(tlc::Selection),
     /// Every library that a registry may take.
     Libraries,
@@ -48,6 +50,7 @@ impl Selection {
             Runner::Nextest => Self::Nextest(nextest::Selection::parse(&words[3..])?),
             Runner::Bats => Self::Bats(bats::Selection::parse(&words[1..])?),
             Runner::Prop => Self::Prop(prop::Selection::parse(&words[2..])?),
+            Runner::Pytest => Self::Pytest(pytest::Selection::parse(&words[1..])?),
             Runner::Tlc => Self::Tlc(tlc::Selection::parse(&words[1..])?),
             Runner::SemverChecks => Self::Libraries,
             Runner::Static => return Ok(None),
@@ -59,7 +62,41 @@ impl Selection {
         match self {
             Self::Nextest(_) | Self::Libraries => Some(Language::Rust),
             Self::Bats(_) | Self::Prop(_) => Some(Language::Shell),
+            Self::Pytest(_) => Some(Language::Python),
             Self::Tlc(_) => None,
+        }
+    }
+
+    /// The language that something has to be tracked in for its runner to start.
+    pub fn needs_files_of(&self) -> Option<Language> {
+        match self {
+            Self::Nextest(_) => Some(Language::Rust),
+            Self::Pytest(_) => Some(Language::Python),
+            _ => None,
+        }
+    }
+
+    /// The files and folders that it names, where its runner finds tests by them.
+    pub fn paths(&self) -> &[String] {
+        match self {
+            Self::Bats(chosen) => chosen.paths(),
+            Self::Pytest(chosen) => chosen.paths(),
+            _ => &[],
+        }
+    }
+
+    /// The test that a name of one of its tests is a case of. pytest writes `test_adds[1-2]`, and an
+    /// issue may name `test_adds`.
+    pub fn whole<'n>(&self, test: &'n str) -> Option<&'n str> {
+        let (whole, _) = test.strip_suffix(']')?.split_once('[')?;
+        matches!(self, Self::Pytest(_)).then_some(whole)
+    }
+
+    /// The profile of cargo that it builds its tests with, where it names one.
+    pub fn profile(&self) -> Option<&str> {
+        match self {
+            Self::Nextest(chosen) => chosen.profile(),
+            _ => None,
         }
     }
 
@@ -68,11 +105,15 @@ impl Selection {
             Self::Nextest(_) => "cargo-nextest",
             Self::Bats(_) => "bats",
             Self::Prop(_) => "dod",
+            Self::Pytest(_) => "pytest",
             Self::Tlc(_) => "TLC",
             Self::Libraries => contract::TOOL,
         }
     }
 }
+
+/// Why a run gave no verdict on the tests, and what mends it, where that is known.
+pub type Undone = Option<(String, String)>;
 
 /// A run that left a report which agrees with how it ended.
 pub struct Ran {
@@ -111,27 +152,11 @@ pub struct Runners<'a> {
     /// `None` when main is not known.
     pub main: Option<&'a Tree>,
     pub libraries: Vec<Library>,
-    /// `None` when no Rust file is tracked.
-    pub toolchain: Option<&'a Toolchain>,
+    /// The code in each language, with its tools.
+    pub code: &'a Adapters<'a>,
     pub notes: Notes<'a>,
     /// The model checker, found once: what runs has to be the file whose checksum was compared.
     pub tlc: OnceCell<Tlc<'a>>,
-}
-
-/// What notes the lines that the tests run, in each language whose coverage is judged.
-#[derive(Clone, Copy, Default)]
-pub struct Notes<'a> {
-    pub rust: Option<&'a LlvmCov<'a>>,
-    pub shell: Option<&'a BashTrace>,
-}
-
-impl Notes<'_> {
-    /// Has every Bash that a program starts note what it runs.
-    pub fn of_bash(self, command: &mut Command) {
-        if let Some(trace) = self.shell {
-            trace.follow(command);
-        }
-    }
 }
 
 impl<'a> Runners<'a> {
@@ -139,18 +164,41 @@ impl<'a> Runners<'a> {
         self.tlc.get_or_init(|| Tlc::new(self.project, self.tree))
     }
 
+    fn toolchain(&self) -> Result<&'a Toolchain, String> {
+        let rust = self.code.rust.as_ref();
+        Ok(&rust.ok_or("no Rust file is tracked")?.tools)
+    }
+
     fn nextest(&self) -> Result<Nextest<'a>, String> {
-        let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
-        Ok(Nextest::new(self.project, toolchain, self.tree, self.notes))
+        Ok(Nextest::new(
+            self.project,
+            self.toolchain()?,
+            self.tree,
+            self.notes,
+        ))
     }
 
     fn contract(&self) -> Result<Contract<'a>, String> {
-        let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
-        Ok(Contract::new(self.project, toolchain, self.tree, self.main))
+        Ok(Contract::new(
+            self.project,
+            self.toolchain()?,
+            self.tree,
+            self.main,
+        ))
     }
 
     fn bats(&self) -> Bats<'a> {
         Bats::new(self.project, self.tree, self.notes)
+    }
+
+    fn pytest(&self) -> Result<Pytest<'a>, String> {
+        let python = self.code.python.as_ref();
+        Ok(Pytest::new(
+            self.project,
+            &python.ok_or("no Python file is tracked")?.tools,
+            self.tree,
+            self.notes,
+        ))
     }
 
     /// How the runner stands against the pins that have to hold before it runs a layer.
@@ -175,6 +223,10 @@ impl<'a> Runners<'a> {
                 }
             }
             Selection::Bats(_) => judge(&pins::BATS, self.bats().version()),
+            Selection::Pytest(_) => match self.pytest() {
+                Ok(pytest) => pytest.state(self.tracked),
+                Err(why) => judge(&pins::PYTEST, Err(why)),
+            },
             Selection::Tlc(_) => self.tlc().state(self.tracked, RULE),
             Selection::Libraries => {
                 let found = self.contract().and_then(|contract| contract.version());
@@ -195,10 +247,12 @@ impl<'a> Runners<'a> {
     pub fn list(&self, selection: &Selection) -> Result<Vec<String>, String> {
         match selection {
             // main's command may still name the runner of a language that the change took out.
-            Selection::Nextest(_) if self.toolchain.is_none() => Ok(Vec::new()),
+            Selection::Nextest(_) if self.code.rust.is_none() => Ok(Vec::new()),
             Selection::Nextest(chosen) => self.nextest()?.list(chosen),
             Selection::Bats(chosen) => self.bats().list(chosen),
             Selection::Prop(chosen) => Ok(prop::list(&self.tree.root, chosen)),
+            Selection::Pytest(_) if self.code.python.is_none() => Ok(Vec::new()),
+            Selection::Pytest(chosen) => self.pytest()?.list(chosen),
             Selection::Tlc(chosen) => Ok(tlc::list(&self.tree.root, chosen)),
             Selection::Libraries => Ok(self.libraries.iter().map(contract::name).collect()),
         }
@@ -214,24 +268,28 @@ impl<'a> Runners<'a> {
 
     /// Runs every test that the command chooses, once each, and stops at none. `Err` comes with the
     /// log of a run that did not do its work.
-    pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, ()>, String) {
+    pub fn run(&self, selection: &Selection, layer: Layer) -> (Result<Ran, Undone>, String) {
         match selection {
             Selection::Nextest(chosen) => match self.nextest() {
                 Ok(nextest) => nextest.run(chosen, layer),
-                Err(why) => (Err(()), why),
+                Err(why) => (Err(None), why),
             },
             Selection::Bats(chosen) => self.bats().run(chosen, layer),
             Selection::Prop(chosen) => {
                 let (ran, log) = prop::run(&self.tree.root, chosen, self.notes);
                 (Ok(ran), log)
             }
+            Selection::Pytest(chosen) => match self.pytest() {
+                Ok(pytest) => pytest.run(chosen, layer),
+                Err(why) => (Err(None), why),
+            },
             Selection::Tlc(chosen) => {
                 let (ran, log) = self.tlc().run(chosen);
                 (Ok(ran), log)
             }
             Selection::Libraries => match self.contract() {
                 Ok(contract) => contract.run(&self.libraries),
-                Err(why) => (Err(()), why),
+                Err(why) => (Err(None), why),
             },
         }
     }
@@ -242,10 +300,11 @@ impl<'a> Runners<'a> {
         let (ran, log) = match selection {
             Selection::Nextest(chosen) => self.nextest()?.alone(chosen, Layer::Unit, limit),
             Selection::Bats(chosen) => self.bats().alone(chosen, limit),
+            Selection::Pytest(chosen) => self.pytest()?.alone(chosen, limit),
             // None is for the unit layer, and each finds what it runs in the project.
             Selection::Prop(_) | Selection::Tlc(_) | Selection::Libraries => return Ok(Vec::new()),
         };
-        let tests = ran.map_err(|()| log)?.tests.into_iter();
+        let tests = ran.map_err(|_| log)?.tests.into_iter();
         let failed = tests.filter(|(_, test)| !test.passed);
         Ok(failed.map(|(name, _)| name).collect())
     }

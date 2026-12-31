@@ -2360,3 +2360,323 @@ layer unit c matches p256,p255 - - cargo nextest run --lib
 layer unit c matches p255,p256 - - cargo nextest run --lib
 layer unit c matches p256,p256 - - cargo nextest run --lib
 layer unit c matches p255! - - cargo nextest run --lib
+layer unit s matches p0 - - pytest
+layer unit s matches p0 - - pytest tests/unit
+layer unit s matches p0 - - python -m pytest tests
+layer unit s matches p0 - - pytest-3 tests
+layer unit s matches p255 - - pytest
+layer unit s matches p255 - - pytest tests/unit
+layer unit s matches p255 - - python -m pytest tests
+layer unit s matches p255 - - pytest-3 tests
+layer unit s matches p256,p256 - - pytest
+layer unit s matches p256,p256 - - pytest tests/unit
+layer unit s matches p256,p256 - - python -m pytest tests
+layer unit s matches p256,p256 - - pytest-3 tests
+layer unit s matches p256,f256 - - pytest
+layer unit s matches p256,f256 - - pytest tests/unit
+layer unit s matches p256,f256 - - python -m pytest tests
+layer unit s matches p256,f256 - - pytest-3 tests
+layer unit s matches - - - pytest
+layer unit s matches - - - pytest tests/unit
+layer unit s matches - - - python -m pytest tests
+layer unit s matches - - - pytest-3 tests
+layer unit s matches ? - - pytest
+layer unit s matches ? - - pytest tests/unit
+layer unit s matches ? - - python -m pytest tests
+layer unit s matches ? - - pytest-3 tests
+layer unit s differs p256 - - pytest
+layer unit s differs p256 - - pytest tests/unit
+layer unit s differs p256 - - python -m pytest tests
+layer unit s differs p256 - - pytest-3 tests
+layer unit s absent ? - - pytest
+layer unit s absent ? - - pytest tests/unit
+layer unit s absent ? - - python -m pytest tests
+layer unit s absent ? - - pytest-3 tests
+layer integration s matches p0 - - pytest
+layer integration s matches p0 - - pytest tests/unit
+layer integration s matches p0 - - python -m pytest tests
+layer integration s matches p0 - - pytest-3 tests
+layer integration s matches p255 - - pytest
+layer integration s matches p255 - - pytest tests/unit
+layer integration s matches p255 - - python -m pytest tests
+layer integration s matches p255 - - pytest-3 tests
+layer integration s matches p256,p256 - - pytest
+layer integration s matches p256,p256 - - pytest tests/unit
+layer integration s matches p256,p256 - - python -m pytest tests
+layer integration s matches p256,p256 - - pytest-3 tests
+layer integration s matches p256,f256 - - pytest
+layer integration s matches p256,f256 - - pytest tests/unit
+layer integration s matches p256,f256 - - python -m pytest tests
+layer integration s matches p256,f256 - - pytest-3 tests
+layer integration s matches - - - pytest
+layer integration s matches - - - pytest tests/unit
+layer integration s matches - - - python -m pytest tests
+layer integration s matches - - - pytest-3 tests
+layer integration s matches ? - - pytest
+layer integration s matches ? - - pytest tests/unit
+layer integration s matches ? - - python -m pytest tests
+layer integration s matches ? - - pytest-3 tests
+layer integration s differs p256 - - pytest
+layer integration s differs p256 - - pytest tests/unit
+layer integration s differs p256 - - python -m pytest tests
+layer integration s differs p256 - - pytest-3 tests
+layer integration s absent ? - - pytest
+layer integration s absent ? - - pytest tests/unit
+layer integration s absent ? - - python -m pytest tests
+layer integration s absent ? - - pytest-3 tests
+layer property s matches p0 - - pytest
+layer property s matches p0 - - pytest tests/unit
+layer property s matches p0 - - python -m pytest tests
+layer property s matches p0 - - pytest-3 tests
+layer property s matches p255 - - pytest
+layer property s matches p255 - - pytest tests/unit
+layer property s matches p255 - - python -m pytest tests
+layer property s matches p255 - - pytest-3 tests
+layer property s matches p256,p256 - - pytest
+layer property s matches p256,p256 - - pytest tests/unit
+layer property s matches p256,p256 - - python -m pytest tests
+layer property s matches p256,p256 - - pytest-3 tests
+layer property s matches p256,f256 - - pytest
+layer property s matches p256,f256 - - pytest tests/unit
+layer property s matches p256,f256 - - python -m pytest tests
+layer property s matches p256,f256 - - pytest-3 tests
+layer property s matches - - - pytest
+layer property s matches - - - pytest tests/unit
+layer property s matches - - - python -m pytest tests
+layer property s matches - - - pytest-3 tests
+layer property s matches ? - - pytest
+layer property s matches ? - - pytest tests/unit
+layer property s matches ? - - python -m pytest tests
+layer property s matches ? - - pytest-3 tests
+layer property s differs p256 - - pytest
+layer property s differs p256 - - pytest tests/unit
+layer property s differs p256 - - python -m pytest tests
+layer property s differs p256 - - pytest-3 tests
+layer property s absent ? - - pytest
+layer property s absent ? - - pytest tests/unit
+layer property s absent ? - - python -m pytest tests
+layer property s absent ? - - pytest-3 tests
+layer end-to-end s matches p0 - - pytest
+layer end-to-end s matches p0 - - pytest tests/unit
+layer end-to-end s matches p0 - - python -m pytest tests
+layer end-to-end s matches p0 - - pytest-3 tests
+layer end-to-end s matches p255 - - pytest
+layer end-to-end s matches p255 - - pytest tests/unit
+layer end-to-end s matches p255 - - python -m pytest tests
+layer end-to-end s matches p255 - - pytest-3 tests
+layer end-to-end s matches p256,p256 - - pytest
+layer end-to-end s matches p256,p256 - - pytest tests/unit
+layer end-to-end s matches p256,p256 - - python -m pytest tests
+layer end-to-end s matches p256,p256 - - pytest-3 tests
+layer end-to-end s matches p256,f256 - - pytest
+layer end-to-end s matches p256,f256 - - pytest tests/unit
+layer end-to-end s matches p256,f256 - - python -m pytest tests
+layer end-to-end s matches p256,f256 - - pytest-3 tests
+layer end-to-end s matches - - - pytest
+layer end-to-end s matches - - - pytest tests/unit
+layer end-to-end s matches - - - python -m pytest tests
+layer end-to-end s matches - - - pytest-3 tests
+layer end-to-end s matches ? - - pytest
+layer end-to-end s matches ? - - pytest tests/unit
+layer end-to-end s matches ? - - python -m pytest tests
+layer end-to-end s matches ? - - pytest-3 tests
+layer end-to-end s differs p256 - - pytest
+layer end-to-end s differs p256 - - pytest tests/unit
+layer end-to-end s differs p256 - - python -m pytest tests
+layer end-to-end s differs p256 - - pytest-3 tests
+layer end-to-end s absent ? - - pytest
+layer end-to-end s absent ? - - pytest tests/unit
+layer end-to-end s absent ? - - python -m pytest tests
+layer end-to-end s absent ? - - pytest-3 tests
+layer model s matches p0 - - pytest
+layer model s matches p0 - - pytest tests/unit
+layer model s matches p0 - - python -m pytest tests
+layer model s matches p0 - - pytest-3 tests
+layer model s matches p255 - - pytest
+layer model s matches p255 - - pytest tests/unit
+layer model s matches p255 - - python -m pytest tests
+layer model s matches p255 - - pytest-3 tests
+layer model s matches p256,p256 - - pytest
+layer model s matches p256,p256 - - pytest tests/unit
+layer model s matches p256,p256 - - python -m pytest tests
+layer model s matches p256,p256 - - pytest-3 tests
+layer model s matches p256,f256 - - pytest
+layer model s matches p256,f256 - - pytest tests/unit
+layer model s matches p256,f256 - - python -m pytest tests
+layer model s matches p256,f256 - - pytest-3 tests
+layer model s matches - - - pytest
+layer model s matches - - - pytest tests/unit
+layer model s matches - - - python -m pytest tests
+layer model s matches - - - pytest-3 tests
+layer model s matches ? - - pytest
+layer model s matches ? - - pytest tests/unit
+layer model s matches ? - - python -m pytest tests
+layer model s matches ? - - pytest-3 tests
+layer model s differs p256 - - pytest
+layer model s differs p256 - - pytest tests/unit
+layer model s differs p256 - - python -m pytest tests
+layer model s differs p256 - - pytest-3 tests
+layer model s absent ? - - pytest
+layer model s absent ? - - pytest tests/unit
+layer model s absent ? - - python -m pytest tests
+layer model s absent ? - - pytest-3 tests
+layer fuzz s matches p0 - - pytest
+layer fuzz s matches p0 - - pytest tests/unit
+layer fuzz s matches p0 - - python -m pytest tests
+layer fuzz s matches p0 - - pytest-3 tests
+layer fuzz s matches p255 - - pytest
+layer fuzz s matches p255 - - pytest tests/unit
+layer fuzz s matches p255 - - python -m pytest tests
+layer fuzz s matches p255 - - pytest-3 tests
+layer fuzz s matches p256,p256 - - pytest
+layer fuzz s matches p256,p256 - - pytest tests/unit
+layer fuzz s matches p256,p256 - - python -m pytest tests
+layer fuzz s matches p256,p256 - - pytest-3 tests
+layer fuzz s matches p256,f256 - - pytest
+layer fuzz s matches p256,f256 - - pytest tests/unit
+layer fuzz s matches p256,f256 - - python -m pytest tests
+layer fuzz s matches p256,f256 - - pytest-3 tests
+layer fuzz s matches - - - pytest
+layer fuzz s matches - - - pytest tests/unit
+layer fuzz s matches - - - python -m pytest tests
+layer fuzz s matches - - - pytest-3 tests
+layer fuzz s matches ? - - pytest
+layer fuzz s matches ? - - pytest tests/unit
+layer fuzz s matches ? - - python -m pytest tests
+layer fuzz s matches ? - - pytest-3 tests
+layer fuzz s differs p256 - - pytest
+layer fuzz s differs p256 - - pytest tests/unit
+layer fuzz s differs p256 - - python -m pytest tests
+layer fuzz s differs p256 - - pytest-3 tests
+layer fuzz s absent ? - - pytest
+layer fuzz s absent ? - - pytest tests/unit
+layer fuzz s absent ? - - python -m pytest tests
+layer fuzz s absent ? - - pytest-3 tests
+layer smoke s matches p0 - - pytest
+layer smoke s matches p0 - - pytest tests/unit
+layer smoke s matches p0 - - python -m pytest tests
+layer smoke s matches p0 - - pytest-3 tests
+layer smoke s matches p255 - - pytest
+layer smoke s matches p255 - - pytest tests/unit
+layer smoke s matches p255 - - python -m pytest tests
+layer smoke s matches p255 - - pytest-3 tests
+layer smoke s matches p256,p256 - - pytest
+layer smoke s matches p256,p256 - - pytest tests/unit
+layer smoke s matches p256,p256 - - python -m pytest tests
+layer smoke s matches p256,p256 - - pytest-3 tests
+layer smoke s matches p256,f256 - - pytest
+layer smoke s matches p256,f256 - - pytest tests/unit
+layer smoke s matches p256,f256 - - python -m pytest tests
+layer smoke s matches p256,f256 - - pytest-3 tests
+layer smoke s matches - - - pytest
+layer smoke s matches - - - pytest tests/unit
+layer smoke s matches - - - python -m pytest tests
+layer smoke s matches - - - pytest-3 tests
+layer smoke s matches ? - - pytest
+layer smoke s matches ? - - pytest tests/unit
+layer smoke s matches ? - - python -m pytest tests
+layer smoke s matches ? - - pytest-3 tests
+layer smoke s differs p256 - - pytest
+layer smoke s differs p256 - - pytest tests/unit
+layer smoke s differs p256 - - python -m pytest tests
+layer smoke s differs p256 - - pytest-3 tests
+layer smoke s absent ? - - pytest
+layer smoke s absent ? - - pytest tests/unit
+layer smoke s absent ? - - python -m pytest tests
+layer smoke s absent ? - - pytest-3 tests
+layer program-contract s matches p0 - - pytest
+layer program-contract s matches p0 - - pytest tests/unit
+layer program-contract s matches p0 - - python -m pytest tests
+layer program-contract s matches p0 - - pytest-3 tests
+layer program-contract s matches p255 - - pytest
+layer program-contract s matches p255 - - pytest tests/unit
+layer program-contract s matches p255 - - python -m pytest tests
+layer program-contract s matches p255 - - pytest-3 tests
+layer program-contract s matches p256,p256 - - pytest
+layer program-contract s matches p256,p256 - - pytest tests/unit
+layer program-contract s matches p256,p256 - - python -m pytest tests
+layer program-contract s matches p256,p256 - - pytest-3 tests
+layer program-contract s matches p256,f256 - - pytest
+layer program-contract s matches p256,f256 - - pytest tests/unit
+layer program-contract s matches p256,f256 - - python -m pytest tests
+layer program-contract s matches p256,f256 - - pytest-3 tests
+layer program-contract s matches - - - pytest
+layer program-contract s matches - - - pytest tests/unit
+layer program-contract s matches - - - python -m pytest tests
+layer program-contract s matches - - - pytest-3 tests
+layer program-contract s matches ? - - pytest
+layer program-contract s matches ? - - pytest tests/unit
+layer program-contract s matches ? - - python -m pytest tests
+layer program-contract s matches ? - - pytest-3 tests
+layer program-contract s differs p256 - - pytest
+layer program-contract s differs p256 - - pytest tests/unit
+layer program-contract s differs p256 - - python -m pytest tests
+layer program-contract s differs p256 - - pytest-3 tests
+layer program-contract s absent ? - - pytest
+layer program-contract s absent ? - - pytest tests/unit
+layer program-contract s absent ? - - python -m pytest tests
+layer program-contract s absent ? - - pytest-3 tests
+layer static s matches p0 - - pytest
+layer static s matches p0 - - pytest tests/unit
+layer static s matches p0 - - python -m pytest tests
+layer static s matches p0 - - pytest-3 tests
+layer static s matches p255 - - pytest
+layer static s matches p255 - - pytest tests/unit
+layer static s matches p255 - - python -m pytest tests
+layer static s matches p255 - - pytest-3 tests
+layer static s matches p256,p256 - - pytest
+layer static s matches p256,p256 - - pytest tests/unit
+layer static s matches p256,p256 - - python -m pytest tests
+layer static s matches p256,p256 - - pytest-3 tests
+layer static s matches p256,f256 - - pytest
+layer static s matches p256,f256 - - pytest tests/unit
+layer static s matches p256,f256 - - python -m pytest tests
+layer static s matches p256,f256 - - pytest-3 tests
+layer static s matches - - - pytest
+layer static s matches - - - pytest tests/unit
+layer static s matches - - - python -m pytest tests
+layer static s matches - - - pytest-3 tests
+layer static s matches ? - - pytest
+layer static s matches ? - - pytest tests/unit
+layer static s matches ? - - python -m pytest tests
+layer static s matches ? - - pytest-3 tests
+layer static s differs p256 - - pytest
+layer static s differs p256 - - pytest tests/unit
+layer static s differs p256 - - python -m pytest tests
+layer static s differs p256 - - pytest-3 tests
+layer static s absent ? - - pytest
+layer static s absent ? - - pytest tests/unit
+layer static s absent ? - - python -m pytest tests
+layer static s absent ? - - pytest-3 tests
+layer library-contract s matches p0 - - pytest
+layer library-contract s matches p0 - - pytest tests/unit
+layer library-contract s matches p0 - - python -m pytest tests
+layer library-contract s matches p0 - - pytest-3 tests
+layer library-contract s matches p255 - - pytest
+layer library-contract s matches p255 - - pytest tests/unit
+layer library-contract s matches p255 - - python -m pytest tests
+layer library-contract s matches p255 - - pytest-3 tests
+layer library-contract s matches p256,p256 - - pytest
+layer library-contract s matches p256,p256 - - pytest tests/unit
+layer library-contract s matches p256,p256 - - python -m pytest tests
+layer library-contract s matches p256,p256 - - pytest-3 tests
+layer library-contract s matches p256,f256 - - pytest
+layer library-contract s matches p256,f256 - - pytest tests/unit
+layer library-contract s matches p256,f256 - - python -m pytest tests
+layer library-contract s matches p256,f256 - - pytest-3 tests
+layer library-contract s matches - - - pytest
+layer library-contract s matches - - - pytest tests/unit
+layer library-contract s matches - - - python -m pytest tests
+layer library-contract s matches - - - pytest-3 tests
+layer library-contract s matches ? - - pytest
+layer library-contract s matches ? - - pytest tests/unit
+layer library-contract s matches ? - - python -m pytest tests
+layer library-contract s matches ? - - pytest-3 tests
+layer library-contract s differs p256 - - pytest
+layer library-contract s differs p256 - - pytest tests/unit
+layer library-contract s differs p256 - - python -m pytest tests
+layer library-contract s differs p256 - - pytest-3 tests
+layer library-contract s absent ? - - pytest
+layer library-contract s absent ? - - pytest tests/unit
+layer library-contract s absent ? - - python -m pytest tests
+layer library-contract s absent ? - - pytest-3 tests

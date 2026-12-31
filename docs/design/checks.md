@@ -14,7 +14,7 @@ Swift is a file that ends in `.swift`.
 Java ends in `.java`, Go in `.go`, and Python in `.py` or `.pyi` or a `#!` line that names `python`.
 
 What this page says of Swift, the stored proof, the push guard and a private project's unproven commits is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
-What it says of Java, of Go, and of tests, skips, silenced checks and coverage in Python is not built yet either. Pieces 62 to 69 build it, and piece 66 has built the format, lint, types and function length of Python.
+What it says of Java and of Go is not built yet either. Pieces 62, 63, 68 and 69 build it.
 
 ## The 14 rules
 
@@ -84,13 +84,14 @@ The rules above hold for these too. Gradle's and Eclipse's own two numbers are e
 | Spotless and its formatter | the build file that sets it up, which names both versions | a setup that leaves the formatter's version to Spotless |
 | Python | `.python-version`, or the four tool manager files | `requires-python`, and a `.python-version` of two numbers, such as `3.12` |
 | ruff, mypy and Black | the four tool manager files, `uv.lock`, `poetry.lock`, `Pipfile.lock`, or a `==` line of `requirements.txt` or `requirements-<name>.txt` at the root | `pyproject.toml`, `setup.py` and `setup.cfg`, which say what is asked and not what is installed |
-| pytest, its plugins, coverage.py and Hypothesis | the lock and requirements files of the row above | the same |
+| pytest, its plugins, coverage.py and Hypothesis | the lock and requirements files of the row above, and for a program that mise installs on its own, such as `pipx:pytest`, the tool manager files | the same |
 | Go and gofmt | the four tool manager files | the `go` and `toolchain` lines of `go.mod`, which are minimums |
 | golangci-lint | the four tool manager files | |
 | rapid | the `go.mod` that the property layer's command reads | |
 
 dod runs the Maven, Gradle and Go on the search path.
 For Python, ruff, Black and mypy it first takes the project's own `.venv` at the root, whether or not the shell uses it, and then the search path.
+The tests run under the Python of that `.venv`, or else the one that the `pytest` program on the search path belongs to. dod asks that Python for each plugin that pytest loads by itself, and one without a pin leaves the layer not run.
 It runs no wrapper script, installs no package and sets `GOTOOLCHAIN=local`, so Go downloads no other toolchain.
 
 ## Settings
@@ -195,10 +196,13 @@ A project with a published library and a program has two rows for `contract`: th
 
 - **Counting.** dod counts each test case of a JUnit file and never its total, which for Maven said 1 where 257 ran. A `flakyFailure` element is a retry. Go's tests are counted from `go test -json`, run with `-count=1` so that no cached result counts.
 - The same runners serve the unit, integration, end-to-end, smoke and contract layers.
-- **pytest** runs with `-p no:rerunfailures`. A project installed in Python's editable mode is imported from the folder it was installed from, and not from dod's copy. A test that takes the project's code from outside the copy leaves its layer not run, and never passes.
-- **The project's settings.** As for cargo-nextest, dod takes out of its copy, and lists, each setting that would leave out a test or count a failed one as passed. Among them are `--deselect` and `--ignore` in pytest's `addopts`, the `excludes`, `skipTests` and `testFailureIgnore` of Surefire, a test filter or `ignoreFailures` of Gradle, and `-run` or `-skip` in `GOFLAGS`.
-- **Property layer.** Java: a JUnit parameterized test whose arguments are dod's seeds. Python: a test that `parametrize` gives the seeds, or a Hypothesis test under a profile of 256 examples and a fixed seed that dod sets. Go: rapid, with 256 checks and a fixed seed. Fewer than 256 is a fail. jqwik is not used.
-- **Fuzz.** Java and Python: a test that takes bytes made from dod's seeds, which no trial has run yet. Go: dod writes its 256 inputs to `testdata/fuzz` in its own copy.
+- **pytest** runs with the plugins for retries off: pytest-rerunfailures, pytest-retry and flaky. dod adds a plugin of its own, which names each test that ran, each that failed and each file that pytest could not read. A file that could not be read leaves the layer not run. So does a test that pytest found and that its report does not hold, such as one behind a fixture that ends the run, unless another test failed.
+- **Code from outside the copy.** A project installed in Python's editable mode is imported from the folder it was installed from, and not from dod's copy. dod puts a file of its own on `PYTHONPATH`, which each Python that the tests start reads first and which notes every file that runs. A tracked file of the project that ran from the project's own folder, from `site-packages` or from another folder that Python imports from leaves its layer not run, and never passes. What a test writes for itself in the temporary folder is none, and neither is a module of Python's own library with the name of a project's file.
+- **pytest's command.** dod passes on `-k`, `-m`, `-s`, `-W`, `--import-mode`, `--tb`, `--capture`, `--strict`, `--strict-config`, `--strict-markers` and `--doctest-modules`. Any other option refuses, but for those that say how much it prints. The command starts with `pytest` and names files or folders. dod keeps the working folder off the search path, as the `pytest` program does and `python -m pytest` does not.
+- **The variables of this shell.** Those that set pytest, Hypothesis or coverage.py are taken out.
+- **The project's settings.** As for cargo-nextest, dod takes out of its copy, and lists, each setting that would leave out a test or count a failed one as passed. Among them are `-k`, `-x`, `--deselect` and `--ignore` in pytest's `addopts`, `norecursedirs`, and names for tests that leave out pytest's own. A test that a `conftest.py` takes out runs all the same and is listed. Others are the `excludes`, `skipTests` and `testFailureIgnore` of Surefire, a test filter or `ignoreFailures` of Gradle, and `-run` or `-skip` in `GOFLAGS`.
+- **Property layer.** Java: a JUnit parameterized test whose arguments are dod's seeds. Python: a test that `parametrize` gives the seeds 1 to 256, or a Hypothesis test under a profile of 256 examples that dod sets, which makes the same ones each time. dod counts the examples that Hypothesis made and the test took, so a test whose `assume` turns many down has fewer, and so has one with fewer than 256 inputs to choose from. Of dod's seeds it counts those whose case ran, so a skipped one is none. Go: rapid, with 256 checks and a fixed seed. Fewer than 256 is a fail. jqwik is not used.
+- **Fuzz.** Python: as in the property layer, with Hypothesis on `st.binary()` or with the seeds. One input is enough, as for Rust. Java: a test that takes bytes made from dod's seeds, which no trial has run yet. Go: dod writes its 256 inputs to `testdata/fuzz` in its own copy.
 - **Smoke and contract.** A named test command. Contract applies wherever own code of the language is tracked. So does smoke for Java and Python, and for Go it is set aside where `go list` shows no `main` package and no tracked script starts with `#!`.
 
 ## Honest tests
@@ -214,13 +218,14 @@ A project with a published library and a program has two rows for `contract`: th
 - **A project's own `skip`.** In Shell the word means the skip of bats, unless a function of that name surely reaches the call. That is one that the script defines, or that a file holds which it loads at its top level, in `setup`, or earlier in the same test. A load in a condition, a loop, a pipeline or a subshell may not run, so it does not count. A script that does neither may still call the project's own when every file that loads it brings one.
 - For Swift a skip is `XCTSkip`, `.disabled`, `.enabled(if:)` and `Test.cancel`, and an expected failure is `withKnownIssue` or `XCTExpectFailure`. A retry setting of `xcodebuild`, of `swift test` or of a test plan refuses.
 - For Java a skip is `@Disabled`, each `@Disabled...` or `@Enabled...` with a condition and each assumption. A retry is Surefire's `rerunFailingTestsCount`, Gradle's `test-retry` plugin and a retrying test annotation.
-- For Python a skip is `skip`, `skipif` and `importorskip`, and an expected failure is `xfail`. A retry is a `flaky` mark or a `--reruns` option.
+- For Python a skip is `skip`, `skipif`, `importorskip` and `__test__ = False`, with those of `unittest` such as `skipIf`, `skipTest` and `SkipTest`, and an expected failure is `xfail` or `expectedFailure`. dod reads them through whatever name the file imports them as. The condition is that of `skipif`, or an `if`, an `except` or a `match` around the call. `importorskip` is its own condition and reason. An expected failure needs a reason and no condition, since such a test runs all the same.
+- A retry of Python is a `flaky` mark, `--reruns`, `--retries` or `--force-flaky` in `addopts`, or the settings `reruns` and `retries`. A count of 0 is none.
 - For Go a skip is `t.Skip`, and the `if` around it is its condition. A build constraint is no skip, and Coverage counts its lines as untested.
 - Java, Python and Go have no focus marker.
 - `#[should_panic]` checks that the code panics, so it is an assertion and no expected failure. It also makes a test pass that fails, so a test of main that the change marks with it is listed. Rust's and Shell's runners have no mark for a test that is expected to fail.
-- **A test that checks nothing** is listed: one of Rust with no assertion, no `unwrap`, `?` or other word that fails it, and no call of a function in the project's tests that has one. A bolero test is none, since a crash is what it looks for. In bats every command ends the test when it fails, so only a test of nothing but `run`, `echo` and the like is listed.
+- **A test that checks nothing** is listed: one of Rust with no assertion, no `unwrap`, `?` or other word that fails it, and no call of a function in the project's tests that has one. A bolero test is none, since a crash is what it looks for. In Python it is one with no `assert`, no `raise`, no `pytest.raises` or method such as `assertEqual`, and no call of a function that has one. In bats every command ends the test when it fails, so only a test of nothing but `run`, `echo` and the like is listed.
 - **A fixed sleep** in a test or its helpers is listed, but for one in a loop, which waits for something.
-- **A unit test that starts a program** is listed twice over. dod reads `Command::new` in the tests of Rust that stand beside the code and in the helpers they call, and in bats a shell or a path that the test starts. Then the unit layer runs a second time with no program on the search path, once it passed, and a test that fails only then is listed. bats and its tests keep the most common programs there, such as `sed` and `grep`, or none of them would run.
+- **A unit test that starts a program** is listed twice over. dod reads `Command::new` in the tests of Rust that stand beside the code and in the helpers they call, in Python the calls of `subprocess`, `os` and `asyncio` that start one, and in bats a shell or a path that the test starts. Then the unit layer runs a second time with no program on the search path, once it passed, and a test that fails only then is listed. bats and its tests keep the most common programs there, such as `sed` and `grep`, or none of them would run.
 - That second run counts for no coverage. One that goes on for 10 seconds longer than twice the first is stopped. There is none when the first took over 60 seconds. The report lists that dod could not tell.
 
 ## Fixes bring tests
@@ -238,17 +243,17 @@ A project with a published library and a program has two rows for `contract`: th
 - **A table of values** in a file of its own, such as `[1, u32::MAX]`, is no code. One that holds calls, such as `[Some(1), None]`, is none where only statics and constants take it in, since the compiler works those out.
 - **Lines that ran and still count as untested.** The coverage file never holds them, so dod cannot tell: the body of a function under `#[async_trait]`, what `include!` puts inside a function, what a macro takes apart token by token, and a `const fn` that only the compiler calls. Moved into a plain function that this code calls, they count as run.
 - **One run.** The unit, integration and property tests that Tests run judges are the ones that note what they reached, each of Rust with the build of its own command. cargo-llvm-cov makes the build do so and reads the notes, so the tests run once. They run without `cfg(coverage)`, since the project ships the code without it. A test's own lines count like any other. bats and `dod prop` note no line of Rust, so one that only they reach counts as untested.
-- With a cargo-llvm-cov or a bashcov that is not the pinned one, the tests run without its notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
+- With a cargo-llvm-cov, a bashcov or a coverage.py that is not the pinned one, the tests run without its notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
 - **The changed lines** are those Git shows between main's copy and the change's, found after renames. A file that the change only [lays out anew](#another-layout) has none. No attribute or setting of Git hides a file. A file that a build takes in is read as Rust whatever its name: by `include!`, by a `path`, as the build script that the manifest's `build` names, or behind a link that ends in `.rs` or is taken in so itself.
 - **The name that `include!` is given** is read from the tokens, also where `concat!` puts it together or an import calls `include!` something else. Where a macro's caller or a build gives a part of it, each changed file whose name may fit counts as Rust when it reads as Rust.
 - dod takes out of its copy, and lists, each setting of cargo that would send the notes elsewhere or file one source's lines under another's name, such as `--remap-path-prefix`.
-- The whole project's figure covers the lines that the coverage file holds, and for Shell the lines of code of every tracked script. It is printed and compared with nothing.
+- The whole project's figure covers the lines that the coverage file holds, and for Shell and Python the lines of code of every tracked script and file. It is printed and compared with nothing.
 - The rule does not apply when no changed line is code: neither dod's reading nor the file says so. Where the change touches more than comments, only a coverage file can show that.
 - Where main names several systems, `dod check` judges no line. It writes the changed lines of each language into its result file, with the hits of its own system, and `dod join` counts a line as run when any system's run hit it. A line that no file holds counts as untested, and so does one that no run reached. [Several systems](#several-systems) says more.
 - Tests of the unit, integration and property layers count. The end-to-end, fuzz, smoke and contract layers count for the changed lines of their own tests alone, once the gate ran them and every layer passed. A line of the product that only these layers reach counts as untested.
-- **A file of tests.** For Rust it is one in the folder `tests` of its package, helpers included. For Shell it is a `.bats` file, or a script in a folder named `test` or `tests`. Where a manifest builds a program or library from a folder of tests, or code outside one takes in a file from there by `path` or `include!`, no Rust file of the project is a file of tests, because dod does not follow what the product then holds.
+- **A file of tests.** For Rust it is one in the folder `tests` of its package, helpers included. For Shell it is a `.bats` file, or a script in a folder named `test` or `tests`. For Python it is a `conftest.py`, a file whose name says so, such as `test_words.py`, or one in a folder such as `test` or `tests`. Where a manifest builds a program or library from a folder of tests, or code outside one takes in a file from there by `path` or `include!`, no Rust file of the project is a file of tests, because dod does not follow what the product then holds.
 - The models and a comparison of libraries run no line of a test.
-- A change that edits both languages gets a check for each, and each has to reach 95% by itself.
+- A change that edits several languages gets a check for each, and each has to reach 95% by itself.
 
 ### Swift
 
@@ -261,6 +266,10 @@ A project with a published library and a program has two rows for `contract`: th
 
 - **Java.** dod reads JaCoCo's XML. It takes the lines that hold code from the line table of each class file, because JaCoCo leaves out a method marked as generated. A changed file that no class came from leaves coverage not run.
 - **Python.** coverage.py runs under dod's own settings file, so no exclusion mark and no setting of the project takes a line out. dod marks the lines that hold code from Python's `ast`, and a line the data lacks counts as untested.
+- coverage.py is 7.11 or later, since an older one may lose the lines of a process that ends at once or turns into another program. An older one leaves coverage not run. It may stand in the tests' Python or be a program of its own.
+- Each Python that a test starts notes its lines, whichever language the test is in. One started with `-I`, `-E` or `-S`, or with a `PYTHONPATH` that the test sets anew, notes none, so its lines count as untested.
+- coverage.py names some lines of a statement and not others, so a line counts as run when any line of its own statement did. The body of a `lambda` on a line of its own is a statement of its own.
+- A docstring, a type for a name with no value, `global`, `nonlocal`, the lines under `if TYPE_CHECKING:` and a `.pyi` file hold no code, since Python runs none of them.
 - **Go.** dod reads the cover profile. It asks `go list` for the files that another system builds, and their changed lines count as untested.
 - 94% refuses and 95% passes, as in every language. A coverage file that dod cannot read leaves the rule not run.
 
@@ -366,6 +375,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - mypy runs under the Python that the project pins, with the packages that this Python has. So it sees what the project installed, and one that is missing is an error of mypy. dod installs nothing.
 - mypy takes one file for each module name. Where it stops at two files of the same one, such as `one/run.py` and `two/run.py`, dod starts it once more for all of the folder that one of them is imported from. A module with a stub beside it, such as `fast.py` with `fast.pyi`, comes in one more start for its folder. So each file finds the modules beside it before those of another folder. The names are mypy's own, as the project's settings have it make them.
 - Where another Python than the pinned one is found, Types reads as not run.
+- mypy runs in one process, whatever `num_workers` the project sets, since it runs in parallel only beside its cache, and dod turns the cache off.
 - mypy's defaults hold, so the body of a function with no types is not checked unless the project sets `check_untyped_defs`.
 
 ### The lines of a Python function
@@ -445,7 +455,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - A change that moves an end date later is listed with both dates.
 - **Which one is old.** An exception is old when it pairs one to one with one of main's that has the same words, mark, file and item around it. Its line may move. One whose mark the change edits or takes out is new, so an ended mark cannot be cut off to have it read as older than the rule.
 - **What silences a check.** For Rust: `#[allow]` and `#[expect]`, on an item or handed to a macro of the project that puts them there, one exception for each lint they name, `rustfmt::skip`, a `cfg` that names clippy or rustfmt, and `clippy::msrv` or `clippy::cognitive_complexity`, which move a limit. For Shell: `# shellcheck disable=`, one for each check, a `# shellcheck shell=` that names another shell than the `#!` line, a `# shellcheck extended-analysis=` that turns some of its analysis off, and a `# shellcheck source=` that keeps it from a script of the project. For Swift: `swift-format-ignore` and `swiftlint:disable`, one for each rule they name. Its mark is written as in Rust, with `//`.
-- For Java: `@SuppressWarnings`, `NOPMD`, `CHECKSTYLE:OFF` and `spotless:off`. For Python: `noqa`, `type: ignore`, a `mypy:` comment that loosens, `fmt: off` and `fmt: skip`. `pragma: no cover` silences nothing, because dod reads no such mark. For Go: `//nolint` and `//lint:ignore`.
+- For Java: `@SuppressWarnings`, `NOPMD`, `CHECKSTYLE:OFF` and `spotless:off`. For Python: `noqa` and ruff's own comments, one for each check they name, `type: ignore`, one for each error it names, a `mypy:` comment that loosens, `@no_type_check`, `fmt: off` and `fmt: skip`, and the comments of isort that ruff obeys: `isort: skip_file`, `isort: off`, `isort: split` and `isort: skip`. `pragma: no cover` silences nothing, because dod reads no such mark. For Go: `//nolint` and `//lint:ignore`.
 - **Which `shell=` is one.** shellcheck judges the whole script for the shell that the first `shell=` above every command names, and passes over the later ones. Where the `#!` line starts another shell, no finding is about what that one cannot run. `ash` counts as `dash`, `bats` as `bash`, and a version number is no part of a name. With no `#!` line, or with one that names no shell, there is nothing to compare it with. shellcheck asks for the directive in both, and behind `env -u LANG` too, where it does not find the shell itself.
 - **Which `extended-analysis=` is one.** shellcheck follows what a script does with its values, and the first `extended-analysis=` above every command says how far. `false` and `none` turn that off, and `local` stops it at a sourced file. `true` and `full` are shellcheck's own setting. It counts for the whole script, so an edit of the first command does not make an old one new.
 - **Which `source=` is one.** shellcheck follows a script into each one that it takes in with `.` or `source`, and finds what they do wrong together. A `source=` names the file that it reads there. The nearest one around the command counts, the first where several stand together, and one above every command counts for the whole script. dod asks the file system which scripts of the project the command may open, [whatever their names](#shell-under-another-name): each one that its path leads to from some folder of the project, since a script may go to another folder first or start the path with a variable. It is a silenced check where there is such a script and the directive leads to none of them. Where there is none, or only a run tells the whole name, shellcheck asks for the directive itself, so it silences nothing. Each command that it hides a script from is an exception of its own, so one that a later change adds under an old directive is new.
@@ -505,8 +515,8 @@ Which versions count:
 | Go | none of its own: `VERSION` |
 | Shell | `VERSION` |
 
-- A Maven snapshot and a Python development release are no release, so raising to one refuses nothing.
-- A version that a build computes, such as one a Gradle script sets or one that `pyproject.toml` names as dynamic, leaves the rule not run.
+- A Maven snapshot and a Python development release, such as `1.2.0.dev1`, are no release, so raising to one refuses nothing.
+- A version that a build computes, such as one a Gradle script sets or one that `pyproject.toml` leaves to a program with `dynamic = ["version"]`, cannot be read and leaves the rule not run.
 - The files at the root are read first. Only where they give none does each such file in a folder below count, so a crate's own number beside the project's is no release.
 - Each version is held against main's version in the same file, or against all of main's where main has no such file. A renamed file keeps its version.
 - A version that differs from main's and is not plainly lower counts as raised. So two pre-releases of one version count as a raise, whichever came first. A lower one is no release, so a revert passes.
@@ -646,5 +656,5 @@ The report names them. The hand-over holds what each asks.
 - A stated line never counts. A rule is met when its program checks passed, and a rule with nothing but stated lines is not met.
 - The score is the rules met, out of the rules that applied and were checked.
 - The verdict is done when every applying rule is met (R6). Older gaps are listed beside it.
-- A language dod cannot judge is named with its share of the tracked code lines. So is one that dod judges in part, with what it leaves out: for Python that is tests, skips, silenced checks and coverage until piece 67 is built. Neither counts among the languages that the verdict calls done.
+- A language dod cannot judge is named with its share of the tracked code lines. So is one that dod judges in part, with what it leaves out. Neither counts among the languages that the verdict calls done.
 - An older gap, for a tool that keeps no list, is a finding that the run on main has too.

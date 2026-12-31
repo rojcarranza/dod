@@ -191,7 +191,14 @@ def filesStatus : Option (List (Held × Option Held)) → Status
 
 def isVersionFile (path : String) : Bool :=
   let name := (path.splitOn "/").getLastD path
-  name == "Cargo.toml" || name == "VERSION"
+  ["Cargo.toml", "VERSION", "pyproject.toml"].contains name
+
+/-- Whether a version is a development release of Python, such as `1.2.0.dev1`. -/
+def isDevelopment (version : String) : Bool :=
+  let version := (version.splitOn "+").headD ""
+  match ((version.splitOn ".").getLastD "").toList with
+  | 'd' :: 'e' :: 'v' :: number => !version.toList.contains '-' && number.all Char.isDigit
+  | _ => false
 
 /-- Rust reads a number into 64 bits, and one that does not fit is no number. -/
 def number (word : String) : Option Nat :=
@@ -234,7 +241,7 @@ structure Release where
 def isRaised (new : Given) (main : List Given) : Bool :=
   let same := main.filter (·.place == new.place)
   let beside := if same.isEmpty then main else same
-  !beside.isEmpty &&
+  !isDevelopment new.version && !beside.isEmpty &&
     beside.all (fun old => old.version != new.version && !isLower new.version old.version)
 
 def raised (change : List Release) (main : List Given) : List Release :=
@@ -332,6 +339,7 @@ inductive Runner where
   | static
   | nextest
   | bats
+  | pytest
   | tlc
   | prop
   | semverChecks
@@ -347,12 +355,14 @@ def runner (layer : Layer) (command : List String) : Option Runner :=
   else if layer = .fuzz then
     match command with
     | "cargo" :: "nextest" :: "run" :: _ => some .nextest
+    | "pytest" :: _ => some .pytest
     | "dod" :: "prop" :: "--bytes" :: _ => some .prop
     | _ => none
   else
     match command with
     | "cargo" :: "nextest" :: "run" :: _ => some .nextest
     | "bats" :: _ => some .bats
+    | "pytest" :: _ => some .pytest
     | "dod" :: "prop" :: "--bytes" :: _ => none
     | "dod" :: "prop" :: _ => some .prop
     | _ => none
@@ -368,8 +378,9 @@ structure Package where
 
 def Package.ships (package : Package) : Bool := package.isPublished || package.isPublishedOnMain
 
-/-- What the tracked files show: of each whether it is code and whether it is a script that starts
-with `#!`, and the packages, which are not known when a manifest could not be read. -/
+/-- What the tracked files show: of each whether it is code and whether it runs or is taken in as it
+stands, as a script that starts with `#!` and any file of Python do, and the packages, which are not
+known when a manifest could not be read. -/
 structure Tracked where
   code : List Bool
   scripts : List Bool

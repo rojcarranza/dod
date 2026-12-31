@@ -40,7 +40,8 @@ const EIGHT: [(&str, &str); 2] = [
         "mod common;\n\n#[test]\nfn eight_is_double_four() {\n    assert_eq!(common::eight(), 8);\n}\n",
     ),
 ];
-const NO_CODE: &str = "coverage: does not apply: the change adds no line of code in Rust or Shell";
+const NO_CODE: &str =
+    "coverage: does not apply: the change adds no line of code in Rust, Shell or Python";
 
 /// A sample whose main also holds a program, with a smoke test and a contract test.
 fn with_program(change: &[(&str, &str)]) -> Sample {

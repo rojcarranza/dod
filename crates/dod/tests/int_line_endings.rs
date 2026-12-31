@@ -20,7 +20,8 @@ use tested::{DOUBLE, tested, tested_beside};
 const GREET: &str = "#!/usr/bin/env bash\ngreet() {\n\techo \"hello $1\"\n}\ngreet \"$@\"\n";
 /// Git holds the second line as it stands here, and writes the name of the file's content into it.
 const IDENT: &str = "#!/usr/bin/env bash\n# $Id$\necho hello\n";
-const NO_CODE: &str = "coverage: does not apply: the change adds no line of code in Rust or Shell";
+const NO_CODE: &str =
+    "coverage: does not apply: the change adds no line of code in Rust, Shell or Python";
 const EDITED: &str = " with uncommitted changes";
 const NO_EDIT: &str = "fixes bring tests: does not apply: the change edits no code";
 

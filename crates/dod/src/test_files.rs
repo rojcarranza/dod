@@ -1,4 +1,4 @@
-//! Tells the files that hold tests alone from the product's own.
+//! Tells the files of Rust that hold tests alone from the product's own.
 
 use std::path::Path;
 
@@ -38,16 +38,9 @@ impl TestFiles {
         files
     }
 
-    pub fn holds(&self, language: Language, name: &str) -> bool {
-        match language {
-            Language::Rust => !self.is_shared && self.is_rust_test(name),
-            Language::Shell => {
-                let mut folders = Path::new(name).parent().into_iter().flatten();
-                name.ends_with(".bats") || folders.any(|folder| folder == "test" || folder == TESTS)
-            }
-            // `languages::TESTED` leaves Python out, so no rule on tests asks for its files.
-            Language::Python => false,
-        }
+    /// Whether a file of Rust holds tests alone.
+    pub fn holds(&self, name: &str) -> bool {
+        !self.is_shared && self.is_rust_test(name)
     }
 
     /// Whether the file stands in the folder `tests` of its package, which cargo builds for tests

@@ -8,6 +8,7 @@ use dod_core::{Layer, Tracked, applies};
 use crate::cargo;
 use crate::languages;
 use crate::report::Listed;
+use crate::tested::TESTED;
 use crate::tests_run::Project;
 
 /// A library that a registry may take, whose contract is compared with main's.
@@ -30,6 +31,7 @@ pub struct OnMain {
 
 pub struct Needs {
     code: Vec<bool>,
+    /// Whether each may be started as it stands.
     scripts: Vec<bool>,
     /// Or why nobody knows them.
     packages: Result<Vec<dod_core::Package>, String>,
@@ -45,16 +47,20 @@ impl Needs {
             scripts: project
                 .tracked
                 .iter()
-                .map(|file| file.program.is_some())
+                .map(|file| {
+                    let mut whole = TESTED.iter().filter(|one| one.is_script);
+                    file.program.is_some() || whole.any(|one| one.language.holds(file))
+                })
                 .collect(),
             packages: Ok(Vec::new()),
             libraries: Vec::new(),
             gone: Vec::new(),
         };
         // Without a Rust file there is nothing for cargo to build.
-        let (Some(sides), Some(toolchain)) = (project.sides, project.toolchain) else {
+        let (Some(sides), Some(rust)) = (project.sides, &project.code.rust) else {
             return needs;
         };
+        let toolchain = &rust.tools;
         let (own, failed) = cargo::packages(toolchain, &sides.change.tree);
         if !failed.is_empty() {
             needs.packages = Err(format!("cargo cannot read every manifest: {failed}"));

@@ -264,7 +264,10 @@ fn options(command: &mut Command, python: &Python, interpreter: &Path, root: &Pa
         // Two scripts with no ending would both be the module `__main__`.
         .arg("--scripts-are-modules")
         // dod installs nothing, whatever the settings ask.
-        .args(["--no-install-types", "--interactive"]);
+        .args(["--no-install-types", "--interactive"])
+        // It refuses the project's own number of workers where it has no cache. A release that knows
+        // no workers reads past the variable, and would stop at the option.
+        .env("MYPY_NUM_WORKERS", "0");
     if !speaks_to_mypy(root) {
         command
             .arg("--config-file")

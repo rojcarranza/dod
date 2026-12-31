@@ -8,14 +8,12 @@ use std::path::Path;
 use dod_core::{File, Language};
 
 use crate::command_line::plain_words;
+use crate::tested;
 
 /// The languages whose code dod judges.
 pub const JUDGED: [Language; 3] = [Language::Rust, Language::Shell, Language::Python];
 
-/// Those of them whose tests, skips, silenced checks and coverage it judges too.
-pub const TESTED: [Language; 2] = [Language::Rust, Language::Shell];
-
-/// What dod does not judge in a language that is not among those.
+/// What dod does not judge in one of them that `tested` does not name.
 pub const UNTESTED: &str = "tests, skips, silenced checks and coverage";
 
 /// The other ones.
@@ -67,7 +65,7 @@ pub fn name(language: Language) -> &'static str {
 /// Whether dod judges the code in a language and leaves out what `UNTESTED` names.
 pub fn is_in_part(language: &str) -> bool {
     let is_one = |of: &Language| name(*of) == language;
-    JUDGED.iter().any(is_one) && !TESTED.iter().any(is_one)
+    JUDGED.iter().any(is_one) && !tested::TESTED.iter().any(|one| is_one(&one.language))
 }
 
 /// The language of a file by its ending alone. Rust's and Shell's tools take only small letters.

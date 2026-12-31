@@ -378,7 +378,7 @@ fn chg_2_a_change_with_no_line_of_code_needs_no_test() {
     let sample = Sample::beside(&[("run.sh", script)], &[("run.sh", &more)]);
     sample.check().expect(
         1,
-        "coverage: does not apply: the change adds no line of code in Rust or Shell",
+        "coverage: does not apply: the change adds no line of code in Rust, Shell or Python",
     );
 }
 

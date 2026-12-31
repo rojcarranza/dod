@@ -5,6 +5,8 @@ use toml::{Table, Value};
 
 use crate::toml_text::table;
 
+const PYPROJECT: &str = "pyproject.toml";
+
 /// The files that may give a version, by what they hold.
 #[derive(Default)]
 pub struct Versions {
@@ -32,9 +34,10 @@ pub fn versions(tracked: &[String], read: impl Fn(&str) -> Result<String, String
 fn of(files: &[&String], read: &impl Fn(&str) -> Result<String, String>) -> Versions {
     let mut found = Versions::default();
     for file in files {
-        let given = read(file).and_then(|text| match file.ends_with("Cargo.toml") {
-            true => cargo(file, &text),
-            false => plain(file, &text),
+        let given = read(file).and_then(|text| match file.rsplit('/').next() {
+            Some("Cargo.toml") => cargo(file, &text),
+            Some(PYPROJECT) => python(file, &text),
+            _ => plain(file, &text),
         });
         match given {
             Ok(given) => found.given.extend(given),
@@ -60,6 +63,46 @@ fn cargo(file: &str, text: &str) -> Result<Vec<Given>, String> {
         })
     };
     Ok(tables.into_iter().filter_map(given).collect())
+}
+
+/// A project that is no package has neither table, and gives none.
+fn python(file: &str, text: &str) -> Result<Vec<Given>, String> {
+    let manifest = table(text)?;
+    let given = of_python(&manifest)
+        .into_iter()
+        .filter_map(|(name, table)| {
+            Some(Given {
+                place: format!("{file} [{name}]"),
+                version: table.get("version")?.as_str()?.into(),
+            })
+        });
+    let given: Vec<Given> = given.collect();
+    let dynamic = manifest
+        .get("project")
+        .and_then(|project| project.get("dynamic"));
+    let mut dynamic = dynamic.and_then(Value::as_array).into_iter().flatten();
+    if given.is_empty() && dynamic.any(|name| name.as_str() == Some("version")) {
+        return Err(
+            "its version is dynamic, so only a build knows it. Give it as `version` under \
+             [project]"
+                .into(),
+        );
+    }
+    Ok(given)
+}
+
+/// The tables that may name a package of Python and its version: that of the standard, and that of
+/// Poetry before 2.0.
+fn of_python(manifest: &Table) -> Vec<(&'static str, &Value)> {
+    let poetry = manifest.get("tool").and_then(|tool| tool.get("poetry"));
+    let tables = [
+        ("project", manifest.get("project")),
+        ("tool.poetry", poetry),
+    ];
+    let tables = tables.into_iter();
+    tables
+        .filter_map(|(name, table)| Some((name, table?)))
+        .collect()
 }
 
 fn plain(file: &str, text: &str) -> Result<Vec<Given>, String> {
@@ -93,17 +136,26 @@ pub struct Package {
 
 /// Packages whose manifest cannot be read are left out, so no tag is taken for theirs.
 pub fn packages(tracked: &[String], read: impl Fn(&str) -> Result<String, String>) -> Vec<Package> {
-    let files = tracked.iter().filter(|path| path.ends_with("Cargo.toml"));
     let package = |file: &String| {
+        let is_python = file.rsplit('/').next() == Some(PYPROJECT);
+        if !is_python && !file.ends_with("Cargo.toml") {
+            return None;
+        }
         let manifest: Table = read(file).ok()?.parse().ok()?;
-        let package = manifest.get("package")?;
-        package.get("version")?.as_str()?;
-        Some(Package {
-            name: package.get("name")?.as_str()?.into(),
-            place: format!("{file} [package]"),
-        })
+        let tables = match is_python {
+            true => of_python(&manifest),
+            false => vec![("package", manifest.get("package")?)],
+        };
+        let mut named = tables.into_iter().filter_map(|(name, package)| {
+            package.get("version")?.as_str()?;
+            Some(Package {
+                name: package.get("name")?.as_str()?.into(),
+                place: format!("{file} [{name}]"),
+            })
+        });
+        named.next()
     };
-    files.filter_map(package).collect()
+    tracked.iter().filter_map(package).collect()
 }
 
 /// Whether a tag names a version: alone, after a `v`, or after a name as in `tool-v1.2.3`. A name

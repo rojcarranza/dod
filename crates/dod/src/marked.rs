@@ -13,6 +13,7 @@ use crate::issues::Issue;
 use crate::marks::{Place, Source};
 use crate::report::{Fix, Listed};
 use crate::sources::Files;
+use crate::tested;
 
 /// One exception, and where it stands.
 pub struct Noted<'a> {
@@ -126,13 +127,7 @@ impl<'a> Marked<'a> {
                 format!("lacks {}", one.place.lacks.unwrap_or("something it needs")),
                 format!(
                     "have a skip say when it holds and why, as in {}",
-                    match one.language {
-                        Language::Rust => "`#[cfg_attr(windows, ignore = \"needs a pipe\")]`",
-                        Language::Shell => "`[ -e /dev/kvm ] || skip \"needs KVM\"`",
-                        Language::Python => {
-                            "`@pytest.mark.skipif(os.name == \"nt\", reason=\"needs a pipe\")`"
-                        }
-                    }
+                    tested::of(one.language).skip
                 ),
             ),
             ExceptionState::TooFar => (
@@ -160,10 +155,7 @@ impl<'a> Marked<'a> {
 
     /// The mark to write above an exception.
     fn mark(&self, one: &Noted) -> String {
-        let sign = match one.language {
-            Language::Rust => "//",
-            Language::Shell | Language::Python => "#",
-        };
+        let sign = tested::of(one.language).comment;
         let issue = match self.site {
             Site::GitHub => "#123",
             Site::Elsewhere => "ABC-123",
