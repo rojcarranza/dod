@@ -15,13 +15,13 @@ Then it listed each word in the texts and comments that is no English word, and 
 | The [standard](../../standard/): the rules, the block and the workflow to copy | dod's own address, `github.com/rojcarranza/dod` | No |
 | The program: every file under `crates/dod/src` and `crates/core`, tests among them | dod's own address | No |
 | The [skill](../../skill/dod/SKILL.md) | dod's own address | No |
-| The released program for Linux on ARM | dod's own address. The folders in it are those of GitHub's computer that built it | No |
+| The four released programs, for Linux and macOS | dod's own address. The folders in them are those of GitHub's computers that built them | No |
 | The released skill | The same file as in the repository | No |
 
 - **dod's address** is where the program asks for its newest release, where the workflow gets it and where the documents stand. Anyone can read it with no sign-in. A copy of dod under another name still asks there, until someone changes that line.
 - **Tools.** Each one that dod starts or names is public, such as Git, curl, mise, shfmt, shellcheck, bats, betterleaks, TLC and the parts of Rust and cargo. The skill also names GitHub's `gh` and cargo-mutants.
-- **People.** None is named. One comment, in `line_endings.rs`, quotes "the owner's words of Dec 29, 2026" and does not say where they stand. They are WRK-6 of the requirements.
-- **The tests of dod** ship with no release. One of the answers of GitHub that they hold names `rojcarranza/roj`, a public project of the owner.
+- **People.** None is named, but for the account in dod's address. One comment, in `line_endings.rs`, quotes "the owner's words of Dec 29, 2026" and does not say where they stand. They are WRK-6 of the requirements.
+- **The tests of dod** ship with no release. Two of the samples that they hold come from `rojcarranza/roj`, a public project of the owner: an answer of GitHub names it, and a report lists the names of its test files.
 
 ## The run
 
@@ -31,9 +31,9 @@ It was chosen because its own `mise.toml` pins Rust, cargo-nextest, shellcheck a
 
 The run took place on Linux on ARM, in a throwaway container with no sign-in to anything:
 
-1. dod came by the `curl` line of the release notes, and is the published file by its checksum. No setting, variable or option was added for it.
+1. dod came by the `curl` line of the release notes, and is the published file by its checksum. No setting or variable was added for it.
 2. The project's four pinned tools were installed beside its folder, at the releases it names.
-3. `git clone`, and `dod check` in the clone, at the project's newest commit, `8b3e6de`.
+3. `git clone`, and `dod check --json <file>` in the clone, at the project's newest commit, `8b3e6de`. The option only writes the report to a file too.
 
 dod ended after 109 seconds with exit code 1: **refused, 5 of 12 rules met**.
 
@@ -53,7 +53,8 @@ dod ended after 109 seconds with exit code 1: **refused, 5 of 12 rules met**.
 | Fixes bring tests, coverage | Do not apply, since nothing changed | |
 
 So dod judged the project as it stands. It named each missing pin, table and line with what to write, and nothing in dod had to change for that.
-The refusal says that the project has not set dod up, and nothing about how good the project is.
+Most of the refusal says that the project has not set dod up. Two parts do not: the sample file is not laid out as rustfmt would, and Secrets was never judged, through a fault of dod.
+None of it says how good the project is.
 
 Nothing was changed there, and nothing was posted.
 dod only asks GitHub for what it reads, which was four answers here, and with no sign-in in the container nothing could have been written.
@@ -61,7 +62,7 @@ After the run `git status` was empty, and the clone was thrown away.
 
 ## Two faults of dod
 
-Neither lets a fault pass, and neither changed this verdict. dod's main has both on this day.
+Neither lets a fault pass, and dod would have refused the project without them too. Without the first, Secrets would have been judged, so 5 rules met might have been 6. dod's main has both on this day.
 This page holds documents alone, so other changes mend them.
 
 - **An older betterleaks.** The project pins 1.10.1. dod starts `betterleaks filesystem`, a command that 2.0.3 has and 1.10.1 does not, so Secrets read as not run. That is the safe answer, but its words are wrong: they name the project's settings or a file as the cause, where the pin is too old. The [guide](../usage.md#1-pin-the-tools) does not say which release dod needs either.
@@ -70,6 +71,9 @@ This page holds documents alone, so other changes mend them.
 ## What this does not show
 
 - A pass on a project by someone else.
+- A private project, or one of a company. Later pieces of the build plan add what those need.
 - A change to such a project, or its tests. dod runs only the tests that the rule file names, and this one names none.
 - The skill in the hands of someone else.
-- One project, on one system.
+- More than one project, or more than one system.
+
+A second coding agent, which had no part in the work, checked this page against the output of the run, the project's files and dod's source. Its findings are worked in.
