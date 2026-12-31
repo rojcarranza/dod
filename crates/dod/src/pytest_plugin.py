@@ -19,7 +19,7 @@ SEED = int(os.environ["DOD_SEED"])
 CASES = int(os.environ["DOD_CASES"])
 
 noted: dict[str, list[Any]] = {"found": [], "unread": [], "failed": [], "restored": []}
-inputs = pytest.StashKey()
+ours = range(SEED, SEED + CASES)
 
 
 def pytest_configure(config: Any) -> None:
@@ -80,7 +80,7 @@ def name_of(path: Any, config: Any) -> str:
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_collection_modifyitems(items: list[Any], config: Any) -> Any:
-    """Put back each test that the project takes out, and count what each is given."""
+    """Put back each test that the project takes out."""
     chosen = list(items)
     yield
     marks = importlib.import_module("_pytest.mark")
@@ -91,22 +91,13 @@ def pytest_collection_modifyitems(items: list[Any], config: Any) -> Any:
     items.extend(gone)
     noted["restored"].extend(one.nodeid for one in gone)
     noted["found"].extend(one.nodeid for one in items)
-    count(items)
 
 
-def count(items: list[Any]) -> None:
-    """Tell each case of a parametrized test how many of dod's seeds the test is given."""
-    ours = range(SEED, SEED + CASES)
-    tests: dict[str, dict[str, set[int]]] = {}
-    for item in items:
-        given = tests.setdefault(whole(item), {})
-        params = getattr(getattr(item, "callspec", None), "params", {})
-        for name, value in params.items():
-            if type(value) is int and value in ours:
-                given.setdefault(name, set()).add(value)
-    for item in items:
-        seeds = tests[whole(item)].values()
-        item.stash[inputs] = max(map(len, seeds), default=0)
+def seeds(item: Any) -> str:
+    """Name each parameter that gives a case one of dod's seeds, with the seed."""
+    params = getattr(getattr(item, "callspec", None), "params", {}).items()
+    given = [one for one in params if type(one[1]) is int and one[1] in ours]
+    return " ".join(f"{name}={value}" for name, value in given)
 
 
 def whole(item: Any) -> str:
@@ -133,17 +124,20 @@ def pytest_runtest_call(item: Any) -> Any:
 
         with statistics.collector.with_value(note):
             yield
-    # Each has its own inputs, where the cases of a parametrized test are its inputs together.
-    test, tried = (
-        (item.nodeid, sum(made)) if made else (whole(item), item.stash[inputs])
+    # Each has its own inputs, where the cases of a parametrized test are its inputs together. dod
+    # counts those, since only the whole report says which cases ran.
+    item.user_properties.extend(
+        [("dod-test", item.nodeid), ("dod-inputs", sum(made))]
+        if made
+        else [("dod-test", whole(item)), ("dod-seeds", seeds(item))]
     )
-    item.user_properties.extend([("dod-test", test), ("dod-inputs", tried)])
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_runtest_setup(item: Any) -> None:
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_setup(item: Any) -> Any:
     """Name the test in the report, whether or not its setup passes."""
     item.user_properties.append(("dod-name", item.nodeid))
+    yield
 
 
 def pytest_runtest_logreport(report: Any) -> None:

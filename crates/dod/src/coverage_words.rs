@@ -166,7 +166,6 @@ pub fn no_report(own: &Words) -> Fix {
     }
 }
 
-/// A release of Bash.
 pub fn release((major, minor): (u32, u32)) -> String {
     format!("{major}.{minor}")
 }

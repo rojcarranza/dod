@@ -1,7 +1,7 @@
 //! Runs pytest on a copy of the change, with a plug-in of dod's own beside the project's, and reads
 //! the JUnit report that it writes of each test.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
@@ -122,6 +122,7 @@ impl Selection {
 /// What dod's plug-in leaves of a run.
 #[derive(Deserialize)]
 struct Told {
+    /// The tests that pytest was to run.
     found: Vec<String>,
     /// The files that pytest could not read, each with why.
     unread: Vec<(String, String)>,
@@ -331,12 +332,33 @@ impl<'a> Pytest<'a> {
         if !told.unread.is_empty() {
             return (Err(Some(unread(&told.unread))), log);
         }
-        let ran = match out.status.code() {
-            Some(NO_TESTS) => Some(Ran::none()),
-            Some(code) => report(store, layer, &told).filter(|ran| ran.agrees(code, FAILED)),
-            None => None,
+        let code = out.status.code();
+        if code == Some(NO_TESTS) && told.found.is_empty() {
+            let ran = Ran::none().beside(&told);
+            return (
+                Ok(Ran {
+                    milliseconds,
+                    ..ran
+                }),
+                log,
+            );
+        }
+        let Some((ran, named)) = report(store, layer, &told) else {
+            return (Err(None), log);
         };
-        let ran = ran.map(|ran| Ran {
+        let has_failed = ran.tests.iter().any(|(_, test)| !test.passed);
+        let agrees = code.is_some_and(|code| ran.agrees(code, FAILED));
+        let silent: BTreeSet<&String> = told.found.iter().collect();
+        let silent: Vec<&str> = silent
+            .into_iter()
+            .filter(|id| !named.contains(*id))
+            .map(String::as_str)
+            .collect();
+        // A failed test says more than those that the run then left out.
+        if !silent.is_empty() && !(agrees && has_failed) {
+            return (Err(Some(never_ran(&silent))), log);
+        }
+        let ran = agrees.then(|| Ran {
             milliseconds,
             ..ran.beside(&told)
         });
@@ -387,6 +409,21 @@ fn unread(unread: &[(String, String)]) -> (String, String) {
     )
 }
 
+/// The whole list may be long, and the first ones tell where the run ended.
+fn never_ran(tests: &[&str]) -> (String, String) {
+    const SHOWN: usize = 10;
+    let mut names = tests[..tests.len().min(SHOWN)].join(", ");
+    if tests.len() > SHOWN {
+        names.push_str(&format!(" and {} more", tests.len() - SHOWN));
+    }
+    (
+        format!("pytest found tests that it then did not run: {names}"),
+        "take out what ends the run or drops tests from it, such as `pytest.exit` in a fixture or \
+         a hook of a `conftest.py`"
+            .into(),
+    )
+}
+
 /// One test as the report has it.
 struct Case {
     name: String,
@@ -396,35 +433,61 @@ struct Case {
     said: String,
 }
 
-/// Every test that ran. One that was skipped did not, nor did one that failed as it is expected to.
-fn report(store: &Path, layer: Layer, told: &Told) -> Option<Ran> {
+/// Every test that ran, and the name of each that the report holds. One that was skipped did not run,
+/// nor did one that failed as it is expected to.
+fn report(store: &Path, layer: Layer, told: &Told) -> Option<(Ran, BTreeSet<String>)> {
     let text = std::fs::read(store.join(REPORT)).ok()?;
     let text = String::from_utf8_lossy(&text);
     let report = roxmltree::Document::parse(&text).ok()?;
-    let mut cases = Vec::new();
+    let mut cases: Vec<Case> = Vec::new();
+    let mut names = BTreeSet::new();
+    // By the test and its parameter.
+    let mut seeds: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     for case in report.descendants().filter(|n| n.has_tag_name("testcase")) {
-        let has = |name| case.children().any(|n| n.has_tag_name(name));
-        if has("skipped") {
-            continue;
-        }
         let property = |name: &str| {
             let all = case.descendants().filter(|n| n.has_tag_name("property"));
             let mut own = all.filter(|n| n.attribute("name") == Some(name));
             own.next()?.attribute("value")
         };
-        let id = property("dod-name")?;
         let faults = ["failure", "error", "rerunFailure", "flakyFailure"];
         let faults = case
             .children()
             .filter(|n| faults.contains(&n.tag_name().name()));
         let said: Vec<&str> = faults.map(|n| n.text().unwrap_or_default()).collect();
+        let id = property("dod-name");
+        names.extend(id.map(String::from));
+        // A skipped test whose teardown failed has both.
+        if said.is_empty() && case.children().any(|n| n.has_tag_name("skipped")) {
+            continue;
+        }
+        let id = id?;
+        let whole = named(property("dod-test").unwrap_or(id));
+        for given in property("dod-seeds").unwrap_or_default().split(' ') {
+            if let Some((parameter, seed)) = given.split_once('=') {
+                let seeds = seeds.entry((whole.clone(), parameter.into())).or_default();
+                seeds.insert(seed.into());
+            }
+        }
         let inputs = property("dod-inputs").and_then(|inputs| inputs.parse().ok());
-        cases.push(Case {
+        let own = Case {
             name: named(id),
-            whole: named(property("dod-test").unwrap_or(id)),
+            whole,
             test: Test::new(said.is_empty(), inputs.unwrap_or(0)),
             said: said.join("\n"),
-        });
+        };
+        match cases.last_mut() {
+            // A test that failed in its body and again in its teardown stands there twice.
+            Some(last) if last.name == own.name => {
+                last.test.passed &= own.test.passed;
+                last.said = [&*last.said, &own.said].join("\n");
+            }
+            _ => cases.push(own),
+        }
+    }
+    for case in &mut cases {
+        let own = seeds.iter().filter(|((whole, _), _)| *whole == case.whole);
+        let most = own.map(|(_, seeds)| seeds.len()).max();
+        case.test.cases = case.test.cases.max(most.unwrap_or(0));
     }
     // What failed and then ran again stands there as passed.
     let failed: Vec<String> = told.failed.iter().map(|id| named(id)).collect();
@@ -434,7 +497,7 @@ fn report(store: &Path, layer: Layer, told: &Told) -> Option<Ran> {
             case.said = "it failed, and it may have run again".into();
         }
     }
-    Some(gathered(cases, layer))
+    Some((gathered(cases, layer), names))
 }
 
 /// The cases of a parametrized test are its inputs in a layer that asks for inputs, so they are one

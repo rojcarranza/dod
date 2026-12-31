@@ -188,6 +188,14 @@ NOTE = \"# noqa\"
 
 @no_type_check
 def one(): ...
+
+
+# isort:skip_file
+# ruff: isort: off
+import sys  # note isort:skip
+
+# isort: split
+import json
 ";
     let said = read("silenced", text);
     let all = said["read"]["silenced"].as_array().unwrap().iter();
@@ -206,6 +214,10 @@ def one(): ...
             ("# ruff: disable[E741]", "l = 1  # fmt: skip"),
             ("# fmt: skip", "l = 1"),
             ("@no_type_check", "def one"),
+            ("# isort:skip_file", whole),
+            ("# ruff: isort: off", "import sys  # note isort:skip"),
+            ("isort:skip", "import sys"),
+            ("# isort: split", "import json"),
         ]
     );
 }
@@ -454,10 +466,14 @@ fn one_dod_that_runs_in_another_hands_on_to_what_stands_behind_both() {
     let next = folder.put("next/sitecustomize.py", "print(\"handed on\")\n");
     let [inner, outer] = &nested;
     let next = next.parent().unwrap();
-    let path = std::env::join_paths([&inner.0, &outer.0, next]);
+    let mut path = search_path(&inner.0);
+    for behind in [&outer.0, next] {
+        path.push(":");
+        path.push(behind);
+    }
     let out = Command::new("python3")
         .args(["-c", "print(\"ran\")"])
-        .env("PYTHONPATH", path.unwrap())
+        .env("PYTHONPATH", path)
         .output();
     assert_eq!(printed(&out.unwrap()), "handed on\nran\n");
 }
@@ -533,13 +549,22 @@ fn r13_the_plug_in_puts_tests_back_and_counts_their_inputs() {
     assert_eq!(noted["found"].as_array().unwrap().len(), 1 + 256 + 3 + 2);
     let report = std::fs::read_to_string(folder.0.join("report.xml")).unwrap();
     let inputs = |test: &str| {
-        let after = report
-            .split(&format!("name=\"dod-test\" value=\"{test}\""))
-            .nth(1);
-        let value = after.unwrap().split("value=\"").nth(1).unwrap();
-        value.split('"').next().unwrap().to_string()
+        let named = format!("name=\"dod-test\" value=\"{test}\"");
+        let after = report.split(&named);
+        let values = after.skip(1).map(|after| {
+            let value = after.split("value=\"").nth(1).unwrap();
+            value.split('"').next().unwrap().to_string()
+        });
+        values.collect::<Vec<_>>()
     };
-    assert_eq!(inputs("test_one.py::test_made"), "256");
-    assert_eq!(inputs("test_one.py::test_seeded"), "256");
-    assert_eq!(inputs("test_one.py::test_few"), "3");
+    let seeds = |last| (1..=last).map(|seed| format!("seed={seed}"));
+    assert_eq!(inputs("test_one.py::test_made"), ["256"]);
+    assert_eq!(
+        inputs("test_one.py::test_seeded"),
+        seeds(256).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        inputs("test_one.py::test_few"),
+        seeds(3).collect::<Vec<_>>()
+    );
 }

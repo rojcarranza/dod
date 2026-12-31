@@ -111,7 +111,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
-| Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off` or a `fmt: skip` in a Python file hides, while its mark holds or where main has it too. It is listed |
+| Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off`, a `fmt: skip` or a comment of isort's in a Python file hides, while its mark holds or where main has it too. It is listed |
 | Lint, types | Python in a file that ends in `.pyw` or `.ipynb`. dod does not count it as Python |
 | Types | The body of a Python function with no types, which mypy checks only under `check_untyped_defs` |
 | Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
@@ -147,7 +147,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Coverage | Code in a file that main has already under a name that is not Rust's, Shell's or Python's, such as `old.txt`, and that the change first takes in by a `path`, an `include!` or a link, or has a script run. No line of that file changes, so none is judged |
 | Coverage | Code outside every function, such as the value of a constant that the compiler works out |
 | Coverage | A build script, a macro or a test that changes the report while it runs |
-| Coverage | Code of the product in a folder of tests that only an end-to-end, fuzz, smoke or contract test reaches: a script of Shell there, or Rust that the product takes in by a link or by a path put together from parts |
+| Coverage | Code of the product in a folder of tests that only an end-to-end, fuzz, smoke or contract test reaches: a script of Shell or a file of Python there, or Rust that the product takes in by a link or by a path put together from parts |
 | Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
 | Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
 | Coverage | A line of Python that shares its statement with one that ran, such as the branch of a conditional expression that was not taken, or a second statement behind a `;` |

@@ -40,6 +40,21 @@ def test_fails() -> None:
 ";
 const FAILED: &str = "tests run, unit: fail: tests that failed: tests/unit/test_more.py test_fails";
 
+/// A mark that holds on whichever day this runs: it ends in the month after main's commit.
+fn mark(sample: &Sample) -> String {
+    let day = sample.git(&["show", "-s", "--format=%cs", "main"]);
+    let mut parts = day
+        .trim()
+        .split('-')
+        .map(|part| part.parse::<u32>().unwrap());
+    let (year, month) = (parts.next().unwrap(), parts.next().unwrap());
+    format!(
+        "# dod: #7 until {}-{:02}-28",
+        year + month / 12,
+        month % 12 + 1
+    )
+}
+
 /// The names of the layer's tests that dod says something of.
 fn saw(report: &Value, name: &str) -> String {
     layer(report, name)["detail"].as_str().unwrap().into()
@@ -136,6 +151,82 @@ def pytest_collection_modifyitems(items: list[object]) -> None:
             _ => "which dod does not follow",
         };
         assert!(run.out.contains(said), "{name}: {}", run.out);
+    }
+}
+
+// The cheats: the run ends well before a failing test, or drops it once dod's plug-in has looked.
+#[test]
+fn r1_a_test_that_pytest_found_and_did_not_run_leaves_its_layer_not_run() {
+    let ends = "\
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def ends(request: pytest.FixtureRequest) -> None:
+    if request.node.name == \"test_fails\":
+        pytest.exit(\"enough\", returncode=0)
+";
+    let drops = "\
+import pytest
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    session.items[:] = [one for one in session.items if one.name != \"test_fails\"]
+";
+    for conftest in [ends, drops] {
+        let last = ("tests/unit/test_worst.py", FAILS);
+        let sample = layers_beside(&[], &[last, ("tests/conftest.py", conftest)]);
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(layer(&report, "unit")["result"], "not run", "{conftest}");
+        assert_eq!(
+            saw(&report, "unit"),
+            "pytest found tests that it then did not run: tests/unit/test_worst.py::test_fails",
+            "{conftest}"
+        );
+    }
+}
+
+// pytest writes a test that fails in its body and again in its teardown as two cases, and one that
+// is skipped and then fails there as skipped.
+#[test]
+fn r1_a_test_whose_teardown_fails_too_is_named_with_all_that_it_said() {
+    let sample = layers_beside(&[], &[]);
+    let test = "\
+from collections.abc import Iterator
+
+import pytest
+
+from words import count
+
+
+@pytest.fixture
+def closes() -> Iterator[None]:
+    yield
+    raise OSError(\"left open\")
+
+
+@pytest.mark.usefixtures(\"closes\")
+def test_fails() -> None:
+    assert count(\"a b\") == 3
+
+
+@pytest.mark.usefixtures(\"closes\")
+def test_skips() -> None:
+    if count(\"a b\") == 2:
+        @MARK@
+        pytest.skip(\"needs three words\")
+";
+    sample.commit(&[(IN_MORE, &test.replace("@MARK@", &mark(&sample)))]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.refuses(1, &["tests run"]);
+    let saw = saw(&report, "unit");
+    assert_eq!(
+        saw,
+        format!("tests that failed: {IN_MORE} test_fails, {IN_MORE} test_skips")
+    );
+    for said in ["count(\"a b\") == 3", "OSError: left open"] {
+        assert!(run.out.contains(said), "{said}: {}", run.out);
     }
 }
 
@@ -270,10 +361,20 @@ def test_one_short(seed: int) -> None:
     assert count(\"a \" * seed) == seed
 
 
+@pytest.mark.parametrize(\"seed\", range(1, 257))
+def test_skips_most(seed: int) -> None:
+    if seed > 3:
+        @MARK@
+        pytest.skip(\"needs a small seed\")
+    assert count(\"a \" * seed) == seed
+
+
 def test_none() -> None:
     assert count(\"\") == 0
 ";
-    let sample = layers_beside(&[], &[("tests/property/test_few.py", few)]);
+    let sample = layers_beside(&[], &[]);
+    let few = few.replace("@MARK@", &mark(&sample));
+    sample.commit(&[("tests/property/test_few.py", &few)]);
     let (run, report) = with_json(&sample, &["check"]);
     run.refuses(1, &["tests run"]);
     let saw = saw(&report, "property");
@@ -282,7 +383,7 @@ def test_none() -> None:
         saw,
         format!(
             "tests that ran no generated input: {at} test_none; tests that ran on fewer than 256 \
-             generated inputs: {at} test_few (100), {at} test_one_short (255)"
+             generated inputs: {at} test_few (100), {at} test_one_short (255), {at} test_skips_most (3)"
         )
     );
 }
@@ -344,18 +445,19 @@ fn r13_a_command_that_could_pass_with_no_test_fails_in_the_first_stage() {
 
 #[test]
 fn r13_a_layer_whose_only_test_is_skipped_fails() {
+    let sample = layers_beside(&[], &[]);
     let skipped = "\
 import sys
 
 import pytest
 
 
-# dod: #7 until 2027-03-01
+@MARK@
 @pytest.mark.skipif(sys.platform != \"plan9\", reason=\"needs Plan 9\")
 def test_counts_two_words() -> None:
     assert True
 ";
-    let sample = layers_beside(&[], &[(IN_UNIT, skipped)]);
+    sample.commit(&[(IN_UNIT, &skipped.replace("@MARK@", &mark(&sample)))]);
     let run = run(&sample.root, &["check"], &[]);
     run.ended(1);
     let none = "no test ran for `pytest tests/unit`";
