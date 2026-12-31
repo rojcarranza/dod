@@ -29,7 +29,7 @@ Without mise, take [a release](https://github.com/rojcarranza/dod/releases/lates
 
 ## Quick start
 
-Run dod in a project that is on GitHub:
+In a project on GitHub ([or elsewhere](docs/usage.md#a-project-on-bitbucket-or-another-host)):
 
 ```sh
 cd your-project

@@ -77,8 +77,8 @@ theorem R9 :
         ∃ known, files = some known ∧
           (∀ file ∈ known, ∀ line ∈ file.changed, ¬ IsCode line file.hits) ∧
           (pin = Pin.matches ∧ isMeasured = true ∨ ∀ file ∈ known, file.changed = [])) ∧
-    (∀ (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
-      askedStatus issues ran isWhole ≠ Status.doesNotApply) ∧
+    (∀ (site : Site) (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
+      askedStatus site issues ran isWhole ≠ Status.doesNotApply) ∧
     (∀ (code : List Bool) (markers : Option Nat) (skips : Option (List ExceptionState)),
       honestTestsStatus code markers skips = Status.doesNotApply → ∀ is_code ∈ code, is_code = false) ∧
     (∀ touched : Option (List Bool), fixesStatus touched = Status.doesNotApply →
@@ -155,7 +155,7 @@ theorem R9 :
     · exact absurd is (ran _ _ _ _)
   refine ⟨tool, fun language tracked pin own mains main => tool language tracked pin _, rule, ?_, ?_,
     fun pin own mains => applies pin _, fun files => ?_, ?_, ?_, ?_,
-    fun issues ran isWhole aside => ?_, ?_, ?_, always⟩
+    fun site issues ran isWhole aside => ?_, ?_, ?_, always⟩
   · intro tracked rustPin shellPin rustRun shellRun aside file member language
     cases language
     · exact alone .rust tracked rustPin rustRun _ aside (by simp) file member
@@ -229,7 +229,10 @@ theorem R9 :
             · exact absurd member (hit_lacks _ _ found _)
             · simp [Covered.holdsCode, found]
         · contradiction
-  · rcases asked_only issues ran isWhole with is | is | is <;> rw [is] at aside <;> contradiction
+  · cases site
+    · change issuesStatus issues ran isWhole = _ at aside
+      rcases asked_only issues ran isWhole with is | is | is <;> rw [is] at aside <;> contradiction
+    · contradiction
   · intro code markers skips aside
     unfold honestTestsStatus at aside
     split at aside

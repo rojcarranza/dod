@@ -1,16 +1,20 @@
-//! Proven merge: whether the branch holds main's newest commit on GitHub, and what is missing
-//! from the merge rule there, which is only listed.
+//! Proven merge: whether the branch holds main's newest commit on the host, and what is missing
+//! from the merge rule there, which is only listed. On another host than GitHub nothing that dod can
+//! read stops a merge, so a branch that holds main reads as not run there.
 
-use dod_core::{Age, Status, proven_merge_status, tag_version};
+use dod_core::{Age, Site, Status, proven_merge_status, tag_version};
 
 use crate::files::Project;
-use crate::github::{self, Gap, Host, Rule};
+use crate::github::{self, ADDRESS, Gap, Host, Rule};
+use crate::issues::Wait;
 use crate::report::{Check, Fix, Listed};
 
 pub const RULE: &str = "proven merge";
 
 const HOLDS: &str = "the checked-out commit holds main's newest commit on GitHub, ";
 const LACKS: &str = "the checked-out commit lacks main's newest commit on GitHub, ";
+const HOLDS_THERE: &str = "the checked-out commit holds main's newest commit on its host, ";
+const LACKS_THERE: &str = "the checked-out commit lacks main's newest commit on its host, ";
 
 /// How this dod stands against its releases on GitHub, and the newest of them.
 pub struct Standing {
@@ -68,29 +72,40 @@ impl Standing {
     }
 }
 
-/// Whether the branch holds main's newest commit on GitHub, or why that is not known.
+/// Whether the branch holds main's newest commit on the host, or why that is not known.
 pub fn holds(project: &Project, host: &Host) -> Result<bool, Fix> {
     let main = host.main.as_ref().map_err(|gap| Fix {
         saw: format!("dod could not read main's newest commit: {}", gap.why),
-        cause: "only GitHub can say whether main moved on".into(),
+        cause: match host.site {
+            Site::GitHub => "only GitHub can say whether main moved on",
+            Site::Elsewhere => "only the project's host can say whether main moved on",
+        }
+        .into(),
         write: gap.write(),
     })?;
     project.holds(main.newest()).ok_or_else(|| Fix {
         saw: "the history here is cut short, so main's newest commit may be missing from it alone"
             .into(),
         cause: "only a whole history shows whether the branch holds all of main".into(),
-        write: "run `git fetch --unshallow origin`, then run dod check again".into(),
+        write: format!(
+            "run `git fetch --unshallow origin`, then run dod {} again",
+            match host.site {
+                Site::GitHub => "check",
+                Site::Elsewhere => "report",
+            }
+        ),
     })
 }
 
 /// Whether this is what the check says of a branch that holds all of main.
 pub fn is_held(detail: &str) -> bool {
-    detail.starts_with(HOLDS)
+    detail.starts_with(HOLDS) || detail.starts_with(HOLDS_THERE)
 }
 
 /// The commit of main that the branch lacks, where this is what the check says of one.
 pub fn lacked(saw: &str) -> Option<&str> {
     saw.strip_prefix(LACKS)
+        .or_else(|| saw.strip_prefix(LACKS_THERE))
 }
 
 /// What the check names of the project there: main's newest commit, and the page of its rules.
@@ -107,11 +122,14 @@ fn settings(repository: &str) -> String {
 
 /// `holds` is whether the branch holds main's newest commit there, or why that is not known.
 pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Check {
-    let status = proven_merge_status(standing.age, holds.as_ref().ok().copied());
+    let status = proven_merge_status(host.site, standing.age, holds.as_ref().ok().copied());
     let main = host.main.as_ref().map_or("", |main| main.newest());
     let branch = host.branch.as_deref().unwrap_or("main");
     let rule = MergeRule::of(host);
     let (detail, fix) = match (status, holds) {
+        (Status::NotRun, _) if host.site == Site::Elsewhere => {
+            (unread(standing, holds, main), None)
+        }
         (Status::Pass, _) => {
             let mut detail = format!("{HOLDS}{main}");
             if let Some(rule) = rule.as_ref().ok().filter(|rule| !rule.checks.is_empty()) {
@@ -126,14 +144,18 @@ pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Che
             (detail, None)
         }
         (_, Ok(false)) => {
+            let (lacks, again) = match host.site {
+                Site::GitHub => (LACKS, "check"),
+                Site::Elsewhere => (LACKS_THERE, "report"),
+            };
             let fix = Fix {
-                saw: format!("{LACKS}{main}"),
+                saw: format!("{lacks}{main}"),
                 cause: "main moved on after the branch began, and two changes that pass alone \
                         can fail together"
                     .into(),
                 write: format!(
                     "run `git fetch origin {branch}`, bring the branch up to date with \
-                     origin/{branch}, then run dod check again"
+                     origin/{branch}, then run dod {again} again"
                 ),
             };
             (fix.saw.clone(), Some(fix))
@@ -152,10 +174,26 @@ pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Che
         detail,
         ran: Some(host.ran),
         answers: Some(github::came(&host.answers)),
+        waits: (fix.is_none() && status == Status::NotRun).then_some(Wait::Host),
         fix,
         listed: listed(host, branch, rule),
         ..Check::new(RULE, None, "dod")
     }
+}
+
+/// Why the rule is not read on another host, which leaves an agent nothing to fix.
+fn unread(standing: &Standing, holds: &Result<bool, Fix>, main: &str) -> String {
+    let saw = match (holds, standing.unknown()) {
+        (Err(why), _) => format!("{}. To mend that, {}", why.saw, why.write),
+        (Ok(_), Some(why)) => format!("{HOLDS_THERE}{main}, and {}", why.saw),
+        (Ok(_), None) => {
+            format!("{HOLDS_THERE}{main}, and nothing that dod can read there stops a merge")
+        }
+    };
+    format!(
+        "{saw}. On a host other than GitHub this rule is never met. If origin is a short name for \
+         a project on GitHub, run `git remote set-url origin {ADDRESS}`"
+    )
 }
 
 /// What the active rulesets ask of a merge.
@@ -205,6 +243,16 @@ impl<'a> MergeRule<'a> {
 
 /// The merge rule's faults, which refuse nothing: only the project's owner can set it.
 fn listed(host: &Host, branch: &str, rule: Result<MergeRule, &Gap>) -> Vec<Listed> {
+    if let (Site::Elsewhere, Err(gap)) = (host.site, &rule) {
+        return vec![Listed {
+            saw: format!("the merge rule on {branch} is not known: {}", gap.why),
+            write: format!(
+                "{}: a merge should need a branch that holds all of {branch}, and nobody should \
+                 be able to delete {branch} or to force a push to it",
+                gap.mend
+            ),
+        }];
+    }
     // Where the branch itself could not be read, the check already says why.
     let (Some(repository), Ok(main)) = (&host.repository, &host.main) else {
         return Vec::new();

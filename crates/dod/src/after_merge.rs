@@ -4,7 +4,7 @@
 use std::cmp::Reverse;
 use std::io::Read;
 
-use dod_core::Test;
+use dod_core::{Site, Test};
 use rawzip::{CompressionMethod, ZipArchive};
 use serde::{Deserialize, Serialize};
 
@@ -144,6 +144,12 @@ pub fn newest(
     workflow: &str,
     layer: &str,
 ) -> Newest {
+    if host.site == Site::Elsewhere {
+        return Newest::Unknown(Gap::new(
+            "dod reads such a run on GitHub alone, and this project is on another host",
+            &format!("write `gate` for the {layer} layer in the column Runs"),
+        ));
+    }
     let (repository, branch, main) = match (&host.repository, &host.branch, &host.main) {
         (Some(repository), Some(branch), Ok(main)) => (repository, branch, main.newest()),
         (.., Err(gap)) => return Newest::Unknown(gap.clone()),

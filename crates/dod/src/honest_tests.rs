@@ -1,7 +1,7 @@
 //! The honest tests rule: what keeps a test from running or runs it again, and what a test that
 //! runs does not show.
 
-use dod_core::{ExceptionState, Status, honest_tests_status};
+use dod_core::{ExceptionState, Site, Status, honest_tests_status};
 
 use crate::check::Outcome;
 use crate::marked::{Fault, Marked, quoted, refused};
@@ -30,6 +30,8 @@ pub struct Project<'a> {
     pub took: (u64, u64),
     /// The day of main's commit, or why main could not be found.
     pub main_day: &'a Result<u64, String>,
+    /// Where the project is, which says what names an issue.
+    pub site: Site,
     /// The files and folders that the unit layer has bats run.
     pub unit: &'a [String],
 }
@@ -71,7 +73,8 @@ fn judge(project: &Project) -> Outcome {
     }));
     let main = &project.sources.main;
     let marked = project.main_day.as_ref();
-    let marked = marked.map(|day| Marked::judge(files, main, *day, |source| &source.skips));
+    let marked =
+        marked.map(|day| Marked::judge(project.site, files, main, *day, |source| &source.skips));
     let states = marked.as_ref().ok().map(Marked::states);
     let status = status(Some(focus.len() + retries.len()), states.as_deref());
 

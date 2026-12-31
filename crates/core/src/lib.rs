@@ -499,14 +499,24 @@ pub fn age<T: AsRef<str>>(own: &str, released: Option<&[T]>) -> Age {
     }
 }
 
+/// Where the project's remote is, which says how much dod can learn there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Site {
+    GitHub,
+    /// Any other host, such as Bitbucket. Plain Git names main there, and dod reads no issue and no
+    /// merge rule.
+    Elsewhere,
+}
+
 /// `holds` says whether the branch holds main's newest commit on the host, or is `None` when
 /// that could not be learned.
-pub fn proven_merge_status(age: Age, holds: Option<bool>) -> Status {
-    match (age, holds) {
+pub fn proven_merge_status(site: Site, age: Age, holds: Option<bool>) -> Status {
+    match (site, age, holds) {
         // An older dod answers to an old standard, so it judges nothing.
-        (Age::Older, _) => Status::NotRun,
-        (_, Some(false)) => Status::Fail,
-        (Age::Newest, Some(true)) => Status::Pass,
+        (_, Age::Older, _) => Status::NotRun,
+        (_, _, Some(false)) => Status::Fail,
+        // Nothing that dod can read elsewhere stops a merge, so a branch proves nothing there.
+        (Site::GitHub, Age::Newest, Some(true)) => Status::Pass,
         _ => Status::NotRun,
     }
 }

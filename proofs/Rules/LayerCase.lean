@@ -44,6 +44,12 @@ def name : Status → String
   | .notRun => "not-run"
   | .stated => "stated"
 
+/-- Where a project's remote is. -/
+def site : String → IO Site
+  | "github" => pure .github
+  | "elsewhere" => pure .elsewhere
+  | word => throw <| IO.userError s!"no host is named {word}"
+
 def pin : String → IO Pin
   | "matches" => pure .matches
   | "differs" => pure .differs

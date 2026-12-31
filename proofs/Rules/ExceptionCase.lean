@@ -6,12 +6,13 @@ Reads the cases about skips, silenced checks and their marks, which R2, R7, R9 a
 proof rests on it.
   date <word>               the number of a day such as 2027-03-01, or `none`
   commit <seconds>          the number of the day of a commit, by Git's seconds
-  mark <language> <word>... what the line above an exception names, as <issue>:<day>, with `-` for
+  mark <site> <language> <word>... what the line above an exception names, as <issue>:<day>, with `-` for
     what it does not name
   exceptions <day> <change> <main>  how each exception of the change stands, and then the result of
     Exceptions
   honest <code> <markers> <day> <change> <main>  the result of Honest tests
   fixes <touched>           the result of Fixes bring tests
+    <site> is `github` or `elsewhere`
     <day> is the number of the day of main's commit
     <change> and <main> are `-` for none, or exceptions split by `,`: <check>:<file>:<line>:<issue>:
       <day>, with `-` for what a mark does not name, and `!` at the end for a bare skip. `?` in
@@ -54,12 +55,12 @@ def stateName : ExceptionState → String
 def answer : List String → IO (Option String)
   | ["date", word] => return some ((date word).elim "none" toString)
   | ["commit", seconds] => return some (toString (commitDay (← number seconds)))
-  | "mark" :: language :: words => do
+  | "mark" :: site :: language :: words => do
     let language ← match language with
       | "rust" => pure Language.rust
       | "shell" => pure Language.shell
       | word => throw <| IO.userError s!"no language is named {word}"
-    let found := terms language words
+    let found := terms (← LayerCase.site site) language words
     return some s!"{found.issue.getD "-"}:{found.ends.elim "-" toString}"
   | ["exceptions", day, change, main] => do
     let states ← states day change main

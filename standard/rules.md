@@ -62,7 +62,7 @@ Met when: the pinned scanner finds no secret in the change. An `.env` file that 
 ### Proven merge
 
 Asks: What reaches main has passed the gate together with all of main.
-Met when: the branch holds all of main's newest commit on GitHub, and dod could read which of its own releases is the newest. Where `Systems:` in `AGENTS.md` names systems, the gate passed on each for this one commit. A check that failed or did not run refuses under its own rule. A merge rule on GitHub that is missing, weaker or cannot be read is listed, and not refused.
+Met when: the branch holds all of main's newest commit on GitHub, and dod could read which of its own releases is the newest. Where `Systems:` in `AGENTS.md` names systems, the gate passed on each for this one commit. A check that failed or did not run refuses under its own rule. A merge rule on GitHub that is missing, weaker or cannot be read is listed, and not refused. On another host the rule is never met, since dod cannot read there what a merge needs.
 
 ### Exceptions
 

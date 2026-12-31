@@ -65,7 +65,8 @@ fn rpt_5_the_comment_of_a_real_run_is_the_approved_one() {
 /// GitHub said of a missing system.
 fn tells_all(checks: Vec<Check>, case: &str) {
     let mut report = report(checks);
-    let gate_passes = report.issues.is_empty() && report.waiting.is_empty();
+    let gate_passes =
+        report.issues.is_empty() && report.waiting.is_empty() && report.not_read.is_empty();
     for stages in ["static", "all", "joined"] {
         let is_missing = report.issues.iter().any(|issue| issue.missing.is_some());
         for why in &WHYS[..if is_missing { WHYS.len() } else { 1 }] {

@@ -114,6 +114,19 @@ pub fn common(project: &Path, folder: &Path) -> Result<OsString, String> {
 /// a project's `slow-timeout` wins over the one that dod gives cargo-nextest, and in bats 1.14.0
 /// each test that fails holds the run until the limit.
 pub fn within(limit: Duration, command: &mut Command) -> Result<Output, String> {
+    command
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    match ended(limit, command) {
+        Ok(Some(out)) => Ok(out),
+        Ok(None) => Err("it did not end, so dod stopped it".into()),
+        Err(why) => Err(format!("it did not start: {why}")),
+    }
+}
+
+/// Runs a program that leads a process group of its own, or gives `None` where the limit ended it.
+pub fn ended(limit: Duration, command: &mut Command) -> std::io::Result<Option<Output>> {
     // It reads a pipe that closes with dod too, since Ctrl+C does not reach a group of its own.
     // cargo-nextest gives each test a group of its own as well, and only ends them when it is asked
     // to end and has the time.
@@ -126,13 +139,7 @@ pub fn within(limit: Duration, command: &mut Command) -> Result<Output, String> 
             left=$((left - 1))
         done
         kill -s KILL -- \"-$0\" 2>/dev/null";
-    let failed = |why: std::io::Error| format!("it did not start: {why}");
-    let mut child = command
-        .process_group(0)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(failed)?;
+    let mut child = command.spawn()?;
     let watch = Command::new("/bin/sh")
         .args(["-c", END])
         .arg(child.id().to_string())
@@ -143,7 +150,7 @@ pub fn within(limit: Duration, command: &mut Command) -> Result<Output, String> 
         Ok(watch) => watch,
         Err(why) => {
             child.kill().ok();
-            return Err(failed(why));
+            return Err(why);
         }
     };
     let (running, ended) = mpsc::channel::<()>();
@@ -159,7 +166,7 @@ pub fn within(limit: Duration, command: &mut Command) -> Result<Output, String> 
     let out = child.wait_with_output();
     drop(running);
     match clock.join() {
-        Ok(false) => out.map_err(failed),
-        _ => Err("it did not end, so dod stopped it".into()),
+        Ok(false) => out.map(Some),
+        _ => Ok(None),
     }
 }

@@ -260,6 +260,22 @@ dod uses `curl` to ask GitHub about the project that the remote `origin` names.
 
 More: [what dod reads from GitHub](design/checks.md#proven-merge-and-exceptions-on-the-host).
 
+### A project on Bitbucket or another host
+
+dod reads a project whose `origin` is not on github.com with plain Git, and `dod report` is the command to run there:
+
+- It runs `git ls-remote --symref origin HEAD` with the sign-in that your Git has already. It needs no token and asks for none: what would need a question reads as not run.
+- A branch that lacks main's newest commit is refused, with the commands that bring it up to date.
+- Proven merge and what was asked for otherwise read as not run, since dod reads neither a merge rule nor an issue there. So `dod check` refuses each change, and nothing there reads as done.
+- The merge rule is listed as not known. Look it up in the project's settings.
+- A [mark](#7-skip-a-test-or-silence-a-check) may name an issue key, as in `dod: ABC-123 until 2027-03-01`.
+- A layer cannot wait for a run after the merge, so it runs in the gate.
+- dod still asks GitHub for its own newest release.
+
+This was tried on public projects on Bitbucket Cloud. No Data Center server was tried.
+
+More: [Proven merge on another host](design/checks.md#proven-merge-on-another-host).
+
 ## 5. Name the issue
 
 Each change answers an issue of the project on GitHub, and that issue says which tests show it.
@@ -467,6 +483,7 @@ Then commit it, and start it by its name:
 
 - The agent runs `dod`, `git`, `gh` and your test commands, so let it run those. It needs the network, for GitHub.
 - It stops at the pull request. You read it and merge it.
+- For a project that is not on GitHub it runs no `gh`. It stops at the pushed branch, and gives you the title and the text for the pull request.
 - Mutation testing uses [cargo-mutants](https://mutants.rs). It refuses nothing, and the agent asks before it installs the tool.
 
 [Recorded sessions](trials/skill.md) show what agents did with it, and what they left out.
@@ -483,7 +500,7 @@ Then commit it, and start it by its name:
 
 | Option | For | What it does |
 |---|---|---|
-| `--static` | `dod check` | Refuses only on the rules that need neither a test nor GitHub |
+| `--static` | `dod check` | Refuses only on the rules that need neither a test nor the project's host |
 | `--json <file>` | `dod check`, `dod join`, `dod report` | Also writes the report as JSON, to a file outside the project |
 | `--own <system>` | `dod join` | Says that the result of this system comes from a computer of the project's own and not from a job on GitHub, so that a missing one is told as that. The verdict stays the same |
 

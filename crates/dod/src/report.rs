@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use dod_core::{Age, Status, done, rule_status, score, system_code};
+use dod_core::{Age, Site, Status, done, rule_status, score, system_code};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -47,7 +47,7 @@ pub struct Check {
     pub counts: Option<(usize, usize)>,
     /// When the tool was started, in Unix milliseconds, and for how long it ran.
     pub ran: Option<(u64, u64)>,
-    /// How many answers GitHub gave to a check that reads those and no files.
+    /// How many answers the host gave to a check that reads those and no files.
     pub answers: Option<usize>,
     pub log: String,
     pub fix: Option<Fix>,
@@ -168,6 +168,8 @@ pub struct Run {
     /// What was asked of the host, and what came back.
     pub answers: Vec<Answer>,
     pub github_issues: Vec<GithubIssue>,
+    /// Where the project is.
+    pub site: Site,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
     /// The exit code of a gate that holds what was asked for.
@@ -203,6 +205,13 @@ pub struct Report {
     pub issues: Vec<Issue>,
     /// What the rules wait for that are not met and have nothing to fix yet.
     pub waiting: Vec<String>,
+    /// The rules that dod cannot read on the project's host, which leave nothing to fix.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_read: Vec<String>,
+    /// Whether the project is on another host than GitHub, where Git names main and no rule on
+    /// issues or on merges can be met.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_another_host: bool,
     /// The page of the run of GitHub Actions that `dod join` is part of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -353,6 +362,8 @@ impl Report {
             rules: Vec::new(),
             issues: issues::all(&checks),
             waiting: issues::waiting(&checks),
+            not_read: issues::not_read(&checks),
+            on_another_host: run.site == Site::Elsewhere,
             run: None,
             checks: checks.into_iter().map(entry).collect(),
             rules_for_agents: standard::rules_for_agents()

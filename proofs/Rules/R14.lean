@@ -5,14 +5,15 @@ import Rules.AcceptanceCase
 /-
 R14: what was asked for passes only when every acceptance line of the change's issue names a test
 that ran and passed.
-Covers `is_named`, `named`, `line_status`, `issue_status` and `asked_status` in
+Covers `is_named`, `named`, `line_status`, `issue_status`, `issues_status` and `asked_status` in
 `crates/core/src/acceptance.rs`. The rule passes only when it is known which issues the change names,
 there is one or more, the text of each was read, each has an acceptance line, and each line names a
 test that ran, where every test of that name passed. A gate that holds the rule passes no sooner,
 whatever its other rules say. A name is a test's whole name or the end of one, from the start of a
 word on. A change with no issue, an issue with no acceptance line, a line with no test, a named test
 that failed, and one that no layer ran all read as fail. An issue that could not be read, as with no
-network, reads as not run where nothing else is at fault. The proof takes the issues' lines and the
+network, reads as not run where nothing else is at fault. dod reads the issues of a project on GitHub alone:
+on any other host the rule reads as not run, and never as a pass. The proof takes the issues' lines and the
 runners' reports as given: that dod reads them rightly is shown by the samples in
 `crates/dod/tests/e2e_asked.rs`.
 -/
@@ -120,9 +121,9 @@ theorem issue_only (lines : Option Lines) (ran : List RanTest) (isWhole : Bool) 
 
 /-- What was asked for is judged for every change: it is never set aside, and never only stated. -/
 theorem asked_only (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool) :
-    askedStatus issues ran isWhole = .pass ∨ askedStatus issues ran isWhole = .fail ∨
-      askedStatus issues ran isWhole = .notRun := by
-  unfold askedStatus
+    issuesStatus issues ran isWhole = .pass ∨ issuesStatus issues ran isWhole = .fail ∨
+      issuesStatus issues ran isWhole = .notRun := by
+  unfold issuesStatus
   split
   · simp
   · split
@@ -159,8 +160,8 @@ theorem issue_pass (issue : Option Lines) (ran : List RanTest) (isWhole : Bool)
       exact line_only line ran isWhole
 
 theorem asked_pass (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool)
-    (passed : askedStatus issues ran isWhole = .pass) : Met issues ran := by
-  unfold askedStatus at passed
+    (passed : issuesStatus issues ran isWhole = .pass) : Met issues ran := by
+  unfold issuesStatus at passed
   split at passed
   · contradiction
   · rename_i known
@@ -184,8 +185,8 @@ theorem issue_fails (lines : Lines) (ran : List RanTest) (isWhole : Bool) (line 
 
 theorem asked_fails (known : List (Option Lines)) (ran : List RanTest) (isWhole : Bool)
     (issue : Option Lines) (member : issue ∈ known) (failed : issueStatus issue ran isWhole = .fail) :
-    askedStatus (some known) ran isWhole = .fail := by
-  unfold askedStatus
+    issuesStatus (some known) ran isWhole = .fail := by
+  unfold issuesStatus
   have some_issue : known.isEmpty = false := by simpa using List.ne_nil_of_mem member
   simp only [some_issue, Bool.false_eq_true, ite_false]
   exact rule_fail _ (List.mem_map.mpr ⟨issue, member, failed⟩)
@@ -222,38 +223,53 @@ theorem named_end (test name : String) (is : isNamed test name = true) :
       rw [← is] at parts
       simpa using parts
 
+/-- A pass comes from GitHub alone. -/
+theorem here (site : Site) (issues : Option (List (Option Lines))) (ran : List RanTest)
+    (isWhole : Bool) (passed : askedStatus site issues ran isWhole = .pass) :
+    site = .github ∧ Met issues ran := by
+  cases site
+  · exact ⟨rfl, asked_pass issues ran isWhole passed⟩
+  · simp [askedStatus] at passed
+
 theorem R14 :
-    (∀ (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
-      askedStatus issues ran isWhole = Status.pass → Met issues ran) ∧
-    (∀ (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool)
+    (∀ (site : Site) (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
+      askedStatus site issues ran isWhole = Status.pass → site = Site.github ∧ Met issues ran) ∧
+    (∀ (site : Site) (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool)
         (others : List Status),
-      exitCode (askedStatus issues ran isWhole :: others) = 0 → Met issues ran) ∧
+      exitCode (askedStatus site issues ran isWhole :: others) = 0 →
+        site = Site.github ∧ Met issues ran) ∧
     (∀ (test name : String), isNamed test name = true →
       ∃ before, test.toList = before ++ name.toList ∧
         (before = [] ∨ ∃ mark ∈ [' ', ':', '/'], before.getLast? = some mark)) ∧
-    (∀ (ran : List RanTest) (isWhole : Bool), askedStatus (some []) ran isWhole = Status.fail) ∧
+    (∀ (ran : List RanTest) (isWhole : Bool), askedStatus .github (some []) ran isWhole = Status.fail) ∧
     (∀ (known : List (Option Lines)) (ran : List RanTest) (isWhole : Bool),
-      some [] ∈ known → askedStatus (some known) ran isWhole = Status.fail) ∧
+      some [] ∈ known → askedStatus .github (some known) ran isWhole = Status.fail) ∧
     (∀ (known : List (Option Lines)) (lines : Lines) (ran : List RanTest) (isWhole : Bool),
-      some lines ∈ known → none ∈ lines → askedStatus (some known) ran isWhole = Status.fail) ∧
+      some lines ∈ known → none ∈ lines → askedStatus .github (some known) ran isWhole = Status.fail) ∧
     (∀ (known : List (Option Lines)) (lines : Lines) (name : String) (ran : List RanTest)
         (isWhole : Bool),
       some lines ∈ known → some name ∈ lines →
         (∃ test ∈ ran, isNamed test.name name = true ∧ ¬ Sound test) →
-          askedStatus (some known) ran isWhole = Status.fail) ∧
+          askedStatus .github (some known) ran isWhole = Status.fail) ∧
     (∀ (known : List (Option Lines)) (lines : Lines) (name : String) (ran : List RanTest),
       some lines ∈ known → some name ∈ lines → (∀ test ∈ ran, isNamed test.name name = false) →
-        askedStatus (some known) ran true = Status.fail) ∧
-    (∀ (ran : List RanTest) (isWhole : Bool), askedStatus none ran isWhole = Status.notRun) ∧
+        askedStatus .github (some known) ran true = Status.fail) ∧
+    (∀ (ran : List RanTest) (isWhole : Bool), askedStatus .github none ran isWhole = Status.notRun) ∧
     (∀ (known : List (Option Lines)) (ran : List RanTest) (isWhole : Bool),
       none ∈ known → (∀ issue ∈ known, issueStatus issue ran isWhole ≠ Status.fail) →
-        askedStatus (some known) ran isWhole = Status.notRun) := by
-  refine ⟨asked_pass, ?_, named_end, fun _ _ => rfl, ?_, ?_, ?_, ?_, fun _ _ => rfl, ?_⟩
-  · intro issues ran isWhole others passed
-    refine asked_pass issues ran isWhole ?_
-    rcases asked_only issues ran isWhole with is | is | is
-    · exact is
-    all_goals simp [exitCode, done, passing, is] at passed
+        askedStatus .github (some known) ran isWhole = Status.notRun) ∧
+    (∀ (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool),
+      askedStatus .elsewhere issues ran isWhole = Status.notRun) := by
+  refine ⟨here, ?_, named_end, fun _ _ => rfl, ?_, ?_, ?_, ?_, fun _ _ => rfl, ?_,
+    fun _ _ _ => rfl⟩
+  · intro site issues ran isWhole others passed
+    refine here site issues ran isWhole ?_
+    cases site
+    · show issuesStatus issues ran isWhole = .pass
+      rcases asked_only issues ran isWhole with is | is | is
+      · exact is
+      all_goals simp [askedStatus, exitCode, done, passing, is] at passed
+    · simp [askedStatus, exitCode, done, passing] at passed
   · exact fun known ran isWhole member => asked_fails known ran isWhole _ member rfl
   · exact fun known lines ran isWhole issue line =>
       asked_fails known ran isWhole _ issue (issue_fails lines ran isWhole _ line rfl)
@@ -281,7 +297,8 @@ theorem R14 :
     have became : named name ran = .missing := by simp only [named, empty, List.isEmpty_nil, ite_true]
     simp [lineStatus, became]
   · intro known ran isWhole unread fine
-    unfold askedStatus
+    show issuesStatus (some known) ran isWhole = .notRun
+    unfold issuesStatus
     have some_issue : known.isEmpty = false := by simpa using List.ne_nil_of_mem unread
     simp only [some_issue, Bool.false_eq_true, ite_false]
     have missed : Status.notRun ∈ known.map (fun lines => issueStatus lines ran isWhole) :=

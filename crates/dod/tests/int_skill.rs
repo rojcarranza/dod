@@ -113,6 +113,23 @@ fn skl_1_dod_takes_each_command_that_the_skill_has_an_agent_run() {
     }
 }
 
+// WRK-5: a project on another host has no use for GitHub's own program. The skill names it only for a
+// project on GitHub, and what stands for another host names none.
+#[test]
+fn wrk_5_the_skill_names_gh_for_a_project_on_github_alone() {
+    let heading = "### Where the project is not on GitHub\n";
+    let (before, rest) = SKILL.split_once(heading).unwrap();
+    let (elsewhere, after) = rest.split_once("\n### ").unwrap();
+    assert!(!elsewhere.contains("`gh "), "{elsewhere}");
+    let lines = before.lines().chain(after.lines());
+    let named: Vec<&str> = lines.filter(|line| line.contains("`gh ")).collect();
+    assert_eq!(named.len(), 3, "{named:#?}");
+    for line in named {
+        let (words, _) = line.split_once("`gh ").unwrap();
+        assert!(words.to_lowercase().contains("on github, "), "{line}");
+    }
+}
+
 // An agent app finds a skill by the name in its front matter, and most ask that its folder has it.
 #[test]
 fn skl_1_the_skill_is_called_dod() {

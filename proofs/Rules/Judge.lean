@@ -281,11 +281,17 @@ def age (own : String) (released : Option (List String)) : Age :=
     else .newest
   | _, _ => .unknown
 
-def provenMergeStatus : Age → Option Bool → Status
-  | .older, _ => .notRun
-  | _, some false => .fail
-  | .newest, some true => .pass
-  | _, _ => .notRun
+/-- Where the project's remote is: on GitHub, or on any other host. -/
+inductive Site where
+  | github
+  | elsewhere
+  deriving DecidableEq
+
+def provenMergeStatus : Site → Age → Option Bool → Status
+  | _, .older, _ => .notRun
+  | _, _, some false => .fail
+  | .github, .newest, some true => .pass
+  | _, _, _ => .notRun
 
 def passing : Status → Bool
   | .pass => true

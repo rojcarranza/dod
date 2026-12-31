@@ -20,6 +20,8 @@ use crate::{
 
 /// What each comment starts with, by which the workflow finds its own.
 pub const MARK: &str = "<!-- dod -->";
+/// What it says of a rule that the host keeps from being read.
+const UNREAD: &str = "dod cannot read it on this host";
 /// How many issues it lists.
 const MOST: usize = 10;
 
@@ -43,6 +45,8 @@ enum State {
     /// Something to fix keeps it from being met.
     Open,
     Waits,
+    /// dod cannot read it on the project's host.
+    Unread,
 }
 
 struct Comment<'a> {
@@ -91,6 +95,11 @@ impl Comment<'_> {
         parts.join("\n\n") + "\n"
     }
 
+    /// Whether nothing is left but what the host keeps from being read.
+    fn has_only_unread(&self) -> bool {
+        !self.report.not_read.is_empty() && self.report.waiting.is_empty()
+    }
+
     /// `--static` runs no gate, whatever it finds.
     fn passes(&self) -> bool {
         self.report.verdict == "done" && self.report.stages != "static"
@@ -125,6 +134,7 @@ impl Comment<'_> {
             _ if checks.is_empty() => {
                 return match self.report.stages.as_str() {
                     "static" => "only the first stage ran",
+                    _ if self.has_only_unread() => "dod cannot read every rule on this host",
                     _ => "not every check ran",
                 }
                 .into();
@@ -167,6 +177,10 @@ impl Comment<'_> {
             if whys.is_empty() {
                 said.push(match self.report.stages.as_str() {
                     "static" => "The stages after the first one did not run.".into(),
+                    _ if self.has_only_unread() => format!(
+                        "dod cannot read {} on this host.",
+                        and(&self.report.not_read)
+                    ),
                     _ => format!(
                         "dod checked this change on {} alone, and other systems count too.",
                         and(&self.systems)
@@ -257,6 +271,12 @@ impl Comment<'_> {
                     computer(gone)
                 )
             });
+            if self.report.on_another_host {
+                let them = if self.to_fix.len() == 1 { "it" } else { "them" };
+                return format!(
+                    "fix {them}, and run `dod report` again. For a coding agent: `dod show handover`."
+                );
+            }
             if self.lacks_main_alone() {
                 return format!("do that and push. Every check then starts again{too}.{by_hand}");
             }
@@ -269,6 +289,9 @@ impl Comment<'_> {
         if self.missing.is_empty() {
             return match self.report.stages.as_str() {
                 "static" => "run `dod check`, which runs every stage.",
+                _ if self.has_only_unread() => {
+                    "review the change, and see for yourself what dod could not read."
+                }
                 _ => "give `dod join` the results of every system. The gate's workflow does that.",
             }
             .into();
@@ -312,6 +335,7 @@ impl Comment<'_> {
         states.fold(State::Met, |worst, state| match (worst, state) {
             (State::Open, _) | (_, State::Open) => State::Open,
             (State::Waits, _) | (_, State::Waits) => State::Waits,
+            (State::Unread, _) | (_, State::Unread) => State::Unread,
             _ => State::Met,
         })
     }
@@ -322,6 +346,8 @@ impl Comment<'_> {
             State::Met
         } else if self.count(rule) > 0 {
             State::Open
+        } else if self.report.not_read.iter().any(|unread| unread == rule) {
+            State::Unread
         } else {
             State::Waits
         }
@@ -352,12 +378,14 @@ impl Comment<'_> {
             State::Met => "✅",
             State::Open => "❌",
             State::Waits => "⏳",
+            State::Unread => "➖",
         };
         let says = match (rules[0], state) {
             (proven_merge::RULE, _) => self.merge(),
             (tests_run::RULE, State::Met | State::Open) => self.tests(),
             (coverage::RULE, State::Met | State::Open) => self.coverage(),
             (_, State::Open) => self.open(rules),
+            (_, State::Unread) => UNREAD.into(),
             (_, State::Waits) => self.waits(rules),
             (format::RULE, State::Met) => self.code_is_fine(rules),
             (asked_for::RULE, State::Met) => self.request(),
@@ -559,6 +587,8 @@ impl Comment<'_> {
             said.push(waits_for(&self.missing));
         } else if self.state(&[proven_merge::RULE]) == State::Waits {
             said.push(self.waits(&[proven_merge::RULE]));
+        } else if self.state(&[proven_merge::RULE]) == State::Unread {
+            said.push(UNREAD.into());
         } else if !self.systems.is_empty() {
             said.push(format!("ran on {}", and(&self.systems)));
         }

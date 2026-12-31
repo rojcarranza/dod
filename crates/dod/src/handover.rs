@@ -32,10 +32,12 @@ impl View<'_> {
             out.push(Line::default());
         }
         self.gaps(&mut out);
-        if !report.waiting.is_empty() {
-            for wait in &report.waiting {
-                out.extend(self.fact(("·", Look::Yellow), "waiting", wait));
-            }
+        let mut waits = self.unread();
+        for wait in &report.waiting {
+            waits.extend(self.fact(("·", Look::Yellow), "waiting", wait));
+        }
+        if !waits.is_empty() {
+            out.extend(waits);
             out.push(Line::default());
         }
         let agents = "rules for agents, not checked, and they hold all the same:";
@@ -64,13 +66,17 @@ impl View<'_> {
             ];
         }
         let gate = self.command();
+        let last = if self.report.on_another_host {
+            "`dod show handover` then says \"nothing to fix\", or what it found next. It never ends \
+             with `pass`, since dod cannot read every rule on this host."
+        } else {
+            "It ends with `pass` once nothing is left. Until then, `dod show handover` prints what \
+             it found next."
+        };
         [
             first,
             format!("After each one, run what stands at \"done when\". {new_file}"),
-            format!(
-                "After the last one, commit and run `{gate}`. It ends with `pass` once nothing is \
-                 left. Until then, `dod show handover` prints what it found next."
-            ),
+            format!("After the last one, commit and run `{gate}`. {last}"),
         ]
     }
 
@@ -115,14 +121,13 @@ impl View<'_> {
                     wrote on each system"
                 .into();
         }
-        let gate = self.command();
         let has_stages = self.report.tag.is_none();
-        let quicker = if has_stages && !NEED_THE_TESTS.contains(&rule) {
-            " --static"
+        let command = if has_stages && !NEED_THE_TESTS.contains(&rule) {
+            "dod check --static".into()
         } else {
-            ""
+            self.command()
         };
-        format!("`{gate}{quicker}` no longer lists it")
+        format!("`{command}` no longer lists it")
     }
 
     fn item(&self, mark: &str, text: &str) -> Vec<Line> {

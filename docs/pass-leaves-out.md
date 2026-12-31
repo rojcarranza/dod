@@ -31,6 +31,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | The computer dod runs on | That the tools are what they say they are, and that nothing outside the project changes them, such as cargo's configuration in the home folder |
 
 dod asks GitHub about the project that the remote `origin` names. In a fork, that is the fork and its own main.
+A project on another host never gets a pass. There dod trusts your Git and that host for which commit is main's newest.
 Cargo fetches the packages that a project names and the computer does not hold.
 Judging a change runs its build scripts, macros and tests, with all that the person who runs dod may do.
 dod does not hand them `GH_TOKEN` or `GITHUB_TOKEN`, but such code can still look for a token on the computer. So give dod one that can only read.

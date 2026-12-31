@@ -1,7 +1,7 @@
 //! Judges a change by the tests that the acceptance lines of its issues name.
 //! `proofs/Rules/Acceptance.lean` holds a copy of every function: change both together.
 
-use crate::{Layer, Status, Test, is_sound, rule_status};
+use crate::{Layer, Site, Status, Test, is_sound, rule_status};
 
 /// A test that dod ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,9 +75,22 @@ pub fn issue_status(lines: Option<&Lines>, ran: &[RanTest], is_whole: bool) -> S
     }
 }
 
-/// What was asked for always applies. `issues` holds every issue that the change names, so that an
-/// easy one beside a hard one helps nobody. It is `None` when nobody knows which the change names.
-pub fn asked_status(issues: Option<&[Option<Lines>]>, ran: &[RanTest], is_whole: bool) -> Status {
+/// What was asked for always applies, and dod reads the issues of a project on GitHub alone.
+pub fn asked_status(
+    site: Site,
+    issues: Option<&[Option<Lines>]>,
+    ran: &[RanTest],
+    is_whole: bool,
+) -> Status {
+    match site {
+        Site::GitHub => issues_status(issues, ran, is_whole),
+        Site::Elsewhere => Status::NotRun,
+    }
+}
+
+/// `issues` holds every issue that the change names, so that an easy one beside a hard one helps
+/// nobody. It is `None` when nobody knows which the change names.
+fn issues_status(issues: Option<&[Option<Lines>]>, ran: &[RanTest], is_whole: bool) -> Status {
     match issues {
         None => Status::NotRun,
         Some([]) => Status::Fail,

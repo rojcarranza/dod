@@ -1,7 +1,7 @@
 //! Judges the exceptions of a change: its skips and its silenced checks, each by the mark above it.
 //! `proofs/Rules/Exceptions.lean` holds a copy of every function: change both together.
 
-use crate::{Finding, Language, Status};
+use crate::{Finding, Language, Site, Status};
 
 /// An end date may lie this many days after the day of main's commit, and no more.
 pub const MOST_DAYS: u64 = 180;
@@ -57,17 +57,39 @@ pub fn date(word: &str) -> Option<u64> {
     day_number(number(&[a, b, c, d])?, number(&[e, f])?, number(&[g, h])?)
 }
 
-/// Reads `#123`. No host counts its issues from 0.
-fn issue(word: &str) -> Option<String> {
-    let digits = word.strip_prefix('#')?;
-    let is_number = digits.bytes().all(|byte| byte.is_ascii_digit());
-    let is_issue = is_number && !digits.is_empty() && !digits.starts_with('0');
-    is_issue.then(|| digits.to_string())
+/// A number as an issue has it. No host counts its issues from 0.
+fn is_number(word: &str) -> bool {
+    let digits = word.bytes().all(|byte| byte.is_ascii_digit());
+    digits && !word.is_empty() && !word.starts_with('0')
+}
+
+/// Reads `ABC-123`, the key of an issue in a tracker such as Jira. Its project has a name of two
+/// letters or more there.
+fn is_key(word: &str) -> bool {
+    let Some((project, number)) = word.split_once('-') else {
+        return false;
+    };
+    let is_name = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
+    project.len() > 1
+        && project.starts_with(|first: char| first.is_ascii_uppercase())
+        && project.bytes().all(is_name)
+        && is_number(number)
+}
+
+/// Reads `#123`. A project on GitHub has its issues there, by their numbers, so a key counts for
+/// nothing in it.
+pub fn issue(site: Site, word: &str) -> Option<String> {
+    let is_issue = match word.strip_prefix('#') {
+        Some(digits) => is_number(digits),
+        None => site == Site::Elsewhere && is_key(word),
+    };
+    is_issue.then(|| word.to_string())
 }
 
 /// What the mark above an exception names.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Terms {
+    /// As the mark writes it.
     pub issue: Option<String>,
     /// The number of its last day.
     pub ends: Option<u64>,
@@ -75,7 +97,7 @@ pub struct Terms {
 
 /// `words` is the whole line above the exception. A word too many makes it no mark, so that a slip
 /// in one is never read as something else.
-pub fn terms(language: Language, words: &[&str]) -> Terms {
+pub fn terms(site: Site, language: Language, words: &[&str]) -> Terms {
     let sign = match language {
         Language::Rust => "//",
         Language::Shell => "#",
@@ -87,7 +109,7 @@ pub fn terms(language: Language, words: &[&str]) -> Terms {
         _ => (None, None),
     };
     Terms {
-        issue: number.and_then(|word| issue(word)),
+        issue: number.and_then(|word| issue(site, word)),
         ends: day.and_then(|word| date(word)),
     }
 }

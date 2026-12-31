@@ -1,13 +1,16 @@
 //! What dod reads from GitHub: its own releases, and for the project main's newest commit, the merge
 //! rule there and the issues that the change names. It only reads, through the `curl` of this
-//! computer, and sends no project content.
+//! computer, and sends no project content. Of a project on another host it reads its own releases
+//! alone, and `plain_git` the rest.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use dod_core::Site;
 use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned, de::IgnoredAny};
 
 use crate::files::Project;
+use crate::plain_git;
 use crate::report::{checksum, timed};
 
 const API: &str = "https://api.github.com";
@@ -51,10 +54,11 @@ impl Gap {
     }
 }
 
-/// What GitHub said.
+/// What GitHub said, and for a project on another host what Git did.
 pub struct Host {
+    pub site: Site,
     pub releases: Result<Vec<String>, Gap>,
-    /// The project there, as `owner/name`.
+    /// The project on GitHub, as `owner/name`.
     pub repository: Option<String>,
     /// Its default branch, which is main whatever its name, and that branch's newest commit. Only
     /// the host's own word counts: whoever can push may push a branch named main.
@@ -96,6 +100,14 @@ struct Protection {
 }
 
 impl Branch {
+    /// One that Git named, which says nothing of what protects it.
+    fn by_git(commit: String) -> Self {
+        Self {
+            commit: Commit { sha: commit },
+            protection: Protection { enabled: false },
+        }
+    }
+
     pub fn newest(&self) -> &str {
         &self.commit.sha
     }
@@ -129,12 +141,41 @@ pub struct Required {
 }
 
 pub fn ask(project: &Project) -> Host {
+    let site = site(project);
     let mut answers = Vec::new();
-    let ((releases, repository, branch, main, rules), ran) = timed(|| {
+    let ((releases, there), ran) = timed(|| {
         let releases = releases(&mut answers);
+        let there = match site {
+            Site::GitHub => There::on_github(project, &mut answers),
+            Site::Elsewhere => There::by_git(project, &mut answers),
+        };
+        (releases, there)
+    });
+    Host {
+        site,
+        releases,
+        repository: there.repository,
+        branch: there.branch,
+        main: there.main,
+        rules: there.rules,
+        answers,
+        ran,
+    }
+}
+
+/// What the project's own host said of it.
+struct There {
+    repository: Option<String>,
+    branch: Option<String>,
+    main: Result<Branch, Gap>,
+    rules: Result<Vec<Rule>, Gap>,
+}
+
+impl There {
+    fn on_github(project: &Project, answers: &mut Vec<Answer>) -> Self {
         let repository = named(project);
         let branch = repository.clone().and_then(|repository| {
-            let project: Repository = get(&mut answers, &format!("repos/{repository}"))?;
+            let project: Repository = get(answers, &format!("repos/{repository}"))?;
             Ok(project.default_branch)
         });
         let (main, rules) = match (&repository, &branch) {
@@ -142,26 +183,38 @@ pub fn ask(project: &Project) -> Host {
                 let branch = encoded(branch);
                 let main = format!("repos/{repository}/branches/{branch}");
                 let rules = format!("repos/{repository}/rules/branches/{branch}?per_page=100");
-                let main = get(&mut answers, &main).and_then(|main: Branch| {
+                let main = get(answers, &main).and_then(|main: Branch| {
                     let hex = main.newest().bytes().all(|b| b.is_ascii_hexdigit());
                     // Git takes the name as an argument, so it has to be one of a commit.
                     let commit = hex && [40, 64].contains(&main.newest().len());
                     commit.then_some(main).ok_or_else(unreadable)
                 });
-                (main, get(&mut answers, &rules))
+                (main, get(answers, &rules))
             }
             (Err(gap), _) | (_, Err(gap)) => (Err(gap.clone()), Err(gap.clone())),
         };
-        (releases, repository.ok(), branch.ok(), main, rules)
-    });
-    Host {
-        releases,
-        repository,
-        branch,
-        main,
-        rules,
-        answers,
-        ran,
+        Self {
+            repository: repository.ok(),
+            branch: branch.ok(),
+            main,
+            rules,
+        }
+    }
+
+    fn by_git(project: &Project, answers: &mut Vec<Answer>) -> Self {
+        let (branch, main) = match plain_git::head(project, answers) {
+            Ok(head) => (Some(head.branch), Ok(Branch::by_git(head.commit))),
+            Err(gap) => (None, Err(gap)),
+        };
+        Self {
+            repository: None,
+            branch,
+            main,
+            rules: Err(Gap::new(
+                "Git does not say what a merge there needs",
+                "read it in the project's settings on its host",
+            )),
+        }
     }
 }
 
@@ -220,23 +273,34 @@ pub fn releases(answers: &mut Vec<Answer>) -> Result<Vec<String>, Gap> {
     Ok(out.map(|release| release.tag_name).collect())
 }
 
+/// How to name a project of GitHub as `origin`.
+pub const ADDRESS: &str = "https://github.com/<owner>/<name>";
+
+/// Where the project is. Any address on github.com says GitHub, and so does no remote `origin`,
+/// since dod then asks for that first.
+fn site(project: &Project) -> Site {
+    match project.origin() {
+        Some(urls) if !urls.iter().any(|url| parts(url).is_some()) => Site::Elsewhere,
+        _ => Site::GitHub,
+    }
+}
+
 /// The project on GitHub that `origin` names.
 fn named(project: &Project) -> Result<String, Gap> {
-    let address = "https://github.com/<owner>/<name>";
     let urls = project.origin().ok_or_else(|| {
-        let write = format!("run `git remote add origin {address}`");
+        let write = format!("run `git remote add origin {ADDRESS}`");
         Gap::new("there is no remote named origin", &write)
     })?;
     urls.iter().find_map(|url| repository(url)).ok_or_else(|| {
         let write =
-            format!("name the project on github.com, as in `git remote set-url origin {address}`");
+            format!("name the project on github.com, as in `git remote set-url origin {ADDRESS}`");
         Gap::new("the remote origin is no repository on github.com", &write)
     })
 }
 
-/// `owner/name` from the address of a remote on github.com. An address may hold a password, so
-/// no message quotes it.
-fn repository(url: &str) -> Option<String> {
+/// What follows the host in the address of a remote on github.com. An address may hold a password,
+/// so no message quotes it.
+fn parts(url: &str) -> Option<&str> {
     let url = url.trim();
     let (host, path) = match url.split_once("://") {
         Some((_, rest)) => rest.split_once('/').unwrap_or((rest, "")),
@@ -244,17 +308,20 @@ fn repository(url: &str) -> Option<String> {
     };
     let host = host.rsplit('@').next().unwrap_or(host);
     let host = host.split(':').next().unwrap_or(host).to_ascii_lowercase();
-    let path = path.trim_matches('/');
+    let known = ["github.com", "www.github.com", "ssh.github.com"].contains(&host.as_str());
+    known.then_some(path)
+}
+
+/// `owner/name` from the address of a remote on github.com.
+fn repository(url: &str) -> Option<String> {
+    let path = parts(url)?.trim_matches('/');
     let path = path.strip_suffix(".git").unwrap_or(path);
     let plain = |part: &str| {
         let letter = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
         !["", ".", ".."].contains(&part) && part.bytes().all(letter)
     };
-    let known = ["github.com", "www.github.com", "ssh.github.com"].contains(&host.as_str());
     match path.split_once('/') {
-        Some((owner, name)) if known && plain(owner) && plain(name) => {
-            Some(format!("{owner}/{name}"))
-        }
+        Some((owner, name)) if plain(owner) && plain(name) => Some(format!("{owner}/{name}")),
         _ => None,
     }
 }

@@ -69,8 +69,19 @@ impl View<'_> {
         for wait in &report.waiting {
             out.extend(self.fact(("·", Look::Yellow), "waiting", wait));
         }
+        out.extend(self.unread());
         out.push(Line::default());
         out
+    }
+
+    /// The rules that the host keeps from being read, which nobody is asked to fix.
+    pub fn unread(&self) -> Vec<Line> {
+        let rules = &self.report.not_read;
+        if rules.is_empty() {
+            return Vec::new();
+        }
+        let says = format!("{}, which dod cannot read on this host", and(rules));
+        self.fact(("·", Look::Yellow), "not read", &says)
     }
 
     pub fn fact(&self, (mark, look): (&str, Look), name: &str, text: &str) -> Vec<Line> {
@@ -387,6 +398,8 @@ impl View<'_> {
     pub fn command(&self) -> String {
         match &self.report.tag {
             Some(tag) => format!("dod release {tag}"),
+            // The gate refuses each change there.
+            None if self.report.on_another_host => "dod report".into(),
             None => "dod check".into(),
         }
     }
@@ -479,6 +492,7 @@ impl View<'_> {
             let version = check.tool_version.as_deref();
             let version = version.unwrap_or("of no known version");
             let from = match check.answers {
+                Some(_) if self.report.on_another_host => " from Git and GitHub",
                 Some(_) => " from GitHub",
                 None => "",
             };
@@ -759,8 +773,12 @@ impl View<'_> {
             let mut out = vec![Line::new(format!("nothing to fix in {part}"), Look::Green)];
             let waits = self.report.left.iter().any(|rule| rule == part);
             if waits {
-                let waiting = self.report.waiting.join(", ");
-                let yet = format!("nothing to fix in {part} yet: {waiting}");
+                let yet = if self.report.not_read.iter().any(|rule| rule == part) {
+                    format!("nothing to fix in {part}: dod cannot read it on this host")
+                } else {
+                    let waiting = self.report.waiting.join(", ");
+                    format!("nothing to fix in {part} yet: {waiting}")
+                };
                 out = vec![Line::new(yet, Look::Yellow)];
             }
             out.extend(record);
@@ -809,7 +827,7 @@ pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A check that reads GitHub's answers reads no files.
+/// A check that reads the host's answers reads no files.
 fn read(check: &CheckEntry) -> String {
     match check.answers {
         Some(answers) => count(answers, "answer"),
