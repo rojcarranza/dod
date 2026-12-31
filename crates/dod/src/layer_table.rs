@@ -1,6 +1,6 @@
 //! The table under `## Test layers` in the rule file, which names the commands of each layer.
 
-use dod_core::{Language, Layer, Runs, runner};
+use dod_core::{Layer, Runs, runner};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::command_line;
@@ -8,111 +8,47 @@ use crate::files::unmarked;
 use crate::report::Fix;
 use crate::rule_file::FILE;
 use crate::runners::Selection;
+use crate::tested::Tested;
 
 pub const HEADING: &str = "Test layers";
 const COLUMNS: [&str; 3] = ["layer", "command", "runs"];
 
-/// Every layer by its name in the table, with a command to show what one looks like.
-const LAYERS: [(Layer, &str, Example); 10] = [
-    (Layer::Static, "static", Example::same("dod check --static")),
-    (
-        Layer::Unit,
-        "unit",
-        Example {
-            rust: "cargo nextest run --lib --bins",
-            shell: "bats tests/unit",
-        },
-    ),
-    (
-        Layer::Integration,
-        "integration",
-        Example {
-            rust: "cargo nextest run --test 'int_*'",
-            shell: "bats tests/integration",
-        },
-    ),
-    (
-        Layer::Property,
-        "property",
-        Example {
-            rust: "cargo nextest run --test 'prop_*'",
-            shell: "dod prop tests/property",
-        },
-    ),
-    (
-        Layer::EndToEnd,
-        "end-to-end",
-        Example {
-            rust: "cargo nextest run --test 'e2e_*'",
-            shell: "bats tests/e2e",
-        },
-    ),
-    (Layer::Model, "model", Example::same("tlc models")),
-    (
-        Layer::Fuzz,
-        "fuzz",
-        Example {
-            rust: "cargo nextest run --test 'fuzz_*'",
-            shell: "dod prop --bytes tests/fuzz",
-        },
-    ),
-    (
-        Layer::Smoke,
-        "smoke",
-        Example {
-            rust: "cargo nextest run --test 'smoke_*'",
-            shell: "bats tests/smoke",
-        },
-    ),
+/// Every layer by its name in the table.
+const LAYERS: [(Layer, &str); 10] = [
+    (Layer::Static, "static"),
+    (Layer::Unit, "unit"),
+    (Layer::Integration, "integration"),
+    (Layer::Property, "property"),
+    (Layer::EndToEnd, "end-to-end"),
+    (Layer::Model, "model"),
+    (Layer::Fuzz, "fuzz"),
+    (Layer::Smoke, "smoke"),
     // One layer to who reads the table. A library's row and a program's are told apart by what they
     // start.
-    (
-        Layer::LibraryContract,
-        "contract",
-        Example::same("cargo semver-checks"),
-    ),
-    (
-        Layer::ProgramContract,
-        "contract",
-        Example {
-            rust: "cargo nextest run --test 'contract_*'",
-            shell: "bats tests/contract",
-        },
-    ),
+    (Layer::LibraryContract, "contract"),
+    (Layer::ProgramContract, "contract"),
 ];
 
-/// A command as a project in one language names it.
-struct Example {
-    rust: &'static str,
-    shell: &'static str,
-}
-
-impl Example {
-    const fn same(command: &'static str) -> Self {
-        Self {
-            rust: command,
-            shell: command,
-        }
-    }
-
-    fn of(&self, language: Language) -> &'static str {
-        match language {
-            Language::Rust => self.rust,
-            Language::Shell | Language::Python => self.shell,
-        }
+/// A command to show what one of a layer looks like, as a project in this language names it.
+fn command_of(tested: &Tested, layer: Layer) -> &'static str {
+    match layer {
+        Layer::Static => "dod check --static",
+        Layer::Model => "tlc models",
+        Layer::LibraryContract => "cargo semver-checks",
+        _ => (tested.command)(layer),
     }
 }
 
 pub fn name(layer: Layer) -> &'static str {
-    let named = LAYERS.iter().find(|(known, ..)| *known == layer);
-    named.map_or("", |(_, name, _)| name)
+    let named = LAYERS.iter().find(|(known, _)| *known == layer);
+    named.map_or("", |(_, name)| name)
 }
 
 /// The rows that a rule file with no table may start from, for the layers that the project needs.
-pub fn example(language: Language, needs: impl Fn(Layer) -> bool) -> String {
-    let needed = LAYERS.iter().filter(|(layer, ..)| needs(*layer));
+pub fn example(tested: &Tested, needs: impl Fn(Layer) -> bool) -> String {
+    let needed = LAYERS.iter().filter(|(layer, _)| needs(*layer));
     let rows = needed
-        .map(|(_, name, example)| format!("| {name} | `{}` | gate |\n", example.of(language)));
+        .map(|(layer, name)| format!("| {name} | `{}` | gate |\n", command_of(tested, *layer)));
     format!(
         "## {HEADING}\n\n| Layer | Command | Runs |\n|---|---|---|\n{}",
         rows.collect::<String>()
@@ -137,13 +73,13 @@ pub struct Row {
 }
 
 /// Every layer, or why there is no table to read them from. A layer has a row for each command that
-/// it names, and one with a fault where it names none or its rows go wrong together. `language` is
-/// that of the examples.
-pub fn read(text: Option<&str>, language: Language) -> Result<Vec<Row>, String> {
+/// it names, and one with a fault where it names none or its rows go wrong together. `tested`
+/// gives the examples.
+pub fn read(text: Option<&str>, tested: &Tested) -> Result<Vec<Row>, String> {
     let text = text.ok_or_else(|| format!("no {FILE} is tracked"))?;
     let table = table(unmarked(text))?;
-    let of_layer = |(layer, name, example): &(Layer, &str, Example)| {
-        let example = example.of(language);
+    let of_layer = |(layer, name): &(Layer, &str)| {
+        let example = command_of(tested, *layer);
         let is_own = |cells: &&[Cell; 3]| match layer {
             Layer::LibraryContract => cells[1].is_of_libraries(),
             Layer::ProgramContract => !cells[1].is_of_libraries(),

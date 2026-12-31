@@ -2,7 +2,7 @@
 //! `dod check` wrote on each. It passes only when each named system judged this commit beside this
 //! main and met every rule, and it judges the changed lines once, over all of their runs.
 
-use dod_core::{Language, Pin, Status, SystemRun, exit_code, joined_status, systems_status};
+use dod_core::{Pin, Status, SystemRun, exit_code, joined_status, systems_status};
 
 use crate::covered_lines::CoveredLines;
 use crate::issues::{self, Issue, and};
@@ -11,6 +11,7 @@ use crate::report::{self, Check, CheckEntry, Fix, Report, Run, timed};
 use crate::results::ResultFile;
 use crate::rule_file::FILE;
 use crate::run_jobs::{Missing, Why};
+use crate::tested::{TESTED, Tested};
 use crate::{coverage, languages, progress, proven_merge, standard};
 
 /// What the results are held against.
@@ -41,17 +42,14 @@ pub fn report(
     let runs = Runs::new(counted.collect());
     let mut own = vec![proven, results];
     let mut own_lines = Vec::new();
-    for (tool, language) in [
-        (coverage::LLVM_COV, Language::Rust),
-        (coverage::BASHCOV, Language::Shell),
-    ] {
-        let left = Left::of(&runs, tool);
+    for tested in TESTED {
+        let left = Left::of(&runs, tested.words.tool);
         if left.lines.is_empty() {
             continue;
         }
         if is_whole && left.is_whole {
             progress::on(coverage::RULE, "dod");
-            let check = left.judge(language);
+            let check = left.judge(tested);
             own_lines.push(check.status);
             own.push(check);
         } else {
@@ -281,16 +279,16 @@ impl<'a> Left<'a> {
         }
     }
 
-    fn judge(&self, language: Language) -> Check {
+    fn judge(&self, tested: &Tested) -> Check {
         let lines = CoveredLines::joined(&self.lines);
         // Nothing has looked for a secret here, so no line is quoted.
-        let (outcome, ran) = timed(|| lines.judge(language, Pin::Matches, "", |_| None));
+        let (outcome, ran) = timed(|| lines.judge(tested, Pin::Matches, "", |_| None));
         let first = self.checks[0];
         let is_aside = outcome.status == Status::DoesNotApply;
         let version = first.tool_version.clone();
         let files = first.files.clone();
         let mut check = outcome.check(coverage::RULE, (self.tool, version), files, Some(ran));
-        check.language = (!is_aside).then_some(languages::name(language));
+        check.language = (!is_aside).then_some(languages::name(tested.language));
         check
     }
 }

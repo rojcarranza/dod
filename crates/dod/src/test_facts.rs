@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 
 use dod_core::Language;
 
-use crate::languages;
 use crate::marks::Function;
 use crate::sources::{Files, Read, Sources};
+use crate::tested::{self, TESTED};
 
 /// A test by its file, its line and its name.
 pub fn named(file: &str, test: &Function) -> String {
@@ -81,13 +81,12 @@ pub fn is_of_tests(path: &str) -> bool {
 /// The tests that nothing can fail but a crash of the code.
 pub fn check_nothing(files: &Files) -> Vec<String> {
     let mut nothing = Vec::new();
-    for language in languages::TESTED {
-        let functions = || of(files, language);
+    for tested in TESTED {
+        let functions = || of(files, tested.language);
         let own: BTreeSet<&str> = functions().map(|(_, one)| one.name()).collect();
-        // Any other command of a Shell test ends it when it fails.
-        let is_command = |name: &str| language == Language::Shell && !own.contains(name);
+        let is_command = |name: &str| tested.ends_at_a_command && !own.contains(name);
         let by_itself = |file: &str, one: &Function| {
-            let is_of_tests = one.is_for_tests || is_of_tests(file) || language == Language::Shell;
+            let is_of_tests = one.is_for_tests || is_of_tests(file) || tested.ends_at_a_command;
             one.asserts || one.checks && is_of_tests || one.mentions.iter().any(|m| is_command(m))
         };
         let checking = reached(functions, by_itself);
@@ -136,13 +135,13 @@ pub fn sleeps(files: &Files) -> Vec<String> {
     sleeps
 }
 
-/// The unit tests whose source starts a program: those of Rust that stand beside the code, and
-/// those of bats in the files and folders that the unit layer runs.
+/// The unit tests whose source starts a program. `unit` holds the files and folders that the unit
+/// layer's command names.
 pub fn starting(files: &Files, unit: &[String]) -> Vec<String> {
     let mut starting = Vec::new();
     for (file, read) in files
         .iter()
-        .filter(|(file, read)| is_unit(file, read, unit))
+        .filter(|(file, read)| (tested::of(read.language).is_unit)(file, unit))
     {
         let functions = || read.source.functions.iter().map(|one| (file.as_str(), one));
         let helpers = reached(functions, |_, one| {
@@ -156,19 +155,6 @@ pub fn starting(files: &Files, unit: &[String]) -> Vec<String> {
         starting.extend(starts.map(|one| named(file, one)));
     }
     starting
-}
-
-fn is_unit(file: &str, read: &Read, unit: &[String]) -> bool {
-    match read.language {
-        Language::Rust => !file
-            .split('/')
-            .any(|folder| ["benches", "examples", "tests"].contains(&folder)),
-        Language::Shell | Language::Python => unit.iter().any(|path| {
-            let path = path.trim_start_matches("./").trim_end_matches('/');
-            let below = file.strip_prefix(path);
-            path == "." || below.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        }),
-    }
 }
 
 fn of(files: &Files, language: Language) -> impl Iterator<Item = (&str, &Function)> {

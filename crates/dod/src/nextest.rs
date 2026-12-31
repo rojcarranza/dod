@@ -12,8 +12,9 @@ use serde_json::Value;
 use crate::alone;
 use crate::bolero;
 use crate::command_line::leads_out;
-use crate::runners::{CASES, Notes, Ran, SEED};
+use crate::runners::{CASES, Ran, SEED};
 use crate::sides::Tree;
+use crate::tested::Notes;
 use crate::toolchain::{Toolchain, find, text};
 
 /// What proptest writes for each generated input that held, at the level of detail dod sets.
@@ -201,7 +202,7 @@ impl<'a> Nextest<'a> {
             .rust
             .map(|notes| notes.variables(selection.manifest()));
         command.envs(variables.and_then(Result::ok).unwrap_or_default());
-        self.notes.of_bash(&mut command);
+        self.notes.follow(&mut command);
         Ok(command)
     }
 

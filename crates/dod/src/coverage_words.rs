@@ -4,11 +4,19 @@ use dod_core::{LEAST_PERCENT, Language, Share};
 
 use crate::bash_trace::OLDEST;
 use crate::covered_lines::Whole;
-use crate::issues::and;
+use crate::issues::{and, or};
 use crate::languages;
 use crate::report::Fix;
+use crate::tested::{self, TESTED, Words};
 
-pub const NO_CODE: &str = "the change adds no line of code in Rust or Shell";
+/// What a change with no line to judge gets.
+pub fn no_code() -> String {
+    let names: Vec<&str> = TESTED
+        .iter()
+        .map(|one| languages::name(one.language))
+        .collect();
+    format!("the change adds no line of code in {}", or(&names))
+}
 
 pub fn told(Share { ran, of }: Share) -> String {
     format!(
@@ -59,21 +67,8 @@ pub fn ranges(lines: impl Iterator<Item = usize>) -> String {
 }
 
 /// `hint` says why lines may read as untested that a test meant to run.
-pub fn too_few(language: Language, lines: Share, whole: &str, untested: &str, hint: &str) -> Fix {
-    let (runner, counts) = match language {
-        Language::Rust => (
-            "cargo-nextest runs",
-            "whatever mark it carries and whatever leaves it out of the build".into(),
-        ),
-        Language::Shell => (
-            "a layer's command runs",
-            format!(
-                "whatever mark it carries. Only what Bash {} or later runs counts as run",
-                release(OLDEST)
-            ),
-        ),
-        Language::Python => ("a layer's command runs", "whatever mark it carries".into()),
-    };
+pub fn too_few(own: &Words, lines: Share, whole: &str, untested: &str, hint: &str) -> Fix {
+    let (runner, counts) = (own.runner, (own.counts)());
     Fix {
         saw: format!("{}. {whole}", told(lines)),
         cause: format!(
@@ -138,11 +133,7 @@ pub fn no_main(why: &str) -> Fix {
 }
 
 pub fn unread(language: Language, name: &str, why: &str) -> Fix {
-    let takes = match language {
-        Language::Rust => "a stable compiler",
-        Language::Shell => "shfmt",
-        Language::Python => "the Python that the project pins",
-    };
+    let takes = tested::of(language).words.reader;
     Fix {
         saw: format!(
             "{name} cannot be read as {}: {why}",
@@ -166,20 +157,8 @@ pub fn too_old(found: &str) -> Fix {
     }
 }
 
-pub fn no_report(language: Language) -> Fix {
-    let (tool, write) = match language {
-        Language::Rust => (
-            "cargo-llvm-cov",
-            "mend what the log names. Where that is llvm-tools, name `llvm-tools` under \
-             `components` in rust-toolchain.toml, or run `rustup component add llvm-tools`",
-        ),
-        Language::Shell => (
-            "bashcov",
-            "mend what the log names. Where that is a gem or Ruby itself, install bashcov anew \
-             with the Ruby on the search path",
-        ),
-        Language::Python => ("coverage.py", "mend what the log names"),
-    };
+pub fn no_report(own: &Words) -> Fix {
+    let (tool, write) = (own.tool, own.unreported);
     Fix {
         saw: format!("{tool} gave no report of the lines that the tests ran"),
         cause: "a changed line counts as run only when that report says so".into(),
@@ -187,6 +166,7 @@ pub fn no_report(language: Language) -> Fix {
     }
 }
 
-fn release((major, minor): (u32, u32)) -> String {
+/// A release of Bash.
+pub fn release((major, minor): (u32, u32)) -> String {
     format!("{major}.{minor}")
 }

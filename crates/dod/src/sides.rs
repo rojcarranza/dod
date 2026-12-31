@@ -8,17 +8,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use dod_core::File;
+use dod_core::{File, Language};
 
 use crate::build_settings;
 use crate::cargo_config;
-use crate::contract;
 use crate::files::{At, Project, git};
 use crate::issues::Issue;
 use crate::languages;
 use crate::line_endings;
-use crate::nextest_config;
 use crate::settings::{Mains, Settings};
+use crate::tested;
 
 /// A copy of the project as it is on one side.
 pub struct Tree {
@@ -118,8 +117,9 @@ impl Tree {
 pub struct Side {
     pub tree: Tree,
     pub settings: Settings,
-    /// What its settings say of the test runs that dod does not follow.
-    pub unfollowed: Vec<String>,
+    /// What its settings say of the test runs that dod does not follow, each with the language of
+    /// those tests.
+    pub unfollowed: Vec<(Language, String)>,
     /// Each settings file that has a failed test run again, with the setting.
     pub retries: Vec<(String, String)>,
     /// Each setting that takes from the tests what a debug build checks.
@@ -232,10 +232,10 @@ impl Side {
     fn read(mut tree: Tree) -> Result<Self, String> {
         keep_inside(&mut tree)?;
         let mut sealed = cargo_config::seal(&tree)?;
-        let mut unfollowed = std::mem::take(&mut sealed.tests);
+        let of_cargo = std::mem::take(&mut sealed.tests).into_iter();
+        let mut unfollowed: Vec<_> = of_cargo.map(|saw| (Language::Rust, saw)).collect();
         let mut retries = std::mem::take(&mut sealed.retries);
-        unfollowed.extend(nextest_config::seal(&tree, &mut retries)?);
-        unfollowed.extend(contract::seal(&tree)?);
+        unfollowed.extend(tested::seal(&tree, &mut retries)?);
         let mut profiles = std::mem::take(&mut sealed.profiles);
         let mut unchecked = std::mem::take(&mut sealed.unchecked);
         let settings = Settings::read(&tree, sealed);

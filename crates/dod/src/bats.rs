@@ -10,8 +10,9 @@ use dod_core::{Layer, Test};
 
 use crate::alone;
 use crate::command_line::tests_at;
-use crate::runners::{self, Notes, Ran};
+use crate::runners::{self, Ran};
 use crate::sides::Tree;
+use crate::tested::Notes;
 use crate::toolchain::{find, text};
 
 /// The name bats gives the report of a formatter that is not its own.
@@ -178,7 +179,7 @@ impl<'a> Bats<'a> {
         }
         let store = self.tree.target().join(format!("report-{layer:?}"));
         let command = self.command().map(|mut command| {
-            self.notes.of_bash(&mut command);
+            self.notes.follow(&mut command);
             command
         });
         self.ran(selection, &store, command, started)

@@ -9,12 +9,11 @@ use std::time::Duration;
 
 use dod_core::{File, Language, Layer, PROPERTY_INPUTS, Pin, Runner, Test};
 
-use crate::bash_trace::BashTrace;
+use crate::adapters::Adapters;
 use crate::bats::{self, Bats};
 use crate::contract::{self, Contract};
 use crate::generators;
 use crate::github::without_token;
-use crate::llvm_cov::LlvmCov;
 use crate::needs::Library;
 use crate::nextest::{self, Nextest};
 use crate::pins::{self, State};
@@ -22,6 +21,7 @@ use crate::prop;
 use crate::report::Listed;
 use crate::shell::LOCALE;
 use crate::sides::Tree;
+use crate::tested::Notes;
 use crate::tests_run::RULE;
 use crate::tlc::{self, Tlc};
 use crate::toolchain::Toolchain;
@@ -60,6 +60,27 @@ impl Selection {
             Self::Nextest(_) | Self::Libraries => Some(Language::Rust),
             Self::Bats(_) | Self::Prop(_) => Some(Language::Shell),
             Self::Tlc(_) => None,
+        }
+    }
+
+    /// The language that something has to be tracked in for its runner to start.
+    pub fn needs_files_of(&self) -> Option<Language> {
+        matches!(self, Self::Nextest(_)).then_some(Language::Rust)
+    }
+
+    /// The files and folders that it names, where its runner finds tests by them.
+    pub fn paths(&self) -> &[String] {
+        match self {
+            Self::Bats(chosen) => chosen.paths(),
+            _ => &[],
+        }
+    }
+
+    /// The profile of cargo that it builds its tests with, where it names one.
+    pub fn profile(&self) -> Option<&str> {
+        match self {
+            Self::Nextest(chosen) => chosen.profile(),
+            _ => None,
         }
     }
 
@@ -111,27 +132,11 @@ pub struct Runners<'a> {
     /// `None` when main is not known.
     pub main: Option<&'a Tree>,
     pub libraries: Vec<Library>,
-    /// `None` when no Rust file is tracked.
-    pub toolchain: Option<&'a Toolchain>,
+    /// The code in each language, with its tools.
+    pub code: &'a Adapters<'a>,
     pub notes: Notes<'a>,
     /// The model checker, found once: what runs has to be the file whose checksum was compared.
     pub tlc: OnceCell<Tlc<'a>>,
-}
-
-/// What notes the lines that the tests run, in each language whose coverage is judged.
-#[derive(Clone, Copy, Default)]
-pub struct Notes<'a> {
-    pub rust: Option<&'a LlvmCov<'a>>,
-    pub shell: Option<&'a BashTrace>,
-}
-
-impl Notes<'_> {
-    /// Has every Bash that a program starts note what it runs.
-    pub fn of_bash(self, command: &mut Command) {
-        if let Some(trace) = self.shell {
-            trace.follow(command);
-        }
-    }
 }
 
 impl<'a> Runners<'a> {
@@ -139,14 +144,27 @@ impl<'a> Runners<'a> {
         self.tlc.get_or_init(|| Tlc::new(self.project, self.tree))
     }
 
+    fn toolchain(&self) -> Result<&'a Toolchain, String> {
+        let rust = self.code.rust.as_ref();
+        Ok(&rust.ok_or("no Rust file is tracked")?.tools)
+    }
+
     fn nextest(&self) -> Result<Nextest<'a>, String> {
-        let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
-        Ok(Nextest::new(self.project, toolchain, self.tree, self.notes))
+        Ok(Nextest::new(
+            self.project,
+            self.toolchain()?,
+            self.tree,
+            self.notes,
+        ))
     }
 
     fn contract(&self) -> Result<Contract<'a>, String> {
-        let toolchain = self.toolchain.ok_or("no Rust file is tracked")?;
-        Ok(Contract::new(self.project, toolchain, self.tree, self.main))
+        Ok(Contract::new(
+            self.project,
+            self.toolchain()?,
+            self.tree,
+            self.main,
+        ))
     }
 
     fn bats(&self) -> Bats<'a> {
@@ -195,7 +213,7 @@ impl<'a> Runners<'a> {
     pub fn list(&self, selection: &Selection) -> Result<Vec<String>, String> {
         match selection {
             // main's command may still name the runner of a language that the change took out.
-            Selection::Nextest(_) if self.toolchain.is_none() => Ok(Vec::new()),
+            Selection::Nextest(_) if self.code.rust.is_none() => Ok(Vec::new()),
             Selection::Nextest(chosen) => self.nextest()?.list(chosen),
             Selection::Bats(chosen) => self.bats().list(chosen),
             Selection::Prop(chosen) => Ok(prop::list(&self.tree.root, chosen)),

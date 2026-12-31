@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use dod_core::{Language, Site, Status, exceptions_status};
+use dod_core::{Site, Status, exceptions_status};
 
 use crate::check::Outcome;
 use crate::contents::{Contents, Main, Reader};
@@ -15,7 +15,7 @@ use crate::report::{Check, Listed, timed};
 use crate::sides::Sides;
 use crate::sources::Sources;
 use crate::test_facts::{is_of_tests, named, paired};
-use crate::{honest_tests, languages, prop, release, tests_run, tlc};
+use crate::{honest_tests, languages, prop, release, tested, tests_run, tlc};
 
 pub const RULE: &str = "exceptions";
 
@@ -167,7 +167,7 @@ fn deleted(gathered: &Gathered, main: &Main) -> Result<Vec<String>, String> {
         }
         // Its tests are named one by one.
         let is_read = sources.main.get(&file.name).is_some_and(|read| {
-            read.language == Language::Rust || read.source.tests().next().is_some()
+            tested::of(read.language).is_told_by_tests || read.source.tests().next().is_some()
         });
         if is_there || is_read {
             continue;

@@ -72,7 +72,7 @@ pub fn all_pins(pins: &[Pin]) -> Pin {
 }
 
 /// A language whose code dod judges.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Language {
     Rust,
     Shell,

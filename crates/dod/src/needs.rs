@@ -52,9 +52,10 @@ impl Needs {
             gone: Vec::new(),
         };
         // Without a Rust file there is nothing for cargo to build.
-        let (Some(sides), Some(toolchain)) = (project.sides, project.toolchain) else {
+        let (Some(sides), Some(rust)) = (project.sides, &project.code.rust) else {
             return needs;
         };
+        let toolchain = &rust.tools;
         let (own, failed) = cargo::packages(toolchain, &sides.change.tree);
         if !failed.is_empty() {
             needs.packages = Err(format!("cargo cannot read every manifest: {failed}"));
