@@ -20,8 +20,8 @@ Then it listed each word in the texts and comments that is no English word, and 
 
 - **dod's address** is where the program asks for its newest release, where the workflow gets it and where the documents stand. Anyone can read it with no sign-in. A copy of dod under another name still asks there, until someone changes that line.
 - **Tools.** Each one that dod starts or names is public, such as Git, curl, mise, shfmt, shellcheck, bats, betterleaks, TLC and the parts of Rust and cargo. The skill also names GitHub's `gh` and cargo-mutants.
-- **People.** None is named, but for the account in dod's address. One comment, in `line_endings.rs`, quotes "the owner's words of Dec 29, 2026" and does not say where they stand. They are WRK-6 of the requirements.
-- **The tests of dod** ship with no release. Two of the samples that they hold come from `rojcarranza/roj`, a public project of the owner: an answer of GitHub names it, and a report lists the names of its test files.
+- **People.** None is named, but for the account in dod's address and the copyright line of the license that ships with each program. One comment, in `line_endings.rs`, quotes "the owner's words of Dec 29, 2026" and does not say where they stand. They are WRK-6 of the requirements.
+- **The tests of dod** ship with no release. Two of the samples that they hold name `roj`, a public project of the owner: an answer of GitHub, and a report on dod that lists the trial tests that dod once held for it.
 
 ## The run
 
@@ -76,4 +76,5 @@ This page holds documents alone, so other changes mend them.
 - The skill in the hands of someone else.
 - More than one project, or more than one system.
 
-A second coding agent, which had no part in the work, checked this page against the output of the run, the project's files and dod's source. Its findings are worked in.
+A second coding agent, which had no part in the work, checked this page against the output of the run, the project's files and dod's source. Its findings are worked in, but for one: neither fault has an issue yet.
+No output was kept of GitHub's own rule, the small sample, the checksum, or the state of the clone after the run, so it could not check those.
