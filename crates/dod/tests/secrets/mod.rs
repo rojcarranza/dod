@@ -54,6 +54,8 @@ fn r1_a_clone_that_lacks_commits_of_the_change_is_not_run() {
     sample.commit(&[("notes.md", "Words only.\n")]);
     sample.git(&["switch", "--quiet", "change"]);
     sample.git(&["merge", "--quiet", "--no-edit", "main"]);
+    // The clone's origin is this folder, and what is checked out here is what it calls its main.
+    sample.git(&["switch", "--quiet", "main"]);
     let folder = Sample::new(&[]);
     let there = folder.root.join("clone");
     let from = format!("file://{}", sample.root.display());

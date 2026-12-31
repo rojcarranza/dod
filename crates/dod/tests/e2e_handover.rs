@@ -61,7 +61,8 @@ then, `dod show handover` prints what it found next.
   met when: the branch holds all of main's newest commit on GitHub, and dod could read which of \
 its own releases is the newest. Where `Systems:` in `AGENTS.md` names systems, the gate passed on \
 each for this one commit. A check that failed or did not run refuses under its own rule. A merge \
-rule on GitHub that is missing, weaker or cannot be read is listed, and not refused.
+rule on GitHub that is missing, weaker or cannot be read is listed, and not refused. On another \
+host the rule is never met, since dod cannot read there what a merge needs.
   saw: the checked-out commit lacks main's newest commit on GitHub, {main}
   cause: main moved on after the branch began, and two changes that pass alone can fail together
   write: run `git fetch origin main`, bring the branch up to date with origin/main, then run dod \
@@ -132,7 +133,8 @@ const JOINED: &str = "\
   met when: the branch holds all of main's newest commit on GitHub, and dod could read which of \
 its own releases is the newest. Where `Systems:` in `AGENTS.md` names systems, the gate passed on \
 each for this one commit. A check that failed or did not run refuses under its own rule. A merge \
-rule on GitHub that is missing, weaker or cannot be read is listed, and not refused.
+rule on GitHub that is missing, weaker or cannot be read is listed, and not refused. On another \
+host the rule is never met, since dod cannot read there what a merge needs.
   saw: no result of the gate on macos was given to dod join
   cause: the gate has to pass on each system that `Systems:` names in AGENTS.md, on main or in the \
 change. A job that was skipped or cancelled, or that ended before dod did, leaves no result
