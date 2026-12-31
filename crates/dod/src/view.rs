@@ -3,6 +3,7 @@
 
 use crate::issues::{Issue, and};
 use crate::limits::thousands;
+use crate::proven_merge;
 use crate::report::{CheckEntry, Report, Unjudged};
 use crate::terminal::{Line, Look, clip, length, wrap};
 
@@ -69,8 +70,37 @@ impl View<'_> {
         for wait in &report.waiting {
             out.extend(self.fact(("·", Look::Yellow), "waiting", wait));
         }
+        out.extend(self.unread());
+        out.extend(self.unknown_main());
         out.push(Line::default());
         out
+    }
+
+    /// The rules that the host keeps from being read, which nobody is asked to fix.
+    pub fn unread(&self) -> Vec<Line> {
+        let rules = &self.report.not_read;
+        if rules.is_empty() {
+            return Vec::new();
+        }
+        let says = format!("{}, which dod cannot read on this host", and(rules));
+        self.fact(("·", Look::Yellow), "not read", &says)
+    }
+
+    /// Said wherever a person reads the report. The hand-over leaves it out, since what is not read
+    /// there is no agent's to mend.
+    pub fn unknown_main(&self) -> Vec<Line> {
+        if !self.is_main_unknown() {
+            return Vec::new();
+        }
+        let says = format!("{}: dod show {}", proven_merge::UNKNOWN, proven_merge::RULE);
+        self.fact(("·", Look::Yellow), "unknown", &says)
+    }
+
+    fn is_main_unknown(&self) -> bool {
+        let is_merge = |rule: &String| rule == proven_merge::RULE;
+        let mut checks = self.report.checks.iter();
+        self.report.not_read.iter().any(is_merge)
+            && !checks.any(|c| is_merge(&c.rule) && proven_merge::is_held(&c.detail))
     }
 
     pub fn fact(&self, (mark, look): (&str, Look), name: &str, text: &str) -> Vec<Line> {
@@ -387,6 +417,8 @@ impl View<'_> {
     pub fn command(&self) -> String {
         match &self.report.tag {
             Some(tag) => format!("dod release {tag}"),
+            // The gate refuses each change there.
+            None if self.report.on_another_host => "dod report".into(),
             None => "dod check".into(),
         }
     }
@@ -479,6 +511,7 @@ impl View<'_> {
             let version = check.tool_version.as_deref();
             let version = version.unwrap_or("of no known version");
             let from = match check.answers {
+                Some(_) if self.report.on_another_host => " from Git and GitHub",
                 Some(_) => " from GitHub",
                 None => "",
             };
@@ -759,8 +792,14 @@ impl View<'_> {
             let mut out = vec![Line::new(format!("nothing to fix in {part}"), Look::Green)];
             let waits = self.report.left.iter().any(|rule| rule == part);
             if waits {
-                let waiting = self.report.waiting.join(", ");
-                let yet = format!("nothing to fix in {part} yet: {waiting}");
+                let yet = if part == proven_merge::RULE && self.is_main_unknown() {
+                    format!("nothing to fix in {part}, and {}", proven_merge::UNKNOWN)
+                } else if self.report.not_read.iter().any(|rule| rule == part) {
+                    format!("nothing to fix in {part}: dod cannot read it on this host")
+                } else {
+                    let waiting = self.report.waiting.join(", ");
+                    format!("nothing to fix in {part} yet: {waiting}")
+                };
                 out = vec![Line::new(yet, Look::Yellow)];
             }
             out.extend(record);
@@ -809,7 +848,7 @@ pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A check that reads GitHub's answers reads no files.
+/// A check that reads the host's answers reads no files.
 fn read(check: &CheckEntry) -> String {
     match check.answers {
         Some(answers) => count(answers, "answer"),

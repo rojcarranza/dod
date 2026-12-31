@@ -156,7 +156,8 @@ def answer (line : String) : IO String := do
     return name (toolStatus (← language code) (← tracked.mapM file) (← pin state) (← started run))
   | ["pin", version, pins] => return pinName (pinState (sources pins) (found version))
   | ["release", own, tags] => return releaseName (age own (released tags))
-  | ["merge", state, held] => return name (provenMergeStatus (← release state) (← holds held))
+  | ["merge", site, state, held] =>
+    return name (provenMergeStatus (← LayerCase.site site) (← release state) (← holds held))
   | words =>
     if let some answer ← JoinCase.answer words then return answer
     let some answer ← LayerCase.answer words | throw <| IO.userError s!"no case reads {line}"

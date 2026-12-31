@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use dod_core::{Language, Status, exceptions_status};
+use dod_core::{Language, Site, Status, exceptions_status};
 
 use crate::check::Outcome;
 use crate::contents::{Contents, Main, Reader};
@@ -25,6 +25,8 @@ pub struct Gathered<'a> {
     pub sources: &'a Sources<'a>,
     /// The day of main's commit, or why main could not be found.
     pub main_day: &'a Result<u64, String>,
+    /// Where the project is, which says what names an issue.
+    pub site: Site,
     /// `None` when no Rust or Shell file is tracked.
     pub sides: Option<&'a Sides>,
     /// The checks before this one, which name the settings and claims themselves.
@@ -50,7 +52,9 @@ fn judge(gathered: &Gathered) -> Result<Outcome, String> {
         unknown
     } else {
         let files = &sources.change;
-        let marked = Marked::judge(files, &sources.main, day, |source| &source.silenced);
+        let marked = Marked::judge(gathered.site, files, &sources.main, day, |source| {
+            &source.silenced
+        });
         let states = marked.states();
         let status = exceptions_status(Some(&states));
         let mut outcome = if status == Status::Fail {

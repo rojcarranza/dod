@@ -10,15 +10,23 @@ use std::io::BufRead;
 use dod_core::{
     Age, Block, Changed, Chosen, Command, Covered, Exception, ExceptionState, File, FileState,
     Finding, Given, Held, Hits, Language, Layer, LayerFacts, Lines, Newest, Package, Part, Pin,
-    RanTest, Reach, Release, Runs, Share, Source, Status, SystemRun, Terms, Test, ToolRun, Tracked,
-    Verdict, Version, age, all_pins, asked_status, block_state, commit_day, count_once, counted,
-    coverage_status, date, done, exception_states, exceptions_status, exit_code, file_state,
-    files_status, fixes_status, honest_tests_status, is_enough, is_lower, is_named, joined_lines,
-    joined_status, layer_status, lint_status, model_test, named_systems, new_findings, pin_state,
-    prop_test, proven_merge_status, reach, release_status, rule_file_status, rule_status, score,
-    secret_status, share, source, stage_tests, stricter, system_code, systems_status, terms,
-    tool_status,
+    RanTest, Reach, Release, Runs, Share, Site, Source, Status, SystemRun, Terms, Test, ToolRun,
+    Tracked, Verdict, Version, age, all_pins, asked_status, block_state, commit_day, count_once,
+    counted, coverage_status, date, done, exception_states, exceptions_status, exit_code,
+    file_state, files_status, fixes_status, honest_tests_status, is_enough, is_lower, is_named,
+    joined_lines, joined_status, layer_status, lint_status, model_test, named_systems,
+    new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
+    rule_file_status, rule_status, score, secret_status, share, source, stage_tests, stricter,
+    system_code, systems_status, terms, tool_status,
 };
+
+fn site(word: &str) -> Site {
+    match word {
+        "github" => Site::GitHub,
+        "elsewhere" => Site::Elsewhere,
+        _ => panic!("no host is named {word}"),
+    }
+}
 
 fn status(word: &str) -> Status {
     match word {
@@ -121,7 +129,7 @@ fn standing(own: &str, tags: &str) -> &'static str {
 }
 
 /// `?` is a branch that could not be held against main.
-fn merge(state: &str, holds: &str) -> &'static str {
+fn merge(at: &str, state: &str, holds: &str) -> &'static str {
     let state = match state {
         "newest" => Age::Newest,
         "older" => Age::Older,
@@ -134,7 +142,7 @@ fn merge(state: &str, holds: &str) -> &'static str {
         "?" => None,
         _ => panic!("no branch reads {holds}"),
     };
-    name(proven_merge_status(state, holds))
+    name(proven_merge_status(site(at), state, holds))
 }
 
 /// `?` is a side whose findings are not known, and `-` one with none.
@@ -675,13 +683,13 @@ fn lines(word: &str) -> Option<Lines> {
 /// The result of What was asked for, and the exit code of a gate that holds it alone.
 fn asked<'a>(mut words: impl Iterator<Item = &'a str>) -> String {
     let mut next = || words.next().expect("a case names the layers and the tests");
-    let (is_whole, ran) = (next() == "all", next());
+    let (at, is_whole, ran) = (site(next()), next() == "all", next());
     let ran = list(ran).unwrap_or_default().into_iter();
     let issues: Vec<&str> = words.collect();
     let issues: Option<Vec<Option<Lines>>> =
         (issues != ["unknown"]).then(|| issues.into_iter().map(lines).collect());
     let ran: Vec<RanTest> = ran.map(ran_test).collect();
-    let result = asked_status(issues.as_deref(), &ran, is_whole);
+    let result = asked_status(at, issues.as_deref(), &ran, is_whole);
     format!("{} {}", name(result), exit_code(&[result]))
 }
 
@@ -731,8 +739,8 @@ fn exceptions(case: &str) -> String {
         ["commit", seconds] => {
             commit_day(seconds.parse().expect("a commit has its seconds")).to_string()
         }
-        ["mark", code, ..] => {
-            let found = terms(language(code), &words[2..]);
+        ["mark", at, code, ..] => {
+            let found = terms(site(at), language(code), &words[3..]);
             let ends = found.ends.map_or("-".into(), |day| day.to_string());
             format!("{}:{ends}", found.issue.as_deref().unwrap_or("-"))
         }
@@ -802,10 +810,16 @@ fn answer(rule: &str, case: &str) -> String {
             pin_name(pin_state(&pins, found)).to_string()
         }
         ("R1", "release" | "merge") => {
-            let mut word = || words.next().expect("a case about the host has two words");
-            let (one, other) = (word(), word());
-            let answer = if first == "release" { standing } else { merge };
-            answer(one, other).to_string()
+            let mut word = || {
+                words
+                    .next()
+                    .expect("a case about the host has all its words")
+            };
+            match first {
+                "release" => standing(word(), word()),
+                _ => merge(word(), word(), word()),
+            }
+            .to_string()
         }
         ("R2", "tool") => both(words).to_string(),
         ("R5", "new") => new(words),

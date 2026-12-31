@@ -1280,15 +1280,15 @@ release 999999999.0.0 ٣.0.0
 release 999999999.0.0 v
 release 999999999.0.0 .
 release 999999999.0.0 0.0.0001
-merge newest yes
-merge newest no
-merge newest ?
-merge older yes
-merge older no
-merge older ?
-merge unknown yes
-merge unknown no
-merge unknown ?
+merge github newest yes
+merge github newest no
+merge github newest ?
+merge github older yes
+merge github older no
+merge github older ?
+merge github unknown yes
+merge github unknown no
+merge github unknown ?
 layer unit c matches ? ? unit:a cargo nextest run --lib
 layer unit c matches ? - unit:a cargo nextest run --lib
 layer unit c matches ? a unit:a cargo nextest run --lib
@@ -4428,3 +4428,12 @@ system 2 3 does-not-apply
 system 2 3 pass does-not-apply
 system 2 3 pass fail
 system 2 3 pass not-run
+merge elsewhere newest yes
+merge elsewhere newest no
+merge elsewhere newest ?
+merge elsewhere older yes
+merge elsewhere older no
+merge elsewhere older ?
+merge elsewhere unknown yes
+merge elsewhere unknown no
+merge elsewhere unknown ?

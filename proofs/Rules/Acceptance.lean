@@ -52,12 +52,19 @@ def issueStatus (lines : Option Lines) (ran : List RanTest) (isWhole : Bool) : S
     if lines.isEmpty then .fail
     else ruleStatus (lines.map (fun line => lineStatus line ran isWhole))
 
-def askedStatus (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool) :
+def issuesStatus (issues : Option (List (Option Lines))) (ran : List RanTest) (isWhole : Bool) :
     Status :=
   match issues with
   | none => .notRun
   | some issues =>
     if issues.isEmpty then .fail
     else ruleStatus (issues.map (fun lines => issueStatus lines ran isWhole))
+
+/-- dod reads the issues of a project on GitHub alone. -/
+def askedStatus (site : Site) (issues : Option (List (Option Lines))) (ran : List RanTest)
+    (isWhole : Bool) : Status :=
+  match site with
+  | .github => issuesStatus issues ran isWhole
+  | .elsewhere => .notRun
 
 end Judge

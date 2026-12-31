@@ -100,6 +100,8 @@ pub enum Wait {
     Stage(Vec<String>),
     /// The runs on these systems, which `dod join` judges together.
     Join(Vec<String>),
+    /// Nothing: dod cannot read the rule on the project's host.
+    Host,
 }
 
 /// Whether a check is one of those that keep its rule from being met.
@@ -154,15 +156,31 @@ fn itself(check: &Check) -> Issue {
     }
 }
 
-/// What the rules wait for that are not met, in a sentence for each.
-pub fn waiting(checks: &[Check]) -> Vec<String> {
+/// The checks that have nothing to fix though their rule is not met, each with why.
+fn waits(checks: &[Check]) -> Vec<(&Check, &Wait)> {
     let rules = results(checks);
     let waits = checks.iter().filter_map(|check| {
         let (_, status) = rules.iter().find(|(rule, _)| *rule == check.rule)?;
         let wait = check.waits.as_ref()?;
         refuses(check, *status).then_some((check, wait))
     });
-    let waits: Vec<(&Check, &Wait)> = waits.collect();
+    waits.collect()
+}
+
+/// The rules that dod cannot read on the project's host. No fix of the project's can meet one, so
+/// none is an issue, and none is waited for.
+pub fn not_read(checks: &[Check]) -> Vec<String> {
+    let unread = waits(checks).into_iter();
+    let unread = unread.filter(|(_, wait)| **wait == Wait::Host);
+    let mut rules: Vec<String> = unread.map(|(check, _)| check.rule.into()).collect();
+    rules.dedup();
+    rules
+}
+
+/// What the rules wait for that are not met, in a sentence for each.
+pub fn waiting(checks: &[Check]) -> Vec<String> {
+    let mut waits = waits(checks);
+    waits.retain(|(_, wait)| **wait != Wait::Host);
     if waits.is_empty() {
         return Vec::new();
     }
@@ -186,7 +204,7 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
                 joined = Some(joins(systems));
                 continue;
             }
-            Wait::Stopped | Wait::Gate => continue,
+            Wait::Stopped | Wait::Gate | Wait::Host => continue,
         };
         if check.rule == tests_run::RULE {
             tests = Some(before);
@@ -265,6 +283,8 @@ pub fn and<T: AsRef<str>>(names: &[T]) -> String {
 pub mod tests {
     use std::collections::BTreeMap;
 
+    use dod_core::Site;
+
     use super::*;
     use crate::proven_merge::Standing;
     use crate::report::{Report, Run};
@@ -291,6 +311,8 @@ pub mod tests {
         Stopped,
         Gate,
         Join,
+        /// A rule that dod cannot read on the project's host.
+        Host,
         /// A system that gave `dod join` no result.
         Missing(&'static str),
     }
@@ -319,6 +341,7 @@ pub mod tests {
             Names::Stage => check.waits = Some(Wait::Stage(vec!["format".into()])),
             Names::Stopped => check.waits = Some(Wait::Stopped),
             Names::Gate => check.waits = Some(Wait::Gate),
+            Names::Host => check.waits = Some(Wait::Host),
             Names::Join => check.waits = Some(Wait::Join(vec!["linux".into(), "macos".into()])),
             Names::Missing(system) => {
                 let missing = Missing {
@@ -347,6 +370,7 @@ pub mod tests {
             standing: Standing::of(&Ok(Vec::new())),
             answers: Vec::new(),
             github_issues: Vec::new(),
+            site: Site::GitHub,
             only_static: false,
             code: 0,
         };
@@ -360,7 +384,8 @@ pub mod tests {
             .map(|check| (check.rule, check.waits.is_some()))
             .collect();
         let report = report(checks);
-        let has_none = report.issues.is_empty() && report.waiting.is_empty();
+        let has_none =
+            report.issues.is_empty() && report.waiting.is_empty() && report.not_read.is_empty();
         assert_eq!(report.verdict == "done", has_none, "{case}");
         for rule in &report.left {
             let is_listed = report.issues.iter().any(|issue| issue.rules.contains(rule));
@@ -454,6 +479,7 @@ pub mod tests {
             Names::Stopped,
             Names::Gate,
             Names::Join,
+            Names::Host,
             Names::Missing("linux"),
             Names::Missing("macos"),
         ];
@@ -496,7 +522,7 @@ pub mod tests {
                 }
             }
         }
-        assert_eq!(cases, 50 + 50 * 50 * 2 + 20 * 20 * 20);
+        assert_eq!(cases, 55 + 55 * 55 * 2 + 20 * 20 * 20);
     }
 
     // The build plan's row 38: the verdict reads not done exactly when the list has a line or a

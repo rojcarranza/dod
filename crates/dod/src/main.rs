@@ -60,6 +60,7 @@ mod notes;
 mod opened;
 mod own_skips;
 mod pins;
+mod plain_git;
 mod programs;
 mod progress;
 mod prop;
@@ -110,7 +111,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use dod_core::{File, Language, commit_day};
+use dod_core::{File, Language, Site, commit_day};
 
 use asked_for::AskedFor;
 use check::Code;
@@ -365,7 +366,9 @@ fn judge(asked: &Asked) -> Result<u8, String> {
     let asked_for = match stop {
         Some(_) => None,
         None => {
-            progress::on(asked_for::RULE, "GitHub");
+            if host.site == Site::GitHub {
+                progress::on(asked_for::RULE, "GitHub");
+            }
             Some(AskedFor::read(&project, &mut host, &holds, &main)?)
         }
     };
@@ -406,6 +409,7 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         standing,
         answers: host.answers,
         github_issues,
+        site: host.site,
         only_static: asked.only_static,
         code,
     };
@@ -456,6 +460,7 @@ fn judge_systems(results: &Results) -> Result<u8, String> {
         standing,
         answers: host.answers,
         github_issues: Vec::new(),
+        site: host.site,
         only_static: false,
         code: 1,
     };
@@ -486,6 +491,8 @@ fn judge_tag(tag: &str) -> Result<u8, String> {
         standing,
         answers: Vec::new(),
         github_issues: Vec::new(),
+        // It reads nothing of the project's host.
+        site: Site::GitHub,
         only_static: false,
         code,
     };
@@ -634,7 +641,8 @@ fn judged(
         checks.push(Check::stopped(asked_for::RULE, None, "dod", why));
     } else {
         let contents = contents::Contents::read(project, main)?;
-        if let Some(proven) = whole.proven.first_mut() {
+        // Only GitHub runs them.
+        if let (Site::GitHub, Some(proven)) = (host.site, whole.proven.first_mut()) {
             proven.listed.extend(workflows::listed(project, &contents)?);
         }
         progress::on(limits::RULE.0, limits::RULE.1);
@@ -647,6 +655,7 @@ fn judged(
         checks.extend(release::check(project, tracked, main)?);
         let tests = Tests {
             project,
+            site: host.site,
             tracked: files,
             contents: &contents,
             sides: sides.as_ref(),
@@ -708,6 +717,7 @@ fn judged(
 /// What the rules on skips, on silenced checks and on tests share.
 struct Tests<'a> {
     project: &'a files::Project,
+    site: Site,
     tracked: &'a [File],
     contents: &'a contents::Contents,
     sides: Option<&'a sides::Sides>,
@@ -731,6 +741,7 @@ impl Tests<'_> {
             sources: &sources,
             took,
             main_day: &main_day,
+            site: self.site,
             unit: &tests_run::unit_paths(root, self.tracked),
         });
         progress::on(fixes::RULE, "dod");
@@ -741,6 +752,7 @@ impl Tests<'_> {
             contents: self.contents,
             sources: &sources,
             main_day: &main_day,
+            site: self.site,
             sides: self.sides,
             checks: before,
         })?;

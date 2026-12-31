@@ -4,8 +4,8 @@
 use std::ops::RangeInclusive;
 
 use dod_core::{
-    Exception, ExceptionState, Finding, Language, MOST_DAYS, Status, Terms, day_number,
-    exception_states, terms,
+    Exception, ExceptionState, Finding, Language, MOST_DAYS, Site, Status, Terms, day_number,
+    exception_states, issue, terms,
 };
 
 use crate::check::{Outcome, counts};
@@ -28,6 +28,8 @@ pub struct Marked<'a> {
     pub noted: Vec<(Noted<'a>, ExceptionState)>,
     main: Vec<Exception>,
     main_day: u64,
+    /// Where the project is, which says what names an issue.
+    site: Site,
 }
 
 /// What is wrong at a place in a file, and what mends it.
@@ -66,30 +68,33 @@ impl Fault {
 
 /// Whether the report lists a silenced check so that names its issue and an end date.
 pub fn is_named(saw: &str) -> bool {
-    let named = saw.rsplit_once(": #").and_then(|(_, mark)| {
-        let (issue, ends) = mark.split_once(" until ")?;
+    let named = saw.rsplit_once(": ").and_then(|(_, mark)| {
+        let (word, ends) = mark.split_once(" until ")?;
         dod_core::date(ends)?;
-        issue.parse::<u64>().ok()
+        // Each host's marks take a number.
+        issue(Site::Elsewhere, word)
     });
     named.is_some()
 }
 
 impl<'a> Marked<'a> {
     pub fn judge(
+        site: Site,
         change: &'a Files,
         main: &Files,
         main_day: u64,
         pick: fn(&Source) -> &[Place],
     ) -> Self {
-        let noted = noted(change, pick);
+        let noted = noted(site, change, pick);
         let own: Vec<Exception> = noted.iter().map(|one| one.exception.clone()).collect();
-        let main = crate::marked::noted(main, pick);
+        let main = crate::marked::noted(site, main, pick);
         let main: Vec<Exception> = main.into_iter().map(|one| one.exception).collect();
         let states = exception_states(&own, &main, main_day);
         Self {
             noted: noted.into_iter().zip(states).collect(),
             main,
             main_day,
+            site,
         }
     }
 
@@ -156,8 +161,12 @@ impl<'a> Marked<'a> {
             Language::Rust => "//",
             Language::Shell => "#",
         };
+        let issue = match self.site {
+            Site::GitHub => "#123",
+            Site::Elsewhere => "ABC-123",
+        };
         format!(
-            "`{sign} dod: #123 until {}` on the line right above it, with the issue that ends it \
+            "`{sign} dod: {issue} until {}` on the line right above it, with the issue that ends it \
              and no later date",
             written(self.main_day + MOST_DAYS)
         )
@@ -182,8 +191,8 @@ impl<'a> Marked<'a> {
                 let terms = &one.exception.terms;
                 let (says, write) = match (&terms.issue, terms.ends, state) {
                     (Some(issue), Some(ends), ExceptionState::Holds) => (
-                        format!("#{issue} until {}", written(ends)),
-                        format!("mend what #{issue} says, and take this out by its end date"),
+                        format!("{issue} until {}", written(ends)),
+                        format!("mend what {issue} says, and take this out by its end date"),
                     ),
                     _ if one.exception.is_bare => (
                         format!(
@@ -302,7 +311,7 @@ fn lacking(terms: &Terms) -> &'static str {
     }
 }
 
-fn noted(files: &Files, pick: fn(&Source) -> &[Place]) -> Vec<Noted<'_>> {
+fn noted(site: Site, files: &Files, pick: fn(&Source) -> &[Place]) -> Vec<Noted<'_>> {
     let mut noted = Vec::new();
     for (file, read) in files {
         let lines: Vec<&str> = read.text.lines().collect();
@@ -320,7 +329,7 @@ fn noted(files: &Files, pick: fn(&Source) -> &[Place]) -> Vec<Noted<'_>> {
                         file: file.clone(),
                         line: place.on.clone(),
                     },
-                    terms: terms(read.language, &above),
+                    terms: terms(site, read.language, &above),
                     is_bare: place.lacks.is_some(),
                 },
             });

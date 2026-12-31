@@ -309,20 +309,20 @@ theorem pins_match (pins : List Pin) (matched : allPins pins = Pin.matches) :
       · exact absurd (List.contains_iff_mem.mpr member) none_differs
       · exact absurd member present.2
 
-/-- Exit code 0 with Proven merge among the checks: the branch holds main, and no release is newer
-than the dod that ran. -/
-theorem merge_held (own : String) (released : Option (List String)) (holds : Option Bool)
+/-- Exit code 0 with Proven merge among the checks: the project is on GitHub, the branch holds main,
+and no release is newer than the dod that ran. -/
+theorem merge_held (site : Site) (own : String) (released : Option (List String)) (holds : Option Bool)
     (rules : List (List Status)) (zero : exitCode (rules.map ruleStatus) = 0) :
-    ∀ checks ∈ rules, provenMergeStatus (age own released) holds ∈ checks →
-      holds = some true ∧ ∃ mine tags, tagVersion own = some mine ∧ released = some tags ∧
+    ∀ checks ∈ rules, provenMergeStatus site (age own released) holds ∈ checks →
+      site = .github ∧ holds = some true ∧ ∃ mine tags, tagVersion own = some mine ∧ released = some tags ∧
         ∀ tag ∈ tags, ∃ theirs, tagVersion tag = some theirs ∧ newer theirs mine = false := by
   intro checks held_by member
   obtain ⟨no_fail, no_gap⟩ := (rules_clean rules zero checks held_by).2 _ member
-  have both : age own released = .newest ∧ holds = some true := by
-    cases state : age own released <;> rcases holds with _ | _ | _ <;>
+  have both : site = .github ∧ age own released = .newest ∧ holds = some true := by
+    cases site <;> cases state : age own released <;> rcases holds with _ | _ | _ <;>
       simp_all [provenMergeStatus]
-  obtain ⟨newest, held⟩ := both
-  refine ⟨held, ?_⟩
+  obtain ⟨here, newest, held⟩ := both
+  refine ⟨here, held, ?_⟩
   unfold age at newest
   split at newest
   · rename_i mine tags mine_read
@@ -451,10 +451,10 @@ theorem R1 :
           ∀ source ∈ sources, ∃ version, found = some version ∧ version ∈ source) ∧
     (∀ pins : List Pin, allPins pins = Pin.matches →
       pins ≠ [] ∧ ∀ pin ∈ pins, pin = Pin.matches) ∧
-    (∀ (own : String) (released : Option (List String)) (holds : Option Bool)
+    (∀ (site : Site) (own : String) (released : Option (List String)) (holds : Option Bool)
         (rules : List (List Status)), exitCode (rules.map ruleStatus) = 0 →
-      ∀ checks ∈ rules, provenMergeStatus (age own released) holds ∈ checks →
-        holds = some true ∧ ∃ mine tags, tagVersion own = some mine ∧ released = some tags ∧
+      ∀ checks ∈ rules, provenMergeStatus site (age own released) holds ∈ checks →
+        site = Site.github ∧ holds = some true ∧ ∃ mine tags, tagVersion own = some mine ∧ released = some tags ∧
           ∀ tag ∈ tags, ∃ theirs, tagVersion tag = some theirs ∧ newer theirs mine = false) ∧
     (∀ rules : List (List (List (Option Status)) × List Status),
       exitCode (rules.map fun rule => joinedStatus rule.1 rule.2) = 0 →

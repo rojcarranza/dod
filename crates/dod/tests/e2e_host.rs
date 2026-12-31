@@ -576,14 +576,10 @@ fn mrg_3_the_project_is_the_one_that_origin_names_on_github() {
         assert_eq!(asked(&sample), expected, "{origin}");
         sample.git(&["config", "--unset", &rewrite]);
     }
-    for origin in [
-        "https://someone:hunter2@example.com/github.com/sample.git",
-        "https://github.com.example.com/sample/sample.git",
-        "https://github.com/sample/../rojcarranza/dod",
-        "https://github.com/sample/..",
-        "/srv/git/sample.git",
-    ] {
-        sample.git(&["remote", "set-url", "origin", origin]);
+    // `int_bitbucket.rs` holds each address of another host.
+    for origin in ["sample/../rojcarranza/dod", "sample/.."] {
+        let origin = format!("https://someone:{}@github.com/{origin}", "hunter2");
+        sample.git(&["remote", "set-url", "origin", &origin]);
         let run = gate(&sample);
         run.expect(1, "proven merge: not run: dod could not read main's newest commit: the remote origin is no repository on github.com");
         assert!(!run.out.contains("hunter2"), "{}", run.out);

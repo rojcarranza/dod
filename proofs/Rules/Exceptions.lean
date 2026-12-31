@@ -49,14 +49,23 @@ def date (word : String) : Option Nat :=
     dayNumber (← digits [a, b, c, d]) (← digits [e, f]) (← digits [g, h])
   | _ => none
 
-/-- Reads `#123`. No host counts its issues from 0. -/
-def issue (word : String) : Option String :=
+/-- A number as an issue has it. No host counts its issues from 0. -/
+def isNumber : List Char → Bool
+  | first :: rest => first.isDigit && first != '0' && rest.all Char.isDigit
+  | [] => false
+
+/-- Reads `ABC-123`, the key of an issue in a tracker such as Jira. -/
+def isKey (word : List Char) : Bool :=
+  let name := word.takeWhile (· != '-')
+  let number := (word.dropWhile (· != '-')).drop 1
+  decide (1 < name.length) && (name.head?.any Char.isUpper) &&
+    name.all (fun one => one.isUpper || one.isDigit || one == '_') && isNumber number
+
+/-- Reads `#123`, and a key too in a project that is not on GitHub. -/
+def issue (site : Site) (word : String) : Option String :=
   match word.toList with
-  | '#' :: first :: rest =>
-    if first.isDigit && first != '0' && rest.all Char.isDigit then
-      some (String.ofList (first :: rest))
-    else none
-  | _ => none
+  | '#' :: digits => if isNumber digits then some word else none
+  | key => if site = .elsewhere ∧ isKey key = true then some word else none
 
 /-- What the mark above an exception names. -/
 structure Terms where
@@ -69,18 +78,18 @@ def Language.sign : Language → String
   | .shell => "#"
 
 /-- `words` is the whole line above the exception. -/
-def terms (language : Language) (words : List String) : Terms :=
+def terms (site : Site) (language : Language) (words : List String) : Terms :=
   match words with
   | [first, mark, number, till, day] =>
     if first = language.sign ∧ mark = "dod:" ∧ till = "until" then
-      { issue := issue number, ends := date day }
+      { issue := issue site number, ends := date day }
     else { issue := none, ends := none }
   | [first, mark, till, day] =>
     if first = language.sign ∧ mark = "dod:" ∧ till = "until" then
       { issue := none, ends := date day }
     else { issue := none, ends := none }
   | [first, mark, number] =>
-    if first = language.sign ∧ mark = "dod:" then { issue := issue number, ends := none }
+    if first = language.sign ∧ mark = "dod:" then { issue := issue site number, ends := none }
     else { issue := none, ends := none }
   | _ => { issue := none, ends := none }
 

@@ -96,6 +96,11 @@ impl Runs {
         let waiting = self.once(waiting, String::clone).into_iter();
         report.waiting = waiting.map(|(wait, names)| on(&names, &wait)).collect();
 
+        report.not_read.extend(self.all(|run| &run.not_read));
+        report.not_read.sort_unstable();
+        report.not_read.dedup();
+        report.not_read.retain(|rule| report.left.contains(rule));
+
         report.system = self.all(|run| std::slice::from_ref(&run.system)).join(", ");
         report.languages_judged = self.all(|run| &run.languages_judged);
         report.unjudged.clone_from(&first.unjudged);

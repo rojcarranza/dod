@@ -4,8 +4,9 @@ import Rules.LayerCase
 /-
 Reads the cases about what was asked for, which R9 and R14 share. No proof rests on it.
   named <test> <name>   whether the words of an acceptance line name the test
-  asked <layers> <ran> <issue>...   the result, and the exit code of a gate that holds it alone
+  asked <site> <layers> <ran> <issue>...   the result, and the exit code of a gate that holds it alone
     A name has `+` for each space.
+    <site> is `github` or `elsewhere`
     <layers> is `all` where every layer that dod runs did, and `some` where one waits
     <ran> is `-` for no test, or <layer>=<name>=<test> split by `,`, with <test> as
       `Rules/LayerCase.lean` writes it
@@ -28,10 +29,10 @@ def line (word : String) : IO (Option String) :=
 /-- The answer to a case that starts with one of the two words above. -/
 def answer : List String → IO (Option String)
   | ["named", test, name] => return some (if isNamed (spaced test) (spaced name) then "yes" else "no")
-  | "asked" :: layers :: tests :: issues => do
+  | "asked" :: site :: layers :: tests :: issues => do
     let issues ← if issues = ["unknown"] then pure none
       else some <$> issues.mapM (LayerCase.known · line)
-    let result := askedStatus issues (← LayerCase.list tests ran) (layers = "all")
+    let result := askedStatus (← LayerCase.site site) issues (← LayerCase.list tests ran) (layers = "all")
     return some s!"{LayerCase.name result} {exitCode [result]}"
   | _ => return none
 

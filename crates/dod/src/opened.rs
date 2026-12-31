@@ -1,4 +1,4 @@
-//! What `dod check` and `dod join` both read before they judge: the project, main, and what GitHub
+//! What `dod check` and `dod join` both read before they judge: the project, main, and what the host
 //! says of them.
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ pub struct Opened {
     pub tracked: Vec<String>,
     pub host: Host,
     pub standing: Standing,
-    /// Whether the branch holds main's newest commit on GitHub.
+    /// Whether the branch holds main's newest commit on the host.
     pub holds: Result<bool, Fix>,
     pub main: Result<String, String>,
 }
@@ -32,7 +32,7 @@ impl Opened {
         progress::on(proven_merge::RULE, "GitHub");
         let host = github::ask(&project);
         let holds = proven_merge::holds(&project, &host);
-        // This computer may know an older main than GitHub does, and its settings would then judge.
+        // This computer may know an older main than the host does, and its settings would then judge.
         let main = match (&host.main, &holds) {
             (Ok(main), Ok(true)) => Ok(main.newest().to_string()),
             _ => project.main(host.branch.as_deref()),

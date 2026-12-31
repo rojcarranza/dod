@@ -246,7 +246,7 @@ With no answer from the host, Proven merge reads as not run, and the other check
 The hand-over lists a not-run reading of either as not read on this host, with no fix, so fixing and checking again still comes to an end (R12).
 The refusal of a branch that lacks main's newest commit states its fix, which is to take in main.
 The hand-over and the skill name no `gh` command for such a project.
-Any other host that is not GitHub is read the same way, and none was tried.
+Any other host that is not GitHub is read the same way, and none was tried. Neither was a Data Center server.
 [Decision 0013](decisions/0013-bitbucket.md) records why.
 
 ## 7. Data and interfaces
@@ -392,7 +392,7 @@ Each is tied to the program by a replay of the order its broken setup finds:
 
 - R10: refuse a branch that lacks part of main, and a change that main's settings refuse. In dod's own gate, refuse a change that only dod's last release refuses.
 - R11: refuse in `dod join` a system with no passing result for the commit.
-- R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it. In dod's own gate, let only the change's own build ask for a block.
+- R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it. In dod's own gate, let only the change's own build ask for a block. On another host, ask for nothing about a rule that stays not run there.
 - R17: refuse in `dod guard` a branch whose newest commit no check passed.
 
 R10 also rests on two settings of GitHub's merge rule, the required check and the up-to-date branch, which dod can read and cannot set.

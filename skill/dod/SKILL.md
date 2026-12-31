@@ -14,6 +14,7 @@ The program decides, and you do not. Where its words and this page differ, follo
 1. **See where you stand.** Run `git status --short --branch`.
    On main, start a branch with `git switch -c <name>`.
    Leave edits that you did not make as they are, and ask the owner about them.
+   Run `git remote get-url origin`. When its address is not on github.com, read [Where the project is not on GitHub](#where-the-project-is-not-on-github) first.
 2. **Run the gate.** Run `dod check`. It builds the project and runs its tests, so give it the longest time limit your app allows.
    - Exit code 0: it ends with `pass`. Go to step 6.
    - Exit code 1: something is left to fix. Go to step 3.
@@ -33,10 +34,22 @@ The program decides, and you do not. Where its words and this page differ, follo
 6. **Open one pull request.**
    - Run `git diff origin/main...HEAD`. The owner approves all of it, so the title and the body tell all of it, and not only what you mended.
    - Write the body to a file: what changes for the users, why, the issue, and the last line of `dod check`.
-   - Run `git push -u origin HEAD`, and then `gh pr create --title "<what the branch changes>" --body-file <file>`.
+   - Run `git push -u origin HEAD`, and then, on GitHub, `gh pr create --title "<what the branch changes>" --body-file <file>`.
      When the branch has a pull request already, the push brings it up to date. Never open a second one.
-   - Run `gh pr checks --watch`. When a check fails, go back to step 2.
+   - On GitHub, run `gh pr checks --watch`. When a check fails, go back to step 2.
 7. **Stop.** Give the owner the link, and tell them what you mended and what you could not show. The owner reads it and merges it. You never do.
+
+### Where the project is not on GitHub
+
+dod reads such a project, as on Bitbucket, with plain Git.
+It sees no issue there and no merge rule, so `dod check` always refuses and never ends with `pass`.
+The loop stays the same but for this:
+
+- **Step 2.** Run `dod report` in place of `dod check`, each time. It ends with 0 whatever it finds, so read the line that starts with `not done`: `0 to fix` there takes you to step 6, and any other number to step 3.
+- **Not read.** The line that starts with `· not read` names the rules that dod cannot read there. They are no gaps, so mend nothing for them, and never call the change done because of the rest. Tell the owner which ones they are.
+- **Unknown.** With a line that starts with `· unknown`, dod did not learn whether the branch is behind main. Run `dod show proven merge` and tell the owner the reason it gives.
+- **The request.** Ask the owner for the text of the issue, and hold the change against it yourself, line by line. Name its key in the commit, as in `ABC-123`.
+- **Step 6.** Write the title and the body, with the line that starts with `not done` in place of the last line of `dod check`, and run `git push -u origin HEAD`. Git may print an address that opens a pull request. Give the owner that address or the branch's name, with the title and the body, and stop there.
 
 ### How many rounds to expect
 
@@ -64,7 +77,7 @@ Read little, and read it once.
 | What | How |
 |---|---|
 | This page, and the project's `AGENTS.md` | Once, whole, before you start |
-| The issue: `gh issue view <number>` | Once, before the first fix |
+| The issue: on GitHub, `gh issue view <number>` | Once, before the first fix |
 | `dod show handover` | Once a round, whole |
 | A file that a gap names | The part around the line it names, before you edit it |
 | The output of a failed test | From the first failure on |

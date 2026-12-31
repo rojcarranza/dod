@@ -1,9 +1,9 @@
 //! What was asked for: whether the issues that the change names have acceptance lines, and whether
-//! the test that each line names ran and passed.
+//! the test that each line names ran and passed. dod reads issues on GitHub alone.
 
 use std::collections::BTreeSet;
 
-use dod_core::{Lines, Named, RanTest, asked_status, named};
+use dod_core::{Lines, Named, RanTest, Site, asked_status, named};
 
 use crate::acceptance_lines::{self, Line};
 use crate::check;
@@ -27,6 +27,7 @@ struct Asks {
 
 /// What the change names, as GitHub has it now.
 pub struct AskedFor {
+    site: Site,
     /// Or why nobody knows which issues the change names.
     issues: Result<Vec<Asks>, Fix>,
     /// Numbers that a commit names and that are pull requests.
@@ -46,12 +47,16 @@ impl AskedFor {
         main: &Result<String, String>,
     ) -> Result<Self, String> {
         let mut asked = Self {
+            site: host.site,
             issues: Ok(Vec::new()),
             pull_requests: Vec::new(),
             has_commit: true,
             ran: None,
             answers: 0,
         };
+        if host.site == Site::Elsewhere {
+            return Ok(asked);
+        }
         let commits = match commits(project, holds, main)? {
             Ok(commits) => commits,
             Err(why) => {
@@ -100,7 +105,18 @@ impl AskedFor {
             read.map(|read| read.map(|(lines, _)| acceptance_lines::tests(lines, ran)))
                 .collect()
         });
-        let status = asked_status(lines.as_deref(), ran, waits.is_none());
+        let status = asked_status(self.site, lines.as_deref(), ran, waits.is_none());
+        if self.site == Site::Elsewhere {
+            return Check {
+                status,
+                detail:
+                    "dod reads no issue on a host other than GitHub, so it cannot see what was \
+                         asked for. Hold the change against its request yourself"
+                        .into(),
+                waits: Some(Wait::Host),
+                ..Check::new(RULE, None, "dod")
+            };
+        }
         let check = match &self.issues {
             Ok(issues) => self.said(issues, ran, waits),
             Err(why) => Check::refused(RULE, None, "dod", why),
