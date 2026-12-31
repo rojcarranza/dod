@@ -307,6 +307,27 @@ fn environment(root: &Path, more: &Path) -> PathBuf {
     packages
 }
 
+#[test]
+fn r13_each_command_of_a_layer_of_pytest_needs_every_test_to_pass() {
+    let row = "| unit | `pytest tests/unit` | gate |";
+    let rules = PYTEST_LAYERS.replace(
+        row,
+        &format!("{row}\n| unit | `pytest tests/more` | gate |"),
+    );
+    let more = "tests/more/test_more.py";
+    let sample = layers_beside(&[(RULES, &rules)], &[(more, UNIT)]);
+    let first = "tests run, unit, `pytest tests/unit`: pass: tests that passed: 1";
+    let second = "tests run, unit, `pytest tests/more`:";
+    let passed = run(&sample.root, &["check"], &[]);
+    passed.expect(0, first);
+    passed.expect(0, &format!("{second} pass: tests that passed: 1"));
+    sample.commit(&[(more, FAILS)]);
+    let failed = run(&sample.root, &["check"], &[]);
+    failed.expect(1, first);
+    let test = "tests that failed: tests/more/test_more.py test_fails";
+    failed.expect(1, &format!("{second} fail: {test}"));
+}
+
 // An older coverage.py loses the lines of a process that ends at once.
 #[test]
 fn r9_coverage_by_an_older_coverage_py_is_not_run() {

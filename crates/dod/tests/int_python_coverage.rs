@@ -350,13 +350,14 @@ fn chg_2_a_test_of_each_layer_counts_and_one_of_the_last_stage_for_its_own_lines
     );
 }
 
-// CHG-2. A test in another language reaches the code by starting the project's Python.
+// CHG-2. A test in another language, which a second row of the layer names, reaches the code by
+// starting the project's Python.
 #[test]
 fn chg_2_the_lines_of_python_that_a_rust_test_starts_count() {
     let row = "| integration | `pytest tests/integration` | gate |";
     let rules = PYTEST_LAYERS.replace(
         row,
-        "| integration | `cargo nextest run --test starts` | gate |",
+        &format!("{row}\n| integration | `cargo nextest run --test starts` | gate |"),
     );
     let nextest = version("cargo-nextest");
     let pins = format!(
