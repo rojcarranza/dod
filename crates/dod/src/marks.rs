@@ -81,11 +81,23 @@ pub struct Meanings {
     pub loads: Vec<Option<Loaded>>,
 }
 
+/// A file that a Shell script takes in, where a directive tells shellcheck which one to read.
+#[derive(Clone, Debug)]
+pub struct Told {
+    /// What `source=` names.
+    pub named: String,
+    pub loaded: Loaded,
+    /// The directive, as an exception.
+    pub place: Place,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Source {
     pub skips: Vec<Place>,
     pub meanings: Meanings,
     pub silenced: Vec<Place>,
+    /// Which of these silence a check too, only the files of the project tell.
+    pub told: Vec<Told>,
     pub focus: Vec<Place>,
     pub retries: Vec<Place>,
     pub functions: Vec<Function>,

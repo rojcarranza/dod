@@ -221,7 +221,7 @@ fn chg_2_a_test_of_each_layer_counts_and_what_a_script_prints_stays_as_it_was() 
     let twice = "twice() {\n\tprintf '%s.' \"$1$1\"\n}\n";
     let doubles = "\
 #!/usr/bin/env bash
-# shellcheck source=/dev/null
+# shellcheck source=lib/twice.bash
 cd lib && source ./twice.bash
 [ \"$(twice \"$1\")\" = \"$1$1.\" ]
 ";

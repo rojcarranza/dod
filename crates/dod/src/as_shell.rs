@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::own_skips::{is_bats, joined};
 use crate::shell::Shell;
-use crate::shell_marks::literal;
+use crate::shell_marks::{file_read, literal};
 use crate::sides::{Sides, Tree};
 use crate::{languages, shell_tree};
 
@@ -269,8 +269,8 @@ impl Text {
 fn named(words: &[Value], redirects: &Value) -> Option<Named> {
     let (command, given) = behind(words).split_first()?;
     let (file, how, is_sure) = match literal(command).as_deref() {
-        Some("load") => (operand(given)?, How::Load, true),
-        Some("." | "source") => (operand(given)?, How::Read, true),
+        Some("load") => (file_read(given)?, How::Load, true),
+        Some("." | "source") => (file_read(given)?, How::Read, true),
         _ if is_shell(command) => (script(given, redirects)?, How::Script, true),
         _ => match given.iter().position(is_shell) {
             Some(at) => (script(&given[at + 1..], redirects)?, How::Script, false),
@@ -297,17 +297,6 @@ fn behind(mut words: &[Value]) -> &[Value] {
         words = words.get(taken..).unwrap_or_default();
     }
     words
-}
-
-/// The file that `.`, `source` or `load` is given.
-fn operand(given: &[Value]) -> Option<&Value> {
-    let option = given.first().and_then(literal);
-    given.get(match option.as_deref() {
-        Some("--") => 1,
-        // Bash 5.3 looks for the file in the folders that `-p` names.
-        Some("-p") => 2,
-        _ => 0,
-    })
 }
 
 /// The file that a shell started with these words runs. It reads its input where they name none.

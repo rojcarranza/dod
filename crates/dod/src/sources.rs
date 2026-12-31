@@ -15,7 +15,7 @@ use crate::report::Fix;
 use crate::rust_macros::Macros;
 use crate::shell::Shell;
 use crate::sides::{Main, Sides, Tree};
-use crate::{languages, own_skips, pins, rust_marks, shell_marks, shell_tree, shfmt};
+use crate::{kept_from, languages, own_skips, pins, rust_marks, shell_marks, shell_tree, shfmt};
 
 /// One file.
 pub struct Read {
@@ -171,6 +171,7 @@ impl Reader<'_> {
             }
         }
         own_skips::take_out(&mut files);
+        kept_from::silence(&mut files, tree);
         files
     }
 

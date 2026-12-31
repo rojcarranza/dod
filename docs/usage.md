@@ -322,6 +322,7 @@ fn reads_a_pipe() {
 - In Shell, a function of your own named `skip` is no skip where the script defines it, or loads the file that does, before the call.
 - In Shell, `# shellcheck shell=bash` needs a mark where the `#!` line starts another shell, such as `sh`. Where it starts Bash, or there is no `#!` line, it needs none.
 - In Shell, `# shellcheck extended-analysis=false` needs a mark too, and so do the values `none` and `local`.
+- In Shell, `# shellcheck source=/dev/null` needs a mark where the command below it reads a script of the project. Name that script instead, as in `source=lib/set.sh`, and it needs none. It needs none either where the project has no such script, or where only a run tells which one it is, as in `. "$file"`.
 - A focus marker or a retry setting always refuses.
 - What main had before is listed, and refuses only once its end date has passed.
 

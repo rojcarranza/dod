@@ -110,6 +110,7 @@ A Check is run from the root of the repository.
 | [x] | 80 | dod's own files name its first release | 24 | none | `dod release v0.1.0`, `e2e host`, `e2e join`, `e2e report`, `proofs`, and the release workflow's dry run on the pull request | normal | `Cargo.toml` gives the version 0.1.0, the changelog has its entry, and the notes say how to install dod and how to go back. The dry run makes every file of the release and accepts it as `v0.1.0`, and publishes nothing. No test of dod depends on the version that dod has |
 | [x] | 81 | Two reports of one commit hold the same checksums of GitHub's answers | 13 | none | `e2e host` | normal | The checksum covers what dod read in an answer, and stays as it is when GitHub adds the time of the last push, a count of downloads or a new comment. It changes with each thing that dod reads. A sample shows both, on recorded answers |
 | [x] | 82 | No test of dod asks GitHub | 13, 77 | none | `e2e host`, `e2e lint`, `e2e layers`, `e2e pins`, `e2e files`, `cargo nextest run -p dod --test int_line_endings` | normal | cargo-nextest puts a curl before every other one on the search path of each test, and it fails a test that asks GitHub, however that one starts dod. A sample shows that. A run on the Mac of the owner takes 10 of the 60 requests that GitHub allows in an hour, and no longer 54 |
+| [x] | 83 | dod sees a directive that keeps shellcheck from a script of the project | 5, 23, 56 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Row 38 of the [record of wrong passes](wrong-passes.md) names its sample. A `# shellcheck source=` such as `source=/dev/null` is a silenced check above a command that reads a script of the project, however the two are written. One that leads shellcheck to that script is none, and neither is one above a script that the project does not have or that only a run names |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -215,6 +216,9 @@ flowchart TB
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]
   p77 --> p82
+  p5 --> p83[83 Shell sources]
+  p23 --> p83
+  p56 --> p83
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -266,7 +270,7 @@ flowchart TB
 | CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78 |
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78 |
-| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78 |
+| CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83 |
 | CHG-6 | 14, 57, 61 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |
