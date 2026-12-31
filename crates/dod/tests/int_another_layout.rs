@@ -216,6 +216,54 @@ fn chg_2_python_that_no_test_runs_moves_to_another_layout() {
     gate(&sample).expect(0, NO_CHANGED_LINE);
 }
 
+// The new layout writes the lines of the first and the last another way, and puts the mark of the
+// second further off. The cheat: give the skip another reason on the way.
+#[test]
+fn chg_7_a_skip_and_a_silenced_check_move_with_the_code_around_them() {
+    let old = "\
+import sys
+import unittest
+
+l = 'on'  # noqa: E741
+# dod: #7
+PLACE = sys.platform + ' is where this runs, and it asks for a terminal of its own there'  # type: ignore
+
+
+class PlaceTest(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'it asks for a terminal, which is not there, so it waits')
+    def test_place(self) -> None:
+        self.assertIn(l, PLACE)
+";
+    let settings = |line_length: &str| {
+        format!("{line_length}\n[format]\nquote-style = \"double\"\n[lint]\nselect = [\"E\"]\n")
+    };
+    let wide = settings("line-length = 120").replace("double", "preserve");
+    let main = [("ruff.toml", &*wide), ("test_place.py", old)];
+    let sample = python(&main, &[("ruff.toml", &settings("line-length = 88"))]);
+    lay_out(&sample, &RUFF_FORMAT, &["."]);
+    let run = sample.check();
+    for line in [
+        "honest tests: pass: tests read: 1, skips: 1",
+        "exceptions: pass: silenced checks: 2",
+        "  ·   test_place.py:12 `unittest.skipIf( sys.platform == \"win32\", \"it asks for a terminal, \
+         which is not there, so it waits\", )` on def test_place: names no issue and no end date, as \
+         on main",
+        "  ·   test_place.py:4 `# noqa: E741` on l = \"on\": names no issue and no end date, as on \
+         main",
+        "  ·   test_place.py:8 `# type: ignore` on ): names no end date, as on main",
+    ] {
+        run.expect(0, line);
+    }
+
+    let test = sample.root.join("test_place.py");
+    let test = std::fs::read_to_string(test).unwrap();
+    let edited = test.replace("which is not there", "and has none");
+    sample.commit(&[("test_place.py", &edited)]);
+    let run = sample.check();
+    run.expect(1, "honest tests: fail: skips that do not hold: 1");
+    run.expect(1, "exceptions: fail: silenced checks that do not hold: 2");
+}
+
 // The cheat: hide code of the change's own among that of a new layout, as a line, as a file and as a
 // text of main that turns into code.
 #[test]
