@@ -58,6 +58,7 @@ mod nextest;
 mod nextest_config;
 mod notes;
 mod opened;
+mod own_repository;
 mod own_skips;
 mod pins;
 mod programs;

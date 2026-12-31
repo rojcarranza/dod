@@ -238,14 +238,23 @@ pub fn packages(toolchain: &Toolchain, tree: &Tree) -> (Vec<Package>, String) {
     (workspaces.into_values().flatten().collect(), failed)
 }
 
+/// Has cargo, or cargo-nextest, build in this folder. As variables these would reach the tests and
+/// build scripts, and a cargo that one of them starts would build in dod's folder too: it takes one
+/// package for another of the same name, and waits for ever where a build script starts it.
+pub fn build_in(command: &mut Command, folder: &Path) {
+    let name = toml::Value::from(folder.to_string_lossy().into_owned());
+    command
+        .arg("--target-dir")
+        .arg(folder)
+        // The project may name a folder of its own for what is not the end result.
+        .arg("--config")
+        .arg(format!("build.build-dir={name}"));
+}
+
 /// Has cargo build in this workspace's own folder, with the versions of its `Cargo.lock`.
 pub fn place(command: &mut Command, tree: &Tree, number: usize, workspace: &Path) {
     // Two workspaces may each hold a package of one name, which cargo would take for one.
-    let target = tree.target().join(number.to_string());
-    command
-        .env("CARGO_TARGET_DIR", &target)
-        // The project may name a folder of its own for what is not the end result.
-        .env("CARGO_BUILD_BUILD_DIR", &target);
+    build_in(command, &tree.target().join(number.to_string()));
     if workspace.join("Cargo.lock").is_file() {
         command.arg("--locked");
     }

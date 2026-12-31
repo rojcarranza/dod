@@ -7,6 +7,7 @@ use std::process::{Command, Output, Stdio};
 
 use crate::github::without_token;
 use crate::llvm_cov;
+use crate::own_repository::unled;
 
 pub struct Toolchain {
     path: OsString,
@@ -37,7 +38,7 @@ impl Toolchain {
     pub fn command(&self, at: &Path, tool: &str) -> Command {
         let mut command = Command::new(tool);
         // dod installs nothing, and rustup would fetch a toolchain that the project pins.
-        without_token(&mut command)
+        unled(without_token(&mut command))
             .current_dir(at)
             .env("PATH", &self.path)
             .env("RUSTUP_AUTO_INSTALL", "0")

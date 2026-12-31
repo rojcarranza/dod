@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::contents::{Reader, shown};
 use crate::files::{Project, git, output, own_settings};
+use crate::own_repository::unled;
 use crate::sides::{Folder, Tree, put};
 
 /// Whether two contents hold the same text. A file with a zero byte is taken for no text, as Git
@@ -134,11 +135,13 @@ fn check_out(
     let format = format!("--object-format={}", format.trim());
     let mut init = own_settings(folder);
     // Git would take a repository that the shell names for the one to make, as in a hook.
-    init.env("GIT_DIR", &repository)
-        .env_remove("GIT_COMMON_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_OBJECT_DIRECTORY")
-        .args(["init", "--quiet", "--bare", "--template=", &format]);
+    unled(&mut init).env("GIT_DIR", &repository).args([
+        "init",
+        "--quiet",
+        "--bare",
+        "--template=",
+        &format,
+    ]);
     output(init, b"")?;
     run(&["update-index", "-z", "--index-info"], entries)?;
     let prefix = format!(

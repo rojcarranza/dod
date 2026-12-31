@@ -476,7 +476,7 @@ Then commit it, and start it by its name:
 - Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line.
 - Files and secrets cover every tracked file. A code file over 1,000 lines, a built binary or a secret refuses.
 - Lint, files and secrets are judged beside main: what main has too is listed, and what is new refuses. Format and types cover the whole project. [Settings](design/checks.md#settings) says how main's settings count.
-- dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do.
+- dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do. Each copy is a Git repository of its own, and [what a test sees](pass-leaves-out.md#what-a-test-sees) says how it differs from your checkout.
 - The report holds each rule's result, the score, the verdict, the rules dod did not check, the languages it cannot judge and how to fix each refusal.
 
 ## Options and exit codes

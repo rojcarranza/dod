@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::alone;
 use crate::bolero;
+use crate::cargo::build_in;
 use crate::command_line::leads_out;
 use crate::runners::{CASES, Notes, Ran, SEED};
 use crate::sides::Tree;
@@ -183,11 +184,8 @@ impl<'a> Nextest<'a> {
                 command.env_remove(&name);
             }
         }
-        let target = self.tree.tests();
         command
             .env("NEXTEST_USER_CONFIG_FILE", "none")
-            .env("CARGO_TARGET_DIR", &target)
-            .env("CARGO_BUILD_BUILD_DIR", &target)
             .arg("nextest");
         Ok(command)
     }
@@ -200,7 +198,12 @@ impl<'a> Nextest<'a> {
             .notes
             .rust
             .map(|notes| notes.variables(selection.manifest()));
-        command.envs(variables.and_then(Result::ok).unwrap_or_default());
+        let variables = variables.and_then(Result::ok).unwrap_or_default();
+        // They tell a cargo-llvm-cov that a test starts to build in dod's folder. The one that
+        // compiles the tests reads neither.
+        const FOLDERS: [&str; 2] = ["CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_BUILD_DIR"];
+        let kept = |(name, _): &(String, String)| !FOLDERS.contains(&name.as_str());
+        command.envs(variables.into_iter().filter(kept));
         self.notes.of_bash(&mut command);
         Ok(command)
     }
@@ -220,6 +223,7 @@ impl<'a> Nextest<'a> {
         command
             .args(["--color", "never", "--cargo-quiet"])
             .args(&selection.options);
+        build_in(command, &self.tree.tests());
         let locked = ["--locked", "--frozen"];
         if selection.lock(&self.tree.tracked).is_some()
             && !selection.options.iter().any(|o| locked.contains(&&**o))

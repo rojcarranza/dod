@@ -112,6 +112,7 @@ A Check is run from the root of the repository.
 | [x] | 82 | No test of dod asks GitHub | 13, 77 | none | `e2e host`, `e2e lint`, `e2e layers`, `e2e pins`, `e2e files`, `cargo nextest run -p dod --test int_line_endings` | normal | cargo-nextest puts a curl before every other one on the search path of each test, and it fails a test that asks GitHub, however that one starts dod. A sample shows that. A run on the Mac of the owner takes 10 of the 60 requests that GitHub allows in an hour, and no longer 54 |
 | [x] | 83 | dod sees a directive that keeps shellcheck from a script of the project | 5, 23, 56 | R15 | `cargo nextest run -p dod --test int_shell_language`, `e2e shell`, `e2e exceptions`, `proofs` | normal | Row 38 of the [record of wrong passes](wrong-passes.md) names its sample. A `# shellcheck source=` such as `source=/dev/null` is a silenced check above a command that reads a script of the project, however the two are written. One that leads shellcheck to that script is none, and neither is one above a script that the project does not have or that only a run names |
 | [ ] | 84 | A project can move its code to another layout | 4, 5, 11, 12, 23 | R2, R3, R4 | `cargo nextest run -p dod --test int_another_layout`, `e2e lint`, `e2e shell`, `e2e coverage`, `e2e shell_coverage`, `proofs` | independent | In Rust and in Shell, a change that sets the formatter anew and lays the code out with it passes, also where no test runs the old code and where a file moved too. One with a line of its own in such a file refuses and names that file, a new file has to pass under main's settings as well, and a setting that is loosened for new code refuses. A change that only names the settings which main's code follows passes. `minify` of shfmt is listed as looser. The two samples that refused a change of layout alone each get a line of the change's own and still refuse: `r2_code_that_only_the_changes_own_rustfmt_settings_pass_refuses`, and `r2_a_script_that_moved_is_still_judged_by_mains_settings` for a script that moves away from its settings. `docs/usage.md` says how a project moves its layout |
+| [x] | 87 | A project's tests and build scripts find Git and cargo as in the checkout | 2, 8, 60 | none | `cargo nextest run -p dod --test int_own_repository`, `e2e layers`, `e2e coverage`, `e2e lint` | normal | A test that runs `git ls-files` or `git check-attr` in its own project passes, and so does one that has cargo build two packages of one name. A build script that asks for the commit builds on both sides and under main's settings. Git answers as in the checkout, also in a linked or shallow one and in one that borrows its objects. 256 runs of up to four commands of Git that write, with the variables of a hook set, change no file of the project, its rights and dates included |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -223,6 +224,8 @@ flowchart TB
   p5 --> p83[83 Shell sources]
   p23 --> p83
   p56 --> p83
+  p8 --> p87[87 Git and cargo in a test]
+  p60 --> p87
   p25 --> p29[29 Someone else's project]
   p9 --> p38[38 Issue list]
   p11 --> p39[39 End-to-end tests' own lines]
@@ -261,7 +264,7 @@ flowchart TB
 | RUN-2 | 1, 3 |
 | RUN-3 | 3, 16, 25, 81 |
 | RUN-4 | 1, 2, 13, 14, 17, 36, 38 |
-| RUN-5 | 1, 2 |
+| RUN-5 | 1, 2, 87 |
 | RUN-6 | 2, 30 |
 | RUN-7 | 8 |
 | RUN-8 | 1, 23 |
