@@ -139,9 +139,8 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn side(&mut self, tree: &Tree, unread: &mut Vec<(String, String)>) -> Files {
         let mut texts = Vec::new();
-        let tracked = tree.files();
         for language in languages::TESTED {
-            for name in languages::only(language, &tracked) {
+            for name in tree.code_in(language) {
                 let path = tree.root.join(&name);
                 // A link's file is read under its own name.
                 if path.is_symlink() {

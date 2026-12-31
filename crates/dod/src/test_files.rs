@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use dod_core::{File, Language};
+use dod_core::Language;
 use toml::Value;
 
 use crate::sides::Tree;
-use crate::{languages, toml_text};
+use crate::toml_text;
 
 pub struct TestFiles {
     /// The folder of each package of Rust.
@@ -17,8 +17,8 @@ pub struct TestFiles {
 }
 
 impl TestFiles {
-    pub fn new(tree: &Tree, tracked: &[File]) -> Self {
-        let manifests = tracked.iter().map(|file| file.path.as_str());
+    pub fn new(tree: &Tree) -> Self {
+        let manifests = tree.tracked.iter().map(String::as_str);
         let manifests: Vec<&str> = manifests
             .filter(|path| Path::new(path).file_name().is_some_and(|n| n == MANIFEST))
             .collect();
@@ -31,7 +31,7 @@ impl TestFiles {
             packages: manifests.iter().map(folder).collect(),
             is_shared: false,
         };
-        let sources = languages::only(Language::Rust, tracked);
+        let sources = tree.code_in(Language::Rust);
         let mut products = sources.iter().filter(|name| !files.is_rust_test(name));
         files.is_shared = manifests.iter().any(|name| builds_tests(&read(name)))
             || products.any(|name| names_tests(&read(name)));

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use crate::contents::moved;
-use crate::files;
 use crate::sides::{Sides, Tree};
+use crate::{files, languages};
 
 /// A tracked file that the change adds or edits.
 pub struct Edited {
@@ -15,11 +15,26 @@ pub struct Edited {
 }
 
 /// Every file with a line that main's copy of it lacks. A moved file is compared with the one it
-/// was on main. `Err` when main was not found.
+/// was on main, and one that is code only in the change with nothing. `Err` when main was not found.
 pub fn read(sides: &Sides) -> Result<Vec<Edited>, String> {
     let main = sides.main.as_ref().map_err(String::clone)?;
     let moved: BTreeMap<String, String> = moved(main.renames.clone());
     let change = &sides.change.tree;
+    // What main has as a text is new as code, whole, once the change takes it in.
+    let code = |tree: &Tree| -> HashSet<(&'static str, String)> {
+        let all = languages::JUDGED.into_iter().flat_map(|language| {
+            let files = tree.code_in(language).into_iter();
+            files.map(move |name| (languages::name(language), name))
+        });
+        all.collect()
+    };
+    let (codes, mains_code) = (code(change), code(&main.side.tree));
+    let is_new_code = |name: &str, old: &str| {
+        languages::JUDGED.into_iter().any(|language| {
+            let of = |name: &str| (languages::name(language), name.to_string());
+            codes.contains(&of(name)) && !mains_code.contains(&of(old))
+        })
+    };
     let mains: HashSet<&String> = main.side.tree.tracked.iter().collect();
     let mut edited = Vec::new();
     for name in &change.tracked {
@@ -28,7 +43,7 @@ pub fn read(sides: &Sides) -> Result<Vec<Edited>, String> {
             continue;
         };
         let old = moved.get(name).unwrap_or(name);
-        let known = if mains.contains(old) {
+        let known = if mains.contains(old) && !is_new_code(name, old) {
             regular(&main.side.tree, old)?
         } else {
             None

@@ -8,6 +8,7 @@ This page adds the tool, the condition under which the rule does not apply, and 
 No line a project writes about itself, such as a mark for vendored code, takes a file out.
 Shell is a file that ends in `.sh`, `.bash`, `.bats` or `.ksh`, and one whose `#!` line names `sh`, `ash`, `bash`, `bats`, `dash` or `ksh`, whatever its ending.
 A file that a script has a shell run is Shell too, whatever its name. [Below](#shell-under-another-name) stands how dod finds one.
+The same goes for a file that a build [takes in as Rust](#rust-under-another-name).
 Behind `env` that is the first word which is no option, no value of one and no variable, so `#!/usr/bin/env -S -u LANG bash` names `bash`. Behind `busybox` it is the word after it.
 Fish and Zsh are languages of their own, which dod does not judge.
 Swift is a file that ends in `.swift`.
@@ -238,8 +239,7 @@ A project with a published library and a program has two rows for `contract`: th
 - **Lines that ran and still count as untested.** The coverage file never holds them, so dod cannot tell: the body of a function under `#[async_trait]`, what `include!` puts inside a function, what a macro takes apart token by token, and a `const fn` that only the compiler calls. Moved into a plain function that this code calls, they count as run.
 - **One run.** The unit, integration and property tests that Tests run judges are the ones that note what they reached, each of Rust with the build of its own command. cargo-llvm-cov makes the build do so and reads the notes, so the tests run once. They run without `cfg(coverage)`, since the project ships the code without it. A test's own lines count like any other. bats and `dod prop` note no line of Rust, so one that only they reach counts as untested.
 - With a cargo-llvm-cov or a bashcov that is not the pinned one, the tests run without its notes. Their rule is judged, and coverage reads as not run. So it does when a layer did not pass.
-- **The changed lines** are those Git shows between main's copy and the change's, found after renames. A file that the change only [lays out anew](#another-layout) has none. No attribute or setting of Git hides a file. A file that a build takes in is read as Rust whatever its name: by `include!`, by a `path`, as the build script that the manifest's `build` names, or behind a link that ends in `.rs` or is taken in so itself.
-- **The name that `include!` is given** is read from the tokens, also where `concat!` puts it together or an import calls `include!` something else. Where a macro's caller or a build gives a part of it, each changed file whose name may fit counts as Rust when it reads as Rust.
+- **The changed lines** are those Git shows between main's copy and the change's, found after renames. A file that is code only in the change counts whole, since main has it as a text: one that the change first takes in or has a script run, or that it gives the ending of code. A file that the change only [lays out anew](#another-layout) has none. No attribute or setting of Git hides a file. A file that a build takes in is read as Rust [whatever its name](#rust-under-another-name). One that dod knows the whole name of and cannot read as Rust refuses when the change edits it.
 - dod takes out of its copy, and lists, each setting of cargo that would send the notes elsewhere or file one source's lines under another's name, such as `--remap-path-prefix`.
 - The whole project's figure covers the lines that the coverage file holds, and for Shell the lines of code of every tracked script. It is printed and compared with nothing.
 - The rule does not apply when no changed line is code: neither dod's reading nor the file says so. Where the change touches more than comments, only a coverage file can show that.
@@ -394,6 +394,15 @@ Where main's differ from the change's, the tool runs on the change a second time
 - Main's own scripts say which files those are on main. So a finding of shellcheck in a file that a script first runs in this change is new, as one in a new script is.
 - shellcheck asks such a file for a line that names its shell, as it asks a `.sh` file with no `#!` line: `# shellcheck shell=bash`.
 
+### Rust under another name
+
+- A file that a build takes in as code is Rust whatever its name, for Honest tests, Exceptions, Fixes bring tests and Coverage, and for the limit on a file's length. dod decides which files those are once, for the change and for main, and each of these rules uses that answer.
+- A build takes in a file by a `path`, in an attribute or in a `Cargo.toml`, as the build script that the manifest's `build` names, by `include!`, or behind a link that ends in `.rs` or is taken in so itself. Such a file may bring in the next one.
+- The name that `include!` is given is read from the tokens, also where `concat!` puts it together or an import calls `include!` something else.
+- dod finds the file by the last part of the path, so a document of the same name in another folder could be the one. It therefore counts only when its text reads as Rust. Where a macro's caller or the build gives a part of the name, plain values alone do not count, since a list of numbers in JSON reads as Rust too.
+- Main's own sources say which files those are on main. So a skip or a silenced check in a file that the change first takes in is new.
+- rustfmt, clippy and `cargo check` follow a `path` or a link by themselves, so Format, Lint and Types judge such a module too. dod gives rustfmt no file by such a name, because what `include!` puts into a function is no source by itself.
+
 ### Files
 
 - dod reads what Git holds for each tracked file, and the working copy only for an edit that is not committed. So no filter or line-ending setting of one computer changes the result.
@@ -402,8 +411,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 - Every line of a code file counts, blank lines and comments too, whether it ends as on Linux, on Windows or on an old Mac. Bytes that are zero are passed over, so the two bytes that some Windows programs write for each letter change nothing for English text. A letter such as `上` holds the byte of a line end in such a file, which can then count for more lines than it has, and never for fewer. Saved as UTF-8, it counts for what it has. A document or a data file has no limit.
 - Capitals in a file's name do not keep it from being code for this rule.
 - A link with the name of a code file counts the lines of the tracked file it leads to, since the compiler reads that file as code: `table.txt` behind `table.rs`, also over other links and folders. Main's link counts so for main. A file that is code or built by its own name is judged there alone. A link to anything else, such as a file outside the project, counts for nothing.
-- A file that Rust takes in as code counts whatever its name: one that a `path` names, in an attribute or in a `Cargo.toml`, or that `include!` puts in place, also from another such file. dod finds it by the last part of the path, so a document of the same name in another folder could be the one. It therefore counts only when its text reads as Rust. Where a macro's caller or the build gives the name, plain values alone do not count, since a list of numbers in JSON reads as Rust too. Main's own sources say which files those are on main.
-- A file that a script has a shell run counts too, as [said above](#shell-under-another-name).
+- A file that Rust takes in as code counts whatever its name, as [said above](#rust-under-another-name), and so does one that a script [has a shell run](#shell-under-another-name). Main's own sources say which files those are on main.
 - A code file over 1,000 lines on main, under the same name or the one it moved from, is listed even when it grows. A copy of it is a new file.
 - A built file is told by the bytes it starts with, whatever its name: programs and libraries of Linux, macOS and Windows, Java classes, WebAssembly, library archives, LLVM bitcode, Android programs, RPM packages and Rust metadata.
 - Another file is a built one when it holds a zero byte and has a name that only built files have, such as `.jar`, `.pyc`, `.zwc` or `.so.1`. After `.so.` only a version counts.

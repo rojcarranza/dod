@@ -2,7 +2,6 @@
 //! lines of code that the change adds or edits. The layers' own run notes which lines those are. The
 //! end-to-end, fuzz, smoke and contract layers count for the lines of their own tests alone.
 
-use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
@@ -19,7 +18,6 @@ use crate::code_lines::Lines;
 use crate::coverage_words as words;
 use crate::covered_lines::{ChangedLine, CoveredLines, FileLines, LongCommand, Whole};
 use crate::files::text;
-use crate::included::Included;
 use crate::issues::Wait;
 use crate::llvm_cov::LlvmCov;
 use crate::pins::{self, State};
@@ -128,13 +126,9 @@ impl<'a> Coverage<'a> {
             return Ok(coverage);
         }
         let tree = &sides.change.tree;
-        let only = |language| -> HashSet<String> {
-            let files = languages::only(language, project.tracked);
-            files.into_iter().collect()
-        };
+        let only = |language| -> HashSet<String> { tree.code_in(language).into_iter().collect() };
         let (rust, scripts) = (only(Language::Rust), only(Language::Shell));
-        let included = LazyCell::new(|| Included::in_tree(tree, project.tracked));
-        let tests = TestFiles::new(tree, project.tracked);
+        let tests = TestFiles::new(tree);
         let (mut of_rust, mut of_shell) = (Vec::new(), Vec::new());
         for edited in changed_lines::read(sides)? {
             if let (true, Some(shell)) = (scripts.contains(&edited.name), project.shell) {
@@ -142,21 +136,15 @@ impl<'a> Coverage<'a> {
                 of_shell.push(Edit::shell(shell, tree, edited, is_test));
                 continue;
             }
-            let is_rust = rust.contains(&edited.name);
-            let how = included.how(&edited.name);
-            if !is_rust && how.is_none() {
+            let how = tree.as_rust.get(&edited.name);
+            // One that a build takes in and that dod cannot read is refused, and not passed over.
+            if !rust.contains(&edited.name) && how.is_none() {
                 coverage.others.push(edited);
                 continue;
             }
             let is_test = tests.holds(Language::Rust, &edited.name);
             let runs = how.is_none_or(|how| how.runs);
-            match Edit::rust(&edited, is_test, runs) {
-                // Only its name may be that of a file that `include!` takes in.
-                Err(_) if !is_rust && how.is_some_and(|how| !how.is_certain) => {
-                    coverage.others.push(edited);
-                }
-                read => of_rust.push(read),
-            }
+            of_rust.push(Edit::rust(&edited, is_test, runs));
         }
         coverage.rust = of_rust.into_iter().collect();
         coverage.shell = of_shell.into_iter().collect();

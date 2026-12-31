@@ -2,6 +2,7 @@ mod acceptance_lines;
 mod adapters;
 mod after_merge;
 mod alone;
+mod as_rust;
 mod as_shell;
 mod asked_for;
 mod bash_trace;
@@ -37,7 +38,6 @@ mod github;
 mod handover;
 mod hidden;
 mod honest_tests;
-mod included;
 mod inert;
 mod inputs;
 mod issues;
@@ -588,7 +588,11 @@ fn judged(
         main,
         systems,
     } = *known;
-    let is_judged = |file: &File| languages::JUDGED.iter().any(|l| l.holds(file));
+    // A manifest may give Rust any name.
+    let is_judged = |file: &File| {
+        languages::JUDGED.iter().any(|l| l.holds(file))
+            || Path::new(&file.path).ends_with(as_rust::MANIFEST)
+    };
     // A project with no such file needs no copy and no tool.
     let mut sides = if stop.is_none() && files.iter().any(is_judged) {
         Some(sides::Sides::open(project, tracked, main)?)
@@ -733,8 +737,10 @@ impl Tests<'_> {
             Ok(main) => Ok(commit_day(self.project.made(&main.commit)?)),
             Err(why) => Err(why.clone()),
         };
+        let mut code = languages::code(root, self.tracked);
+        code.push(!sources.change.is_empty());
         let honest_tests = honest_tests::check(&honest_tests::Project {
-            code: &languages::code(root, self.tracked),
+            code: &code,
             sides: self.sides,
             sources: &sources,
             took,
