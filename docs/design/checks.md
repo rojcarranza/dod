@@ -56,6 +56,7 @@ A tool runs only when its version is the one the project pins. Otherwise its che
 - Only tracked files pin. Each file that names an exact version has to allow the version found, so no file overrules another.
 - A version is exact when it is three numbers, such as `1.97.0`, but for Xcode's, whose own two numbers, such as `27.3`, are exact. `stable`, `1.97` or a dated nightly pins nothing, and a tool with no exact pin reads as not run.
 - A pin file that cannot be read leaves the tool not run.
+- betterleaks before 2.0.2 has no `filesystem` command, which dod starts. A pin of an older one reads as not run whichever release is installed, and the report says which one dod needs.
 - Rust is pinned in `rust-toolchain.toml`, `rust-toolchain`, `mise.toml`, `.mise.toml`, `mise.lock` or `.tool-versions`, at the root.
 - shfmt, shellcheck, betterleaks, cargo-nextest, cargo-llvm-cov, bats and bashcov are pinned in the last four of those files, by their own names or by the place mise fetches them from, such as `aqua:mvdan/sh`. mise knows bashcov only as `gem:bashcov`.
 - Nothing pins the Ruby that runs bashcov, the SimpleCov that counts for it or the Bash that runs the tests. That Bash has to be 4.3 or later for coverage.

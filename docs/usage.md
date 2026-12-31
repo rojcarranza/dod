@@ -14,7 +14,7 @@ dod installs nothing.
 
 | Your project has | Pin | Such as |
 |---|---|---|
-| Anything at all | [betterleaks](https://github.com/betterleaks/betterleaks), the secret scanner | `betterleaks = "2.0.3"` under `[tools]` in `mise.toml` |
+| Anything at all | [betterleaks](https://github.com/betterleaks/betterleaks) 2.0.2 or later, the secret scanner | `betterleaks = "2.0.3"` under `[tools]` in `mise.toml` |
 | Rust files | Rust | `channel = "1.97.0"` in `rust-toolchain.toml` |
 | Rust tests | cargo-nextest | `"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.136"` under `[tools]` in `mise.toml` |
 | Rust tests | cargo-llvm-cov, which says which lines they ran | `"aqua:taiki-e/cargo-llvm-cov" = "0.8.7"` under `[tools]` in `mise.toml`, and `components = ["llvm-tools"]` in `rust-toolchain.toml` |
