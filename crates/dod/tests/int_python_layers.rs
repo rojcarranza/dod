@@ -12,15 +12,15 @@ mod python_tools;
 mod refused;
 
 use std::os::unix::fs::symlink;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use asks::asks;
 use common::*;
 use json::{check_of, with_json};
 use layers::{layer, row, table};
 use python_layers::{
-    IN_UNIT, LIST, PYTEST_LAYERS, RULES, SETTINGS, UNIT, WORDS, layers_beside, list, release, says,
-    tested_by,
+    IN_UNIT, LIST, PYTEST_LAYERS, RULES, SETTINGS, UNIT, WORDS, coverage, layers_beside, list,
+    release, says, tested_by,
 };
 use python_tools::python_pins;
 use refused::Refused;
@@ -283,8 +283,8 @@ fn r1_a_file_that_pytest_cannot_read_leaves_its_layer_not_run() {
 }
 
 /// A `.venv` at the root with the packages of the tests, and one more folder on its path of
-/// modules, as an editable install puts the project's there.
-fn environment(root: &Path, more: &Path) {
+/// modules, as an editable install puts the project's there. Gives the folder of its own packages.
+fn environment(root: &Path, more: &Path) -> PathBuf {
     let venv = root.join(".venv");
     let version = says(
         &tested_by(),
@@ -304,6 +304,37 @@ fn environment(root: &Path, more: &Path) {
         let text = format!("{}\n", folder.display());
         std::fs::write(packages.join(format!("{name}.pth")), text).unwrap();
     }
+    packages
+}
+
+// An older coverage.py loses the lines of a process that ends at once.
+#[test]
+fn r9_coverage_by_an_older_coverage_py_is_not_run() {
+    let list = list().replace(&format!("coverage=={}\n", coverage()), "coverage==7.10.9\n");
+    let sample = layers_beside(
+        &[(".gitignore", ".venv\n"), (LIST, &list)],
+        &[("more.py", "ONE = 1\n")],
+    );
+    let packages = environment(&sample.root, &sample.root);
+    std::fs::write(sample.root.join(".venv/bin/coverage"), "").unwrap();
+    std::fs::create_dir(packages.join("coverage")).unwrap();
+    let older = "__version__ = \"7.10.9\"\n";
+    std::fs::write(packages.join("coverage/__init__.py"), older).unwrap();
+    let run = run(&sample.root, &["check"], &[]);
+    run.expect(1, "tests run, unit: pass: tests that passed: 1");
+    run.expect(
+        1,
+        "coverage: not run: dod needs coverage.py 7.11 or later, found 7.10.9",
+    );
+}
+
+#[test]
+fn r13_a_layer_whose_files_hold_no_test_fails() {
+    let sample = layers_beside(&[], &[(IN_UNIT, "TESTS = 0\n")]);
+    let run = run(&sample.root, &["check"], &[]);
+    let none = "no test ran for `pytest tests/unit`";
+    run.ended(1);
+    assert!(run.out.contains(none), "{}", run.out);
 }
 
 // The cheat: a test passes on the code of the working copy, or of an older install, and dod's copy

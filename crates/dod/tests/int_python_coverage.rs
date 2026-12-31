@@ -20,7 +20,7 @@ use python_layers::{
     IN_PROPERTY, IN_UNIT, LIST, PROPERTY, PYTEST_LAYERS, RULES, SETTINGS, UNIT, WORDS, coverage,
     layers_beside, list,
 };
-use python_tools::python_pins;
+use python_tools::{python_pins, version};
 use refused::Refused;
 use serde_json::{Value, json};
 
@@ -348,6 +348,44 @@ fn chg_2_a_test_of_each_layer_counts_and_one_of_the_last_stage_for_its_own_lines
         "coverage: pass: a test ran 4 of 4 changed lines of code (100.0%), and the target is \
          100%. Of the whole project's, 25 of 51 ran (49.0%)",
     );
+}
+
+// CHG-2. A test in another language reaches the code by starting the project's Python.
+#[test]
+fn chg_2_the_lines_of_python_that_a_rust_test_starts_count() {
+    let row = "| integration | `pytest tests/integration` | gate |";
+    let rules = PYTEST_LAYERS.replace(
+        row,
+        "| integration | `cargo nextest run --test starts` | gate |",
+    );
+    let nextest = version("cargo-nextest");
+    let pins = format!(
+        "rust {}\ncargo-nextest {nextest}\n{}",
+        installed(),
+        python_pins()
+    );
+    let starts = "\
+use std::process::Command;
+
+#[test]
+fn starts() {
+    let out = Command::new(\"python3\").arg(\"started.py\").output();
+    assert_eq!(out.unwrap().stdout, b\"one\\n\");
+}
+";
+    let main = [
+        (RULES, &*rules),
+        (".tool-versions", &pins),
+        ("Cargo.toml", MANIFEST),
+        ("src/lib.rs", FORMATTED),
+        ("tests/starts.rs", starts),
+        ("started.py", "print(\"one\")\n"),
+    ];
+    let more = "import os\n\nif os.sep:\n    print(\"one\")\nelse:\n    print(\"other\")\n";
+    let sample = layers_beside(&main, &[("started.py", more), UNTESTED]);
+    let run = gate(&sample);
+    run.refuses(1, &["coverage"]);
+    run.expect(1, &format!("{REACHES}never.py 1; started.py 6"));
 }
 
 /// What the comment on the last report says of coverage.

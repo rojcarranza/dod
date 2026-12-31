@@ -53,10 +53,15 @@ fn printed(out: &Output) -> String {
 
 /// What dod's reader of Python says of one file.
 fn read(name: &str, text: &str) -> Value {
+    answer("python_source.py", name, text)
+}
+
+/// What a script that is given the names of files answers for one that holds this text.
+fn answer(script: &str, name: &str, text: &str) -> Value {
     let folder = Folder::new(name);
     let file = folder.put("read.py", text);
     let mut asked = Command::new("python3")
-        .arg(Path::new(SOURCES).join("python_source.py"))
+        .arg(Path::new(SOURCES).join(script))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -349,6 +354,44 @@ fn r9_a_file_that_is_no_python_says_why() {
     assert!(why.starts_with("SyntaxError: "), "{why}");
 }
 
+/// R5 of the PRD: a function holds the lines of code of its body, and neither its docstring, its
+/// blank lines and comments nor its decorators and head.
+#[test]
+fn r5_the_lines_of_code_in_the_body_of_each_function_are_told() {
+    let text = "\
+@decorated
+def two(
+    one: int,
+) -> int:
+    \"\"\"Say it
+    twice.\"\"\"
+    # Not counted.
+
+    again = one  # Counted.
+    return again
+
+
+async def told_alone():
+    \"\"\"Hold no code.\"\"\"
+
+
+class Inner:
+    def holds(self):
+        @decorated
+        def inside():
+            pass
+
+        return lambda: inside
+";
+    let said = answer("python_functions.py", "functions", text);
+    // The line of each function's own name or word, and how many lines its body holds.
+    let expected = json!([[2, 2], [13, 0], [18, 4], [20, 1], [23, 1]]);
+    assert_eq!(said, json!({"functions": expected}));
+    let said = answer("python_functions.py", "no-functions", "def one(:\n");
+    let why = said["error"].as_str().unwrap();
+    assert!(why.starts_with("SyntaxError: "), "{why}");
+}
+
 /// The Python that has coverage.py or pytest: the one beside that program.
 fn beside(tool: &str) -> PathBuf {
     let path = std::env::var_os("PATH").unwrap();
@@ -433,7 +476,7 @@ for name in sys.argv[1:]:
 print(sys.handed_on)
 ";
     let out = Command::new("python3")
-        .args(["-c", run])
+        .args(["-c", &format!("{TRACED}{run}")])
         .args(outside.iter().chain(&others))
         .env("PYTHONPATH", path)
         .output();
@@ -445,6 +488,14 @@ print(sys.handed_on)
         expected.map(|(name, path)| (name.to_string(), path)).into()
     );
 }
+
+/// Python traces no hook of its audit without this, and the lines of dod's would read as never run.
+const TRACED: &str = "\
+import gc
+for one in gc.get_objects():
+    if type(one).__name__ == \"Outside\":
+        type(one).hook.__cantrace__ = True
+";
 
 /// The files that a Python noted as the project's from outside the copy.
 fn noted(dod: &Folder) -> BTreeMap<String, PathBuf> {
@@ -506,7 +557,7 @@ runpy.run_module(\"tool\", run_name=\"__main__\", alter_sys=True)
     let found =
         json!({"pkg": whole, "pkg.one": one, "tool": tool, "made": made, "another_same": same});
     let out = Command::new("python3")
-        .args(["-c", finds, &found.to_string()])
+        .args(["-c", &format!("{TRACED}{finds}"), &found.to_string()])
         .env("PYTHONPATH", search_path(&dod.0))
         .env("TMPDIR", folder.0.join("temporary"))
         .output();
@@ -598,12 +649,16 @@ fn r13_the_plug_in_puts_tests_back_and_counts_their_inputs() {
     folder.put("tests/test_unread.py", "import nothing_of_this_name\n");
     folder.put("tests/kept/pyvenv.cfg", "");
     folder.put("tests/kept/test_of_an_environment.py", "raise ValueError\n");
+    // Where dod notes the lines of this very test, its folder on the path has a plug-in too.
+    let own = std::env::var_os("PYTHONPATH").unwrap_or_default();
+    let own = std::env::split_paths(&own).filter(|path| !path.as_os_str().is_empty());
+    let path = std::env::join_paths([dod.0.clone()].into_iter().chain(own)).unwrap();
     let out = Command::new(beside("pytest"))
         .current_dir(tests.parent().unwrap())
         .args(["-m", "pytest", "-p", "dod_pytest", "-p", "no:cacheprovider"])
         .args(["-o", "junit_family=xunit1", "--junitxml=../report.xml"])
         .args(["--continue-on-collection-errors", "--rootdir=.", "-q"])
-        .env("PYTHONPATH", search_path(&dod.0))
+        .env("PYTHONPATH", path)
         .env("DOD_NOTES", folder.0.join("notes.json"))
         .env("DOD_SEED", "1")
         .env("DOD_CASES", "256")
