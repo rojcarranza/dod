@@ -175,6 +175,34 @@ fn r6_a_version_that_only_a_build_knows_reads_as_not_run() {
 
 const IN_MORE: &str = "tests/unit/test_more.py";
 
+/// A plug-in such as pytest-doctestplus builds its doctests on pytest's own classes, and reads
+/// them from files that are no Python too.
+const DOCTEST_PLUGIN: &str = "\
+from pathlib import Path
+
+import pytest
+from _pytest.doctest import DoctestModule
+
+
+class Doctests(DoctestModule):
+    pass
+
+
+class Text(pytest.Module):
+    def collect(self) -> list[pytest.Item]:
+        return []
+
+
+def pytest_collect_file(
+    file_path: Path, parent: pytest.Collector
+) -> pytest.Collector | None:
+    if file_path.name == \"help.py\":
+        return Doctests.from_parent(parent, path=file_path)
+    if file_path.suffix == \".rst\":
+        return Text.from_parent(parent, path=file_path)
+    return None
+";
+
 // DOD-108, its review: a sound project whose tests are written in the ways that are near to those
 // that count for nothing.
 #[test]
@@ -281,33 +309,6 @@ def test_counts_the_words(test_words: str) -> None:
     // Python, where a function with such a name is no test of its own.
     let settings = SETTINGS.replace("[\".\"]\n", "[\".\"]\naddopts = \"--doctest-modules\"\n");
     let helper = "def test_connection() -> str:\n    return \"up\"\n";
-    // A plug-in such as pytest-doctestplus builds its doctests on pytest's own classes, and reads
-    // them from files that are no Python too.
-    let plugin = "\
-from pathlib import Path
-
-import pytest
-from _pytest.doctest import DoctestModule
-
-
-class Doctests(DoctestModule):
-    pass
-
-
-class Text(pytest.Module):
-    def collect(self) -> list[pytest.Item]:
-        return []
-
-
-def pytest_collect_file(
-    file_path: Path, parent: pytest.Collector
-) -> pytest.Collector | None:
-    if file_path.name == \"help.py\":
-        return Doctests.from_parent(parent, path=file_path)
-    if file_path.suffix == \".rst\":
-        return Text.from_parent(parent, path=file_path)
-    return None
-";
     let quiet = "__test__ = False\n\n\ndef test_of_a_quiet_file() -> None:\n    assert True\n";
     let file = ("tests/unit/test_quiet.py", quiet);
     // Main's settings have mypy say nothing of pytest's own doctests, which it cannot read.
@@ -319,7 +320,7 @@ def pytest_collect_file(
         (IN_MORE, test),
         ("tests/unit/help.py", helper),
         ("tests/unit/test_input.txt", "a b\n"),
-        ("tests/unit/conftest.py", plugin),
+        ("tests/unit/conftest.py", DOCTEST_PLUGIN),
         ("tests/unit/words.rst", "Words\n=====\n"),
     ];
     // Python's own doctests cannot read a file that sets `__test__` to False.
