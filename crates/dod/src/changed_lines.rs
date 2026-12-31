@@ -15,14 +15,14 @@ pub struct Edited {
 }
 
 /// Every file with a line that main's copy of it lacks. A moved file is compared with the one it
-/// was on main. `Err` when main was not found.
-pub fn read(sides: &Sides) -> Result<Vec<Edited>, String> {
+/// was on main, and one in `relaid` holds only main's code. `Err` when main was not found.
+pub fn read(sides: &Sides, relaid: &BTreeSet<String>) -> Result<Vec<Edited>, String> {
     let main = sides.main.as_ref().map_err(String::clone)?;
     let moved: BTreeMap<String, String> = moved(main.renames.clone());
     let change = &sides.change.tree;
     let mains: HashSet<&String> = main.side.tree.tracked.iter().collect();
     let mut edited = Vec::new();
-    for name in &change.tracked {
+    for name in change.tracked.iter().filter(|name| !relaid.contains(*name)) {
         // What a link leads to is a tracked file of its own, or no part of the project.
         let Some(text) = regular(change, name)? else {
             continue;

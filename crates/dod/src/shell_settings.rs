@@ -132,15 +132,15 @@ impl ShellSettings {
         looser.into_iter().map(listed).collect()
     }
 
-    /// Every setting that may let shfmt pass over a layout. Each other one asks for one layout, as
-    /// shfmt's own do.
+    /// Every setting that may let shfmt pass over a layout, and the one that drops comments. Each
+    /// other one asks for one layout, as shfmt's own do.
     pub fn looser_formats(&self) -> Vec<Listed> {
         let mut looser = Vec::new();
         for (_, File { name, text }) in self.of(Tool::Shfmt) {
             for (key, value) in properties(&String::from_utf8_lossy(text)) {
                 let key = key.to_ascii_lowercase();
                 let is_looser = match key.as_str() {
-                    "keep_padding" => !value.eq_ignore_ascii_case("false"),
+                    "keep_padding" | "minify" => !value.eq_ignore_ascii_case("false"),
                     "language_dialect" | "shell_variant" => !value.eq_ignore_ascii_case("auto"),
                     _ => false,
                 };

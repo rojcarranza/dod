@@ -189,6 +189,25 @@ pub fn lint_run<F: AsRef<Finding>>(change: Option<&[F]>, main: Option<&[F]>) -> 
     })
 }
 
+/// Whether a file of the change holds only main's code laid out anew. `made` is what the pinned
+/// formatter makes of main's copy under the change's settings, and `None` where there is no copy.
+pub fn is_relaid(change: &[u8], made: Option<&[u8]>) -> bool {
+    made == Some(change)
+}
+
+/// One file as main's formatter settings judge it.
+pub struct Layout {
+    pub is_relaid: bool,
+    pub mains: Option<ToolRun>,
+}
+
+/// Format on the change. Main's settings count for every file but one that the change only laid
+/// out anew, which `own` judges alone.
+pub fn format_run(own: Option<ToolRun>, files: &[Layout]) -> Option<ToolRun> {
+    let edited = files.iter().filter(|file| !file.is_relaid);
+    edited.fold(own, |run, file| stricter(run, file.mains))
+}
+
 /// `own` and `mains` are the change's findings under its own settings and under main's.
 pub fn lint_status<F: AsRef<Finding>>(
     language: Language,

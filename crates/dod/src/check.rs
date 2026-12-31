@@ -1,6 +1,8 @@
 //! What the checks have in common: what one gives, and for those of code when they are set aside,
 //! the pins and the two sides.
 
+use std::collections::BTreeSet;
+
 use dod_core::{File, Language, Pin, Status, ToolRun, tool_status};
 
 use crate::issues::Issue;
@@ -16,6 +18,8 @@ pub struct Code<'a, T> {
     pub files: Vec<String>,
     pub sides: &'a Sides,
     pub tools: T,
+    /// The files that hold only main's code, laid out as the change's settings ask.
+    pub relaid: BTreeSet<String>,
 }
 
 impl<'a, T> Code<'a, T> {
@@ -36,6 +40,7 @@ impl<'a, T> Code<'a, T> {
             tools: tools(&files)?,
             files,
             sides,
+            relaid: BTreeSet::new(),
         }))
     }
 

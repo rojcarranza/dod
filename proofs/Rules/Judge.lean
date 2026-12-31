@@ -85,6 +85,19 @@ def stricter (own mains : Option ToolRun) : Option ToolRun :=
   | some .clean, run => run
   | run, _ => run
 
+/-- Whether a file of the change holds only main's code laid out anew. -/
+def isRelaid (change : List UInt8) (made : Option (List UInt8)) : Bool :=
+  decide (made = some change)
+
+/-- One file as main's formatter settings judge it. -/
+structure Layout where
+  isRelaid : Bool
+  mains : Option ToolRun
+
+/-- Format on the change, where `own` is the run under the change's own settings. -/
+def formatRun (own : Option ToolRun) (files : List Layout) : Option ToolRun :=
+  (files.filter (fun file => !file.isRelaid)).foldl (fun run file => stricter run file.mains) own
+
 structure Finding where
   check : String
   file : String

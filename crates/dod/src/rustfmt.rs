@@ -1,7 +1,7 @@
 //! The format rule on Rust files. Each file is named to rustfmt, so that one no `mod` line
 //! includes is judged too, which `cargo fmt` would pass over.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Output;
 
@@ -10,6 +10,7 @@ use dod_core::{Language, Pin, ToolRun};
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
 use crate::pins;
+use crate::relaid;
 use crate::settings::RUSTFMT;
 use crate::sides::Tree;
 use crate::toml_text::table;
@@ -32,30 +33,69 @@ fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
     if let Err(why) = &rust.sides.main {
         return rust.no_main(pin, why);
     }
-    let own = check(&rust.tools, &rust.sides.change.tree, &rust.files);
+    let own = check(
+        &rust.tools,
+        &rust.sides.change.tree,
+        &rust.files,
+        &BTreeSet::new(),
+    );
     let mains = rust
         .sides
         .under_main
         .as_ref()
         .filter(|under_main| under_main.format)
-        .map(|under_main| check(&rust.tools, &under_main.tree, &rust.files));
+        .map(|under_main| check(&rust.tools, &under_main.tree, &rust.files, &rust.relaid));
     let stops = "rustfmt, or reading the edition it needs,";
     format::judge(rust, pin, "rustfmt", own, mains, stops)
 }
 
-fn check(toolchain: &Toolchain, tree: &Tree, files: &[String]) -> Formatted {
-    let root = &tree.root;
+/// The files that hold only main's code, laid out as the change's settings ask.
+pub fn relaid(rust: &Code<Toolchain>) -> Result<BTreeSet<String>, String> {
+    relaid::read(rust.sides, &rust.files, "rust-relaid", |tree, files| {
+        for (edition, files) in by_edition(&tree.root, files).unwrap_or_default() {
+            // One that rustfmt cannot read stays as main has it, so it is no layout of the
+            // change's.
+            let _ = rust
+                .tools
+                .command(&tree.root, "rustfmt")
+                .args(["--quiet", "--edition", &edition])
+                .args(["--config", "disable_all_formatting=false"])
+                .args(files)
+                .output();
+        }
+    })
+}
+
+/// The files that share an edition, as rustfmt takes them.
+fn by_edition(root: &Path, files: &[String]) -> Result<BTreeMap<String, Vec<String>>, String> {
     let mut editions: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for file in files {
-        match edition(root, Path::new(file)) {
-            // The leading "./" keeps a name that starts with "-" from reading as an option.
-            Ok(edition) => editions
-                .entry(edition)
-                .or_default()
-                .push(format!("./{file}")),
-            Err(why) => return Formatted::unavailable(why),
-        }
+        // The leading "./" keeps a name that starts with "-" from reading as an option.
+        let named = format!("./{file}");
+        let edition = edition(root, Path::new(file))?;
+        editions.entry(edition).or_default().push(named);
     }
+    Ok(editions)
+}
+
+/// `relaid` names the files that these settings do not judge. rustfmt follows a `mod` line to one
+/// all the same.
+fn check(
+    toolchain: &Toolchain,
+    tree: &Tree,
+    files: &[String],
+    relaid: &BTreeSet<String>,
+) -> Formatted {
+    let root = &tree.root;
+    let judged: Vec<String> = files
+        .iter()
+        .filter(|file| !relaid.contains(*file))
+        .cloned()
+        .collect();
+    let editions = match by_edition(root, &judged) {
+        Ok(editions) => editions,
+        Err(why) => return Formatted::unavailable(why),
+    };
 
     // A project's own settings may turn formatting off, and the command would then do nothing.
     let off = RUSTFMT.iter().any(|name| {
@@ -80,12 +120,19 @@ fn check(toolchain: &Toolchain, tree: &Tree, files: &[String]) -> Formatted {
             Ok(out) => match out.status.code() {
                 Some(0) => {}
                 Some(1) => {
-                    let log = text(&out);
+                    // The code that would change may hold the word too, and stands in the output.
+                    let errors = String::from_utf8_lossy(&out.stderr);
+                    let mut listed = listed(toolchain, root, &edition, &files);
+                    formatted.is_complete &= !errors.contains("error") && !listed.is_empty();
+                    listed.retain(|file| !relaid.contains(file));
                     formatted.run = ToolRun::Findings;
-                    formatted.is_complete &= !log.contains("error");
-                    let (log, parts) = once(&log);
+                    let of_relaid = |file: &str| {
+                        let name = Path::new(file).strip_prefix(root).ok();
+                        name.and_then(Path::to_str)
+                            .is_some_and(|name| relaid.contains(name))
+                    };
+                    let (log, parts) = once(&text(&out), of_relaid);
                     formatted.log.push_str(&log);
-                    let listed = listed(toolchain, root, &edition, &files);
                     if !listed.is_empty() {
                         formatted.commands.push(format!(
                             "`rustfmt --edition {edition}{config} {}`",
@@ -130,7 +177,7 @@ fn run(
 
 /// The log with each difference once, and what would change in each file as rustfmt names it. It
 /// follows a `mod` line to a file that it was given by name too, and then prints that one twice.
-fn once(log: &str) -> (String, Vec<(String, Part)>) {
+fn once(log: &str, is_left_out: impl Fn(&str) -> bool) -> (String, Vec<(String, Part)>) {
     let mut kept = String::new();
     let mut parts: Vec<(String, Part)> = Vec::new();
     let mut open: Option<(String, Part)> = None;
@@ -138,7 +185,7 @@ fn once(log: &str) -> (String, Vec<(String, Part)>) {
         let Some((file, part)) = open.take() else {
             return;
         };
-        if !parts.contains(&(file.clone(), part.clone())) {
+        if !is_left_out(&file) && !parts.contains(&(file.clone(), part.clone())) {
             let lines = part.lines.join("\n");
             kept.push_str(&format!("Diff in {file}:{}:\n{lines}\n", part.start));
             parts.push((file, part));

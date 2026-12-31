@@ -7,10 +7,15 @@ One case a line, answered with the result for these tracked files:
   tool <language> <pin> <own run> <main's run> <file>...  one tool under both sides' settings
   lint <language> <pin> <own findings> <main's findings> <main> <file>...  Lint, with <main> found
                                                                           on main
+  format <language> <pin> <own run> <layouts> <file>...  Format, with main's run for each file
+  relaid <text> <made>  whether a file of the change is what the formatter made of main's
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   layer and late cases, as `Rules/LayerCase.lean` describes them, and exception cases, as
     `Rules/ExceptionCase.lean` does, and systems and named cases, as `Rules/JoinCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
+A layout is <run> of a file under main's settings, or relaid:<run> of one that the change only laid
+out anew. A list of them is split by `,`, and `-` is none.
+A text is itself, `-` one with nothing in it, and `?` one that is not there.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.
 -/
@@ -59,6 +64,18 @@ def findings : String → IO (Option (List Finding))
   | "-" => pure (some [])
   | word => return some (← (word.splitOn ",").mapM finding)
 
+def layouts : String → IO (List Layout)
+  | "-" => pure []
+  | word => (word.splitOn ",").mapM fun layout =>
+    match layout.splitOn ":" with
+    | ["relaid", run] => return { isRelaid := true, mains := ← started run }
+    | _ => return { isRelaid := false, mains := ← started layout }
+
+def text : String → Option (List UInt8)
+  | "?" => none
+  | "-" => some []
+  | word => some word.toUTF8.toList
+
 /-- `?` is a run that did not finish. Versions are split by `;`, each `<found>/<main>`. -/
 def versions (word : String) : IO (Option (List Version)) := do
   if word = "?" then return none
@@ -76,6 +93,12 @@ def answer (line : String) : IO String := do
   | "tool" :: code :: state :: own :: mains :: tracked =>
     return name (toolStatus (← language code) (← tracked.mapM file) (← pin state)
       (stricter (← started own) (← started mains)))
+  | "format" :: code :: state :: own :: files :: tracked =>
+    return name (toolStatus (← language code) (← tracked.mapM file) (← pin state)
+      (formatRun (← started own) (← layouts files)))
+  | ["relaid", change, made] =>
+    let some change := text change | throw <| IO.userError s!"no text of a change reads {line}"
+    return if isRelaid change (text made) then "relaid" else "edited"
   | "lint" :: code :: state :: own :: mains :: main :: tracked =>
     return name (lintStatus (← language code) (← tracked.mapM file) (← pin state)
       (← findings own) (← findings mains) (← findings main))

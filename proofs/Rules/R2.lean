@@ -6,13 +6,17 @@ import Rules.ExceptionCase
 import Rules.JoinCase
 
 /-
-R2: a change is never judged more loosely than main's settings or its own would judge it.
-Covers `stricter`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
+R2: a change is never judged more loosely than main's settings or its own would judge it. One
+exception: where a file is exactly what the pinned formatter makes of main's under the change's
+settings, those settings alone judge its layout.
+Covers `stricter`, `is_relaid`, `format_run`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
 `left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies` in `crates/core/src/kinds.rs`,
 `waits` and `source` in `crates/core/src/after_merge.rs`, and `exception_states` and
 `exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each language each
 check of Format and Lint, run under the change's settings and under main's, and the gate lets the
-pair through exactly when it would let each through alone. A test layer reads as pass only when it
+pair through exactly when it would let each through alone. For Format main's side is asked of each
+file by itself, and only one whose bytes are those that the formatter made is not asked: that dod
+runs it on main's copy is shown by `int_another_layout.rs` beside the samples below. A test layer reads as pass only when it
 would with main's command left out of account, and when each test that main's command finds on the
 change is one the change's commands run, a property or fuzz test in its own layer, and one that main
 runs in the gate in a layer of the gate. A package that main lets a registry take still needs its
@@ -35,6 +39,14 @@ theorem R2 :
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own mains : Option ToolRun),
       done [toolStatus language tracked pin (stricter own mains)] = true ↔
         done [toolStatus language tracked pin own] = true ∧ done [toolStatus language tracked pin mains] = true) ∧
+    (∀ (language : Language) (tracked : List File) (pin : Pin) (own : Option ToolRun)
+        (files : List Layout),
+      done [toolStatus language tracked pin (formatRun own files)] = true ↔
+        done [toolStatus language tracked pin own] = true ∧
+          ∀ file ∈ files, file.isRelaid = true ∨
+            done [toolStatus language tracked pin file.mains] = true) ∧
+    (∀ (change : List UInt8) (made : Option (List UInt8)),
+      isRelaid change made = true ↔ made = some change) ∧
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own mains main : Option (List Finding)),
       done [lintStatus language tracked pin own mains main] = true ↔
         done [lintStatus language tracked pin own own main] = true ∧
@@ -101,9 +113,21 @@ theorem R2 :
   have same : ∀ run : Option ToolRun, stricter run run = run := by
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
-  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
+  refine ⟨both, fun language tracked pin own files => ?_, fun change made => by simp [isRelaid],
+    fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
     fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_,
     fun mains change commit main runs passed => ?_⟩
+  · unfold formatRun
+    induction files generalizing own with
+    | nil => simp
+    | cons file files each =>
+      cases relaid : file.isRelaid
+      · simp only [List.filter_cons, relaid, Bool.not_false, if_true, List.foldl_cons,
+          List.mem_cons, forall_eq_or_imp, Bool.false_eq_true, false_or]
+        rw [each, both, and_assoc]
+      · simp only [List.filter_cons, relaid, Bool.not_true, Bool.false_eq_true, if_false,
+          List.mem_cons, forall_eq_or_imp, true_or, true_and]
+        exact each own
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)

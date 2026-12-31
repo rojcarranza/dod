@@ -79,6 +79,7 @@ mod python_settings;
 mod python_source;
 mod python_tests;
 mod python_watch;
+mod relaid;
 mod release;
 mod report;
 mod results;

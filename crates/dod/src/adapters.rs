@@ -1,6 +1,7 @@
 //! Each language whose code dod judges, with what gathers its code and the checks of it. A language
 //! joins dod here, and `dod_core::Language` says which files are its own.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use dod_core::{File, Language};
@@ -34,20 +35,39 @@ impl<'a> Adapters<'a> {
         sides: &'a Sides,
         reader: Option<Shell>,
     ) -> Result<Self, String> {
-        let shell = match reader {
+        let mut shell = match reader {
             Some(reader) => Code::gather(Language::Shell, files, sides, |own| {
                 reader.beside_main(sides, own)
             })?,
             None => None,
         };
+        if let Some(shell) = &mut shell {
+            shell.relaid = shfmt::relaid(shell)?;
+        }
+        let mut rust = Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?;
+        if let Some(rust) = &mut rust {
+            rust.relaid = rustfmt::relaid(rust)?;
+        }
         Ok(Self {
             tracked: files,
-            rust: Code::gather(Language::Rust, files, sides, |_| Ok(Toolchain::of(root)))?,
+            rust,
             shell,
             python: Code::gather(Language::Python, files, sides, |own| {
                 Python::gather(root, sides, own)
             })?,
         })
+    }
+
+    /// The files that hold only main's code, laid out anew.
+    pub fn relaid(&self) -> BTreeSet<String> {
+        let rust = self.rust.as_ref().map(|rust| &rust.relaid);
+        let shell = self.shell.as_ref().map(|shell| &shell.relaid);
+        [rust, shell]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .cloned()
+            .collect()
     }
 
     /// The checks of the code itself, those of one rule beside each other.

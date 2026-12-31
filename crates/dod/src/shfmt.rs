@@ -1,11 +1,14 @@
 //! The format rule on Shell files. Each script is named to shfmt, so that no `ignore` in an
 //! `.editorconfig` takes one out.
 
+use std::collections::BTreeSet;
+
 use dod_core::{Language, Pin, ToolRun};
 
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
 use crate::pins;
+use crate::relaid;
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
 use crate::toolchain::text;
@@ -31,9 +34,24 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
         return shell.no_main(pin, why);
     }
     let own = check(&shell.tools, &[shell.own()]);
-    let mains = shell.under_main(Tool::Shfmt);
+    let mut mains = shell.under_main(Tool::Shfmt);
+    for batch in &mut mains {
+        batch.files.retain(|_, name| !shell.relaid.contains(name));
+    }
+    mains.retain(|batch| !batch.files.is_empty());
     let mains = (!mains.is_empty()).then(|| check(&shell.tools, &mains));
     format::judge(shell, pin, "shfmt", own, mains, "shfmt")
+}
+
+/// The scripts that hold only main's code, laid out as the change's settings ask.
+pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
+    relaid::read(shell.sides, &shell.files, "shell-relaid", |tree, files| {
+        let places = files.iter().map(|place| named(place));
+        // One that shfmt cannot read stays as main has it, so it is no layout of the change's.
+        if let Ok(mut shfmt) = shell.tools.command(Tool::Shfmt, &tree.root) {
+            let _ = shfmt.arg("-w").args(places).output();
+        }
+    })
 }
 
 fn check(shell: &Shell, batches: &[Batch]) -> Formatted {
