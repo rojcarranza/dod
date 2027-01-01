@@ -50,7 +50,7 @@ What the gate asks:
 - **Tests run.** The table under `## Test layers`, with the columns Layer, Command and Runs, names at least one command for each of static, unit, integration, property, end-to-end, model and fuzz. A program, a script or a package for a registry also needs smoke and contract. In each layer a test ran and passed.
 - **Honest tests.** No test is focused or retried. A skip or an expected failure names its reason, an issue and an end date.
 - **Fixes bring tests.** A change to code changes a test.
-- **Coverage.** Tests run at least 95% of the changed lines, and no mark takes a line out of the count.
+- **Coverage.** Unit, integration and property tests run at least 95% of the changed lines, and no mark takes a line out of the count.
 - **Format.** The formatter would change nothing.
 - **Lint.** The change adds no finding, and no function is over 100 lines.
 - **Types.** The code builds with no type error.
