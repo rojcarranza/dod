@@ -260,13 +260,13 @@ impl Settings for JavaSettings {
             sealed: Vec::new(),
         };
         settings.follow_rule_sets();
-        let named = settings.named_by_build();
-        settings.of_build.extend(named);
-        for name in &settings.of_build | &settings.of_pmd {
-            if let Some(text) = read(&name) {
-                settings.files.insert(name.clone(), File { name, text });
-            }
+        let mut new = settings.of_build.clone();
+        while !new.is_empty() {
+            new = &settings.named_by(&new) - &settings.of_build;
+            settings.add(&new);
+            settings.of_build.extend(new.iter().cloned());
         }
+        settings.add(&settings.of_pmd.clone());
         settings
     }
 
@@ -312,13 +312,24 @@ impl JavaSettings {
         own.map(|(_, saw)| listed(saw.clone())).collect()
     }
 
-    /// The tracked files whose name a file of the build holds, such as `${rootDir}/config/eclipse.xml`.
+    fn add(&mut self, names: &BTreeSet<String>) {
+        for name in names {
+            if let Ok(text) = std::fs::read(self.root.join(name)) {
+                let name = name.clone();
+                self.files.insert(name.clone(), File { name, text });
+            }
+        }
+    }
+
+    /// The tracked files whose name one of these files holds, such as `${rootDir}/config/eclipse.xml`.
     /// The folder before it may be a value that only the build knows. Any file of a build can give a
-    /// value to its setup of Spotless.
-    fn named_by_build(&self) -> BTreeSet<String> {
-        let texts = self.of_build.iter().filter_map(|name| self.files.get(name));
+    /// value to its setup of Spotless, and so can any file that one of them names.
+    fn named_by(&self, files: &BTreeSet<String>) -> BTreeSet<String> {
+        let texts = files.iter().filter_map(|name| self.files.get(name));
         let texts: Vec<_> = texts
             .map(|file| String::from_utf8_lossy(&file.text))
+            // `follow_rule_sets` reads what PMD takes, and no setup of Spotless takes anything from it.
+            .filter(|text| !is_rule_set(text))
             .collect();
         let names = Names::of(texts.iter().map(AsRef::as_ref));
         let tracked = self.tracked.iter().filter(|path| !path.ends_with(".java"));

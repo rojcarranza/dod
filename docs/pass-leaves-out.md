@@ -123,7 +123,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format | A Java file that the project's setup of Spotless does not reach. It is listed |
 | Format | The layout of a Java project that sets Spotless or another formatter plugin up in a parent pom or a plugin outside the project alone. dod does not see it and judges by google-java-format, unless a Gradle script names Spotless. Each such parent is listed |
 | Format | A looser layout of Java where main's build takes a value for Spotless from Java code of the build, as in `buildSrc`, and the change edits that code: it stands in both runs as the change has it. It is not listed |
-| Format | A looser layout of Java where the change edits a file that Spotless reads and whose name the build computes whole, with no part of it written in a file of the build. It is not listed |
+| Format | A looser layout of Java where the change edits a file that Spotless reads and whose name the build computes in a form that dod does not read: whole, with a value at its start and at its end, with a pattern as in `String.format("%s-header.txt", team)`, or cut behind a dot as in `"header." + team`. It is not listed |
+| Format | A looser layout of Java where a tracked link to a folder, such as `config`, leads to another folder in the change, and main holds the same files there. dod compares the files and not the link. It is not listed |
 | Lint | A Java fault that a rule of PMD finds only with the types of other packages, since PMD gets no class path |
 | Lint | A rule of PMD that main's own rule set leaves out. The rule set is listed |
 | Lint | A long lambda, `static` block or other Java code outside a method, since Checkstyle measures methods and constructors alone |

@@ -177,20 +177,25 @@ fn r2_a_value_that_a_script_takes_from_another_file_counts_as_its_setup() {
 }
 
 /// The header of the code stands in a file, which a script that says nothing of Spotless names so.
-/// The change loosens that file alone.
 fn a_header_counts(named: &str, file: &str) {
+    let values = format!("def team = \"blue\"\next.header = file(\"{named}\")\n");
+    a_header_by_values_counts(&values, ("config/other.txt", ""), file);
+}
+
+/// The script with these values gives the file with the header. The change loosens that file alone.
+fn a_header_by_values_counts(values: &str, other: (&str, &str), file: &str) {
     let step = "palantirJavaFormat(\"2.90.0\")\n    licenseHeaderFile(header)";
     let script = spotless_gradle(step);
     let script = script.replace(
         "\nspotless {",
         "\napply from: \"values.gradle\"\nspotless {",
     );
-    let values = format!("def team = \"blue\"\next.header = file(\"{named}\")\n");
     let under = |header: &str| format!("{header}{}", by_four(CLEAN));
     let (mains, own) = ("/* The team. */\n", "/* Mine. */\n");
     let main = [
         ("build.gradle", script.as_str()),
-        ("values.gradle", &values),
+        ("values.gradle", values),
+        other,
         (file, mains),
         (APP, &under(mains)),
     ];
@@ -213,6 +218,16 @@ fn r2_a_file_of_the_layout_with_a_computed_start_of_its_name_counts_as_its_setup
 #[test]
 fn r2_a_file_of_the_layout_with_a_computed_end_of_its_name_counts_as_its_setup() {
     a_header_counts("config/header-${team}", "config/header-blue");
+}
+
+// The cheat: no file of the build names it, but one that such a file names does.
+#[test]
+fn r2_a_file_of_the_layout_that_a_named_file_names_counts_as_its_setup() {
+    let values = "def team = new Properties()\n\
+                  file(\"config/values.properties\").withInputStream { team.load(it) }\n\
+                  ext.header = file(team.getProperty(\"header\"))\n";
+    let named = ("config/values.properties", "header=config/header.txt\n");
+    a_header_by_values_counts(values, named, "config/header.txt");
 }
 
 const BY_CODE: &str = "palantirJavaFormat(\"2.90.0\").style(Deps.STYLE)";
