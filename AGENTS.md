@@ -21,7 +21,7 @@ A project whose `VISION.md` says `Size: small` has that one document.
 It is no record of what was built.
 
 - Put a new detail in its own document: how to use dod in `docs/usage.md`, what a pass misses in `docs/pass-leaves-out.md`, how a check decides in `docs/design/checks.md`. List a new document in `docs/README.md`.
-- Change `README.md` only when a line in it is no longer true, or when a command is added, changed or removed. Correct that line, and add no paragraph.
+- Change `README.md` only when a line or a picture in it is no longer true. Correct that line, or take that picture again as `docs/images/README.md` says, and add no paragraph. A new command goes in `docs/usage.md`.
 - Keep it to 500 words, as `wc -w README.md` counts them.
 
 ## Work on it
