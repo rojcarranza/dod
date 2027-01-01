@@ -159,3 +159,22 @@ fn mypy_judges_a_project_that_has_it_run_in_parallel() {
             .expect(1, "types: fail: mypy finds errors: 1");
     }
 }
+
+// DOD-108: a `.venv` that Git tracks is the change's own, so its programs would judge the change.
+#[test]
+fn r2_a_tracked_environment_starts_no_program_of_its_own() {
+    let sample = project(&[], &[("app.py", CLEAN)]);
+    sample.write(".venv/bin/ruff", "exit 0\n");
+    sample.git(&["add", "--force", ".venv"]);
+    sample.commit(&[]);
+    let run = sample.check();
+    for (rule, tool) in [("format", "ruff"), ("lint", "ruff"), ("types", "mypy")] {
+        let pinned = version(tool);
+        run.expect(
+            1,
+            &format!("{rule}: not run: pinned {tool} {pinned} (.tool-versions), found no version"),
+        );
+    }
+    let why = "Git tracks `.venv`, so its programs are the change's own";
+    assert!(run.out.contains(why), "{}", run.out);
+}

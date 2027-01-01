@@ -514,3 +514,62 @@ fn r3_a_file_of_python_that_cannot_be_read_is_not_run() {
          (<unknown>, line 1)",
         );
 }
+
+// DOD-108, the attack on coverage: a file of the product passed for a file of tests, whose lines a
+// test of the last stage may reach, by its name, by its line ends or by a name it gives mypy.
+#[test]
+fn r3_no_file_of_the_product_passes_for_one_that_only_mypy_or_a_test_reads() {
+    let steps = "    n += 1\n".repeat(20);
+    let unrun = format!("def unrun(n: int) -> int:\n{steps}    return n\n");
+    let reached = |name: &str| {
+        format!(
+            "from {name} import unrun\n\n\ndef test_counts_up() -> None:\n    assert unrun(0) == 20\n"
+        )
+    };
+    for name in ["openapi_spec", "ab_test"] {
+        let file = format!("{name}.py");
+        let run = checked(&[(&file, &unrun), ("tests/e2e/test_up.py", &reached(name))]);
+        run.ended(1);
+        assert!(run.out.contains("coverage: fail"), "{file}: {}", run.out);
+    }
+    let typed = format!(
+        "def unrun(n: int, TYPE_CHECKING: bool = True) -> int:\n    if TYPE_CHECKING:\n    {}    return n\n",
+        steps.replace("\n    ", "\n        ")
+    );
+    let test = "from typed import unrun\n\n\ndef test_counts_up() -> None:\n    assert unrun(0, False) == 0\n";
+    let run = checked(&[("typed.py", &typed), ("tests/unit/test_typed.py", test)]);
+    run.ended(1);
+    assert!(run.out.contains("coverage: fail"), "{}", run.out);
+    // DOD-108, its review: another import takes a new name of `TYPE_CHECKING`, or the name
+    // `typing`, which the tools allow where settings of main's have them say nothing of it. What it
+    // binds is true or has no such part, and no test calls the function.
+    let quiet = format!(
+        "{SETTINGS}\n[tool.mypy]\ndisable_error_code = [\"assignment\", \"attr-defined\", \"no-redef\"]\n\n\
+         [tool.ruff.lint]\nignore = [\"F811\", \"I001\"]\n"
+    );
+    let tested: String = (0..60).map(|n| format!("N{n} = {n}\n")).collect();
+    let test =
+        "from taken import unrun\n\n\ndef test_is_there() -> None:\n    assert callable(unrun)\n";
+    for (imports, condition) in [
+        (
+            "from typing import TYPE_CHECKING as TC\nimport os as TC\n",
+            "TC",
+        ),
+        (
+            "import typing\nimport os as typing\n",
+            "typing.TYPE_CHECKING",
+        ),
+    ] {
+        let imported = format!(
+            "{imports}\n{tested}\n\ndef unrun(n: int) -> int:\n    if {condition}:\n    {}    return n\n",
+            steps.replace("\n    ", "\n        ")
+        );
+        let change = [("taken.py", &*imported), ("tests/unit/test_taken.py", test)];
+        let run = gate(&layers_beside(&[("pyproject.toml", &quiet)], &change));
+        run.ended(1);
+        assert!(run.out.contains("coverage: fail"), "{imports}: {}", run.out);
+    }
+    let run = checked(&[("ends.py", &unrun.replace('\n', "\r"))]);
+    run.ended(1);
+    assert!(run.out.contains("ends.py cannot be read"), "{}", run.out);
+}

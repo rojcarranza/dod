@@ -441,3 +441,174 @@ fn r15_a_file_of_python_that_cannot_be_read_is_not_taken_for_one_with_no_excepti
         );
     }
 }
+
+// DOD-108: every other name that a skip of pytest or unittest goes by. Each was passed with no
+// word of it.
+#[test]
+fn r15_a_skip_by_another_name_needs_a_mark() {
+    let code = "\
+from unittest.case import skip
+
+import pytest
+from _pytest.outcomes import Skipped
+
+mark = pytest.mark
+skipped = pytest.skip
+
+
+@mark.skip(reason=\"slow\")
+def test_alias() -> None:
+    assert True
+
+
+def test_call() -> None:
+    skipped(\"slow\")
+
+
+def test_raised() -> None:
+    raise pytest.skip.Exception(\"slow\")
+
+
+def test_raised_by_its_class() -> None:
+    raise Skipped(\"slow\")
+
+
+def test_added(request: pytest.FixtureRequest) -> None:
+    request.node.add_marker(\"xfail\")
+
+
+def test_applied(request: pytest.FixtureRequest) -> None:
+    request.applymarker(\"skip\")
+
+
+@skip(\"slow\")
+def test_of_a_case() -> None:
+    assert True
+
+
+class TestTyped:
+    __test__: bool = False
+
+    def test_of_typed(self) -> None:
+        assert True
+
+
+class TestWorked:
+    __test__ = not True
+
+    def test_of_worked(self) -> None:
+        assert True
+";
+    let said = said("honest tests", &[("tests/unit/test_app.py", code)]).join("\n");
+    for name in [
+        "mark.skip",
+        "skipped(",
+        "pytest.skip.Exception",
+        "add_marker",
+        "applymarker",
+        "test_of_a_case",
+        "Skipped(",
+        "__test__: bool = False",
+        "__test__ = not True",
+    ] {
+        assert!(said.contains(name), "{name}: {said}");
+    }
+}
+
+// DOD-108: a test file that is a link to a file of no language is read by the name of the link.
+#[cfg(unix)]
+#[test]
+fn r15_a_test_behind_a_link_to_a_file_of_no_language_is_read() {
+    let code = "\
+import pytest
+
+
+@pytest.mark.skip
+def test_linked() -> None:
+    assert True
+";
+    let pins = format!("rust {}\n{}", installed(), python_pins());
+    let main = [(".tool-versions", &*pins), ("src/lib.rs", FORMATTED)];
+    let sample = dated(AHEAD, &main, &[("tests/unit/long.txt", code)]);
+    std::os::unix::fs::symlink("long.txt", sample.root.join("tests/unit/test_long.py")).unwrap();
+    sample.commit(&[]);
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.ended(1);
+    let said = under(&report, "honest tests").join("\n");
+    assert!(said.contains("tests/unit/test_long.py"), "{said}");
+}
+
+// DOD-108, the attack on Python: ways past mypy, Black and the reading of `#!` lines that dod had
+// no word of.
+#[test]
+fn r15_code_that_mypy_never_reads_and_a_stub_beside_code_need_a_mark() {
+    let branch = "\
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    shown = 0
+else:
+    print(\"a\")
+";
+    let shadowed = "def label(TYPE_CHECKING: bool) -> None:\n    pass\n\n\n\
+                    if not TYPE_CHECKING:\n    print(\"a\")\n";
+    let stub = "from typing import Any\n\ndef __getattr__(name: str) -> Any: ...\n";
+    // What else runs that mypy never reads.
+    let asserted = "from typing import TYPE_CHECKING\n\nassert not TYPE_CHECKING\nprint(\"a\")\n";
+    let matched = "from typing import TYPE_CHECKING\n\nmatch 1:\n    \
+                   case _ if not TYPE_CHECKING:\n        print(\"a\")\n";
+    // mypy reads past these, and finds nothing to check in a comparison.
+    let read = "\
+import sys
+from typing import TYPE_CHECKING
+
+while not TYPE_CHECKING:
+    break
+shown = 0 if TYPE_CHECKING else print(\"a\")
+
+
+def label() -> None:
+    assert not TYPE_CHECKING
+    print(\"a\")
+
+
+if TYPE_CHECKING or sys.version_info >= (3, 11):
+    import os
+";
+    let joined = "from typing import TYPE_CHECKING\n\nTYPE_CHECKING or print(\"a\")\n";
+    let said = said(
+        "exceptions",
+        &[
+            ("asserted.py", asserted),
+            ("matched.py", matched),
+            ("read.py", read),
+            ("joined.py", joined),
+            ("branch.py", branch),
+            ("shadowed.py", shadowed),
+            ("words.py", "ONE = 1\n"),
+            ("words.pyi", stub),
+            (
+                "table.py",
+                "TABLE = {  'a':1   }  # names of one; fmt: skip\n",
+            ),
+            (
+                "started",
+                "#!/usr/bin/env -S uv run --script\nx = 1  # noqa: E741\n",
+            ),
+        ],
+    )
+    .join("\n");
+    for name in [
+        "branch.py",
+        "shadowed.py",
+        "words.pyi",
+        "table.py",
+        "started",
+        "asserted.py",
+        "matched.py",
+        "joined.py",
+    ] {
+        assert!(said.contains(name), "{name}: {said}");
+    }
+    assert!(!said.contains("read.py"), "{said}");
+}

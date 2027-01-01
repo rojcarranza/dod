@@ -141,9 +141,10 @@ impl Project {
             .map_err(|_| format!("the history here does not reach a commit shared with {name}"))
     }
 
-    /// The addresses of the remote `origin`: as they are written, and then as Git would use them.
-    /// Its settings may send the written one to a proxy, or spell out a short name. `None` when
-    /// there is no such remote.
+    /// The address that Git fetches `origin` from: as it is written, and then as Git would use it.
+    /// Its settings may send the written one to a proxy, or spell out a short name. A second
+    /// address of the remote only takes pushes, such as a mirror's, whose main may be older.
+    /// `None` when there is no such remote.
     pub fn origin(&self) -> Option<Vec<String>> {
         let git = |args: &[&str]| git(Some(&self.root), args);
         let used = git(&["remote", "get-url", "origin"]).ok()?;
@@ -151,6 +152,7 @@ impl Project {
         Some(
             written
                 .lines()
+                .take(1)
                 .chain(used.lines())
                 .map(Into::into)
                 .collect(),

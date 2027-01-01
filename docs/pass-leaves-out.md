@@ -114,6 +114,8 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format, lint, types | What a `noqa`, a `type: ignore`, a `mypy:` comment, a `fmt: off`, a `fmt: skip` or a comment of isort's in a Python file hides, while its mark holds or where main has it too. It is listed |
 | Lint, types | Python in a file that ends in `.pyw` or `.ipynb`. dod does not count it as Python |
 | Types | The body of a Python function with no types, which mypy checks only under `check_untyped_defs` |
+| Types | A `.pyi` file beside its code that writes another type than the code has. mypy shows each file that imports it the stub alone |
+| Types | Python code that mypy passes over as unreachable for another reason than `TYPE_CHECKING`, such as a branch for another `sys.platform` or `sys.version_info` |
 | Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
 | Lint | A long run of Python code outside any function, and a Python function kept short by a long docstring, which is not counted |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
@@ -151,6 +153,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Coverage | A test of Shell that writes into what Bash notes, or over the script it runs |
 | Coverage | Shell code inside a string or a here-document, such as what `eval`, `bash -c` or `awk` gets. Only the command that holds it counts, as one line |
 | Coverage | A line of Python that shares its statement with one that ran, such as the branch of a conditional expression that was not taken, or a second statement behind a `;` |
+| Coverage | Lines of Python under `if TYPE_CHECKING:`, where another binding makes the name true at run time: `from flags import *`, a `case` or an `except ... as` that binds it, or another file that sets `typing.TYPE_CHECKING` |
 | Coverage | A test of Python that writes into what coverage.py notes |
 | Coverage | A second command on a line of Shell, such as after `&&`, where the first one ran |
 | Coverage | Shell in a `$(...)` that Bash passed over, where the command around it ran and both share a line. That is one in `${name:+...}` or `${name:-...}`, in a later part of `[[ ... ]]` or in a pattern of `case`, or a command after the first in a `$(...)` of more than one. It holds on the line where that part starts and on the last line of the command around it. On any other line it counts as untested ([samples](../crates/dod/tests/int_hidden_lines.rs): `r3_a_command_that_bash_may_pass_over_counts_as_untested`, `r3_the_last_command_of_a_longer_substitution_counts_as_untested`) |
@@ -177,8 +180,10 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Tests run, exceptions | A test that a macro drops where dod cannot tell: a procedural macro, a macro of another crate, or one that is handed the condition of its `cfg`, such as `any()`. It is not listed |
 | Tests run | A test that the change drops from one Cargo workspace, where a package of the same name in another workspace has a test of the same name. dod tells tests apart by those two names |
 | Tests run | A test in the wrong layer, or one command named for two layers. dod reads what ran, not of which kind it is |
-| Tests run | A test of pytest that the project's own code, such as a hook in `conftest.py` or a plugin it names, makes pass, skip or report another result. dod puts back only what such a hook takes out of the tests that pytest collected, so one that keeps pytest from collecting a test at all, such as `pytest_pycollect_makeitem` or a wrapper of `pytest_ignore_collect`, hides it |
+| Tests run | A test of pytest that the project's own code, such as a hook in `conftest.py` or a plugin it names, makes pass, skip or report another result. dod puts back only what such a hook takes out of the tests that pytest collected, so one that keeps pytest from reading a file at all, such as a wrapper of `pytest_ignore_collect`, hides its tests |
 | Tests run | A test whose name an `if` in its file defines only on some systems, or a doctest with `+SKIP`. Coverage counts the lines of the first as untested when the change edits them |
+| Tests run | A test of Python that is taken away after it is written, where dod does not hold it against what pytest collected: one written under `if`, `try` or `for`, or given to a module or class by another statement than `def`, one in a class that neither has a name starting with `Test` nor builds on a class named `...TestCase`, a decorated one, or one of a decorated class, whose name the code gives to another function, and any test where the layer's command names one with `::` |
+| Tests run, exceptions | A test of Python in a class that inherits a false `__test__`, or where `setattr` or another way than an assignment to the name gives one to a test, a class or a file. It is not listed |
 | Tests run | A test that runs the project from outside dod's copy in a way dod does not see: a file that the test itself copied to the temporary folder, a Python started with `-I`, `-E` or `-S`, a module that is not Python, a package installed under another name than its folder has, one in a folder without an `__init__.py` below a source folder other than the root or `src`, one below a `src` with an `__init__.py` that is installed without the `src` in its name, or a test of bats or cargo-nextest that starts the project's Python |
 | Tests run | A property or fuzz test that prints the line of proptest or bolero for a passed input, and tries none |
 | Tests run | A property or fuzz test that needs more than the 256 inputs dod has it try. No input of a fuzz test is chosen by which code the ones before it reached |
@@ -229,7 +234,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Release | A version kept in another place than `Cargo.toml`, `pyproject.toml` or `VERSION`, such as a `setup.py` or `__version__` |
 | Release | A version raised in a folder below, while a file at the root gives the project's. `dod release` lists that program |
 | Release | A version released before, in a copy that did not fetch the tags. It is listed when the copy has no tag at all |
-| Release | A Shell program, or one behind a feature that is off, that prints another version. `dod release` lists both |
+| Release | A Shell or Python program, or one behind a feature that is off, that prints another version. `dod release` lists both |
 
 While the secrets check reads as not run, dod knows no secret of the project, so what another tool printed may quote one.
 `dod release` looks for no secret, so what it prints may quote one too.

@@ -554,12 +554,14 @@ fn working_in(temporary: &Sample) -> Option<std::path::PathBuf> {
     })
 }
 
-fn wait_until(is_so: impl Fn() -> bool) {
-    let started = std::time::Instant::now();
-    while !is_so() {
-        assert!(started.elapsed().as_secs() < 15, "it did not come in time");
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+/// Whether a process still names this folder: dod's watcher or a build that dod started in it.
+fn is_worked_on(folder: &std::path::Path) -> bool {
+    let out = std::process::Command::new("ps")
+        .args(["-ww", "-A", "-o", "args="])
+        .output();
+    let out = out.unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8_lossy(&out.stdout).contains(folder.to_str().unwrap())
 }
 
 // docs/ARCHITECTURE.md: dod removes its temporary folder. A run stopped by hand is the usual way
@@ -574,8 +576,24 @@ fn a_run_that_is_killed_leaves_nothing_in_the_temporary_folder() {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    wait_until(|| working_in(&temporary).is_some_and(|at| at.join("main.target").exists()));
+    // A busy computer takes any length of time to get here, so only the end of dod ends the wait.
+    let pause = std::time::Duration::from_millis(10);
+    let is_building = || working_in(&temporary).filter(|at| at.join("main.target").exists());
+    let folder = loop {
+        if let Some(folder) = is_building() {
+            break folder;
+        }
+        assert_eq!(dod.try_wait().unwrap(), None, "dod ended before it built");
+        std::thread::sleep(pause);
+    };
     dod.kill().unwrap();
     dod.wait().unwrap();
-    wait_until(|| working_in(&temporary).is_none());
+    // A build that outlives dod can make the folder anew, so the watcher and the builds have to
+    // end before a folder that is there counts as left behind.
+    while folder.exists() {
+        if !is_worked_on(&folder) {
+            assert!(!folder.exists(), "the folder stayed");
+        }
+        std::thread::sleep(pause);
+    }
 }

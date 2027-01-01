@@ -204,3 +204,18 @@ fn wrk_4_with_no_answer_proven_merge_is_not_run_and_the_rest_is_judged_here() {
     sample.commit(&[("src/lib.rs", FORMATTED)]);
     sample.check().ended(0);
 }
+
+// DOD-108, the attack on Bitbucket: a second address of `origin` on GitHub, which only takes
+// pushes, had dod read the main of that mirror.
+#[test]
+fn replay_r10_a_second_address_on_github_leaves_main_to_the_host_that_git_fetches_from() {
+    let sample = documents();
+    gate(&sample).refuses(1, &[]);
+    let newest = main_moves_on(&sample);
+    git_answers(&sample, 0, &recorded("main", &newest));
+    let mirror = "https://github.com/sample/sample.git";
+    sample.git(&["remote", "set-url", "--add", "origin", mirror]);
+    let run = gate(&sample);
+    run.refuses(1, &["proven merge"]);
+    run.expect(1, &format!("proven merge: fail: {NOT_HELD}{newest}"));
+}

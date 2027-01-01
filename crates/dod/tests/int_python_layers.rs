@@ -130,6 +130,35 @@ fn r1_no_setting_of_the_project_leaves_a_failing_test_out() {
                 "[pytest]\npythonpath = .\npython_files = test_words.py\naddopts = {options}\n"
             ),
         ),
+        // As an editor on Windows writes it.
+        (
+            "pytest.ini",
+            format!("\u{feff}[pytest]\npythonpath = .\naddopts = {options}\n"),
+        ),
+        // A comment at the start of a line ends no value.
+        (
+            "tox.ini",
+            format!(
+                "[pytest]\npythonpath = .\naddopts =\n    --strict-markers\n# for now\n    {options}\n"
+            ),
+        ),
+        // Ends of lines, spaces and brackets as pytest's reader takes them.
+        (
+            "pytest.ini",
+            format!("[pytest]\npythonpath = .\raddopts = {options}\n"),
+        ),
+        (
+            "tox.ini",
+            format!("[pytest]\npythonpath = .\u{2028}addopts = {options}\n"),
+        ),
+        (
+            "pytest.ini",
+            format!("[pytest]\npythonpath = .\naddopts =\n\u{a0}{options}\n"),
+        ),
+        (
+            "pytest.ini",
+            format!("[pytest]\npythonpath = .\nmarkers =\n[x: a mark\naddopts = {options}\n"),
+        ),
         (
             "tests/conftest.py",
             "\
@@ -685,4 +714,196 @@ fn r1_pytest_waits_for_what_the_first_stage_says_of_the_rust_beside_it() {
     assert_eq!(layer(&report, "unit")["result"], "not run");
     let waits = "a stage before this one did not pass: format";
     assert_eq!(saw(&report, "unit"), waits);
+}
+
+// DOD-108, the attack on Python: each cheat had a failing test count as passed, or not count at all.
+#[test]
+fn r13_a_test_that_pytest_passes_over_or_never_runs_is_no_test_that_passed() {
+    let constructor = "\
+from words import count
+
+
+class TestLong:
+    def __init__(self) -> None:
+        self.text = \"a b\"
+
+    def test_fails(self) -> None:
+        assert count(self.text) == 3
+";
+    let unawaited = "\
+import unittest
+
+from words import count
+
+
+class TestLong(unittest.TestCase):
+    async def test_fails(self) -> None:
+        self.assertEqual(count(\"a b\"), 3)
+";
+    let emptied = "\
+import pytest
+
+from words import count
+
+
+@pytest.mark.parametrize(\"words\", [n for n in [3] if n < 3])
+def test_fails(words: int) -> None:
+    assert count(\"a b\") == words
+";
+    let never = "written as tests that never run: tests/unit/test_more.py::TestLong";
+    for (test, said) in [
+        (
+            constructor,
+            format!("{never}: pytest collects no test of a class that has a constructor"),
+        ),
+        (
+            unawaited,
+            format!(
+                "{never}::test_fails: an `async def` test of a plain `TestCase` never runs its body"
+            ),
+        ),
+        (emptied, format!("pytest could not read {IN_MORE}")),
+    ] {
+        let sample = layers_beside(&[], &[(IN_MORE, test)]);
+        let (run, report) = with_json(&sample, &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(saw(&report, "unit"), said, "{test}");
+    }
+}
+
+// DOD-108, its review: a test that the file writes out and that pytest is left without.
+#[test]
+fn r13_a_test_that_is_taken_away_after_it_is_written_is_named() {
+    let test = "\
+import unittest
+from collections.abc import Callable
+
+import pytest
+
+from words import count
+
+
+def test_passes() -> None:
+    assert count(\"a b\") == 2
+
+
+class Held:
+    def __init__(self, test: Callable[[], None]) -> None:
+        self.test = test
+
+    def __call__(self) -> None:
+        self.test()
+
+
+@Held
+def test_held() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_replaced() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_popped() -> None:
+    assert count(\"a b\") == 3
+
+
+@pytest.fixture
+def test_made_a_fixture() -> None:
+    assert count(\"a b\") == 3
+
+
+class TestGone:
+    def test_of_a_class(self) -> None:
+        assert count(\"a b\") == 3
+
+
+class TestOne:
+    def test_kept(self) -> None:
+        assert count(\"a b\") == 2
+
+    def test_cut(self) -> None:
+        assert count(\"a b\") == 3
+
+
+class Longer(unittest.TestCase):
+    def test_of_a_case(self) -> None:
+        self.assertEqual(count(\"a b\"), 3)
+
+
+def ok(*_: object) -> None:
+    pass
+
+
+class TestTwo:
+    def test_set(self) -> None:
+        assert count(\"a b\") == 3
+
+    def test_assigned(self) -> None:
+        assert count(\"a b\") == 3
+
+
+def test_updated() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_hidden() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_tupled() -> None:
+    assert count(\"a b\") == 3
+
+
+def test_swapped() -> None:
+    assert count(\"a b\") == 3
+
+
+setattr(TestTwo, \"test_set\", ok)
+TestTwo.test_assigned = ok
+globals().update(test_updated=ok)
+test_hidden = None
+test_tupled, kept = None, 1
+test_passes.__globals__[\"test_swapped\"] = None
+
+
+def take() -> None:
+    del globals()[\"test_replaced\"]
+
+
+take()
+del TestGone, Longer
+del TestOne.test_cut
+globals().pop(\"test_popped\")
+";
+    // Main's settings have the tools say nothing of a test that is given to something else.
+    let quiet = format!(
+        "{SETTINGS}\n[tool.mypy]\ndisable_error_code = [\"assignment\", \"method-assign\"]\n\n\
+         [tool.ruff.lint]\nignore = [\"B010\", \"F811\"]\n"
+    );
+    let sample = layers_beside(&[("pyproject.toml", &quiet)], &[(IN_MORE, test)]);
+    let (run, report) = with_json(&sample, &["check"]);
+    run.refuses(1, &["tests run"]);
+    let said = saw(&report, "unit");
+    for name in [
+        "test_held",
+        "test_replaced",
+        "test_popped",
+        "test_made_a_fixture",
+        "TestGone::test_of_a_class",
+        "TestOne::test_cut",
+        "Longer::test_of_a_case",
+        "TestTwo::test_set",
+        "TestTwo::test_assigned",
+        "test_updated",
+        "test_hidden",
+        "test_tupled",
+        "test_swapped",
+    ] {
+        let named = format!("{IN_MORE}::{name}: pytest did not collect this test");
+        assert!(said.contains(&named), "{name}: {said}");
+    }
+    for name in ["test_passes", "test_kept"] {
+        assert!(!said.contains(name), "{name}: {said}");
+    }
 }
