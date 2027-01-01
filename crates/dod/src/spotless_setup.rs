@@ -354,38 +354,6 @@ fn by_module(poms: &Poms) -> BTreeMap<&str, Vec<Element>> {
     modules.collect()
 }
 
-/// A module that one side alone has is judged by what that side says of it.
-pub fn is_same(one: &JavaSettings, other: &JavaSettings) -> bool {
-    let poms = match (&one.poms, &other.poms) {
-        (Ok(one), Ok(other)) => {
-            let (one, other) = (by_module(one), by_module(other));
-            one.iter()
-                .all(|(module, own)| other.get(module).is_none_or(|other| other == own))
-        }
-        (one, other) => one.is_err() && other.is_err(),
-    };
-    let scripts = match (&one.scripts, &other.scripts) {
-        (Ok(one), Ok(other)) => {
-            fn own(scripts: &Scripts) -> BTreeMap<&str, Vec<&Word>> {
-                let own = scripts.iter().filter(|(_, words)| mentions(words));
-                let own = own.map(|(name, words)| {
-                    (
-                        name,
-                        words.iter().filter(|word| **word != Word::Line).collect(),
-                    )
-                });
-                own.collect()
-            }
-            // A script computes, so any line of one that sets Spotless up may count.
-            own(one) == own(other)
-                && one.plugin(GROUP, GRADLE_LIBRARY) == other.plugin(GROUP, GRADLE_LIBRARY)
-                && one.catalog_versions() == other.catalog_versions()
-        }
-        (one, other) => one.is_err() && other.is_err(),
-    };
-    poms && scripts
-}
-
 pub fn may_differ(settings: &JavaSettings, one: &str, other: &str) -> bool {
     let names_files = !narrows(settings).is_empty();
     let poms = settings.poms.as_ref().is_ok_and(|poms| {

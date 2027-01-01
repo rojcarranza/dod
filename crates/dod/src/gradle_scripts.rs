@@ -22,7 +22,10 @@ fn is_lock(name: &str) -> bool {
 
 /// A file that a build is set up with.
 pub fn is_of_build(name: &str) -> bool {
-    is_script(name) || is_lock(name) || name == CATALOG || name.ends_with("gradle.properties")
+    is_script(name)
+        || is_lock(name)
+        || name.ends_with("libs.versions.toml")
+        || name.ends_with("gradle.properties")
 }
 
 /// One part of a script's text.
@@ -116,10 +119,6 @@ impl Scripts {
             }
         }
         ids
-    }
-
-    pub fn catalog_versions(&self) -> Option<&Value> {
-        self.catalog.get("versions")
     }
 
     fn of_catalog(&self, id: &str, library: &str) -> Vec<String> {

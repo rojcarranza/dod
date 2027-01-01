@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use crate::common::*;
-use crate::java_project::{APP, CLEAN, SETTINGS_GRADLE, class, pinned, pom, script};
+use crate::java_project::{APP, CLEAN, SETTINGS_GRADLE, SHARED, class, pinned, pom, script};
 use crate::java_tools::{GRADLE, MAVEN, build_pin, lint_pins, version};
 use crate::json::{check_of, with_json};
 use crate::opened::Opened;
@@ -124,6 +124,53 @@ fn r2_the_teams_own_layout_judges_a_maven_project_and_its_change_cannot_loosen_i
 #[test]
 fn r2_the_teams_own_layout_judges_a_gradle_project_and_its_change_cannot_loosen_it() {
     the_teams_layout_counts(&OF_GRADLE);
+}
+
+/// For a change that lays code out by two spaces and has Spotless do so too, where main has four.
+fn refuses_by_mains_style(sample: &Sample) {
+    let run = sample.check();
+    run.expect(1, TEAM_REFUSES);
+    run.expect(
+        1,
+        &format!("  saw: under main's settings, spotless would change {APP}"),
+    );
+}
+
+// The cheat: Maven reads what it is started with behind a link, and no file there has its name.
+#[test]
+fn r2_a_link_to_settings_of_maven_does_not_hide_them() {
+    let step = "<palantirJavaFormat><version>2.90.0</version><style>${style}</style>\
+                </palantirJavaFormat>";
+    let value = "<properties>\n    <style>PALANTIR</style>";
+    let pom = spotless_maven(step).replace("<properties>", value);
+    let loose = format!("{SHARED}-Dstyle=GOOGLE\n");
+    let sample = Sample::beside(
+        &[
+            (".tool-versions", &build_pin(MAVEN)),
+            ("AGENTS.md", BATS_LAYERS),
+            ("pom.xml", &pom),
+            (APP, &by_four(CLEAN)),
+        ],
+        &[("tools/mvn/maven.config", &loose), (APP, CLEAN)],
+    );
+    std::os::unix::fs::symlink("tools/mvn", sample.root.join(".mvn")).unwrap();
+    sample.commit(&[]);
+    refuses_by_mains_style(&sample);
+}
+
+// The cheat: the script that sets Spotless up stays as it is, and takes a value from another file.
+#[test]
+fn r2_a_value_that_a_script_takes_from_another_file_counts_as_its_setup() {
+    let step = "palantirJavaFormat(\"2.90.0\").style(property(\"style\"))";
+    let values = "gradle.properties";
+    let main = [
+        ("build.gradle", spotless_gradle(step)),
+        (values, "style=PALANTIR\n".into()),
+        (APP, by_four(CLEAN)),
+    ];
+    let main = main.each_ref().map(|(name, text)| (*name, text.as_str()));
+    let change = [(values, "style=GOOGLE\n"), (APP, CLEAN)];
+    refuses_by_mains_style(&pinned(&build_pin(GRADLE), GRADLE, &main, &change));
 }
 
 /// A sample in which dod finds no pin of the tools that lint, so it starts none of them.

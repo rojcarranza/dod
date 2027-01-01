@@ -2,7 +2,7 @@
 //! Gradle, the rule sets of PMD, and the files that a setup of Spotless names.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use roxmltree::{Document, Node};
 
@@ -128,6 +128,13 @@ impl Named for Node<'_, '_> {
     }
 }
 
+/// What Maven is started with in a project.
+const MVN: &str = ".mvn/";
+
+fn is_of_a_build(name: &str) -> bool {
+    is_pom(name) || is_of_build(name) || name.starts_with(MVN)
+}
+
 fn is_rule_set(text: &str) -> bool {
     text.contains("<ruleset")
 }
@@ -140,8 +147,15 @@ impl Settings for JavaSettings {
     fn read(tree: &Tree) -> Self {
         let read = |name: &String| std::fs::read(tree.root.join(name)).ok();
         let mut files = BTreeMap::new();
-        for name in &tree.tracked {
-            let is_set_up = is_pom(name) || is_of_build(name) || name.starts_with(".mvn/");
+        // Maven opens this folder by its name, also where it is a link.
+        let of_maven = tree.real_name(&tree.root.join(".mvn"));
+        let of_maven = tree.tracked.iter().filter_map(|name| {
+            let name = Path::new(name).strip_prefix(of_maven.as_ref()?).ok()?;
+            Some(format!("{MVN}{}", name.to_string_lossy()))
+        });
+        let names: BTreeSet<String> = tree.tracked.iter().cloned().chain(of_maven).collect();
+        for name in &names {
+            let is_set_up = is_of_a_build(name);
             let text = match is_set_up || name.ends_with(".xml") {
                 true => read(name),
                 false => None,
@@ -184,16 +198,16 @@ impl Settings for JavaSettings {
                 .iter()
                 .all(|name| text(self, name) == text(other, name))
         };
-        let of_maven: BTreeSet<String> = (self.files.keys().chain(other.files.keys()))
-            .filter(|name| name.starts_with(".mvn/"))
-            .cloned()
-            .collect();
         match tool {
+            // A setup may take a value from any file of the build, so each counts as a whole.
             Tool::Spotless => {
-                let both = |one: &Self| one.named_by_spotless();
-                spotless_setup::is_same(self, other)
-                    && is_same(both(self).union(&both(other)).cloned().collect())
-                    && is_same(of_maven)
+                let own = |one: &Self| {
+                    let of_build = one.files.keys().filter(|name| is_of_a_build(name));
+                    let mut own = one.named_by_spotless();
+                    own.extend(of_build.cloned());
+                    own
+                };
+                is_same(own(self).union(&own(other)).cloned().collect())
             }
             Tool::Pmd => {
                 let (own, others) = (self.all_rule_sets(), other.all_rule_sets());
@@ -226,7 +240,17 @@ impl JavaSettings {
     /// The tracked files that have the name of a file that a setup of Spotless gives, such as
     /// `${rootDir}/config/eclipse.xml`. The folder before it may be a value that only a build knows.
     fn named_by_spotless(&self) -> BTreeSet<String> {
-        let texts = spotless_setup::texts(self);
+        let mut texts = spotless_setup::texts(self);
+        // Such as `-Dstyle.file=config/eclipse.xml`, which the setup names by `${style.file}`.
+        let given = self
+            .files
+            .iter()
+            .filter(|(name, _)| name.starts_with(MVN) || name.ends_with("gradle.properties"));
+        for (_, file) in given {
+            let text = String::from_utf8_lossy(&file.text);
+            let values = text.split(|c: char| c.is_whitespace() || c == '=');
+            texts.extend(values.map(String::from));
+        }
         let names: HashSet<&str> = texts
             .iter()
             .filter_map(|text| text.rsplit('/').next())
