@@ -8,7 +8,6 @@ use dod_core::Pin;
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Formatted};
 use crate::java::{self, AT_ONCE, Java, Program, output};
-use crate::java_build::Build;
 use crate::java_format::{self, formatted, on_files};
 use crate::java_settings::Tool;
 use crate::maven_poms::Poms;
@@ -46,8 +45,7 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
         return stop;
     }
     // The change may have taken main's Spotless out.
-    let build = Build::of(java).ok();
-    let build = build.filter(|build| spotless::is_of_main(java, *build));
+    let build = spotless::build_of_main(java);
     if let Some(stop) = build.and_then(|build| spotless::stopped(java, build)) {
         return stop;
     }

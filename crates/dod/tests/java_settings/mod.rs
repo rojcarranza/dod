@@ -7,7 +7,7 @@ use crate::java_lint::{linted, rule_set};
 use crate::java_project::{
     APP, CLEAN, RULES_OF_MAVEN, SETTINGS_GRADLE, SHARED, pinned, pom, script,
 };
-use crate::java_tools::{GRADLE, MAVEN, build_pin, lint_pins, version};
+use crate::java_tools::{GRADLE, MAVEN, build_pin, java_pins, lint_pins, version};
 use crate::json::{check_of, with_json};
 use crate::opened::Opened;
 use crate::shell_tools::BATS_LAYERS;
@@ -159,6 +159,48 @@ fn r2_a_link_to_settings_of_maven_does_not_hide_them() {
         sample.commit(&[]);
         refuses_by_mains_style(&sample);
     }
+}
+
+/// A project whose change goes from one build to the other, with its code laid out by two spaces where
+/// main's Spotless has four.
+fn moved_to_another_build(from: &Team, gone: &[&str], change: &[(&str, &str)]) -> Sample {
+    let (set_up, app) = ((from.of)(from.step), by_four(CLEAN));
+    let to = if from.build == MAVEN { GRADLE } else { MAVEN };
+    let pins = format!("{}{}", build_pin(from.build), java_pins(to));
+    let main = [(from.file, set_up.as_str()), (APP, &app)];
+    let change = [change, &[(APP, CLEAN)]].concat();
+    let sample = pinned(&pins, from.build, &main, &change);
+    sample.git(&[&["rm", "--quiet", "-r"], gone].concat());
+    sample.commit(&[]);
+    sample
+}
+
+// The cheat: the change goes to the other build and names no Spotless there. Main's build has to be at
+// its pin still, since main's layout is judged by it once more.
+#[test]
+fn r2_a_change_from_maven_to_gradle_is_judged_by_mains_spotless_all_the_same() {
+    let script = script("", "");
+    let change = [
+        ("settings.gradle", SETTINGS_GRADLE),
+        ("build.gradle", script.as_str()),
+    ];
+    let sample = moved_to_another_build(&OF_MAVEN, &["pom.xml", ".mvn"], &change);
+    refuses_by_mains_style(&sample);
+
+    sample.commit(&[(".tool-versions", &java_pins(GRADLE))]);
+    let found = version(MAVEN);
+    let line =
+        format!("format: not run: no tracked pin file names an exact Maven version, found {found}");
+    sample.check().expect(1, &line);
+}
+
+// The cheat: the change goes to the other build and sets a looser Spotless up there.
+#[test]
+fn r2_a_change_from_gradle_to_maven_is_judged_by_mains_spotless_all_the_same() {
+    let pom = spotless_maven("<googleJavaFormat><version>1.28.0</version></googleJavaFormat>");
+    let change = [("pom.xml", pom.as_str()), (".mvn/maven.config", SHARED)];
+    let gone = ["settings.gradle", "build.gradle"];
+    refuses_by_mains_style(&moved_to_another_build(&OF_GRADLE, &gone, &change));
 }
 
 // The cheat: the pom that names the file for Spotless speaks of rule sets too.

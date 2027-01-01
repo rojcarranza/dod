@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use dod_core::File;
+
 use crate::check::Code;
 use crate::files::git;
 use crate::java::{Java, Program, output};
@@ -50,17 +52,21 @@ fn told_apart(printed: &str) -> (String, String) {
 const INIT: &str = include_str!("dod.init.gradle");
 
 impl Build {
-    /// The one whose files stand at the root of the project. Where both do, the one that is pinned.
+    /// The one of the change.
     pub fn of(java: &Code<Java>) -> Result<Self, Fix> {
+        Self::at(&java.sides.change.tree.root, java.tracked)
+    }
+
+    /// The one whose files stand at the root of a tree. Where both do, the one that is pinned there.
+    pub fn at(root: &Path, tracked: &[File]) -> Result<Self, Fix> {
         const GRADLE: [&str; 4] = [
             "settings.gradle",
             "settings.gradle.kts",
             "build.gradle",
             "build.gradle.kts",
         ];
-        let is_there = |name: &str| java.tracked.iter().any(|file| file.path == name);
-        let root = &java.sides.change.tree.root;
-        let is_pinned = |pinned: &Pinned| pinned.is_named(root, java.tracked);
+        let is_there = |name: &str| tracked.iter().any(|file| file.path == name);
+        let is_pinned = |pinned: &Pinned| pinned.is_named(root, tracked);
         match (
             is_there("pom.xml"),
             GRADLE.iter().any(|name| is_there(name)),

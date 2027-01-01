@@ -49,27 +49,30 @@ fn judge(java: &Code<Java>, pin: Pin, build: Build) -> Outcome {
     if let Some(stop) = java::no_main(java, pin).or_else(|| java::other_jdk(java, format::RULE)) {
         return stop;
     }
+    let of_main = build_of_main(java);
+    if let Some(stop) = of_main.and_then(|build| stopped(java, build)) {
+        return stop;
+    }
     let settled = java.tools.settled();
     let own = run(java, build, &settled.change, &[java.own()], true);
     let read = own.read;
-    let mains = mains(java, build, java.under_main(Tool::Spotless));
+    let mains = of_main.and_then(|build| mains(java, build, java.under_main(Tool::Spotless)));
     let outcome = format::judge(java, pin, SPOTLESS, own.formatted, mains, BUILD);
     told(java, outcome, &read, own.version)
 }
 
-/// Whether main names a Spotless that dod can run.
-pub fn is_of_main(java: &Code<Java>, build: Build) -> bool {
-    let main = java.tools.settled().of_main();
-    main.is_some_and(|main| {
-        matches!(
-            spotless_setup::formatter(main, build),
-            Formatter::Spotless(_)
-        )
-    })
+/// The build by which main names a Spotless that dod can run. A change may go from Maven to Gradle or
+/// back, so it is looked up in main's own.
+pub fn build_of_main(java: &Code<Java>) -> Option<Build> {
+    let tree = &java.sides.main.as_ref().ok()?.side.tree;
+    let build = Build::at(&tree.root, &tree.files()).ok()?;
+    let main = java.tools.settled().of_main()?;
+    let formatter = spotless_setup::formatter(main, build);
+    matches!(formatter, Formatter::Spotless(_)).then_some(build)
 }
 
-/// Why main's Spotless cannot judge a change that no longer names it: the build and its Java have to
-/// be the pinned ones there too.
+/// Why main's Spotless cannot judge a change that no longer names it or has another build: main's
+/// build and its Java have to be the pinned ones there too.
 pub fn stopped(java: &Code<Java>, build: Build) -> Option<Outcome> {
     let (pinned, name) = match build {
         Build::Maven => (&pins::MAVEN, "mvn"),
@@ -80,17 +83,13 @@ pub fn stopped(java: &Code<Java>, build: Build) -> Option<Outcome> {
     unpinned.or_else(|| java::other_jdk(java, format::RULE))
 }
 
-/// What main's setup makes of the change. Where main names no Spotless that dod can run, it says nothing
-/// of the layout.
+/// What main's setup makes of the change, run by main's build.
 pub fn mains(
     java: &Code<Java>,
     build: Build,
     batches: Result<Vec<Batch>, String>,
 ) -> Option<Mains> {
     let main = java.tools.settled().of_main()?;
-    if !is_of_main(java, build) {
-        return None;
-    }
     let run = |batches: &[Batch]| run(java, build, main, batches, false).formatted;
     ran(batches, run, Formatted::unavailable).map(|formatted| Mains {
         tool: SPOTLESS,
