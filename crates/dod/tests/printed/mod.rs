@@ -381,14 +381,13 @@ fn the_page_of_the_merge_rule_is_printed_whole() {
 fn a_secret_in_the_name_of_the_default_branch_is_not_printed() {
     let settings = format!("TOKEN={}\n", token());
     let sample = Sample::new(&[("deploy.env", &settings)]);
-    let mut project: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
-    project["default_branch"] = token().into();
-    let answer = github(&sample.root).join("sample_sample");
-    std::fs::write(answer, format!("200\n{project}")).unwrap();
+    let newest = sample.git(&["rev-parse", "main"]);
+    let answer = github(&sample.root).join("ls-remote");
+    std::fs::write(answer, format!("0\n{}", head(&token(), newest.trim()))).unwrap();
     let (_, report) = printed_nowhere(&sample, &[&token()]);
-    let asked = report["answers"][2]["asked"].as_str().unwrap();
+    let asked = report["answers"][3]["asked"].as_str().unwrap();
     assert!(
-        asked.ends_with("repos/sample/sample/branches/[secret]"),
+        asked.ends_with("repos/sample/sample/rules/branches/[secret]?per_page=100"),
         "{asked}"
     );
 }

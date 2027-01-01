@@ -62,7 +62,7 @@ flowchart TB
   cli --> gather --> judge --> render
   gather --> adapters[Language adapters: Rust, Shell, Swift, Java, Python, Go]
   adapters --> tools[Pinned tools]
-  gather --> host[GitHub API, or plain Git for another host]
+  gather --> host[Plain Git for main, and GitHub through curl]
   standard[The standard's words and block] --> render
 ```
 
@@ -359,7 +359,7 @@ From the first release on, dod's last release and the change's own build both ju
 - **The host job.** It runs the workflow file of the change. A change can therefore replace the gate's steps and keep the check's name, and dod cannot stop that from inside the run. dod lists a changed gate workflow in the report, and the project's owner reads that difference before merging.
 - **Secrets.** The scanner's findings are reported with file and line, never with the secret.
 - **The push guard.** A stored proof is a file on the computer, which whoever runs dod can write by hand or skip by turning the hook off. [What a pass leaves out](pass-leaves-out.md#a-private-project) lists these ways round.
-- **Network.** dod only reads from the host: main's newest commit, the merge rule, an issue, the newest release and the runs of a layer that runs after the merge. A private project needs a token for this, and without one those checks read as not run. It asks GitHub through `curl` ([decision 0008](decisions/0008-curl-asks-the-host.md)), and sends no project content. For another host it asks for main alone, through `git ls-remote` with the user's own Git sign-in. Cargo asks the registries a project names for a package that the computer does not hold yet, and Maven, Gradle and Go do the same.
+- **Network.** dod only reads from the host: main's newest commit, the merge rule, an issue, the newest release and the runs of a layer that runs after the merge. A private project needs a token for this, and without one those checks read as not run. It asks for main through `git ls-remote` and GitHub for the rest through `curl` ([decision 0008](decisions/0008-curl-asks-the-host.md)), and sends no project content. For another host it asks for main alone, with the user's own Git sign-in. Cargo asks the registries a project names for a package that the computer does not hold yet, and Maven, Gradle and Go do the same.
 - **Accessibility.** The report is plain text, and no result is shown by color alone. The full-screen list opens only on a terminal, and `dod show` gives the same words without it. dod uses no color with `NO_COLOR` set or on a terminal called `dumb`.
 - **Languages of the text.** English.
 

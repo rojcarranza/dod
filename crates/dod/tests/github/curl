@@ -1,19 +1,28 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Stands in for curl, so that a sample gets the answer it names and no test asks GitHub.
-# It is run through a link in the sample's own folder of answers. An answer is a file there: its
-# status on the first line, and then its body. What dod asked is kept beside them.
-folder=$(dirname "$0")
+# The sample's folder of answers starts it and names itself in `ANSWERS`. An answer is a file there: its
+# status on the first line, and then its body. The body of a page is the address that GitHub sends the
+# question on to. What dod asked is kept beside them.
+folder=$ANSWERS
 printf '%s\n' "$*" >>"$folder/arguments"
 cat >"$folder/config"
 if [ -f "$folder/offline" ]; then
 	exit 6
 fi
 for url; do :; done
-path=${url#https://api.github.com/repos/}
+path=${url#https://github.com/}
+path=${path#https://api.github.com/}
+path=${path#repos/}
 name=$(printf '%s' "${path%%\?*}" | tr / _)
 # What the sample names wins over what is so by itself.
 for file in "$folder/$name" "$folder/$name.own" "$folder/not-found"; do
 	[ ! -f "$file" ] || break
 done
-tail -n +2 "$file"
-printf '\n%s' "$(head -n 1 "$file")"
+case $url in
+https://github.com/*)
+	sent_on_to=$(tail -n +2 "$file")
+	url=${sent_on_to:-$url}
+	;;
+*) tail -n +2 "$file" ;;
+esac
+printf '\n%s %s' "$(head -n 1 "$file")" "$url"

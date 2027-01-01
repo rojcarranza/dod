@@ -1,7 +1,8 @@
 //! Piece 61 of the build plan: what dod makes of each answer that Git gives of a project whose `origin`
 //! is not on github.com (WRK-4, WRK-5). Every sample names its rule or requirement and expects its
 //! result and reason (TST-1, TST-2), and the cheats are the easiest ways found to have another commit
-//! taken for main, or a rule that nobody read for a pass (TST-3).
+//! taken for main, or a rule that nobody read for a pass (TST-3). The last one is how a token reaches Git
+//! for a private project on GitHub.
 
 mod asks;
 mod bitbucket;
@@ -19,6 +20,7 @@ mod window;
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::process::{Command, Stdio};
 
 use bitbucket::*;
 use common::*;
@@ -589,4 +591,60 @@ fn wrk_4_a_host_that_never_answers_is_given_up_on() {
     let id: i32 = id.trim().parse().unwrap();
     let id = rustix::process::Pid::from_raw(id).unwrap();
     assert!(rustix::process::test_kill_process(id).is_err());
+}
+
+fn git_arguments(sample: &Sample) -> Vec<String> {
+    let arguments = github(&sample.root).join("git-arguments");
+    let arguments = std::fs::read_to_string(arguments).unwrap();
+    arguments.lines().map(String::from).collect()
+}
+
+// GitHub shows a private project's main to nobody without a sign-in. Git itself reads here what dod
+// told it.
+#[test]
+fn a_token_reaches_git_by_its_name_and_never_as_an_argument() {
+    let sample = Sample::new(&[("notes.md", "Words only.\n")]);
+    gate(&sample).refuses(1, &["what was asked for"]);
+    let none = git_arguments(&sample);
+    assert!(
+        !none.iter().any(|one| one.contains("credential.https")),
+        "{none:?}"
+    );
+    for name in ["GITHUB_TOKEN", "GH_TOKEN"] {
+        common::run(&sample.root, &["check"], &[(name, "one-token")])
+            .refuses(1, &["what was asked for"]);
+        let arguments = git_arguments(&sample);
+        assert!(
+            !arguments.iter().any(|one| one.contains("one-token")),
+            "{arguments:?}"
+        );
+        let helper = arguments
+            .iter()
+            .rfind(|one| one.contains("helper=!"))
+            .unwrap();
+        for (host, signs_in) in [("github.com", true), ("example.com", false)] {
+            let mut git = Command::new("git");
+            git.args(["-c", helper, "credential", "fill"])
+                .current_dir("/")
+                .env(name, "one-token")
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env_remove("GIT_ASKPASS")
+                .env_remove("SSH_ASKPASS")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped());
+            let mut git = git.spawn().unwrap();
+            let asked = format!("protocol=https\nhost={host}\n\n");
+            git.stdin
+                .take()
+                .unwrap()
+                .write_all(asked.as_bytes())
+                .unwrap();
+            let out = git.wait_with_output().unwrap();
+            let says = String::from_utf8(out.stdout).unwrap();
+            let both = says.contains("username=x-access-token\npassword=one-token\n");
+            assert_eq!(both, signs_in, "{host}: {says}");
+        }
+    }
 }

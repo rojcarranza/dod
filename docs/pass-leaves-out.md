@@ -26,7 +26,7 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | pytest and its plugins, coverage.py and Hypothesis, in the Python that runs the tests | Which tests ran, how each ended, on how many inputs, and which lines of Python they ran, when their releases are the pinned ones. What these packages need in turn is not compared with a lock |
 | The packages that a Python project installed, and the plugins of mypy that it names | The types that mypy takes from them. dod does not compare them with a lock |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
-| GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
+| GitHub, and `curl` and Git on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
 | The jobs of GitHub Actions, and the actions that the workflow names by their commits | That each result file reaches `dod join` as `dod check` wrote it, on the system it names |
 | Whoever can push to dod, for a change to dod itself | That the Mac's result file, which comes from a computer of the owner as the branch `mac-result/<commit>`, is what `dod check` wrote there. Anyone who can push can write one by hand. A fault that only GitHub's Mac shows appears after the merge, where it runs every test on main, and [a release waits for that](releasing.md) |
 | A workflow of the project on main, for a layer that runs after the merge | That the reports it kept are those of the layer's own tests, run with the pinned tools on the commit GitHub names |

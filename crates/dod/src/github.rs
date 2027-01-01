@@ -1,15 +1,20 @@
-//! What dod reads from GitHub: its own releases, and for the project main's newest commit, the merge
-//! rule there and the issues that the change names. It only reads, through the `curl` of this
-//! computer, and sends no project content. Of a project on another host it reads its own releases
-//! alone, and `plain_git` the rest.
+//! What dod reads from GitHub: its own newest release, and for the project the merge rule on main and
+//! the issues that the change names. It only reads, through the `curl` of this computer, and sends no
+//! project content. `plain_git` reads main, on GitHub too, and of a project on another host nothing
+//! else is read.
+//!
+//! GitHub allows an address 60 questions an hour to its API without a sign-in, and a whole office may
+//! share one address. Neither the page of the newest release nor plain Git counts among them.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 
 use dod_core::Site;
+use dod_core::commit_day;
 use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned, de::IgnoredAny};
 
 use crate::files::Project;
+use crate::marked::written;
 use crate::plain_git;
 use crate::report::{checksum, timed};
 
@@ -38,6 +43,9 @@ pub struct Gap {
     pub mend: String,
     /// Whether GitHub said that nothing is there.
     pub is_missing: bool,
+    /// Whether GitHub answers nobody who asks as this computer does, whatever is asked: its limit is
+    /// used up, or it takes no such sign-in.
+    pub is_refused: bool,
 }
 
 impl Gap {
@@ -46,6 +54,7 @@ impl Gap {
             why: why.into(),
             mend: mend.into(),
             is_missing: false,
+            is_refused: false,
         }
     }
 
@@ -57,64 +66,33 @@ impl Gap {
 /// What GitHub said, and for a project on another host what Git did.
 pub struct Host {
     pub site: Site,
-    pub releases: Result<Vec<String>, Gap>,
+    /// The tag of dod's newest release, or `None` where none is out.
+    pub release: Result<Option<String>, Gap>,
     /// The project on GitHub, as `owner/name`.
     pub repository: Option<String>,
     /// Its default branch, which is main whatever its name, and that branch's newest commit. Only
     /// the host's own word counts: whoever can push may push a branch named main.
     pub branch: Option<String>,
-    pub main: Result<Branch, Gap>,
+    pub main: Result<String, Gap>,
     pub rules: Result<Vec<Rule>, Gap>,
+    /// Whether classic protection holds the branch. Only asked where the rulesets lack something.
+    pub is_classic: bool,
     pub answers: Vec<Answer>,
-    /// When dod began to ask, in Unix milliseconds, and for how long.
+    /// How many of the answers came for Proven merge, and not for an issue.
+    pub came: usize,
+    /// When dod began to ask for these, in Unix milliseconds, and for how long it asked.
     pub ran: (u64, u64),
 }
 
 #[derive(Serialize, Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Repository {
-    default_branch: String,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct Branch {
-    commit: Commit,
+struct Branch {
     protection: Protection,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Commit {
-    sha: String,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Protection {
     /// Whether classic branch protection holds the branch. A ruleset leaves it false.
     enabled: bool,
-}
-
-impl Branch {
-    /// One that Git named, which says nothing of what protects it.
-    fn by_git(commit: String) -> Self {
-        Self {
-            commit: Commit { sha: commit },
-            protection: Protection { enabled: false },
-        }
-    }
-
-    pub fn newest(&self) -> &str {
-        &self.commit.sha
-    }
-
-    pub fn classic(&self) -> bool {
-        self.protection.enabled
-    }
 }
 
 /// One rule of the active rulesets that hold the branch.
@@ -140,81 +118,82 @@ pub struct Required {
     pub context: String,
 }
 
+/// Asks for what costs none of the questions that GitHub counts: dod's newest release, and main. The
+/// merge rule waits for `ask_rules`.
 pub fn ask(project: &Project) -> Host {
     let site = site(project);
     let mut answers = Vec::new();
-    let ((releases, there), ran) = timed(|| {
-        let releases = releases(&mut answers);
-        let there = match site {
-            Site::GitHub => There::on_github(project, &mut answers),
-            Site::Elsewhere => There::by_git(project, &mut answers),
+    let ((release, repository, head), ran) = timed(|| {
+        let release = release(&mut answers);
+        let (repository, head) = match site {
+            Site::GitHub => match named(project) {
+                Ok(repository) => {
+                    let head = token()
+                        .and_then(|token| plain_git::on_github(&repository, token, &mut answers));
+                    (Some(repository), head)
+                }
+                Err(gap) => (None, Err(gap)),
+            },
+            Site::Elsewhere => (None, plain_git::of_origin(project, &mut answers)),
         };
-        (releases, there)
+        (release, repository, head)
     });
+    let (branch, main) = match head {
+        Ok(head) => (Some(head.branch), Ok(head.commit)),
+        Err(gap) => (None, Err(gap)),
+    };
+    let rules = match site {
+        // Without main nobody looks at its rule, and the gap of main says why.
+        Site::GitHub => Ok(Vec::new()),
+        Site::Elsewhere => Err(Gap::new(
+            "Git does not say what a merge there needs",
+            "read it in the project's settings on its host",
+        )),
+    };
     Host {
         site,
-        releases,
-        repository: there.repository,
-        branch: there.branch,
-        main: there.main,
-        rules: there.rules,
+        release,
+        repository,
+        branch,
+        main,
+        rules,
+        is_classic: false,
+        came: came(&answers),
         answers,
         ran,
     }
 }
 
-/// What the project's own host said of it.
-struct There {
-    repository: Option<String>,
-    branch: Option<String>,
-    main: Result<Branch, Gap>,
-    rules: Result<Vec<Rule>, Gap>,
-}
-
-impl There {
-    fn on_github(project: &Project, answers: &mut Vec<Answer>) -> Self {
-        let repository = named(project);
-        let branch = repository.clone().and_then(|repository| {
-            let project: Repository = get(answers, &format!("repos/{repository}"))?;
-            Ok(project.default_branch)
+impl Host {
+    /// Asks GitHub for the rules on main. They refuse nothing, so the issues come before them, and
+    /// where GitHub already `refused` to answer it is not asked again. `lacks` is whether these
+    /// rulesets leave something open, which classic protection may hold.
+    pub fn ask_rules(&mut self, refused: Option<&Gap>, lacks: impl FnOnce(&[Rule]) -> bool) {
+        let (Some(repository), Some(branch)) = (&self.repository, &self.branch) else {
+            return;
+        };
+        if let Some(gap) = refused {
+            self.rules = Err(gap.clone());
+            return;
+        }
+        let branch = encoded(branch);
+        let before = came(&self.answers);
+        let answers = &mut self.answers;
+        let (rules, (_, took)) = timed(|| {
+            let rules = format!("repos/{repository}/rules/branches/{branch}?per_page=100");
+            let rules: Vec<Rule> = get(answers, &rules)?;
+            let is_classic = lacks(&rules) && {
+                let main: Branch = get(answers, &format!("repos/{repository}/branches/{branch}"))?;
+                main.protection.enabled
+            };
+            Ok((rules, is_classic))
         });
-        let (main, rules) = match (&repository, &branch) {
-            (Ok(repository), Ok(branch)) => {
-                let branch = encoded(branch);
-                let main = format!("repos/{repository}/branches/{branch}");
-                let rules = format!("repos/{repository}/rules/branches/{branch}?per_page=100");
-                let main = get(answers, &main).and_then(|main: Branch| {
-                    let hex = main.newest().bytes().all(|b| b.is_ascii_hexdigit());
-                    // Git takes the name as an argument, so it has to be one of a commit.
-                    let commit = hex && [40, 64].contains(&main.newest().len());
-                    commit.then_some(main).ok_or_else(unreadable)
-                });
-                (main, get(answers, &rules))
-            }
-            (Err(gap), _) | (_, Err(gap)) => (Err(gap.clone()), Err(gap.clone())),
-        };
-        Self {
-            repository: repository.ok(),
-            branch: branch.ok(),
-            main,
-            rules,
-        }
-    }
-
-    fn by_git(project: &Project, answers: &mut Vec<Answer>) -> Self {
-        let (branch, main) = match plain_git::head(project, answers) {
-            Ok(head) => (Some(head.branch), Ok(Branch::by_git(head.commit))),
-            Err(gap) => (None, Err(gap)),
-        };
-        Self {
-            repository: None,
-            branch,
-            main,
-            rules: Err(Gap::new(
-                "Git does not say what a merge there needs",
-                "read it in the project's settings on its host",
-            )),
-        }
+        self.rules = rules.map(|(rules, is_classic)| {
+            self.is_classic = is_classic;
+            rules
+        });
+        self.came += came(&self.answers) - before;
+        self.ran.1 += took;
     }
 }
 
@@ -242,7 +221,7 @@ pub fn issue(
     let issue: Issue = issue.map_err(|gap| {
         match answers.last().and_then(|answer| answer.status) {
             // The project itself was read, so more often the number is wrong than the token.
-            Some(404 | 410) => Gap::new(
+            Some(404 | 410) if !gap.is_refused => Gap::new(
                 gap.why,
                 "name an issue that is there, or set GH_TOKEN to a token that can read the issues",
             ),
@@ -266,11 +245,47 @@ pub fn came(answers: &[Answer]) -> usize {
     came.count()
 }
 
-/// The tag of each release of dod, without drafts and trial releases.
-pub fn releases(answers: &mut Vec<Answer>) -> Result<Vec<String>, Gap> {
-    let releases: Vec<Release> = get(answers, &format!("repos/{DOD}/releases?per_page=100"))?;
-    let out = releases.into_iter().filter(|r| !r.draft && !r.prerelease);
-    Ok(out.map(|release| release.tag_name).collect())
+/// The tag of the release of dod that GitHub calls the latest, which is never a draft or a trial
+/// release, or `None` where none is out. GitHub sends the question on to the page of that release,
+/// and to the list where there is none.
+pub fn release(answers: &mut Vec<Answer>) -> Result<Option<String>, Gap> {
+    let asked = format!("https://github.com/{DOD}/releases/latest");
+    let said = curl(&asked, &["--head", "--output", "/dev/null"], "");
+    let read = said.as_ref().map_err(Gap::clone).and_then(|said| {
+        if said.status != 200 {
+            return Err(page_refusal(said.status));
+        }
+        let page = said.address.strip_prefix("https://github.com/");
+        let page = page.and_then(|page| page.split_once("/releases"));
+        match page.ok_or_else(unreadable)?.1 {
+            "" => Ok(None),
+            tag => match tag.strip_prefix("/tag/") {
+                Some(tag) if !tag.is_empty() => Ok(Some(tag.to_string())),
+                _ => Err(unreadable()),
+            },
+        }
+    });
+    answers.push(Answer {
+        asked,
+        status: said.as_ref().ok().map(|said| said.status),
+        sha256: said.as_ref().ok().map(|said| match &read {
+            Ok(tag) => checksum(tag.as_deref().unwrap_or_default().as_bytes()),
+            Err(_) => checksum(said.address.as_bytes()),
+        }),
+    });
+    read
+}
+
+/// The same as `refusal`, of a page that takes no token.
+fn page_refusal(status: u16) -> Gap {
+    let write = match status {
+        403 | 429 => "wait some minutes",
+        _ => LOOK,
+    };
+    Gap {
+        is_refused: [403, 429].contains(&status),
+        ..Gap::new(format!("GitHub refused to answer ({status})"), write)
+    }
 }
 
 /// How to name a project of GitHub as `origin`.
@@ -352,18 +367,26 @@ where
 
 /// What GitHub answered, as it came.
 pub fn body(answers: &mut Vec<Answer>, path: &str) -> Result<Vec<u8>, Gap> {
+    let (status, body) = one(answers, path)?;
+    if status == 200 {
+        return Ok(body);
+    }
+    if !is_limit(status, &body) {
+        return Err(refusal(status));
+    }
+    Err(used_up(renewal(answers)))
+}
+
+/// One question to the API, whatever the status of its answer.
+fn one(answers: &mut Vec<Answer>, path: &str) -> Result<(u16, Vec<u8>), Gap> {
     let asked = format!("{API}/{path}");
-    let answer = curl(&asked);
+    let said = headers().and_then(|headers| curl(&asked, &[], &headers));
     answers.push(Answer {
         asked,
-        status: answer.as_ref().ok().map(|(status, _)| *status),
-        sha256: answer.as_ref().ok().map(|(_, body)| checksum(body)),
+        status: said.as_ref().ok().map(|said| said.status),
+        sha256: said.as_ref().ok().map(|said| checksum(&said.body)),
     });
-    let (status, body) = answer?;
-    if status != 200 {
-        return Err(refusal(status, &body));
-    }
-    Ok(body)
+    said.map(|said| (said.status, said.body))
 }
 
 const LOOK: &str = "see on https://www.githubstatus.com whether GitHub works";
@@ -372,17 +395,12 @@ pub fn unreadable() -> Gap {
     Gap::new("GitHub's answer cannot be read", LOOK)
 }
 
+const A_TOKEN: &str = "set GH_TOKEN to a token that can read the project";
+
 /// In dod's own words, since GitHub's may hold the address this computer has on the internet.
-fn refusal(status: u16, body: &[u8]) -> Gap {
-    #[derive(Deserialize)]
-    struct Said {
-        message: String,
-    }
-    let limited =
-        serde_json::from_slice::<Said>(body).is_ok_and(|said| said.message.contains("rate limit"));
+fn refusal(status: u16) -> Gap {
     let why = match status {
-        403 | 429 if limited => "GitHub's limit of requests is used up for now".into(),
-        401 if token().is_none() => "GitHub gives this only to a signed-in request (401)".into(),
+        401 if !has_token() => "GitHub gives this only to a signed-in request (401)".into(),
         401 => "GitHub refused the token (401)".into(),
         404 => "GitHub shows nothing there, or only to a token that may read it (404)".into(),
         410 => "what was there is deleted (410)".into(),
@@ -390,17 +408,87 @@ fn refusal(status: u16, body: &[u8]) -> Gap {
     };
     let write = match status {
         500.. => LOOK,
-        _ => "set GH_TOKEN to a token that can read the project",
+        _ => A_TOKEN,
     };
     Gap {
         is_missing: status == 404,
+        is_refused: [401, 403, 429].contains(&status),
         ..Gap::new(why, write)
     }
 }
 
-/// The status and body of one answer, or why none came.
-fn curl(url: &str) -> Result<(u16, Vec<u8>), Gap> {
-    let headers = headers()?;
+/// GitHub has more than one limit, and answers each with one of two statuses.
+fn is_limit(status: u16, body: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Said {
+        message: String,
+    }
+    let said = || serde_json::from_slice::<Said>(body);
+    [403, 429].contains(&status) && said().is_ok_and(|said| said.message.contains("rate limit"))
+}
+
+/// `renewal` is when the limit renews, as a report names it. Without one it is not the limit of an
+/// hour, or GitHub did not say.
+fn used_up(renewal: Option<String>) -> Gap {
+    let (renews, wait) = match renewal {
+        Some(time) => (
+            format!(", and renews at {time}"),
+            format!("wait until {time}"),
+        ),
+        None => (String::new(), "wait some minutes".into()),
+    };
+    let write = match has_token() {
+        true => wait,
+        false => format!("{wait}, or {A_TOKEN}"),
+    };
+    let why = format!("GitHub's limit of requests is used up for now{renews}");
+    Gap {
+        is_refused: true,
+        ..Gap::new(why, &write)
+    }
+}
+
+/// When GitHub counts from nothing again, where the questions of this hour are used up. This answer
+/// counts for no limit.
+fn renewal(answers: &mut Vec<Answer>) -> Option<String> {
+    #[derive(Serialize, Deserialize)]
+    struct Limits {
+        resources: Resources,
+    }
+    #[derive(Serialize, Deserialize)]
+    struct Resources {
+        core: Core,
+    }
+    #[derive(Serialize, Deserialize)]
+    struct Core {
+        remaining: u64,
+        /// In seconds from the start of 1970.
+        reset: u64,
+    }
+    let (status, body) = one(answers, "rate_limit").ok()?;
+    let core = serde_json::from_slice::<Limits>(&body).ok()?.resources.core;
+    (status == 200 && core.remaining == 0).then(|| time(core.reset))
+}
+
+/// A minute in UTC, since a report is read elsewhere too. No earlier than the second it is given.
+fn time(seconds: u64) -> String {
+    let minutes = seconds.div_ceil(60);
+    let (hour, minute) = (minutes / 60 % 24, minutes % 60);
+    format!(
+        "{} {hour:02}:{minute:02} UTC",
+        written(commit_day(minutes * 60))
+    )
+}
+
+/// One answer of GitHub, with the address that it came from in the end.
+struct Said {
+    status: u16,
+    address: String,
+    body: Vec<u8>,
+}
+
+/// One answer, or why none came.
+fn curl(url: &str, more: &[&str], settings: &str) -> Result<Said, Gap> {
     let failed = |why: std::io::Error| match why.kind() {
         std::io::ErrorKind::NotFound => Gap::new("curl is not on the search path", "install curl"),
         _ => Gap::new(format!("curl did not start: {why}"), "mend curl"),
@@ -411,7 +499,8 @@ fn curl(url: &str) -> Result<(u16, Vec<u8>), Gap> {
         .args(["--disable", "--silent", "--location"])
         .args(["--proto", "=https", "--connect-timeout", "5"])
         .args(["--max-time", "20", "--config", "-"])
-        .args(["--write-out", "\n%{http_code}", "--", url])
+        .args(more)
+        .args(["--write-out", "\n%{http_code} %{url_effective}", "--", url])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -419,18 +508,23 @@ fn curl(url: &str) -> Result<(u16, Vec<u8>), Gap> {
         .map_err(failed)?;
     if let Some(mut stdin) = child.stdin.take() {
         // A curl that ended before it read this says why by itself.
-        stdin.write_all(headers.as_bytes()).ok();
+        stdin.write_all(settings.as_bytes()).ok();
     }
     let out = child.wait_with_output().map_err(failed)?;
     if !out.status.success() {
         return Err(no_answer(out.status.code().unwrap_or_default()));
     }
-    let code = out.stdout.iter().rposition(|b| *b == b'\n');
-    let (body, code) = out.stdout.split_at(code.unwrap_or_default());
-    let code = std::str::from_utf8(code)
-        .ok()
-        .and_then(|c| c.trim().parse().ok());
-    Ok((code.ok_or_else(unreadable)?, body.to_vec()))
+    let end = out.stdout.iter().rposition(|b| *b == b'\n');
+    let (body, end) = out.stdout.split_at(end.unwrap_or_default());
+    let end = std::str::from_utf8(end).ok();
+    let (status, address) = end
+        .and_then(|end| end.trim().split_once(' '))
+        .ok_or_else(unreadable)?;
+    Ok(Said {
+        status: status.parse().map_err(|_| unreadable())?,
+        address: address.into(),
+        body: body.to_vec(),
+    })
 }
 
 /// Why curl failed, from its exit code. Its own words would print a proxy's address, and that may
@@ -461,12 +555,34 @@ pub fn without_token(command: &mut Command) -> &mut Command {
     command
 }
 
-/// The token, and the name it stands under.
-fn token() -> Option<(&'static str, String)> {
+/// A token, and the name it stands under.
+pub struct Token {
+    pub name: &'static str,
+    value: String,
+}
+
+fn set() -> Option<Token> {
     TOKENS.into_iter().find_map(|name| {
-        let token = std::env::var(name).ok().filter(|token| !token.is_empty());
-        Some((name, token?))
+        let value = std::env::var(name).ok().filter(|token| !token.is_empty())?;
+        Some(Token { name, value })
     })
+}
+
+fn has_token() -> bool {
+    set().is_some()
+}
+
+/// The token, where it is one. A quote or a new line would end what curl or Git is told and set
+/// something else there.
+fn token() -> Result<Option<Token>, Gap> {
+    let is_letter = |b: u8| b.is_ascii_graphic() && !b"\"\\".contains(&b);
+    match set() {
+        Some(Token { name, value }) if !value.bytes().all(is_letter) => Err(Gap::new(
+            format!("{name} holds no token of GitHub"),
+            &format!("set {name} to a token that can read the project"),
+        )),
+        token => Ok(token),
+    }
 }
 
 /// Curl's settings, which it reads from its input, since any program on this computer can read
@@ -476,18 +592,8 @@ fn headers() -> Result<String, Gap> {
         "header = \"Accept: application/vnd.github+json\"\n\
          header = \"X-GitHub-Api-Version: 2022-11-28\"\n",
     );
-    if let Some((name, token)) = token() {
-        // A quote or a new line would end the header and set something else of curl.
-        if !token
-            .bytes()
-            .all(|b| b.is_ascii_graphic() && !b"\"\\".contains(&b))
-        {
-            return Err(Gap::new(
-                format!("{name} holds no token of GitHub"),
-                &format!("set {name} to a token that can read the project"),
-            ));
-        }
-        headers.push_str(&format!("header = \"Authorization: Bearer {token}\"\n"));
+    if let Some(Token { value, .. }) = token()? {
+        headers.push_str(&format!("header = \"Authorization: Bearer {value}\"\n"));
     }
     Ok(headers)
 }

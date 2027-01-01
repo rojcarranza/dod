@@ -561,6 +561,7 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 ## Proven merge and Exceptions on the host
 
 - The project is the one that the remote `origin` names on github.com, and main is its default branch there. A pushed branch that is named main is not taken for it.
+- `git ls-remote --symref https://github.com/<owner>/<name>.git HEAD` gives main's name and newest commit. Git reads no settings of this computer or of the project for it, so nothing here can name another place as GitHub. For a private project dod gives Git the token by the name of its variable, and only for github.com.
 - The address that counts is the one Git fetches from. A second address of `origin`, which only takes pushes, decides nothing. An address counts as it is written, and otherwise as Git's settings rewrite it. dod does not read SSH's settings, so a short name for GitHub counts only where Git's `url.<address>.insteadOf` spells it out. With no remote `origin`, Proven merge reads as not run. Any other remote is on another host and is read as [Proven merge on another host](#proven-merge-on-another-host) says. Its not-run words still name `git remote set-url origin` with the address on github.com, for a short name of GitHub.
 - A checked-out commit that lacks main's newest commit on GitHub refuses. One that holds it is judged beside that commit, whatever `origin/main` says on this computer. A parent that `git replace` or a graft gives a commit on this computer alone does not count.
 - On GitHub, a run may check out a merge of the change and main that GitHub made. That merge holds main, and is then what dod judges.
@@ -570,13 +571,16 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 - dod cannot know which required check runs it, so the report names those that a merge needs.
 - Where classic branch protection holds the branch and the rulesets lack something, the report says that dod cannot read it and how to move to a ruleset. A token changes nothing, because only an administrator's could read it, and two computers would then print two reports.
 - A merge rule that GitHub does not give is listed, with the reason.
+- dod asks GitHub's API for the issues first and then for the merge rule, since only an issue can refuse the change. It asks about classic branch protection only where the rulesets lack something. So a change that names one issue takes two or three of the 60 questions that GitHub allows an address in an hour without a sign-in. A layer that runs after the merge takes more.
+- When those are used up, the report says when they renew, in UTC. dod learns that from an answer that counts for no limit.
+- **After a refusal.** Where GitHub refuses an issue because of a limit or a sign-in, dod asks for no further issue and not for the merge rule. Then no stage after the first starts, and none does where GitHub refuses the page of dod's newest release. No change passes without that answer, and the tests take the longest. With no network, and where GitHub fails or does not have the issue, the tests run as ever.
 - Why GitHub could not be read is told in dod's own words, since a report is read by others. Curl's words may hold a proxy's password, and GitHub's the address of the computer.
 
 ### dod's newest release
 
-- The newest release is the highest version among dod's releases on GitHub. A draft or a prerelease is none, and with no release yet none is newer.
+- The newest release is the one that GitHub sends `https://github.com/rojcarranza/dod/releases/latest` on to. A draft or a prerelease is never that one, and with no release yet none is newer.
 - An older dod judges nothing: every rule reads as not run.
-- When the releases cannot be read, or one names no version, the report says so, Proven merge reads as not run, and no missing or changed block is listed. The other checks run.
+- When it cannot be read, or names no version, the report says so, Proven merge reads as not run, and no missing or changed block is listed. The other checks run.
 
 ## Several systems
 

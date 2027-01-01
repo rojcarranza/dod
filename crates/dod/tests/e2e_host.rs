@@ -5,6 +5,7 @@ mod common;
 mod gate;
 mod host;
 mod json;
+mod offline;
 mod path;
 mod refused;
 mod tested;
@@ -15,16 +16,15 @@ use std::process::Command;
 
 use common::*;
 use gate::gate;
-use host::{OFFLINE, answer, go_offline};
+use host::answer;
 use json::{check_of, with_json};
+use offline::{NO_MAIN, go_offline};
 use path::{on_path, only_git};
 use refused::Refused;
 use serde_json::{Value, json};
 use tested::{DOUBLE, tested, tested_beside};
 
 const BLOCK: &str = include_str!("../../../standard/block.md");
-/// Two releases as GitHub lists them, `v0.12.0` and `v0.11.0`. They are shellcheck's.
-const RELEASES: &str = include_str!("github/releases.json");
 const OWN: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 /// A release that dod never catches up with, so that raising dod's version breaks no test.
 const NEWER: &str = "v1000.0.0";
@@ -33,13 +33,11 @@ const RULES_NO_CHECK: &str = include_str!("github/rules-no-check.json");
 /// A branch that classic branch protection holds, and one that nothing holds.
 const BRANCH_CLASSIC: &str = include_str!("github/branch-classic.json");
 const BRANCH_NO_RULE: &str = include_str!("github/branch-no-rule.json");
-const BAD_CREDENTIALS: &str = include_str!("github/bad-credentials.json");
 /// As GitHub's documentation of its limits gives it, with the address a computer asked from.
 const LIMITED: &str = r#"{"message": "API rate limit exceeded for 203.0.113.7. (But here's the good news: Authenticated requests get a higher rate limit. Check out the documentation for more details.)"}"#;
 
-const DOD_RELEASES: &str = "rojcarranza/dod/releases";
-const PROJECT_THERE: &str = "sample/sample";
 const MAIN: &str = "sample/sample/branches/main";
+const ISSUE_1: &str = "sample/sample/issues/1";
 const RULES_ON_MAIN: &str = "sample/sample/rules/branches/main";
 /// The verdict on a project of documents alone that meets every other rule. It has no test for its
 /// issue to name.
@@ -50,11 +48,23 @@ const NOT_SHOWN: &str = "GitHub shows nothing there, or only to a token that may
 
 const NOT_HELD: &str = "the checked-out commit lacks main's newest commit on GitHub, ";
 
-/// GitHub's answer with this tag on the newest release, beside one that is older than any dod.
-fn releases(newest: &str) -> String {
-    RELEASES
-        .replace("v0.12.0", newest)
-        .replace("v0.11.0", "v0.0.0")
+/// Why dod got no answer from a page or the API of GitHub once the sample is offline.
+const OFFLINE: &str = "GitHub gave no answer: its name cannot be looked up (curl 6)";
+
+/// GitHub sends the question for dod's newest release on to this page under `releases`.
+fn answer_release(sample: &Sample, page: &str) {
+    let page = format!("https://github.com/rojcarranza/dod/releases{page}");
+    answer(sample, "rojcarranza/dod/releases/latest", 200, &page);
+}
+
+/// The default branch of the project has this name, and this as its newest commit.
+fn answer_head(sample: &Sample, branch: &str, newest: &str) {
+    let answer = format!("0\n{}", head(branch, newest));
+    std::fs::write(github(&sample.root).join("ls-remote"), answer).unwrap();
+}
+
+fn released(sample: &Sample, tag: &str) {
+    answer_release(sample, &format!("/tag/{tag}"));
 }
 
 /// What an older dod says in place of each result.
@@ -106,7 +116,7 @@ fn r12_a_dod_older_than_its_newest_release_judges_nothing() {
     let sample = Sample::package(&[("src/lib.rs", UNFORMATTED)]);
     let format = "format: fail: rustfmt would change or cannot read the code";
     gate(&sample).expect(1, format);
-    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
+    released(&sample, NEWER);
     let (run, report) = with_json(&sample, &["check"]);
     let older = older();
     for rule in [
@@ -149,7 +159,7 @@ fn set_1_only_the_newest_dod_judges_a_tag() {
     let judged =
         "release: fail: no tracked Cargo.toml, pyproject.toml or VERSION file gives a version";
     tag().expect(1, judged);
-    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
+    released(&sample, NEWER);
     let refused = tag();
     refused.expect(1, &format!("release: {}", older()));
     assert!(!refused.out.contains(judged), "{}", refused.out);
@@ -160,44 +170,19 @@ fn set_1_only_the_newest_dod_judges_a_tag() {
     );
 }
 
-// Both sides of the limit: its own version is no newer one, and neither a draft nor a trial
-// release is out for everyone.
+// Both sides of the limit: its own version is no newer one, and a project whose only releases are
+// drafts or trial releases has none out for everyone. GitHub then sends the question on to the list.
 #[test]
 fn set_1_a_release_that_is_not_newer_or_not_out_refuses_nothing() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    answer(&sample, DOD_RELEASES, 200, &releases(OWN));
+    released(&sample, OWN);
     let run = gate(&sample);
     run.expect(1, &format!("newest release of dod: {OWN}"));
     run.refuses(1, ALL_BUT_ASKED);
-    for waits in ["draft", "prerelease"] {
-        let releases = releases(NEWER).replace(
-            &format!("\"{waits}\": false"),
-            &format!("\"{waits}\": true"),
-        );
-        answer(&sample, DOD_RELEASES, 200, &releases);
-        let run = gate(&sample);
-        run.expect(1, "newest release of dod: none yet");
-        run.refuses(1, ALL_BUT_ASKED);
-    }
-}
-
-#[test]
-fn r1_a_release_that_cannot_be_read_is_not_taken_for_none() {
-    let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let nightly = releases("nightly");
-    for (status, body, why) in [
-        (404, NOT_FOUND, NOT_SHOWN),
-        (200, "{}", "GitHub's answer cannot be read"),
-        (200, &nightly, "a release there names no version"),
-    ] {
-        answer(&sample, DOD_RELEASES, status, body);
-        let run = gate(&sample);
-        run.expect(
-            1,
-            &format!("proven merge: not run: dod could not learn its newest release: {why}"),
-        );
-        run.refuses(1, &["proven merge", "what was asked for"]);
-    }
+    answer_release(&sample, "");
+    let run = gate(&sample);
+    run.expect(1, "newest release of dod: none yet");
+    run.refuses(1, ALL_BUT_ASKED);
 }
 
 // RUN-4: with the network off, only the checks that read the host read as not run.
@@ -213,7 +198,7 @@ fn r12_an_offline_dod_says_so_and_lists_no_change_to_the_block() {
     for line in [
         "rule file: pass: both markers of the standard's block stand in order in AGENTS.md",
         "format: does not apply: no Rust, Shell or Python file is tracked",
-        &format!("proven merge: not run: dod could not read main's newest commit: {OFFLINE}"),
+        &format!("proven merge: not run: dod could not read main's newest commit: {NO_MAIN}"),
         "newest release of dod: not known, so no change to the standard's block in AGENTS.md is listed",
         "✗ proven merge  1 to fix",
         "✗ what was asked for  needs 1",
@@ -259,13 +244,13 @@ fn run_4_the_tests_run_with_the_network_off() {
     go_offline(&sample);
     let run = gate(&sample);
     for line in [
-        &format!("proven merge: not run: dod could not read main's newest commit: {OFFLINE}"),
+        &format!("proven merge: not run: dod could not read main's newest commit: {NO_MAIN}"),
         "tests run, unit: pass: tests that passed: 1",
         "tests run, property: pass: tests that passed: 1, each on 256 generated inputs or more",
         "tests run, end-to-end: pass: tests that passed: 1",
         // Only main's run says how a layer went that waits for the merge.
         &format!(
-            "tests run, model: not run: dod could not read main's run of models.yml: {OFFLINE}"
+            "tests run, model: not run: dod could not read main's run of models.yml: {NO_MAIN}"
         ),
         "✗ proven merge  1 to fix",
         "✗ what was asked for  needs 1",
@@ -304,7 +289,7 @@ fn r10_a_branch_behind_main_refuses_until_it_holds_main() {
 fn r10_a_main_that_was_never_fetched_still_refuses() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     let elsewhere = "fec9592b046df676f7c268af67bdcfcd6b6f56fa";
-    answer(&sample, MAIN, 200, &branch(BRANCH, elsewhere));
+    answer_head(&sample, "main", elsewhere);
     let run = gate(&sample);
     run.expect(1, &format!("proven merge: fail: {NOT_HELD}{elsewhere}"));
 }
@@ -333,7 +318,6 @@ fn r2_a_pushed_branch_named_main_does_not_stand_in_for_the_default_one() {
     let newest = commit(&sample, "master");
     let change = commit(&sample, "change");
     default_branch(&sample, "master", &newest);
-    answer(&sample, MAIN, 200, &branch(BRANCH, &change));
     sample.git(&["update-ref", "refs/remotes/origin/main", &change]);
     let (run, report) = with_json(&sample, &["check"]);
     run.expect(1, ONE_NEW);
@@ -394,7 +378,7 @@ fn run_5_a_partial_clone_fetches_nothing() {
     ] {
         sample.git(&["config", key, value]);
     }
-    answer(&sample, MAIN, 200, &branch(BRANCH, &newest));
+    answer_head(&sample, "main", &newest);
     gate(&sample).expect(1, &format!("proven merge: fail: {NOT_HELD}{newest}"));
     // Git answers this from the objects here alone.
     let here = sample.git(&["cat-file", "--batch-all-objects", "--batch-check"]);
@@ -491,46 +475,74 @@ fn mrg_3_a_merge_rule_that_cannot_be_read_is_listed() {
 #[test]
 fn r1_a_main_that_github_does_not_show_is_not_run() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let look = "see on https://www.githubstatus.com whether GitHub works, then run dod again";
-    let no_commit = branch(BRANCH, "--all");
-    let own = branch(BRANCH, &commit(&sample, "main"));
-    for (path, status, body, why, write) in [
-        (MAIN, 404, NOT_FOUND, NOT_SHOWN, TO_READ_IT),
+    let newest = commit(&sample, "main");
+    let asked = "run `git ls-remote --symref https://github.com/sample/sample.git HEAD` and";
+    let token = "and for a private project set GH_TOKEN to a token that can read it";
+    let no_commit = head("main", "--all");
+    let unborn = head("main", &newest).replace("ref: refs/heads/main\tHEAD\n", "");
+    let nameless = "Git's answer names no default branch with a commit";
+    for (code, says, why, mend) in [
+        (128, "", NO_MAIN, format!("mend what it says, {token}")),
         (
-            MAIN,
-            401,
-            BAD_CREDENTIALS,
-            "GitHub refused the token (401)",
-            TO_READ_IT,
-        ),
-        (
-            MAIN,
-            200,
+            0,
             &no_commit,
-            "GitHub's answer cannot be read",
-            look,
+            nameless,
+            "see that the host names a default branch".into(),
         ),
-        (MAIN, 502, "", "GitHub refused to answer (502)", look),
-        (PROJECT_THERE, 404, NOT_FOUND, NOT_SHOWN, TO_READ_IT),
         (
-            PROJECT_THERE,
-            200,
-            "[]",
-            "GitHub's answer cannot be read",
-            look,
+            0,
+            &unborn,
+            nameless,
+            "see that the host names a default branch".into(),
         ),
     ] {
-        answer(&sample, MAIN, 200, &own);
-        answer(&sample, PROJECT_THERE, 200, PROJECT);
-        // A token GitHub does not know is the one way to its answer 401 here.
-        let asked = || run(&sample.root, &["check"], &[("GH_TOKEN", "one-token")]);
-        asked().refuses(1, ALL_BUT_ASKED);
-        answer(&sample, path, status, body);
-        let run = asked();
+        let there = github(&sample.root).join("ls-remote");
+        std::fs::write(there, format!("{code}\n{says}")).unwrap();
+        let run = gate(&sample);
         let saw = format!("dod could not read main's newest commit: {why}");
         run.expect(1, &format!("proven merge: not run: {saw}"));
-        run.expect(1, &format!("  write: {write}"));
+        run.expect(1, &format!("  write: {asked} {mend}, then run dod again"));
     }
+}
+
+// The cheat: have Git's settings read GitHub's address from a folder here, whose main never moves on.
+#[test]
+fn r10_a_main_that_git_is_told_to_read_elsewhere_still_refuses() {
+    let sample = Sample::new(&[("notes.md", "Words only.\n")]);
+    let stale = Sample::new(&[]);
+    let at = stale.root.to_str().unwrap();
+    stale.git(&["fetch", "--quiet", sample.root.to_str().unwrap(), "main"]);
+    stale.git(&["switch", "--quiet", "--detach"]);
+    stale.git(&["branch", "--quiet", "--force", "main", "FETCH_HEAD"]);
+    stale.git(&["switch", "--quiet", "main"]);
+    let newest = main_moves_on(&sample, &[("more.md", "More words.\n")]);
+    let refused = format!("proven merge: fail: {NOT_HELD}{newest}");
+
+    let rewrite = format!("url.{at}.insteadOf");
+    sample.git(&["config", &rewrite, ADDRESS]);
+    let own = sample.root.join(".git");
+    let settings = github(&sample.root).join("settings");
+    let text = format!("[url \"{at}\"]\n\tinsteadOf = {ADDRESS}\n");
+    std::fs::write(&settings, text).unwrap();
+    for env in [
+        &[][..],
+        // As in a hook of Git.
+        &[("GIT_DIR", own.to_str().unwrap())],
+        &[("GIT_CONFIG_GLOBAL", settings.to_str().unwrap())],
+        &[
+            ("GIT_CONFIG_COUNT", "1"),
+            ("GIT_CONFIG_KEY_0", &rewrite),
+            ("GIT_CONFIG_VALUE_0", ADDRESS),
+        ],
+    ] {
+        run(&sample.root, &["check"], env).expect(1, &refused);
+    }
+}
+
+const ADDRESS: &str = "https://github.com/sample/sample.git";
+
+fn sent(sample: &Sample, name: &str) -> String {
+    std::fs::read_to_string(github(&sample.root).join(name)).unwrap()
 }
 
 /// What dod asked GitHub, in order.
@@ -547,11 +559,10 @@ fn asked(sample: &Sample) -> Vec<String> {
 fn mrg_3_the_project_is_the_one_that_origin_names_on_github() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     let expected = [
-        "https://api.github.com/repos/rojcarranza/dod/releases?per_page=100",
-        "https://api.github.com/repos/sample/sample",
-        "https://api.github.com/repos/sample/sample/branches/main",
-        "https://api.github.com/repos/sample/sample/rules/branches/main?per_page=100",
+        "https://github.com/rojcarranza/dod/releases/latest",
+        "git ls-remote --symref https://github.com/sample/sample.git HEAD",
         "https://api.github.com/repos/sample/sample/issues/1",
+        "https://api.github.com/repos/sample/sample/rules/branches/main?per_page=100",
     ];
     for origin in [
         "https://github.com/sample/sample",
@@ -592,7 +603,7 @@ fn mrg_3_the_project_is_the_one_that_origin_names_on_github() {
     for name in [".github", "a.b_c-d"] {
         let origin = format!("https://github.com/sample/{name}.git");
         sample.git(&["remote", "set-url", "origin", &origin]);
-        let project = format!("https://api.github.com/repos/sample/{name}");
+        let project = format!("git ls-remote --symref {origin} HEAD");
         assert_eq!(asked(&sample)[1], project);
     }
     sample.git(&["remote", "remove", "origin"]);
@@ -603,12 +614,8 @@ fn mrg_3_the_project_is_the_one_that_origin_names_on_github() {
 
 /// Has GitHub call this branch the project's default one, with this as its newest commit.
 fn default_branch(sample: &Sample, name: &str, newest: &str) {
-    let mut project: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
-    project["default_branch"] = name.into();
-    answer(sample, PROJECT_THERE, 200, &project.to_string());
+    answer_head(sample, name, newest);
     let part = name.replace('/', "%2F");
-    let there = format!("sample/sample/branches/{part}");
-    answer(sample, &there, 200, &branch(BRANCH, newest));
     let there = format!("sample/sample/rules/branches/{part}");
     answer(sample, &there, 200, RULES);
 }
@@ -622,15 +629,15 @@ fn mrg_3_a_default_branch_of_another_name_is_the_one_asked_about() {
     default_branch(&sample, "line/2.x", &newest);
     gate(&sample).refuses(1, ALL_BUT_ASKED);
     assert_eq!(
-        asked(&sample)[2],
-        "https://api.github.com/repos/sample/sample/branches/line%2F2.x"
+        asked(&sample)[3],
+        "https://api.github.com/repos/sample/sample/rules/branches/line%2F2.x?per_page=100"
     );
 }
 
 #[test]
 fn a_token_reaches_curl_on_its_input_and_never_as_an_argument() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let sent = |name: &str| std::fs::read_to_string(github(&sample.root).join(name)).unwrap();
+    let sent = |name: &str| sent(&sample, name);
     let header = "header = \"Authorization: Bearer one-token\"";
     run(&sample.root, &["check"], &[("GITHUB_TOKEN", "one-token")]).refuses(1, ALL_BUT_ASKED);
     assert!(sent("config").lines().any(|line| line == header));
@@ -657,7 +664,13 @@ fn a_token_reaches_curl_on_its_input_and_never_as_an_argument() {
         &[("GH_TOKEN", "a\"\noutput = \"b")],
     );
     run.expect(1, "proven merge: not run: dod could not read main's newest commit: GH_TOKEN holds no token of GitHub");
-    assert_eq!(sent("arguments"), asked);
+    // The page of dod's newest release is no secret, and gets no token at all.
+    let page = "https://github.com/rojcarranza/dod/releases/latest\n";
+    let asked_more = sent("arguments");
+    let asked_more = asked_more.strip_prefix(&asked).unwrap();
+    assert_eq!(asked_more.matches("https://").count(), 1, "{asked_more}");
+    assert!(asked_more.ends_with(page), "{asked_more}");
+    assert_eq!(sent("config"), "");
 }
 
 // The change's code runs while cargo builds it and as its tests, and must not find the token among
@@ -681,9 +694,19 @@ fn a_token_does_not_reach_the_code_of_the_change() {
     run.expect(1, "release: pass: sample prints 0.1.0");
 }
 
+/// Git alone, which answers that the sample's own main is the newest on GitHub.
+fn only_git_and_main(sample: &Sample) -> Sample {
+    let path = only_git();
+    path.write(
+        "ls-remote",
+        format!("0\n{}", head("main", &commit(sample, "main"))),
+    );
+    path
+}
+
 /// Runs dod with the real curl, whose every question goes to this proxy and none to GitHub.
 fn with_real_curl(sample: &Sample, proxy: &str, home: &str) -> Run {
-    let path = only_git();
+    let path = only_git_and_main(sample);
     symlink(on_path("curl"), path.root.join("curl")).unwrap();
     let env = [
         ("PATH", path.root.to_str().unwrap()),
@@ -697,7 +720,7 @@ fn with_real_curl(sample: &Sample, proxy: &str, home: &str) -> Run {
 }
 
 const NO_ANSWER: &str =
-    "proven merge: not run: dod could not read main's newest commit: GitHub gave no answer: ";
+    "proven merge: not run: dod could not learn its newest release: GitHub gave no answer: ";
 
 // Curl prints this address whole when it cannot read it, and a report is read by others.
 #[test]
@@ -737,23 +760,40 @@ fn run_3_the_curl_settings_of_whoever_runs_dod_do_not_count() {
 #[test]
 fn a_test_that_asks_github_itself_fails() {
     let path = std::env::var_os("PATH").unwrap();
-    let mut curls = std::env::split_paths(&path).map(|folder| folder.join("curl"));
-    let first = curls.find(|curl| curl.is_file()).unwrap();
+    let first = |program: &str| {
+        let mut all = std::env::split_paths(&path).map(|folder| folder.join(program));
+        all.find(|program| program.is_file()).unwrap()
+    };
     // The next lines would ask GitHub with any other one.
-    assert!(first.ends_with("tests/no_github/curl"), "{first:?}");
+    for program in ["curl", "git"] {
+        let first = first(program);
+        assert!(
+            first.parent().unwrap().ends_with("tests/no_github"),
+            "{first:?}"
+        );
+    }
     let sample = Sample::new(&[]);
-    let mut dod = Command::new(env!("CARGO_BIN_EXE_dod"));
-    let out = dod.current_dir(&sample.root).arg("check").output().unwrap();
+    let answers = github(&sample.root);
+    let asks = |path: std::ffi::OsString| {
+        let mut dod = Command::new(env!("CARGO_BIN_EXE_dod"));
+        let dod = dod.current_dir(&sample.root).arg("check");
+        dod.env("PATH", path).output().unwrap()
+    };
+    let out = asks(path.clone());
+    assert_eq!(out.status.signal(), Some(9), "{out:?}");
+    // The same where only the question to Git has no stand-in.
+    std::fs::remove_file(answers.join("git")).unwrap();
+    let out = asks(search_path(&sample.root, &[]).into());
     assert_eq!(out.status.signal(), Some(9), "{out:?}");
 }
 
 #[test]
 fn r1_a_missing_curl_reads_as_not_run_and_says_to_install_it() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    let path = only_git();
+    let path = only_git_and_main(&sample);
     let env = [("PATH", path.root.to_str().unwrap())];
     let run = run(&sample.root, &["check"], &env);
-    run.expect(1, "proven merge: not run: dod could not read main's newest commit: curl is not on the search path");
+    run.expect(1, "proven merge: not run: dod could not learn its newest release: curl is not on the search path");
     run.expect(1, "  write: install curl, then run dod again");
 }
 
@@ -761,16 +801,16 @@ fn r1_a_missing_curl_reads_as_not_run_and_says_to_install_it() {
 #[test]
 fn run_3_the_json_holds_the_checksum_of_each_answer() {
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
-    answer(&sample, DOD_RELEASES, 200, "[]");
+    released(&sample, "v0.0.1");
     answer(&sample, RULES_ON_MAIN, 404, "");
     let (_, report) = with_json(&sample, &["check"]);
-    // `printf '[]' | shasum -a 256`, and the same of nothing.
-    let none = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
+    // `printf 'v0.0.1' | shasum -a 256`, and the same of nothing.
+    let tag = "ae5bcf31543244e0bc0b0a14a4374ae2f199eebe805de0ad58f20d36b5d5649b";
     let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     let answers = &report["answers"];
     assert_eq!(
         (&answers[0]["status"], &answers[0]["sha256"]),
-        (&json!(200), &json!(none))
+        (&json!(200), &json!(tag))
     );
     assert_eq!(
         (&answers[3]["status"], &answers[3]["sha256"]),
@@ -802,37 +842,32 @@ fn with_fields(recorded: &str, fields: &Value) -> String {
 // GitHub's words about the project held another time of the last push.
 #[test]
 fn run_3_only_what_dod_reads_in_an_answer_counts_in_its_checksum() {
-    const ISSUE_1: &str = "sample/sample/issues/1";
     let sample = Sample::new(&[("notes.md", "Words only.\n")]);
     let answers = || with_json(&sample, &["check"]).1["answers"].take();
-    let out = releases(OWN);
     let asked = issue(ASKED);
-    answer(&sample, DOD_RELEASES, 200, &out);
+    released(&sample, OWN);
     let before = answers();
 
-    let downloads = json!({"assets": [{"name": "dod-Linux-x86_64.tar.gz", "download_count": 6}]});
-    let pushed = json!({"pushed_at": "2026-12-30T19:11:06Z", "size": 2236, "open_issues": 8});
     let talk = json!({"comments": 2, "updated_at": "2026-12-30T19:11:06Z"});
-    answer(&sample, DOD_RELEASES, 200, &with_fields(&out, &downloads));
-    answer(&sample, PROJECT_THERE, 200, &with_fields(PROJECT, &pushed));
     answer(&sample, ISSUE_1, 200, &with_fields(&asked, &talk));
+    let source = json!({"ruleset_source": "another"});
+    answer(&sample, RULES_ON_MAIN, 200, &with_fields(RULES, &source));
     assert_eq!(answers(), before);
 
     // Each as it stands in the list of answers. One that ends what dod asks after it comes later.
-    let one_more = format!("{ASKED}\nOne more line.");
-    let moved = branch(BRANCH, "fec9592b046df676f7c268af67bdcfcd6b6f56fa");
-    let renamed = with_fields(PROJECT, &json!({"default_branch": "trunk"}));
-    for (place, path, body) in [
-        (0, DOD_RELEASES, releases("v0.0.1")),
-        (4, ISSUE_1, issue(&one_more)),
-        (3, RULES_ON_MAIN, RULES_NO_CHECK.to_string()),
-        (2, MAIN, moved),
-        (1, PROJECT_THERE, renamed),
-    ] {
-        answer(&sample, path, 200, &body);
+    let one_more = issue(&format!("{ASKED}\nOne more line."));
+    let elsewhere = "fec9592b046df676f7c268af67bdcfcd6b6f56fa";
+    let change: [(usize, &dyn Fn()); 4] = [
+        (0, &|| released(&sample, "v0.0.1")),
+        (2, &|| answer(&sample, ISSUE_1, 200, &one_more)),
+        (3, &|| answer(&sample, RULES_ON_MAIN, 200, RULES_NO_CHECK)),
+        (1, &|| answer_head(&sample, "main", elsewhere)),
+    ];
+    for (place, changes) in change {
+        changes();
         let now = answers();
         assert_eq!(now[place]["asked"], before[place]["asked"]);
-        assert_ne!(now[place]["sha256"], before[place]["sha256"], "{path}");
+        assert_ne!(now[place]["sha256"], before[place]["sha256"], "{place}");
     }
 }
 
@@ -864,7 +899,7 @@ fn replay_r10_a_pass_from_before_main_moved_on_does_not_count() {
 #[test]
 fn replay_r12_only_the_newest_dod_asks_for_a_block() {
     let sample = with_a_changed_block();
-    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
+    released(&sample, NEWER);
     let old = gate(&sample);
     old.expect(1, &format!("rule file: {}", older()));
     assert_eq!(listed(&old), [""; 0], "{}", old.out);
@@ -875,7 +910,7 @@ fn replay_r12_only_the_newest_dod_asks_for_a_block() {
     assert_eq!(listed(&offline), [""; 0], "{}", offline.out);
     go_online(&sample);
 
-    answer(&sample, DOD_RELEASES, 200, &releases(OWN));
+    released(&sample, OWN);
     let updated = gate(&sample);
     updated.refuses(1, ALL_BUT_ASKED);
     assert_eq!(listed(&updated), [CHANGED], "{}", updated.out);
@@ -886,7 +921,7 @@ fn replay_r12_only_the_newest_dod_asks_for_a_block() {
     let updated = gate(&sample);
     updated.refuses(1, ALL_BUT_ASKED);
     assert_eq!(listed(&updated), [""; 0], "{}", updated.out);
-    answer(&sample, DOD_RELEASES, 200, &releases(NEWER));
+    released(&sample, NEWER);
     assert_eq!(listed(&gate(&sample)), [""; 0]);
     go_offline(&sample);
     assert_eq!(listed(&gate(&sample)), [""; 0]);

@@ -317,11 +317,12 @@ More: [the rule file](design/checks.md#rule-file).
 
 ## 4. Let dod read GitHub
 
-dod uses `curl` to ask GitHub about the project that the remote `origin` names.
+dod uses Git and `curl` to ask GitHub about the project that the remote `origin` names.
 
 - Your branch has to hold main's newest commit on GitHub.
 - With no network, that check and the one of the next step read as not run, and dod refuses.
-- A public project needs no sign-in. For a private one, or past GitHub's limit of 60 requests an hour, set `GH_TOKEN` or `GITHUB_TOKEN` to a token that can only read. A layer that runs after the merge needs one on a public project too.
+- A public project needs no sign-in. For a private one, or past GitHub's limit of 60 requests an hour for your network, set `GH_TOKEN` or `GITHUB_TOKEN` to a token that can only read. A layer that runs after the merge needs one on a public project too.
+- A check takes two or three of those 60. When they are used up, dod says at which time they renew and starts no test, so run it again then.
 - A merge rule on GitHub that is missing or weak is listed.
 - A dod older than its newest release judges nothing.
 

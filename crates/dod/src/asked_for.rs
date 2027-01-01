@@ -25,6 +25,12 @@ struct Asks {
     read: Result<(Vec<Line>, String), Gap>,
 }
 
+impl Asks {
+    fn refused(&self) -> Option<&Gap> {
+        self.read.as_ref().err().filter(|gap| gap.is_refused)
+    }
+}
+
 /// What the change names, as GitHub has it now.
 pub struct AskedFor {
     site: Site,
@@ -74,9 +80,15 @@ impl AskedFor {
         };
         let before = github::came(&host.answers);
         let (read, ran) = timed(|| {
-            let mut read = Vec::new();
+            let mut read: Vec<Asks> = Vec::new();
             for number in numbers {
-                match github::issue(&mut host.answers, &repository, number) {
+                // Whoever goes on asking past a limit may be shut out for longer.
+                let refused = read.last().and_then(Asks::refused).cloned();
+                let issue = match refused {
+                    Some(gap) => Err(gap),
+                    None => github::issue(&mut host.answers, &repository, number),
+                };
+                match issue {
                     Ok(None) => asked.pull_requests.push(number),
                     Ok(Some(text)) => read.push(Asks {
                         number,
@@ -94,6 +106,11 @@ impl AskedFor {
         asked.ran = Some(ran);
         asked.answers = github::came(&host.answers) - before;
         Ok(asked)
+    }
+
+    /// Why GitHub refused to answer, where it did.
+    pub fn refused(&self) -> Option<&Gap> {
+        self.issues.iter().flatten().find_map(Asks::refused)
     }
 
     /// `waits` says why a layer did not run or pass, so that a test that is missing may be in that

@@ -334,7 +334,7 @@ fn noted(site: Site, files: &Files, pick: fn(&Source) -> &[Place]) -> Vec<Noted<
 }
 
 /// A day by its number, as in `2027-03-01`.
-fn written(day: u64) -> String {
+pub fn written(day: u64) -> String {
     let starts_by = |year: &u64| day_number(*year, 1, 1).is_some_and(|first| first <= day);
     // No year has more than 366 days, so the search starts at most a few years early.
     let year = (day / 366 + 1..).take_while(starts_by).last().unwrap_or(1);

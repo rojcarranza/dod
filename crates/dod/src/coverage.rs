@@ -38,8 +38,8 @@ pub struct Project<'a> {
     pub sides: Option<&'a Sides>,
     /// The code in each language, with its tools.
     pub code: &'a Adapters<'a>,
-    /// Whether `--static` asked for no more than the first stage.
-    pub only_static: bool,
+    /// Whether the tests may run. Not under `--static`, and not where GitHub refused.
+    pub runs_tests: bool,
     /// The systems that the gate runs on. Where main names more than one, `dod join` judges the
     /// lines.
     pub systems: &'a Systems,
@@ -109,7 +109,7 @@ impl<'a> Coverage<'a> {
             let edits = (tested.edits)(project, sides, &mut coverage.others);
             let edits: Edits = edits.into_iter().collect();
             let noting = match &edits {
-                Ok(files) if is_edited(&edits) && !project.only_static => {
+                Ok(files) if is_edited(&edits) && project.runs_tests => {
                     Some((tested.noting)(project, sides, files)?)
                 }
                 _ => None,

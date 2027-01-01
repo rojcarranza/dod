@@ -23,7 +23,7 @@ rule file: pass: both markers of the standard's block stand in order in AGENTS.m
   dod {dod} read 1 file
 proven merge: pass: the checked-out commit holds main's newest commit on GitHub, {main}, and a merge there \
 needs the check plan-first
-  dod {dod} read 4 answers from GitHub
+  dod {dod} read 3 answers from GitHub
 format: does not apply: no Rust, Shell or Python file is tracked
 lint: does not apply: no Rust, Shell or Python file is tracked
 types: does not apply: no Rust or Python file is tracked
