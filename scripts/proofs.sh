@@ -2,8 +2,8 @@
 # Runs the script of this name from the new-project skill, at the commit named here. Its tests are there.
 # plan-first.sh and proofs.sh hold the same text. An update changes the three lines below in both.
 set -eu
-commit=864f3eddd0fe65b805bf8ffb82f7218e6c61b239
-stages=6e16c36994d5e734202f45f7fc20112377104ab859be74ecfa867511b8b5d5f0
+commit=20f6c91e67a8ae078935df420495978ed46693e4
+stages=6db2a2c8885778495b6b3301ffb6cacf9771adc57f0e8b4f0efd944996c77ee2
 proofs=be84106c83f0e8fb142f932ba7d740f04e7e602af39cea0faecd0bb9a88e0160
 
 source=https://raw.githubusercontent.com/rojcarranza/skills/$commit/skills/new-project/scripts
