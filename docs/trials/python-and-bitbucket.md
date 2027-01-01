@@ -1,6 +1,6 @@
 # Trial: an attack on dod's Python and Bitbucket support
 
-Run on Dec 31, 2026, for TST-3 and TST-5 of the [product requirements](../PRD.md), before the release that brings both.
+Run on Dec 31, 2026, for TST-3, TST-5 and TST-6 of the [product requirements](../PRD.md), before the release that brings both.
 
 ## The round
 
@@ -30,6 +30,32 @@ Both pass now.
 | `--assert plain` or `--max-warnings 100` in `addopts` had a sound project refused | Both keep their value now |
 | `dod join` printed a passing line of Proven merge on another host, under a verdict that was right | The line is left out |
 | A Python program that prints another version passes `dod release`, and the page named Shell alone | The page names both |
+
+## Planted faults
+
+cargo-mutants 27.1.0 finds 1,557 faults in the code of dod and dod-core that changed from v0.1.0 to commit `5343cda`, whose code is that of `5d13e4d`.
+Every fortieth of them was planted, on Linux, and the tests of the whole workspace ran on each.
+It plants none in dod's scripts of Python.
+
+| Outcome | Faults |
+|---|---|
+| Caught: a test failed | 28 |
+| Missed: every test passed | 6 |
+| Does not build, so no test was needed | 5 |
+| Planted | 39 |
+
+dod's tests caught 28 of the 34 faults that build, which is 82.4%.
+The number refuses nothing.
+With no fault planted, all 713 tests passed on the same computer.
+
+As the code reads, two of the six missed faults could change what dod decides:
+
+| Missed fault, at commit `5343cda` | What it touches |
+|---|---|
+| `pytest.rs` 544, `&=` to `\|=` in `gathered` | A parametrized test of a property or fuzz layer would be read as passed when one of its cases passed |
+| `python_source.rs` 76, `\|\|` to `&&` in `is_for_tests` | Which files of Python count as a test's own, whose lines count once any layer runs them |
+
+The other four change only words that the report shows: the command it suggests for a layer (`rust_tests.rs` 71), the command and the lines it shows for a layout (`python_format.rs` 149, `unified_diff.rs` 17), and the reason it gives for a temporary folder that failed (`python_watch.rs` 116).
 
 ## What this round did not try
 
