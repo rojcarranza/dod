@@ -22,7 +22,7 @@ So changes wait for a Mac, one behind the other, while the owner has Macs that c
 The third, for the branches of dod itself.
 
 - `scripts/mac-check.sh <commit>` runs the gate on the commit and sends the result files as the branch `mac-result/<commit>`.
-- The gate waits up to five hours for that branch, and `dod join` judges what it holds as the file of any system.
+- The gate waits up to five hours for that branch, and `dod join` judges what it holds as the file of any system. [Decision 0017](0017-documents-alone.md) later excepts a change that touches documents alone.
 - The change of a fork gets GitHub's Mac, as before. So does every project that copies [the gate](../../standard/gate.yml).
 - GitHub's Mac runs the first stage and every test on each commit of main, and a release is published only from a commit that passed there.
 

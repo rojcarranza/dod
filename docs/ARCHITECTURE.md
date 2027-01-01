@@ -187,6 +187,7 @@ sequenceDiagram
 
 - **What holds.** `dod join` reads the Mac's file as any other. So a file that is missing, of another commit, beside an older main or not a pass refuses (R11).
 - **What ends the wait.** A newer push cancels the older run, and the joining job with it. The required check is a job of its own, which runs all the same and then fails, because GitHub counts a skipped job as a success (R11).
+- **Which change does not wait.** One of dod's own branches that touches documents alone. Both judges have to pass it on Linux, and GitHub's Mac tests it on main like any other commit. [Decision 0017](decisions/0017-documents-alone.md) says which files count, and piece 96 of the [build plan](BUILD-PLAN.md) builds it. Until then such a change waits too.
 - **What the script runs.** Only a commit on a branch of dod that holds main's newest one. It has a home of its own and none of the owner's variables, but no sandbox. At most four tests run at once, and each build runs at most four jobs.
 - **What it sends.** The result files alone, as a branch that everyone can read. It sends nothing that names the computer, the account or a home folder.
 - **What becomes of the branches.** A job that checks out nothing deletes those of merged changes and of older commits, on each push to main.
@@ -383,7 +384,7 @@ The samples of TST-1 to TST-3 are the end-to-end layer: each is a throwaway Git 
 | R8 | A broken marker around the standard's block never lets the gate pass. | Lean |
 | R9 | A rule is set aside only when the condition it names holds on the tracked files or on the change. | Lean |
 | R10 | While GitHub requires the gate's check and a branch that holds all of main, no change the gate refused, or that lacks part of main, reaches main. | TLA+ |
-| R11 | The one required check passes only when every named system ran the gate on that commit and passed. | TLA+ |
+| R11 | The one required check passes only when every named system ran the gate on that commit and passed. One exception: in dod's own gate, a change that touches documents alone needs no result of the owner's Mac. | TLA+ |
 | R12 | An old or offline dod never keeps fixing and checking again from coming to an end. | TLA+ |
 | R13 | A test layer with no command, or in which no test ran and passed, always fails. | Lean |
 | R14 | What was asked for passes only when every acceptance line of the change's issue names a test that ran and passed. | Lean |
@@ -430,6 +431,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | dod in WSL on Windows | dod on Windows itself | Links, file modes, process groups and Bash tools would each need a Windows answer ([decision 0014](decisions/0014-report-first-and-wsl.md)) |
 | Fetching the plan check scripts at one named commit | Copies of them in dod, updated with their tests or with the gate lifted | dod's gate wants tests of changed lines, and the plan check refuses any other file beside a change to itself ([decision 0011](decisions/0011-fetch-the-plan-check.md)) |
 | The owner's Mac before a merge, for dod alone | A runner of GitHub Actions on that Mac | Such a runner takes the jobs of any workflow a pull request brings, and GitHub advises against one in a public project ([decision 0015](decisions/0015-the-owners-mac-before-a-merge.md)) |
+| No result of the owner's Mac for a change to dod's documents alone | A way for every project to leave a system out in `dod join` | It would loosen the verdict of projects that did not ask for it ([decision 0017](decisions/0017-documents-alone.md)) |
 | A file's own text as the proof that only its layout moved | A list of formatter settings that are not looser | One missing key would let a change loosen its own verdict, and old code with no test would still be refused ([decision 0016](decisions/0016-another-layout.md)) |
 | Lean for the judging code | Tests and properties alone | The owner asks that no rule of this kind reads as met without a proof ([decision 0002](decisions/0002-prove-dods-own-rules.md)) |
 
@@ -445,6 +447,7 @@ Deleting the bad release on GitHub makes the one before it the newest again.
 | The Swift parser's printed form, and Xcode's result bundle, change with a release | Output dod cannot read makes the check read as not run, never as a pass |
 | A stored proof can be written by hand, and a push can skip the hook | Nothing for the first. The second shows afterwards, when dod compares main's commits with the proofs |
 | The result of the owner's Mac can be written by hand by anyone who can push to dod | GitHub's Mac runs every test on main, and a release waits for it. A fault that only a Mac shows can be on main until then |
+| A change to dod's documents alone merges with no Mac's result, so a fault in it that only a Mac shows can be on main | GitHub's Mac runs every test on main, and a release waits for it. Only files that no program reads on a Mac alone count as documents |
 | The host can be changed or bypassed by its owner | The report shows a missing or weaker merge rule |
 | Maven, Gradle and Python projects set versions, plugins and settings in code or in files outside the project | What dod cannot read from tracked files reads as not run, never as a pass |
 | A change edits the gate's workflow so that dod never runs | Nothing on the host. The owner reads a changed workflow before merging. Running main's workflow on a change's code was rejected, because it gives that code a way into main's caches |

@@ -121,6 +121,7 @@ A Check is run from the root of the repository.
 | [x] | 93 | A newer push ends the older gate run of a change to dod | 77 | R11 | `cargo nextest run -p dod --test int_gate_run`, `proofs`, and two pushes to dod's own pull request | normal | The run of the older commit ends within a minute of a newer push, also while it waits for the Mac of the owner, and the gate of the newer commit starts. The required check is a job of its own that runs in a cancelled run too. It passes only when every job before it passed, and a test tries each way in which those can end |
 | [x] | 94 | The block says which tests count for coverage | 7, 11 | none | `e2e block` | normal | The Coverage line that `dod block` prints names the unit, integration and property tests, and [the release page](releasing.md#what-a-release-needs) lists what a release needs |
 | [x] | 95 | A busy computer fails no gate at the second run of the unit tests | 10, 85 | none | `cargo nextest run -p dod --test int_hidden_lines`, `e2e exceptions`, `e2e layers`, `e2e show` | normal | The limit of that run grows with the time that cargo-nextest takes to start, measured right before it. A sample whose cargo-nextest starts 12 seconds late is judged as any other, and a test that never ends is still stopped and listed. No sample fails because its tests take a second longer than they ask for |
+| [ ] | 96 | A change to dod's documents alone merges without the owner's Mac | 77, 93 | R10, R11 | `cargo nextest run -p dod --test int_mac_check --test int_two_judges --test int_gate_run`, `e2e join`, `proofs`, and a pull request of dod's own with documents alone | independent | dod's gate passes a change of documents alone, as [decision 0017](decisions/0017-documents-alone.md) names them, once both judges passed it on Linux, and its comment says that Linux alone judged it. Every other change still waits for the Mac: one with any other file beside its documents, a file that moves into or out of `docs/`, a link, a result that leaves lines to `dod join`, and a commit that cannot be compared with main's newest. A refusal on Linux still refuses, and a fork's change gets GitHub's Mac. The spec of R11 holds such changes, and a setting that leaves the Mac out for any change breaks it. `docs/releasing.md` and `docs/design/checks.md` say so |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -226,6 +227,7 @@ flowchart TB
   p24 --> p74
   p74 --> p77[77 The owner's Mac] --> p93[93 Older gate run]
   p11 --> p94[94 Coverage words]
+  p93 --> p96[96 Documents without the Mac]
   p24 --> p80[80 Release files] --> p25
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]
@@ -272,7 +274,7 @@ flowchart TB
 |---|---|
 | RUN-1 | 1, 3, 15, 61 |
 | RUN-2 | 1, 3 |
-| RUN-3 | 3, 16, 25, 81, 85 |
+| RUN-3 | 3, 16, 25, 81, 85, 96 |
 | RUN-4 | 1, 2, 13, 14, 17, 36, 38 |
 | RUN-5 | 1, 2 |
 | RUN-6 | 2, 30 |
@@ -300,7 +302,7 @@ flowchart TB
 | RPT-7 | 3, 4 |
 | RPT-2 | 19, 37, 61 |
 | RPT-3 | 19, 37 |
-| RPT-5 | 3, 16, 74, 77 |
+| RPT-5 | 3, 16, 74, 77, 96 |
 | RPT-9 | 3, 23, 36, 37, 64, 71 |
 | SKL-1 | 20, 37, 61, 64, 71 |
 | SKL-2 to SKL-4 | 20, 37, 64, 71 |
