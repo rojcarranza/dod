@@ -265,6 +265,8 @@ impl Settings for JavaSettings {
             new = &settings.named_by(&new) - &settings.of_build;
             settings.add(&new);
             settings.of_build.extend(new.iter().cloned());
+            // `follow_rule_sets` reads what such a file names, and it gives nothing to Spotless.
+            new.retain(|name| !settings.is_for_pmd_alone(name));
         }
         settings.add(&settings.of_pmd.clone());
         settings
@@ -321,6 +323,14 @@ impl JavaSettings {
         }
     }
 
+    /// Whether a file is a rule set of PMD. One that only speaks of rule sets, as a pom may, is none.
+    fn is_for_pmd_alone(&self, name: &str) -> bool {
+        let text = self.files.get(name).map(|file| &file.text);
+        let text = text.and_then(|text| std::str::from_utf8(text).ok());
+        text.and_then(|text| Document::parse(text).ok())
+            .is_some_and(|read| read.root_element().has_tag_name_of("ruleset"))
+    }
+
     /// The tracked files whose name one of these files holds, such as `${rootDir}/config/eclipse.xml`.
     /// The folder before it may be a value that only the build knows. Any file of a build can give a
     /// value to its setup of Spotless, and so can any file that one of them names.
@@ -328,8 +338,6 @@ impl JavaSettings {
         let texts = files.iter().filter_map(|name| self.files.get(name));
         let texts: Vec<_> = texts
             .map(|file| String::from_utf8_lossy(&file.text))
-            // `follow_rule_sets` reads what PMD takes, and no setup of Spotless takes anything from it.
-            .filter(|text| !is_rule_set(text))
             .collect();
         let names = Names::of(texts.iter().map(AsRef::as_ref));
         let tracked = self.tracked.iter().filter(|path| !path.ends_with(".java"));

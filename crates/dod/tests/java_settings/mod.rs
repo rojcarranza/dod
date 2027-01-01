@@ -3,8 +3,10 @@
 //! (TST-3).
 
 use crate::common::*;
-use crate::java_lint::linted;
-use crate::java_project::{APP, CLEAN, SETTINGS_GRADLE, SHARED, pinned, pom, script};
+use crate::java_lint::{linted, rule_set};
+use crate::java_project::{
+    APP, CLEAN, RULES_OF_MAVEN, SETTINGS_GRADLE, SHARED, pinned, pom, script,
+};
 use crate::java_tools::{GRADLE, MAVEN, build_pin, lint_pins, version};
 use crate::json::{check_of, with_json};
 use crate::opened::Opened;
@@ -157,6 +159,28 @@ fn r2_a_link_to_settings_of_maven_does_not_hide_them() {
         sample.commit(&[]);
         refuses_by_mains_style(&sample);
     }
+}
+
+// The cheat: the pom that names the file for Spotless speaks of rule sets too.
+#[test]
+fn r2_a_file_of_the_layout_in_a_pom_with_rules_of_pmd_counts_as_its_setup() {
+    let header = "<licenseHeader><file>config/header.txt</file></licenseHeader>";
+    let pom = spotless_maven(&format!("{}{header}", OF_MAVEN.step));
+    let pom = pom.replacen(
+        "      <plugin>",
+        &format!("{RULES_OF_MAVEN}      <plugin>"),
+        1,
+    );
+    let under = |header: &str| format!("{header}{}", by_four(CLEAN));
+    let (mains, own) = ("/* The team. */\n", "/* Mine. */\n");
+    let main = [
+        ("pom.xml", pom.as_str()),
+        ("config/own.xml", &rule_set("")),
+        ("config/header.txt", mains),
+        (APP, &under(mains)),
+    ];
+    let change = [("config/header.txt", own), (APP, &under(own))];
+    refuses_by_mains_style(&pinned(&build_pin(MAVEN), MAVEN, &main, &change));
 }
 
 /// A project of Gradle whose Spotless takes a value from a file of `main`, with its code laid out by

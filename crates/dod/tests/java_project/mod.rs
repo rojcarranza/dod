@@ -20,6 +20,14 @@ public final class App {
 }
 ";
 
+/// How a pom names `config/own.xml` as the rules of PMD.
+pub const RULES_OF_MAVEN: &str = "\
+      <plugin>
+        <artifactId>maven-pmd-plugin</artifactId>
+        <configuration><rulesets><ruleset>config/own.xml</ruleset></rulesets></configuration>
+      </plugin>
+";
+
 pub const SETTINGS_GRADLE: &str = "rootProject.name = \"sample\"\n";
 
 /// Packages come over the network, and several samples may write to one folder of them at once.

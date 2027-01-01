@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use crate::common::*;
-use crate::java_project::{CLEAN, SETTINGS_GRADLE, class, script};
+use crate::java_project::{CLEAN, RULES_OF_MAVEN, SETTINGS_GRADLE, SHARED, class, pom, script};
 use crate::java_tools::{lint_pins, version};
 use crate::json::{check_of, with_json};
 use crate::opened::Opened;
@@ -77,7 +77,7 @@ fn a_java_method_of_100_lines_passes_and_blank_lines_and_comments_are_none() {
 }
 
 /// A rule set of a project's own, with one rule.
-fn rule_set(more: &str) -> String {
+pub fn rule_set(more: &str) -> String {
     format!(
         "<?xml version=\"1.0\"?>
 <ruleset name=\"own\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">
@@ -93,23 +93,33 @@ fn rule_set(more: &str) -> String {
 fn r2_a_change_cannot_loosen_the_rules_of_pmd_for_its_own_code() {
     let other = rule_set("").replace("UnnecessaryReturn", "UnnecessaryImport");
     let hidden = rule_set("  <exclude-pattern>.*/New.java</exclude-pattern>\n");
-    let script = |opens: &str| {
+    let gradle = |opens: &str| {
         let sets = "ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")";
-        script("  id \"pmd\"\n", &format!("\n{opens} {{\n  {sets}\n}}\n"))
+        let script = script("  id \"pmd\"\n", &format!("\n{opens} {{\n  {sets}\n}}\n"));
+        [
+            ("settings.gradle", SETTINGS_GRADLE.to_string()),
+            ("build.gradle", script),
+        ]
     };
+    let maven = [
+        (".mvn/maven.config", SHARED.to_string()),
+        ("pom.xml", pom(RULES_OF_MAVEN)),
+    ];
+    let taken = "PMD takes the rules of config/own.xml";
     let new = needless("New");
-    for (opens, set, line) in [
-        ("pmd", other, "PMD takes the rules of config/own.xml"),
+    for ([with, build], set, line) in [
+        (maven, other.clone(), taken),
+        (gradle("pmd"), other, taken),
         (
-            "extensions.configure(PmdExtension)",
+            gradle("extensions.configure(PmdExtension)"),
             hidden,
             "config/own.xml has PMD pass over files by",
         ),
     ] {
         let run = linted(
             &[
-                ("settings.gradle", SETTINGS_GRADLE),
-                ("build.gradle", &script(opens)),
+                (with.0, &with.1),
+                (build.0, &build.1),
                 ("config/own.xml", &rule_set("")),
             ],
             &[("config/own.xml", &set), ("src/New.java", &new)],
