@@ -525,6 +525,41 @@ fn r3_code_of_the_product_in_the_folder_of_tests_is_no_test() {
     run.refuses(1, &["coverage"]);
 }
 
+// A file that two paths take in is one file, and a line of it ran when it ran under either.
+#[test]
+fn r3_lines_count_together_whatever_path_takes_their_file_in() {
+    let shared = "\
+pub fn pick(n: u32) -> u32 {
+    match n {
+        1 => 10,
+        2 => 20,
+        _ => 30,
+    }
+}
+";
+    let test = "\
+#[path = \"../src/shared.rs\"]
+mod shared;
+
+#[test]
+fn picks_two() {
+    assert_eq!(shared::pick(2), 20);
+}
+
+#[test]
+fn picks_one() {
+    assert_eq!(sample::shared::pick(1), 10);
+}
+";
+    let run = gate(&tested(&[
+        ("src/lib.rs", &format!("pub mod shared;\n\n{DOUBLE}")),
+        ("src/shared.rs", shared),
+        ("tests/int_shared.rs", test),
+    ]));
+    run.expect(1, &format!("{REACHES}src/shared.rs 5"));
+    run.refuses(1, &["coverage"]);
+}
+
 #[test]
 fn r3_a_program_in_the_folder_of_tests_is_no_test() {
     let sample = tested(&[]);

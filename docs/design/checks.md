@@ -387,6 +387,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 ### Rust types
 
 - Every tracked `Cargo.toml` has to build, with all its targets, in `cargo check`. A Rust file that no build reads is listed, since neither Types nor Lint judged it.
+- A file is known by its place in the project, for Types and for Lint, however the source writes the way to it. One that `../common/mod.rs` or a linked folder also leads to is counted once.
 - With a tracked `Cargo.lock`, cargo runs with `--locked`.
 - The examples in the documentation of each Rust library have to compile too, once the rest does. dod has `cargo test --doc` build them for the target that the project's cargo configuration names, and hands each program to one that does nothing. So no example runs: the first stage runs no test, and an example may need a server or a file that only its reader has.
 - An example keeps its mark: `ignore` and `text` leave it out, `no_run` and `should_panic` ask only that it compiles, and `compile_fail` that it does not.

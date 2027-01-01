@@ -4,11 +4,13 @@
 
 mod common;
 mod json;
+mod links;
 mod opened;
 mod refused;
 
 use common::*;
 use json::{check_of, with_json};
+use links::link;
 use opened::Opened;
 use refused::Refused;
 use serde_json::json;
@@ -486,6 +488,72 @@ fn a_rust_file_that_no_build_reads_is_listed() {
         0,
         "  ·   no build reads src/orphan.rs, so no type or lint in it was judged",
     );
+}
+
+// The bug: a compiler names `tests/library/../common/mod.rs` as the source wrote it, and dod took
+// that for a second file. docs/trials/someone-elses-project.md found it in a public project.
+#[test]
+fn r5_a_file_that_two_paths_take_in_is_one_file() {
+    let takes = "mod common;\n\n#[test]\nfn is_two() {\n    assert_eq!(common::two(), 2);\n}\n";
+    let again = format!("#[path = \"../common/mod.rs\"]\n{takes}");
+    let main = [
+        ("src/lib.rs", FORMATTED),
+        ("tests/common/mod.rs", RETURNS),
+        ("tests/one.rs", takes),
+    ];
+    let sample = package(&main, &[("tests/library/main.rs", &again)]);
+    let run = sample.check();
+    run.expect(0, "types: pass: Rust files built by cargo check: 4");
+    run.expect(0, "lint: pass: Rust files read by clippy: 4");
+    run.expect(0, "  older findings, which main has too: 1");
+}
+
+// The same bug where no other path takes the file in, so dod also said that no build reads it.
+#[test]
+fn r5_a_file_goes_by_its_own_name_whatever_path_takes_it_in() {
+    let library = format!("pub mod inner;\npub mod linked;\n\n{FORMATTED}");
+    let named = |name: &str| RETURNS.replace("two", name);
+    let inner = "\
+#[path = \"../../shared/five.rs\"]
+pub mod five;
+#[path = \"../../shared/two.rs\"]
+pub mod two;
+";
+    // `aside` leads to `far/deep`, so `..` behind it is `far`.
+    let linked = "\
+#[path = \"../aside/four.rs\"]
+pub mod four;
+#[path = \"../aside/../three.rs\"]
+pub mod three;
+";
+    let sample = package(
+        &[("src/lib.rs", FORMATTED)],
+        &[
+            ("src/lib.rs", &library),
+            ("src/inner/mod.rs", inner),
+            ("src/linked.rs", linked),
+            ("shared/two.rs", RETURNS),
+            ("shared/five.txt", &named("five")),
+            ("far/three.rs", &named("three")),
+            ("far/deep/four.rs", &named("four")),
+        ],
+    );
+    link(
+        &sample,
+        &[("aside", "far/deep"), ("shared/five.rs", "five.txt")],
+    );
+    let run = sample.check();
+    run.expect(1, "types: pass: Rust files built by cargo check: 7");
+    run.expect(1, "lint: fail: findings that main lacks: 4");
+    for file in [
+        "shared/two.rs",
+        "far/three.rs",
+        "far/deep/four.rs",
+        "shared/five.rs",
+    ] {
+        run.opens(1, &format!("{file}:2:5"), "clippy::needless_return");
+    }
+    assert!(!run.out.contains("no build reads"), "{}", run.out);
 }
 
 #[test]
