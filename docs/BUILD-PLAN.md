@@ -115,6 +115,7 @@ A Check is run from the root of the repository.
 | [ ] | 84 | A project can move its code to another layout | 4, 5, 11, 12, 23 | R2, R3, R4 | `cargo nextest run -p dod --test int_another_layout`, `e2e lint`, `e2e shell`, `e2e coverage`, `e2e shell_coverage`, `proofs` | independent | In Rust and in Shell, a change that sets the formatter anew and lays the code out with it passes, also where no test runs the old code and where a file moved too. One with a line of its own in such a file refuses and names that file, a new file has to pass under main's settings as well, and a setting that is loosened for new code refuses. A change that only names the settings which main's code follows passes. `minify` of shfmt is listed as looser. The two samples that refused a change of layout alone each get a line of the change's own and still refuse: `r2_code_that_only_the_changes_own_rustfmt_settings_pass_refuses`, and `r2_a_script_that_moved_is_still_judged_by_mains_settings` for a script that moves away from its settings. `docs/usage.md` says how a project moves its layout |
 | [x] | 89 | A layer runs the tests of each Cargo workspace | 8, 11, 16 | R2, R3, R13 | `cargo nextest run -p dod --test int_workspaces`, `e2e layers`, `e2e after_merge`, `e2e coverage`, `cargo nextest run -p dod --bins rpt_5`, `proofs` | normal | A layer may have a row for each command. Each needs a test that ran, one that fails refuses, and a changed line counts as tested when a test of any of them ran it. A row of main's that the change takes out refuses unless another command runs its tests. Two rows alike, or rows of one layer that say different things under Runs, refuse in the first stage |
 | [x] | 90 | Attack Python and Bitbucket, and refuse what passed | 60, 61, 67 | none | `cargo nextest run -p dod --test int_python_layers --test int_python_coverage --test int_python_kinds --test int_python_scripts`, `e2e python_exceptions`, `e2e python`, `e2e bitbucket`, `proofs` | independent | Rows 49 to 76 of the [record of wrong passes](wrong-passes.md) name their samples, a sound project whose tests are written in a near way still passes, and the page on what a pass leaves out and the skill say what stays open. The release of these stays with piece 64 |
+| [x] | 91 | Tests catch three planted faults in how dod judges Python | 90 | none | `cargo nextest run -p dod --test int_python_layers --test int_python_coverage`, `e2e python` | normal | The [record of the attack on Python](trials/python-and-bitbucket.md#the-three-since-then) names three planted faults that dod's tests missed and that could change what dod says of a change. Each was planted again, and the record names the test that failed on it. dod's own code stays the same |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -253,6 +254,9 @@ flowchart TB
   p25 --> p66[66 Python static] --> p67[67 Python tests] --> p64[64 Python release] --> p65[65 Windows trial]
   p60 --> p64
   p61 --> p64
+  p60 --> p90[90 Attack on Python and Bitbucket]
+  p61 --> p90
+  p67 --> p90 --> p91[91 Missed faults in Python]
   p67 --> p62[62 Java static] --> p63[63 Java tests] --> p68[68 Go static] --> p69[69 Go tests] --> p71[71 Java and Go release]
 ```
 

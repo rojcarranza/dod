@@ -551,6 +551,34 @@ def test_none() -> None:
     );
 }
 
+// The faults planted before 0.2.0 (docs/trials/python-and-bitbucket.md): a test was read as passed when
+// one of its cases passed. pytest's exit code alone gives that away, so another test fails beside it.
+#[test]
+fn r13_a_parametrized_test_on_generated_inputs_fails_with_one_of_its_cases() {
+    let test = "\
+import pytest
+
+from words import count
+
+
+@pytest.mark.parametrize(\"seed\", range(1, 257))
+def test_one_case(seed: int) -> None:
+    assert count(\"a \" * seed) != 128
+
+
+def test_fails() -> None:
+    assert count(\"a b\") == 3
+";
+    for name in ["property", "fuzz"] {
+        let file = format!("tests/{name}/test_more.py");
+        let (run, report) = with_json(&layers_beside(&[], &[(&file, test)]), &["check"]);
+        run.refuses(1, &["tests run"]);
+        assert_eq!(layer(&report, name)["result"], "fail", "{name}");
+        let failed = format!("tests that failed: {file} test_one_case, {file} test_fails");
+        assert_eq!(saw(&report, name), failed);
+    }
+}
+
 // Hypothesis draws at random by itself, so that a fault may show in one run and hide in the next.
 // Each of these 12 cases fails on about half of all draws of 256 inputs.
 #[test]

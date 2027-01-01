@@ -59,6 +59,21 @@ As the code reads, two of the seven missed faults could change what dod decides:
 Four others change only words that the report shows: the command it suggests for a layer (`rust_tests.rs` 71), the command and the lines it shows for a layout (`python_format.rs` 149, `unified_diff.rs` 17), and the reason it gives for a temporary folder that failed (`python_watch.rs` 116).
 The last one (`python.rs` 271) has dod take a Python as started when it answers and then ends with an error.
 
+### The three since then
+
+A test now catches each of the two in the table above, and the one in `python.rs`.
+Each fault was planted again on its own, on macOS. The test that is named here failed on it, and the other two passed. With no fault planted, all three passed.
+
+| Fault | What dod did with it | The test that failed |
+|---|---|---|
+| `pytest.rs` 544 | Of a layer where a parametrized test and another one failed, it named only the other one | `r13_a_parametrized_test_on_generated_inputs_fails_with_one_of_its_cases` in [int_python_layers.rs](../../crates/dod/tests/int_python_layers.rs) |
+| `python_source.rs` 76 | It refused a sound change, whose new test stands beside the code | `chg_2_a_file_of_python_tests_beside_the_code_counts_for_its_own_lines` in [int_python_coverage.rs](../../crates/dod/tests/int_python_coverage.rs) |
+| `python.rs` 271 | It passed a change, by a Python that ends with an error each time | `r1_a_python_that_answers_and_then_ends_with_an_error_is_not_run` in [e2e_python.rs](../../crates/dod/tests/e2e_python.rs) |
+
+So the reading above was wrong of two of them.
+The fault at `pytest.rs` 544 changes no verdict, because dod also refuses a layer whose report says another thing than pytest's exit code. The one at `python.rs` 271 does change it.
+The 27 of 34 stays the count of this round, since the other faults were not planted again.
+
 ## What this round did not try
 
 - A function of Python over 100 lines, and the Files rule.

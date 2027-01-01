@@ -504,6 +504,21 @@ fn r9_coverage_of_python_is_not_run_when_the_tests_did_not_run_or_a_layer_did_no
     }
 }
 
+// The faults planted before 0.2.0 (docs/trials/python-and-bitbucket.md): a file of tests was known by
+// its folder alone, so the lines of one beside the code counted as the product's.
+#[test]
+fn chg_2_a_file_of_python_tests_beside_the_code_counts_for_its_own_lines() {
+    let folder = "`pytest tests/e2e`";
+    let rules = PYTEST_LAYERS.replace(folder, "`pytest tests/e2e test_beside.py`");
+    let test = "def test_none() -> None:\n    assert not \"\"\n";
+    let sample = layers_beside(&[(RULES, &rules)], &[("test_beside.py", test)]);
+    gate(&sample).expect(
+        0,
+        "coverage: pass: a test ran 2 of 2 changed lines of code (100.0%), and the target is \
+         100%. Of the whole project's, 23 of 49 ran (46.9%)",
+    );
+}
+
 #[test]
 fn r3_a_file_of_python_that_cannot_be_read_is_not_run() {
     Sample::package(&[("half.py", "def half(:\n")])

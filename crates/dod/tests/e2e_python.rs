@@ -160,6 +160,19 @@ fn mypy_judges_a_project_that_has_it_run_in_parallel() {
     }
 }
 
+// The faults planted before 0.2.0 (docs/trials/python-and-bitbucket.md): a Python that answers in full
+// and then ends with an error was taken as started. This one is sound but for how it ends.
+#[test]
+fn r1_a_python_that_answers_and_then_ends_with_an_error_is_not_run() {
+    let sample = project(&[(".gitignore", ".venv\n")], &[("app.py", CLEAN)]);
+    sample.write(".venv/bin/python", "#!/bin/sh\npython3 \"$@\"\nexit 3\n");
+    let python = version("python3");
+    sample.check().expect(
+        1,
+        &format!("lint: not run: pinned Python {python} (.tool-versions), found no version"),
+    );
+}
+
 // DOD-108: a `.venv` that Git tracks is the change's own, so its programs would judge the change.
 #[test]
 fn r2_a_tracked_environment_starts_no_program_of_its_own() {
