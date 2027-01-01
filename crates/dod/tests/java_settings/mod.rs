@@ -176,28 +176,43 @@ fn r2_a_value_that_a_script_takes_from_another_file_counts_as_its_setup() {
     refuses_by_mains_style(&of_gradle(step, &[(values, "style=PALANTIR\n")], &change));
 }
 
-// The cheat: no file that speaks of Spotless names the file that its setup reads.
-#[test]
-fn r2_a_file_of_the_layout_that_another_script_names_counts_as_its_setup() {
+/// The header of the code stands in a file, which a script that says nothing of Spotless names so.
+/// The change loosens that file alone.
+fn a_header_counts(named: &str, file: &str) {
     let step = "palantirJavaFormat(\"2.90.0\")\n    licenseHeaderFile(header)";
     let script = spotless_gradle(step);
     let script = script.replace(
         "\nspotless {",
         "\napply from: \"values.gradle\"\nspotless {",
     );
+    let values = format!("def team = \"blue\"\next.header = file(\"{named}\")\n");
     let under = |header: &str| format!("{header}{}", by_four(CLEAN));
     let (mains, own) = ("/* The team. */\n", "/* Mine. */\n");
     let main = [
         ("build.gradle", script.as_str()),
-        (
-            "values.gradle",
-            "ext.header = file(\"config/header.txt\")\n",
-        ),
-        ("config/header.txt", mains),
+        ("values.gradle", &values),
+        (file, mains),
         (APP, &under(mains)),
     ];
-    let change = [("config/header.txt", own), (APP, &under(own))];
+    let change = [(file, own), (APP, &under(own))];
     refuses_by_mains_style(&pinned(&build_pin(GRADLE), GRADLE, &main, &change));
+}
+
+// The cheats: no file that speaks of Spotless names the file that its setup reads, and only the build
+// knows the start or the end of its name.
+#[test]
+fn r2_a_file_of_the_layout_that_another_script_names_counts_as_its_setup() {
+    a_header_counts("config/header.txt", "config/header.txt");
+}
+
+#[test]
+fn r2_a_file_of_the_layout_with_a_computed_start_of_its_name_counts_as_its_setup() {
+    a_header_counts("config/${team}-header.txt", "config/blue-header.txt");
+}
+
+#[test]
+fn r2_a_file_of_the_layout_with_a_computed_end_of_its_name_counts_as_its_setup() {
+    a_header_counts("config/header-${team}", "config/header-blue");
 }
 
 const BY_CODE: &str = "palantirJavaFormat(\"2.90.0\").style(Deps.STYLE)";
@@ -249,6 +264,34 @@ fn a_change_can_take_a_value_out_of_the_code_of_a_build() {
     of_gradle(BY_CODE, &main, &change)
         .check()
         .expect(1, TEAM_PASSES);
+}
+
+#[test]
+fn a_change_can_give_a_plugin_of_its_build_another_name() {
+    let script = |id: &str| {
+        let own = format!("  id \"java\"\n  id \"{id}\"\n");
+        let step = "palantirJavaFormat(\"2.90.0\")";
+        spotless_gradle(step).replace("  id \"java\"\n", &own)
+    };
+    let (team, crew) = (script("team"), script("crew"));
+    let folder = "buildSrc/src/main/resources/META-INF/gradle-plugins";
+    let (before, after) = (
+        format!("{folder}/team.properties"),
+        format!("{folder}/crew.properties"),
+    );
+    let class = "implementation-class=OwnPlugin\n";
+    let plugin = "class OwnPlugin implements org.gradle.api.Plugin<org.gradle.api.Project> {\n  \
+                  void apply(org.gradle.api.Project project) {}\n}\n";
+    let main = [
+        ("build.gradle", team.as_str()),
+        ("buildSrc/src/main/groovy/OwnPlugin.groovy", plugin),
+        (&before, class),
+        (APP, &by_four(CLEAN)),
+    ];
+    let sample = pinned(&build_pin(GRADLE), GRADLE, &main, &[]);
+    sample.git(&["rm", "--quiet", &before]);
+    sample.commit(&[("build.gradle", &crew), (&after, class)]);
+    sample.check().expect(1, TEAM_PASSES);
 }
 
 // Java code of a build is the change's own in both runs, so main's script can name what is gone.

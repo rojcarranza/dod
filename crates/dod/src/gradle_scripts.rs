@@ -29,6 +29,8 @@ pub fn is_of_build(name: &str) -> bool {
         || name.ends_with(".versions.toml")
         || name.ends_with("gradle/verification-metadata.xml")
         || name.ends_with("gradle.properties")
+        // Each file there has the name of a plugin that the build makes itself.
+        || name.contains("META-INF/gradle-plugins/")
 }
 
 /// One part of a script's text.

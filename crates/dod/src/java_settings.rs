@@ -170,6 +170,61 @@ fn is_rule_set(text: &str) -> bool {
     text.contains("<ruleset")
 }
 
+/// The names of files in the text of a build: whole ones, and the start or the end of one whose rest the
+/// build computes, as in `${team}-format.xml` or `team + "-format.xml"`.
+#[derive(Default)]
+struct Names<'t> {
+    whole: HashSet<&'t str>,
+    starts: HashSet<&'t str>,
+    ends: HashSet<&'t str>,
+}
+
+impl<'t> Names<'t> {
+    fn of(texts: impl Iterator<Item = &'t str>) -> Self {
+        let ends_a_name = |c: char| "\"'`<>=:;,&()[]{}/\\\n\r".contains(c);
+        let mut names = Self::default();
+        for text in texts {
+            for part in text.split(ends_a_name) {
+                // A name may hold a space, and a space may end one.
+                names.add(part.trim());
+                part.split_whitespace().for_each(|word| names.add(word));
+            }
+            let behind = text.split('}').skip(1);
+            let behind = behind.filter_map(|text| text.split(ends_a_name).next());
+            names.ends.extend(behind);
+        }
+        names.ends.remove("");
+        // A start such as "." or "-" alone says nothing of a name.
+        names
+            .starts
+            .retain(|start| start.contains(char::is_alphanumeric));
+        names
+    }
+
+    fn add(&mut self, word: &'t str) {
+        let is_sign = |letter: char| !letter.is_alphanumeric();
+        self.whole.insert(word);
+        if word.contains('.') || word.starts_with(is_sign) {
+            self.ends.insert(word);
+        }
+        if word.ends_with(['-', '_']) {
+            self.starts.insert(word);
+        }
+        // `$team-format.xml`, and the `format-$` that the bracket of `format-${team}` leaves.
+        if let Some((start, rest)) = word.split_once('$') {
+            self.starts.insert(start);
+            let signs = rest.match_indices(is_sign);
+            self.ends.extend(signs.map(|(at, _)| &rest[at..]));
+        }
+    }
+
+    fn hold(&self, file: &str) -> bool {
+        let mut cuts = file.char_indices().map(|(at, _)| file.split_at(at));
+        self.whole.contains(file)
+            || cuts.any(|(start, end)| self.starts.contains(start) || self.ends.contains(end))
+    }
+}
+
 impl Settings for JavaSettings {
     type Tool = Tool;
     const TOOLS: &'static [Tool] = &[Tool::Spotless, Tool::Pmd];
@@ -258,35 +313,16 @@ impl JavaSettings {
     }
 
     /// The tracked files whose name a file of the build holds, such as `${rootDir}/config/eclipse.xml`.
-    /// The folder before it may be a value that only the build knows, and so may the start of the name,
-    /// as in `${style}.xml`. Any file of a build can give a value to its setup of Spotless.
+    /// The folder before it may be a value that only the build knows. Any file of a build can give a
+    /// value to its setup of Spotless.
     fn named_by_build(&self) -> BTreeSet<String> {
-        let ends = |c: char| "\"'`<>=:;,&()[]{}/\\\n\r".contains(c);
         let texts = self.of_build.iter().filter_map(|name| self.files.get(name));
         let texts: Vec<_> = texts
             .map(|file| String::from_utf8_lossy(&file.text))
             .collect();
-        let mut names: HashSet<&str> = HashSet::new();
-        for part in texts.iter().flat_map(|text| text.split(ends)) {
-            // A name may hold a space, and a space may end one.
-            names.extend([part.trim()].into_iter().chain(part.split_whitespace()));
-        }
-        let computed: Vec<&str> = names
-            .iter()
-            .filter(|name| name.contains('$'))
-            .copied()
-            .collect();
-        names.extend(
-            computed
-                .iter()
-                .filter_map(|name| Some(&name[name.find('.')?..])),
-        );
-        let is_named = |path: &&String| {
-            let file = path.rsplit('/').next().unwrap_or(path);
-            let mut dots = file.match_indices('.');
-            names.contains(file) || dots.any(|(at, _)| names.contains(&file[at..]))
-        };
+        let names = Names::of(texts.iter().map(AsRef::as_ref));
         let tracked = self.tracked.iter().filter(|path| !path.ends_with(".java"));
+        let is_named = |path: &&String| names.hold(path.rsplit('/').next().unwrap_or(path));
         tracked.filter(is_named).cloned().collect()
     }
 
