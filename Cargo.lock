@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "dod"
-version = "0.2.0"
+version = "0.1.1"
 dependencies = [
  "bolero",
  "crossterm",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "dod-core"
-version = "0.2.0"
+version = "0.1.1"
 
 [[package]]
 name = "either"

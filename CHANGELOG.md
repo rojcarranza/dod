@@ -3,7 +3,7 @@
 What each release of dod changes for the projects that use it.
 The [notes of each release](docs/releases/) say how to install it and how to go back.
 
-## 0.2.0
+## 0.1.1
 
 - dod judges Python: its format with ruff or Black, its lint and function length, its types with mypy, its tests with pytest, and the lines they ran with coverage.py.
 - dod reads a project on Bitbucket or another host than GitHub with plain Git. `dod report` is the command to run there, and `dod check` never passes such a project.
