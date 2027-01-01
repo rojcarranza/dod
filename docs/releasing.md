@@ -15,6 +15,14 @@ How a version of dod reaches the projects that use it, and what its last release
 The names of the archives end in what `uname -s` and `uname -m` print.
 [The gate that a project copies](../standard/gate.yml) finds its own that way, and mise does too.
 
+## What a release needs
+
+Have all three in view from the start, since each one found late holds the release back.
+
+- **A row in the [build plan](BUILD-PLAN.md).** The release is a piece of its own, and it stays open until the release is out. Its row says what else it asks. A repair made on the way is a new piece, [as the plan says](BUILD-PLAN.md#pieces), and the plan guard refuses a change to code that marks no piece done.
+- **Coverage.** As in every change to dod, the unit, integration and property tests run at least 95% of the changed lines. A line that only an end-to-end test reaches counts as untested.
+- **The count of planted faults** ([TST-6](PRD.md#how-dod-itself-is-tested)). Faults are planted in dod's own code, and a record in [trials/](trials/) says how many were planted and how many dod's tests caught. The number refuses nothing. The count takes hours, so start it as soon as the code passes its review, and let it run beside the other checks.
+
 ## Make one
 
 1. Open a pull request that raises `version` in `Cargo.toml` and adds the entry in `CHANGELOG.md` and the notes in `docs/releases/<version>.md`. The notes say under `## Roll back` how to go back.

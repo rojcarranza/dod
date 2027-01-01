@@ -119,6 +119,7 @@ A Check is run from the root of the repository.
 | [x] | 91 | Tests catch three planted faults in how dod judges Python | 90 | none | `cargo nextest run -p dod --test int_python_layers --test int_python_coverage`, `e2e python` | normal | The [record of the attack on Python](trials/python-and-bitbucket.md#the-three-since-then) names three planted faults that dod's tests missed and that could change what dod says of a change. Each was planted again, and the record names the test that failed on it. dod's own code stays the same |
 | [x] | 92 | Number the Python and Bitbucket release 0.1.1 | 90 | none | `e2e release`, and the release workflow's dry run | normal | The program, the changelog and the release notes name 0.1.1, and the release workflow's dry run passes the release of that number. The release stays with piece 64 |
 | [x] | 93 | A newer push ends the older gate run of a change to dod | 77 | R11 | `cargo nextest run -p dod --test int_gate_run`, `proofs`, and two pushes to dod's own pull request | normal | The run of the older commit ends within a minute of a newer push, also while it waits for the Mac of the owner, and the gate of the newer commit starts. The required check is a job of its own that runs in a cancelled run too. It passes only when every job before it passed, and a test tries each way in which those can end |
+| [x] | 94 | The block says which tests count for coverage | 7, 11 | none | `e2e block` | normal | The Coverage line that `dod block` prints names the unit, integration and property tests, and [the release page](releasing.md#what-a-release-needs) lists what a release needs |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -223,6 +224,7 @@ flowchart TB
   p16 --> p74[74 Readable comment]
   p24 --> p74
   p74 --> p77[77 The owner's Mac] --> p93[93 Older gate run]
+  p11 --> p94[94 Coverage words]
   p24 --> p80[80 Release files] --> p25
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]
