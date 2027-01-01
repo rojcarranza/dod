@@ -40,7 +40,7 @@ no_answer() { # why
 
 		The gate refuses a change to dod until both of its judges passed it.
 
-		**Next step:** open the log of the check \`gate\`, and run it again.
+		**Next step:** open the log of the check \`verdict over every system\`, and run it again.
 	END
 }
 

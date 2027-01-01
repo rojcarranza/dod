@@ -2,7 +2,7 @@
 # change to it: the change's own and dod's last release, so that none is the only judge of itself.
 #
 # GitHub's Linux judges every change. Its Mac judges only the change of a fork. For a branch of dod
-# itself, scripts/mac-check.sh does that on a Mac of the owner, and the job `gate` waits for its result.
+# itself, scripts/mac-check.sh does that on a Mac of the owner, and the job `verdict` waits for its result.
 name: gate
 
 on:
@@ -128,10 +128,13 @@ jobs:
           path: ${{ runner.temp }}/result.json
           overwrite: true
 
-  # The one check that the merge rule requires.
-  gate:
-    # GitHub counts a skipped job as a success, so this one runs whatever became of the others.
-    if: always()
+  # Joins the results of every system into the answer, once the own Mac sent its own. That can take hours,
+  # so a newer push has to end this job.
+  verdict:
+    name: verdict over every system
+    # Also after a job that failed, so that the comment says why. GitHub lets a job with `always()` run on
+    # in a run that it cancels, and a newer push would wait for that job.
+    if: ${{ !cancelled() }}
     needs: [last, check]
     runs-on: ubuntu-latest
     timeout-minutes: 330 # The wait for the own Mac, and half an hour. GitHub ends a job after 360.
@@ -182,7 +185,7 @@ jobs:
           scripts/own-mac-result.sh "$HEAD_SHA" "$RUNNER_TEMP/results" "$MINUTES"
 
       - name: Judge the change over every system
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -193,12 +196,29 @@ jobs:
           { cat "$RUNNER_TEMP/report.md"; echo; cat "$RUNNER_TEMP/whole.md"; } >>"$GITHUB_STEP_SUMMARY"
           exit "$code"
 
-      - if: always()
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report
           path: ${{ runner.temp }}/report.md
           overwrite: true
+
+  # The one check that the merge rule requires. A newer push waits for it, so it does nothing but read how
+  # the jobs before it ended.
+  gate:
+    # GitHub counts a skipped job as a success, so this one runs whatever became of the others, also in a
+    # run that was cancelled.
+    if: always()
+    needs: [last, check, verdict]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pass only when every job before this one passed
+        env:
+          ENDED: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "The jobs before this one ended as: $ENDED."
+          [ "$ENDED" = "success success success" ]
 
   # Keeps one comment on the pull request: it edits the one that is there while the answer stays of one
   # kind, and puts a new one in its place when that changes. It alone may write, and it checks out nothing.

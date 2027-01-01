@@ -587,13 +587,13 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 - Where only the change names a second system, `dod check` judges coverage by the lines that ran on its own. The project may run no `dod join` yet, and no change may leave its lines to one that nobody runs.
 - **What `dod join` reads.** Each file it is given, and each `.json` in a folder it is given, at any depth. It asks GitHub for main's newest commit by itself, builds nothing and runs no test.
 - **Which file counts.** One that this same version of dod wrote in a whole `dod check`, on the checked-out commit beside main's newest one, with no uncommitted change. One that does not count refuses, even beside one of the same system that does, since nothing says which came last.
-- **A system with no file refuses** (R11). A job that was skipped or cancelled, or that broke off, leaves none, so the workflow never reads how a job ended.
+- **A system with no file refuses** (R11). A job that was skipped or cancelled, or that broke off, leaves none, so `dod join` never reads how a job ended.
 - **A system with no job.** `dod join --own <system>` says that its result comes from a computer of the project's own. That changes no verdict. A missing file then reads as one that this computer did not send, and GitHub is not asked about a job.
 - **Each rule has to be met by each run by itself.** The verdict in a file counts for nothing. `dod join` makes its own from the results of the checks, and a result in words that dod does not write reads as not run.
 - **Coverage is judged once,** over the lines of every file together (R3, R4). A line counts as run only by the hit of a run. The files name each changed file by its path, with any secret in it masked.
 - What every system says is told once. What only some say stands beside the name of the system, as in `on macos`.
 - With no `Systems:` line, one file of any system is enough, and `dod check` judges its coverage by itself.
-- **In the workflow** the job `gate` runs with `if: always()`, because GitHub counts a skipped job as a success. It builds nothing of the change. The job that comments holds the one token that may write, and checks nothing out.
+- **In the workflow** the job `gate` runs with `if: always()`, because GitHub counts a skipped job as a success. It builds nothing of the change. In dod's own gate the job `verdict` waits for the Mac and runs `dod join`, and `gate` only reads how the jobs before it ended. GitHub lets a job with `always()` run on in a run that it cancels, so a wait there would hold up the gate of a newer push. The job that comments holds the one token that may write, and checks nothing out.
 
 ## The stored proof
 

@@ -171,6 +171,7 @@ sequenceDiagram
   participant O as Mac of the owner
   participant B as Branch mac-result/commit
   participant J as Joining job
+  participant C as Required check
   participant G as GitHub's Mac
   P->>L: the head commit
   O->>O: scripts/mac-check.sh on that commit
@@ -178,12 +179,14 @@ sequenceDiagram
   L-->>J: result file for this commit
   J->>B: ask for up to five hours
   B-->>J: result file, or none
-  J-->>P: the one required check
+  J-->>C: how it ended
+  C-->>P: a pass only when every job before it passed
   P->>G: the commit on main, after the merge
   G-->>G: the first stage and every test, which a release waits for
 ```
 
 - **What holds.** `dod join` reads the Mac's file as any other. So a file that is missing, of another commit, beside an older main or not a pass refuses (R11).
+- **What ends the wait.** A newer push cancels the older run, and the joining job with it. The required check is a job of its own, which runs all the same and then fails, because GitHub counts a skipped job as a success (R11).
 - **What the script runs.** Only a commit on a branch of dod that holds main's newest one. It has a home of its own and none of the owner's variables, but no sandbox. At most four tests run at once, and each build runs at most four jobs.
 - **What it sends.** The result files alone, as a branch that everyone can read. It sends nothing that names the computer, the account or a home folder.
 - **What becomes of the branches.** A job that checks out nothing deletes those of merged changes and of older commits, on each push to main.
@@ -393,7 +396,7 @@ R10 to R12 and R17 are checked on the specs in [../proofs/tla/](../proofs/tla/),
 Each is tied to the program by a replay of the order its broken setup finds:
 
 - R10: refuse a branch that lacks part of main, and a change that main's settings refuse. In dod's own gate, refuse a change that only dod's last release refuses.
-- R11: refuse in `dod join` a system with no passing result for the commit.
+- R11: refuse in `dod join` a system with no passing result for the commit. In dod's own gate, fail the required check in a cancelled run.
 - R12: refuse to judge when it is older than the newest release, and list no block change when it cannot learn it. In dod's own gate, let only the change's own build ask for a block. On another host, ask for nothing about a rule that stays not run there.
 - R17: refuse in `dod guard` a branch whose newest commit no check passed.
 

@@ -57,7 +57,7 @@ A pull request from a branch of dod itself waits up to five hours for a result f
 3. It ends with 0 when dod passed the commit and with 1 when dod refused it, and sends either as the branch `mac-result/<commit>`. With 2 it sent nothing and says why.
 4. The gate takes the result within a minute. If it stopped waiting before, choose "Re-run failed jobs" on its page.
 
-- A new push, or a main that moved on, needs a new run. One for an older commit does not count.
+- A new push, or a main that moved on, needs a new run. One for an older commit does not count. The gate of the older commit ends when you push, also while it waits.
 - At most four tests run at once, and each build runs at most four jobs. A test may start a build, and TLC takes every processor for a few seconds, so the script can take more than four. A run on a Mac with ten took 3.4 of them on average, for 20 minutes, and beside other work a run took 33. It needs less than 1 GiB of memory.
 - It has no sign-in, so it shares the 60 requests an hour that GitHub allows each network without one. A run with both judges takes ten where the change names one issue: each judge asks five times, and dod's tests never do. `curl https://api.github.com/rate_limit` shows how many are left and costs none. When too few are, dod refuses because it cannot read main's newest commit: wait for the next hour and run it again.
 - It keeps nothing on the Mac.
