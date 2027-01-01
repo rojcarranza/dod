@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::alone;
 use crate::bolero;
 use crate::command_line::leads_out;
+use crate::report::timed;
 use crate::runners::{CASES, Ran, SEED, Undone};
 use crate::sides::Tree;
 use crate::tested::Notes;
@@ -279,10 +280,14 @@ impl<'a> Nextest<'a> {
         let folder = self.tree.root.with_extension("alone");
         let store = folder.join("report");
         let out = alone::runner(&folder).and_then(|runner| {
+            // The report of the first run times the tests alone. What cargo and cargo-nextest do
+            // before the first test takes as long as this computer is busy now, and so does a list.
+            let (listed, (_, milliseconds)) = timed(|| self.list(selection));
+            listed?;
             let alone = Alone {
                 runner: &runner,
                 notes: &folder,
-                limit,
+                limit: limit + alone::twice(milliseconds),
             };
             self.start(selection, layer, &store, bolero::only_files, Some(&alone))
         });

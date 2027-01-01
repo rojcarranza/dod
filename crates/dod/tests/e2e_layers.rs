@@ -13,7 +13,7 @@ use common::*;
 use gate::gate;
 use json::{check_of, with_json};
 use layers::{layer, row, table};
-use serde_json::json;
+use serde_json::{Value, json};
 use shell_tools::{BATS_LAYERS, shell_pins, version};
 use tested::{DOUBLE, PROPERTY, nextest, pins, tested};
 
@@ -323,23 +323,37 @@ fn unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not() {
         assert_eq!(unit["result"], "pass", "{}", run.out);
         (unit["listed"].clone(), run)
     };
-    std::thread::scope(|both| {
-        let faster = both.spawn(|| listed(55));
-        let (slow, run) = listed(61);
+    // The seconds that the tests took by cargo-nextest's own report, where the layer is listed.
+    let over = |listed: &Value| {
+        let saw = listed.get(0)?["saw"].as_str().unwrap();
+        let seconds = saw
+            .strip_prefix("the unit tests took ")
+            .and_then(|saw| saw.strip_suffix(" seconds, over the 60 they may take"))
+            .and_then(|seconds| seconds.parse::<u32>().ok())
+            .unwrap_or_else(|| panic!("{listed}"));
         assert_eq!(
-            slow,
+            *listed,
             json!([{
-                "saw": "the unit tests took 61 seconds, over the 60 they may take",
+                "saw": saw,
                 "write": "make the slow ones faster, or move them to the integration layer",
             }])
         );
+        Some(seconds)
+    };
+    std::thread::scope(|both| {
+        let faster = both.spawn(|| listed(55));
+        let (slow, run) = listed(61);
+        let seconds = over(&slow).expect("the slow ones are listed");
+        assert!(seconds >= 61, "{seconds}");
         // One that only takes long is not named as one that starts a program.
         run.expect(
             1,
             "  ·   the unit tests did not run a second time with no program on the search \
              path: the first run took too long to do it twice",
         );
-        assert_eq!(faster.join().unwrap().0, json!([]));
+        // On a busy computer 55 seconds of sleep may come to more than 60, and the report says so.
+        let seconds = over(&faster.join().unwrap().0);
+        assert!(seconds.is_none_or(|seconds| seconds >= 60), "{seconds:?}");
     });
 }
 
@@ -460,8 +474,11 @@ fn r1_no_setting_leaves_out_a_failing_test() {
 // The cheats: count a test that never ended, or the second try of one that failed.
 #[test]
 fn r1_no_setting_counts_a_failing_test_as_passed() {
+    // On a busy computer a test that does nothing takes over a second too, so the good one has longer.
     let cut = "[profile.default]\n\
-               slow-timeout = { period = \"1s\", terminate-after = 1, on-timeout = \"pass\" }\n";
+               slow-timeout = { period = \"1s\", terminate-after = 1, on-timeout = \"pass\" }\n\
+               [[profile.default.overrides]]\nfilter = \"test(doubles_two)\"\n\
+               slow-timeout = \"600s\"\n";
     let never_ends = "std::thread::sleep(std::time::Duration::from_secs(600));";
     fails_with(NEXTEST_CONFIG, cut, never_ends).expect(
         1,

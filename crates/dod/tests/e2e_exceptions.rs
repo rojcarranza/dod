@@ -8,6 +8,7 @@ mod common;
 mod dated;
 mod json;
 mod models;
+mod path;
 mod scripts;
 mod shell_tools;
 mod tested;
@@ -15,8 +16,9 @@ mod under;
 
 use common::*;
 use dated::{AHEAD, PAST, dated};
-use json::{check_of, with_json};
+use json::{check_of, with_json, with_json_in};
 use models::MODELS;
+use path::{on_path, only_git};
 use scripts::scripts_beside;
 use serde_json::Value;
 use shell_tools::{BATS_LAYERS, version};
@@ -555,6 +557,31 @@ fn a_unit_test_that_fails_with_no_program_on_the_search_path_is_listed() {
             "pass: tests read: 6, skips: 0",
             "listed: unit tests that fail with no program on the search path: sample \
              starts::git_under_another_name",
+        ]
+    );
+}
+
+// Issue #180: a busy computer takes longer than the 10 seconds to spare before the first test starts,
+// and that is no fault of the tests. The cargo-nextest here is as slow each time.
+#[test]
+fn a_second_unit_run_that_starts_slowly_is_not_stopped() {
+    let code = format!("{DOUBLE}{HIDDEN}");
+    let sample = tested(&[("src/lib.rs", &code)]);
+    let slow = only_git();
+    slow.write(
+        "cargo-nextest",
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *\" --lib\"*) sleep 12 ;; esac\nexec '{}' \"$@\"\n",
+            on_path("cargo-nextest").display()
+        ),
+    );
+    let path = search_path(&sample.root, &[&slow.root]);
+    let (_, report) = with_json_in(&sample, &["check"], &[("PATH", &path)]);
+    assert_eq!(
+        under(&report, "honest tests")[1..],
+        [
+            "listed: unit tests that fail with no program on the search path: sample \
+             starts::git_under_another_name"
         ]
     );
 }
