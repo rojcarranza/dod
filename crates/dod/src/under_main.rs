@@ -119,7 +119,7 @@ impl<S: Settings> OnMain<S> {
             None
         } else {
             let tree = sides.copy_of_change(&format!("{}-under-main", S::NAME))?;
-            replace(&tree, change, &settings)?;
+            replace(&tree.root, change, &settings)?;
             Some(tree)
         };
         let differs = |(new, old): (&String, &String)| {
@@ -141,7 +141,7 @@ impl<S: Settings> OnMain<S> {
                         .map_err(|why| format!("{old}: {why}"))?;
                 }
             }
-            replace(&tree, change, &settings)?;
+            replace(&tree.root, change, &settings)?;
             Some(tree)
         } else {
             None
@@ -263,17 +263,22 @@ fn folder(name: &str) -> String {
     named(name.rsplit_once('/').map_or("", |(folder, _)| folder))
 }
 
-/// Puts main's settings files in a copy, in place of the change's.
-fn replace<S: Settings>(tree: &Tree, change: &S, main: &S) -> Result<(), String> {
-    for name in change.files().keys() {
-        let path = tree.root.join(name);
+/// Puts one side's settings files in a copy of the other, in place of its own.
+pub fn replace<S: Settings>(root: &Path, own: &S, others: &S) -> Result<(), String> {
+    for name in own.files().keys() {
+        let path = root.join(name);
         // A file at its place on main may have taken that of the settings file's folder.
         if path.symlink_metadata().is_ok() {
             std::fs::remove_file(&path).map_err(|why| format!("{name}: {why}"))?;
         }
     }
-    for (name, file) in main.files() {
-        put(&tree.root, name, &file.text)?;
+    for (name, file) in others.files() {
+        // A change may take away the last file of a folder that main has settings in. Where a file is in
+        // the way, `put` leaves the settings out, and the tool says what it misses.
+        if let Some(folder) = root.join(name).parent() {
+            std::fs::create_dir_all(folder).ok();
+        }
+        put(root, name, &file.text)?;
     }
     Ok(())
 }

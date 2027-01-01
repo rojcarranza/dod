@@ -2,8 +2,9 @@
 //! Gradle, the rule sets of PMD, and the files that a setup of Spotless names.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::PathBuf;
 
-use roxmltree::Node;
+use roxmltree::{Document, Node};
 
 use crate::gradle_scripts::{Scripts, Word, block, is_of_build, opens};
 use crate::maven_poms::{Element, Poms, is_pom, without};
@@ -21,6 +22,17 @@ pub enum Tool {
 
 /// PMD's own set for a project that names none.
 pub const QUICKSTART: &str = "rulesets/java/quickstart.xml";
+/// The other files of PMD that its quickstart set reads, and that a rule set mostly names.
+const CATEGORIES: [&str; 8] = [
+    "bestpractices",
+    "codestyle",
+    "design",
+    "documentation",
+    "errorprone",
+    "multithreading",
+    "performance",
+    "security",
+];
 const PMD_PLUGIN: &str = "maven-pmd-plugin";
 pub const COMPILER_PLUGIN: &str = "maven-compiler-plugin";
 
@@ -30,6 +42,11 @@ pub struct JavaSettings {
     pub scripts: Result<Scripts, String>,
     /// Every tracked file, which says what a path in a setup may lead to.
     tracked: HashSet<String>,
+    root: PathBuf,
+    /// The tracked files that PMD may take a rule from.
+    of_pmd: BTreeSet<String>,
+    /// Why dod cannot tell all that PMD reads for a rule set, by the name that a build gives it.
+    unfollowed: BTreeMap<String, String>,
     sealed: Vec<(Tool, String)>,
 }
 
@@ -140,10 +157,16 @@ impl Settings for JavaSettings {
             poms: Poms::read(&tree.root, &tree.tracked),
             scripts: Scripts::read(&tree.root, &tree.tracked),
             tracked: tree.tracked.iter().cloned().collect(),
+            root: tree.root.clone(),
+            of_pmd: BTreeSet::new(),
+            unfollowed: BTreeMap::new(),
             sealed: Vec::new(),
         };
-        for name in settings.named_by_spotless() {
-            if let Some(text) = read(&name) {
+        settings.follow_rule_sets();
+        let named = settings.named_by_spotless();
+        for name in named.union(&settings.of_pmd.clone()) {
+            if let Some(text) = read(name) {
+                let name = name.clone();
                 settings.files.insert(name.clone(), File { name, text });
             }
         }
@@ -174,7 +197,7 @@ impl Settings for JavaSettings {
             }
             Tool::Pmd => {
                 let (own, others) = (self.all_rule_sets(), other.all_rule_sets());
-                own == others && is_same(own.values().flatten().flatten().cloned().collect())
+                own == others && is_same(self.of_pmd.union(&other.of_pmd).cloned().collect())
             }
         }
     }
@@ -216,18 +239,91 @@ impl JavaSettings {
             .collect()
     }
 
-    /// The rule sets of each module, by what sets the module up.
-    fn all_rule_sets(&self) -> BTreeMap<String, Result<Vec<String>, String>> {
+    fn modules(&self) -> impl Iterator<Item = &str> {
         let poms = self.poms.iter().flat_map(Poms::names);
         let scripts = self.scripts.iter().flat_map(Scripts::iter);
-        let scripts = scripts.map(|(name, _)| name);
-        poms.chain(scripts)
+        poms.chain(scripts.map(|(name, _)| name))
+    }
+
+    /// The rule sets of each module, by what sets the module up.
+    fn all_rule_sets(&self) -> BTreeMap<String, Result<Vec<String>, String>> {
+        self.modules()
             .map(|name| (name.to_string(), self.rule_sets(name)))
             .collect()
     }
 
     /// The rule sets that PMD takes for a file, each as PMD takes it from the root.
     pub fn rule_sets(&self, file: &str) -> Result<Vec<String>, String> {
+        let sets = self.named_rule_sets(file)?;
+        match sets.iter().find_map(|set| self.unfollowed.get(set)) {
+            Some(why) => Err(why.clone()),
+            None => Ok(sets),
+        }
+    }
+
+    /// Finds every file that PMD may take a rule from: what a build names, what such a file names in
+    /// turn, and what stands where PMD looks before it opens a file of its own.
+    fn follow_rule_sets(&mut self) {
+        let under = |name: &&String| {
+            let is_one = ["category/", "rulesets/"]
+                .iter()
+                .any(|start| name.starts_with(start));
+            is_one && !name.ends_with(".java")
+        };
+        let mut of_pmd: BTreeSet<String> = self.tracked.iter().filter(under).cloned().collect();
+        // What a build says is the same for each file of a folder.
+        let java = self.tracked.iter().filter(|name| name.ends_with(".java"));
+        let by_folder: BTreeMap<&str, &String> = java.map(|name| (folder(name), name)).collect();
+        let files = by_folder.into_values().map(String::as_str);
+        let sets: BTreeSet<String> = files
+            .chain(self.modules())
+            .filter_map(|name| self.named_rule_sets(name).ok())
+            .flatten()
+            .chain([QUICKSTART.into()])
+            .collect();
+        let mut unfollowed = BTreeMap::new();
+        for set in sets {
+            if let Err(why) = self.follow(&set, &mut of_pmd) {
+                unfollowed.insert(set, why);
+            }
+        }
+        (self.of_pmd, self.unfollowed) = (of_pmd, unfollowed);
+    }
+
+    fn follow(&self, set: &str, of_pmd: &mut BTreeSet<String>) -> Result<(), String> {
+        let mut left = vec![set.to_string()];
+        for path in files_of_pmd() {
+            left.extend(self.own_file(&path, &path, &[""])?);
+        }
+        let mut seen = HashSet::new();
+        while let Some(name) = left.pop() {
+            if !self.tracked.contains(&name) || !seen.insert(name.clone()) {
+                continue;
+            }
+            of_pmd.insert(name.clone());
+            let text = std::fs::read_to_string(self.root.join(&name))
+                .map_err(|why| format!("{name} cannot be read as a rule set of PMD: {why}"))?;
+            let read = Document::parse(&text)
+                .map_err(|why| format!("{name} cannot be read as a rule set of PMD: {why}"))?;
+            for node in read.descendants() {
+                // `seal` knows a rule set by its name and its first element, and PMD by neither.
+                if node.has_tag_name_of("exclude-pattern") {
+                    return Err(format!(
+                        "{name} has PMD pass over files, and dod takes that only out of a `.xml` file \
+                         with a `<ruleset`"
+                    ));
+                }
+                if node.has_tag_name_of("rule")
+                    && let Some(path) = node.attribute("ref").and_then(file_of)
+                {
+                    left.push(self.rule_set(&name, path, &[folder(&name), ""])?);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn named_rule_sets(&self, file: &str) -> Result<Vec<String>, String> {
         let poms = self.poms.as_ref().map_err(String::clone)?;
         let scripts = self.scripts.as_ref().map_err(String::clone)?;
         let named = match poms.nearest(file) {
@@ -320,8 +416,7 @@ impl JavaSettings {
         }
         // Maven reads from the class path what has a slash before it.
         let plain = path.trim_start_matches('/');
-        let mut places = folders.iter().map(|folder| within(folder, plain));
-        if let Some(own) = places.find(|place| self.tracked.contains(place)) {
+        if let Some(own) = self.own_file(by, plain, folders)? {
             return Ok(own);
         }
         match ["category/", "rulesets/"]
@@ -335,6 +430,19 @@ impl JavaSettings {
         }
     }
 
+    /// The first tracked file that a tool opens at a path from one of the folders. The copy holds no
+    /// other file, so what is there under a name that Git does not track is reached by a link, or on
+    /// macOS in other capitals.
+    fn own_file(&self, by: &str, path: &str, folders: &[&str]) -> Result<Option<String>, String> {
+        let mut places = folders.iter().map(|folder| within(folder, path));
+        match places.find(|place| self.root.join(place).is_file()) {
+            Some(place) if !self.tracked.contains(&place) => Err(format!(
+                "{by} has PMD open {place}, which Git tracks under another name"
+            )),
+            place => Ok(place),
+        }
+    }
+
     /// Each rule set that is not the one of a project that names none.
     pub fn looser_rules(&self) -> Vec<Listed> {
         let all = self.all_rule_sets();
@@ -345,8 +453,38 @@ impl JavaSettings {
                 "PMD takes the rules of {set}, which may find less than its quickstart set"
             ))
         });
-        self.sealed(Tool::Pmd).into_iter().chain(own).collect()
+        let stand_ins = files_of_pmd().filter(|name| self.of_pmd.contains(name));
+        let stand_ins = stand_ins.map(|name| {
+            listed(format!(
+                "PMD opens {name} before a file of its own of that name, and it may find less"
+            ))
+        });
+        let sealed = self.sealed(Tool::Pmd).into_iter();
+        sealed.chain(own).chain(stand_ins).collect()
     }
+}
+
+/// Where PMD looks in the folder it starts in before it opens its own rule sets. It looks beside the set
+/// that names one first, and its quickstart set names the categories.
+fn files_of_pmd() -> impl Iterator<Item = String> {
+    let categories = ["", "rulesets/java/"].into_iter().flat_map(|before| {
+        CATEGORIES
+            .iter()
+            .map(move |name| format!("{before}category/java/{name}.xml"))
+    });
+    categories.chain([QUICKSTART.into()])
+}
+
+/// The file in a `ref` as PMD reads it, which may end with the name of one rule. A name alone is a rule
+/// of the same file. Of several with commas PMD takes the first.
+fn file_of(named: &str) -> Option<&str> {
+    let named = named.split(',').next()?.trim();
+    let is_file = |path: &str| path.to_lowercase().ends_with(".xml");
+    if is_file(named) {
+        return Some(named);
+    }
+    let (before, _) = named.rsplit_once(['/', '\\'])?;
+    Some(if is_file(before) { before } else { named })
 }
 
 /// Whether a script names one of what Gradle calls PMD's rule sets, also by `setRuleSets(...)` or behind

@@ -424,6 +424,7 @@ fn needless(name: &str) -> String {
 }
 
 const ONE_NEW: &str = "lint: fail: findings that main lacks: 1";
+const NO_LINT: &str = "lint: not run: PMD could not read all of the code";
 const OLDER: &str = "  older findings, which main has too: 1";
 
 #[test]
@@ -511,15 +512,154 @@ fn r2_a_change_cannot_loosen_the_rules_of_pmd_for_its_own_code() {
     }
 }
 
+/// How a build of Gradle names `config/own.xml`.
+fn own_rules() -> String {
+    script(
+        "  id \"pmd\"\n",
+        "\npmd {\n  ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")\n}\n",
+    )
+}
+
+// The cheat: PMD takes its rules from more files than the one that a build names. It opens a tracked
+// file before its own of that name, and follows each set that another one names.
+#[test]
+fn r2_a_change_cannot_loosen_a_rule_set_that_pmd_reaches_by_another() {
+    let set = rule_set("");
+    let less = set.replace("UnnecessaryReturn", "UnnecessaryImport");
+    let nested = set.replace(
+        "category/java/codestyle.xml/UnnecessaryReturn",
+        "config/base.xml",
+    );
+    let named = [
+        ("settings.gradle", SETTINGS_GRADLE),
+        ("build.gradle", &own_rules()),
+        ("config/own.xml", &nested),
+        ("config/base.xml", &set),
+    ];
+    let stand_in = "rulesets/java/quickstart.xml";
+    for (main, file) in [(&named[..], "config/base.xml"), (&[], stand_in)] {
+        let change = [(file, less.as_str()), ("src/New.java", &needless("New"))];
+        let run = linted(main, &change).check();
+        run.expect(1, ONE_NEW);
+        run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+        let listed = "PMD opens rulesets/java/quickstart.xml before a file of its own";
+        assert_eq!(run.out.contains(listed), file == stand_in, "{}", run.out);
+    }
+}
+
+// The cheat: main's rule set no longer stands where main's build names it. Its folder went with it.
+#[test]
+fn r2_a_change_that_moves_the_rules_of_pmd_is_judged_by_mains_all_the_same() {
+    let less = rule_set("").replace("UnnecessaryReturn", "UnnecessaryImport");
+    let sample = linted(
+        &[
+            ("settings.gradle", SETTINGS_GRADLE),
+            ("build.gradle", &own_rules()),
+            ("config/own.xml", &rule_set("")),
+        ],
+        &[("src/New.java", &needless("New"))],
+    );
+    sample.git(&["rm", "--quiet", "-r", "config"]);
+    let moved = own_rules().replace("config/", "gradle/");
+    sample.commit(&[("build.gradle", &moved), ("gradle/own.xml", &less)]);
+    let run = sample.check();
+    run.expect(1, ONE_NEW);
+    run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+}
+
+// PMD opens what stands there by any name, and dod would compare another file with main's.
+#[test]
+fn r1_rules_of_pmd_that_dod_cannot_follow_leave_the_lint_not_run() {
+    const STAND_IN: &str = "rulesets/java/quickstart.xml";
+    let sample = linted(&[], &[("src/New.java", &needless("New"))]);
+    sample.write("other/quickstart.xml", rule_set(""));
+    std::fs::create_dir(sample.root.join("rulesets")).unwrap();
+    std::os::unix::fs::symlink("../other", sample.root.join("rulesets/java")).unwrap();
+    sample.commit(&[]);
+    let run = sample.check();
+    run.expect(1, NO_LINT);
+    let said = format!("has PMD open {STAND_IN}, which Git tracks under another name");
+    assert!(run.out.contains(&said), "{}", run.out);
+
+    // The same rules in a file whose name does not say that it holds some.
+    let hidden = rule_set("  <exclude-pattern>.*/App.java</exclude-pattern>\n");
+    let run = linted(
+        &[],
+        &[
+            (STAND_IN, &rule_set("  <rule ref=\"config/base.rules\"/>\n")),
+            ("config/base.rules", &hidden),
+            ("src/App.java", CLEAN),
+        ],
+    )
+    .check();
+    run.expect(1, NO_LINT);
+    let said = "config/base.rules has PMD pass over files";
+    assert!(run.out.contains(said), "{}", run.out);
+}
+
+// The cheat: a PMD without one of main's rules sets the others aside too.
+#[test]
+fn r2_mains_rules_of_pmd_are_not_set_aside_by_another_pin() {
+    let set = rule_set("");
+    let gone = "  <rule ref=\"category/java/codestyle.xml/NoSuchRule\"/>\n";
+    let less = set.replace("UnnecessaryReturn", "UnnecessaryImport");
+    let old = lint_pins().replace(&format!("pmd {}", version("pmd")), "pmd 7.1.0");
+    let run = linted(
+        &[
+            (".tool-versions", &old),
+            ("settings.gradle", SETTINGS_GRADLE),
+            ("build.gradle", &own_rules()),
+            ("config/own.xml", &rule_set(gone)),
+        ],
+        &[
+            (".tool-versions", &lint_pins()),
+            ("config/own.xml", &less),
+            ("src/New.java", &needless("New")),
+        ],
+    )
+    .check();
+    run.expect(
+        1,
+        "lint: not run: under main's settings, PMD could not read all of the code",
+    );
+    let write = "change the rule set first, and pin another PMD in the next change";
+    assert!(run.out.contains(write), "{}", run.out);
+}
+
+// PMD leaves one rule out that is set up wrongly, and goes on with the others.
+#[test]
+fn r2_mains_other_rules_count_where_pmd_leaves_one_out() {
+    let set = rule_set("  <rule ref=\"category/java/design.xml/LoosePackageCoupling\"/>\n");
+    let less = rule_set("").replace("UnnecessaryReturn", "UnnecessaryImport");
+    let run = linted(
+        &[
+            ("settings.gradle", SETTINGS_GRADLE),
+            ("build.gradle", &own_rules()),
+            ("config/own.xml", &set),
+            ("src/One.java", &needless("One")),
+        ],
+        &[
+            ("config/own.xml", &less),
+            ("src/New.java", &needless("New")),
+        ],
+    )
+    .check();
+    run.expect(1, ONE_NEW);
+    run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+    let listed = "PMD leaves a rule out that main sets up wrongly for src/New.java, src/One.java";
+    assert!(run.out.contains(listed), "{}", run.out);
+}
+
 // Main's rules could then judge neither side, and no change could mend them.
 #[test]
 fn a_change_can_mend_a_rule_set_of_main_that_pmd_cannot_take() {
     let one = needless("One");
     let set = rule_set("");
-    let read = script(
-        "  id \"pmd\"\n",
-        "\npmd {\n  ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")\n}\n",
+    let nested = set.replace(
+        "category/java/codestyle.xml/UnnecessaryReturn",
+        "config/base.xml",
     );
+    let read = own_rules();
     let unread = script(
         "  id \"pmd\"\n",
         "\npmd.ruleSetFiles = files(\"config/own.xml\")\n",
@@ -533,7 +673,11 @@ fn a_change_can_mend_a_rule_set_of_main_that_pmd_cannot_take() {
                 ("config/own.xml", main_set),
                 ("src/One.java", &one),
             ],
-            &[("build.gradle", &read), ("config/own.xml", &set)],
+            &[
+                ("build.gradle", &read),
+                ("config/own.xml", &nested),
+                ("config/base.xml", &set),
+            ],
         );
         let run = sample.check();
         run.expect(1, "lint: pass: Java files read by PMD: 1");
@@ -556,7 +700,7 @@ fn r1_java_that_does_not_parse_is_refused_and_its_lint_is_not_run() {
         1,
         "format: fail: google-java-format would change or cannot read the code",
     );
-    run.expect(1, "lint: not run: PMD could not read all of the code");
+    run.expect(1, NO_LINT);
     run.expect(
         1,
         "lint: not run: Checkstyle could not read all of the code",
