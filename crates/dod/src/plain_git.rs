@@ -1,31 +1,70 @@
-//! What dod reads of a project on any host but github.com: the name of its default branch and that
-//! branch's newest commit, through plain Git and the sign-in that Git already has here. No host says
-//! more without a token, so the merge rule and the issues there stay unread.
+//! What dod reads with plain Git: the name of a project's default branch and that branch's newest
+//! commit. On GitHub that leaves the questions GitHub counts for the issues. Of a project on any other
+//! host it is all dod reads, with the sign-in that Git already has here, since no host says more
+//! without a token.
 
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::alone;
 use crate::files::{self, Project};
-use crate::github::{Answer, Gap};
+use crate::github::{Answer, Gap, Token};
 use crate::report::checksum;
 
-const ASKED: &str = "git ls-remote --symref origin HEAD";
 /// As long as `curl` gets for GitHub.
 const LIMIT: Duration = Duration::from_secs(20);
 
-/// The default branch of `origin` and its newest commit.
+/// The default branch and its newest commit.
 pub struct Head {
     pub branch: String,
     pub commit: String,
 }
 
-pub fn head(project: &Project, answers: &mut Vec<Answer>) -> Result<Head, Gap> {
-    let said = ask(project);
+/// By the project's own settings, and with whatever sign-in they name.
+pub fn of_origin(project: &Project, answers: &mut Vec<Answer>) -> Result<Head, Gap> {
+    let git = files::command(Some(&project.root));
+    head(git, "origin", "", answers)
+}
+
+/// By the project's address on GitHub, and with none of this computer's settings of Git: the
+/// project's own could send the question to a folder here, whose main is whatever someone made it.
+/// A public project needs no sign-in, and a private one takes `token`, as GitHub's API does.
+pub fn on_github(
+    repository: &str,
+    token: Option<Token>,
+    answers: &mut Vec<Answer>,
+) -> Result<Head, Gap> {
+    let mut git = files::own_settings(Path::new("/"));
+    // A hook of Git hands these on, and they would bring the project's settings back.
+    for name in ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_CONFIG"] {
+        git.env_remove(name);
+    }
+    if let Some(Token { name, .. }) = token {
+        // Git starts this in a shell only where GitHub asks who it is. It names the variable, since
+        // any program here can read an argument.
+        let helper = format!("echo username=x-access-token; echo \"password=${name}\"");
+        let helper = format!("credential.https://github.com.helper=!f() {{ {helper}; }}; f");
+        git.args(["-c", &helper]);
+    }
+    let private = ", and for a private project set GH_TOKEN to a token that can read it";
+    let address = format!("https://github.com/{repository}.git");
+    head(git, &address, private, answers)
+}
+
+/// `or` is what else can mend it where Git gets no answer.
+fn head(git: Command, from: &str, or: &str, answers: &mut Vec<Answer>) -> Result<Head, Gap> {
+    let asked = format!("git ls-remote --symref {from} HEAD");
+    let said = ask(
+        git,
+        from,
+        &format!("run `{asked}` and mend what it says{or}"),
+    );
     let head = said.as_ref().ok().and_then(|said| read(said));
+    let mend = format!("run `{asked}` and see that the host names a default branch");
     answers.push(Answer {
-        asked: ASKED.into(),
+        asked,
         status: said.is_ok().then_some(0),
         sha256: said.as_ref().ok().map(|said| match &head {
             Some(head) => checksum(format!("{}\n{}", head.branch, head.commit).as_bytes()),
@@ -33,30 +72,24 @@ pub fn head(project: &Project, answers: &mut Vec<Answer>) -> Result<Head, Gap> {
         }),
     });
     said?;
-    head.ok_or_else(|| {
-        Gap::new(
-            "Git's answer names no default branch with a commit",
-            &format!("run `{ASKED}` and see that the host names a default branch"),
-        )
-    })
+    head.ok_or_else(|| Gap::new("Git's answer names no default branch with a commit", &mend))
 }
 
 /// What Git prints. Its own words of an error stay out of every report, since they may hold the
 /// address of `origin`, and that may hold a password.
-fn ask(project: &Project) -> Result<Vec<u8>, Gap> {
-    let mend = format!("run `{ASKED}` and mend what it says");
-    let mut command = silent(files::command(Some(&project.root)));
+fn ask(git: Command, from: &str, mend: &str) -> Result<Vec<u8>, Gap> {
+    let mut command = silent(git, from);
     let out = alone::ended(LIMIT, &mut command)
         .map_err(|why| Gap::new(format!("Git did not start: {why}"), "mend Git"))?;
     match out {
         Some(out) if out.status.success() => Ok(out.stdout),
         Some(_) => Err(Gap::new(
-            "Git could not read origin with no question",
-            &mend,
+            format!("Git could not read {from} with no question"),
+            mend,
         )),
         None => Err(Gap::new(
-            format!("origin gave no answer in {} seconds", LIMIT.as_secs()),
-            &mend,
+            format!("{from} gave no answer in {} seconds", LIMIT.as_secs()),
+            mend,
         )),
     }
 }
@@ -64,7 +97,7 @@ fn ask(project: &Project) -> Result<Vec<u8>, Gap> {
 /// Git with no way to ask whoever runs dod for a name, a password or a yes: not in the terminal, not
 /// in a window of Git's or SSH's own, and not in one of Git Credential Manager, which on Windows
 /// through WSL is a program of Windows.
-fn silent(mut command: Command) -> Command {
+fn silent(mut command: Command, from: &str) -> Command {
     let mut handed_on = std::env::var("WSLENV").unwrap_or_default();
     if !handed_on.is_empty() {
         handed_on.push(':');
@@ -72,7 +105,7 @@ fn silent(mut command: Command) -> Command {
     handed_on.push_str("GCM_INTERACTIVE:GIT_TERMINAL_PROMPT");
     command
         .args(["-c", "credential.interactive=false"])
-        .args(["ls-remote", "--symref", "origin", "HEAD"])
+        .args(["ls-remote", "--symref", from, "HEAD"])
         .env("GIT_TERMINAL_PROMPT", "0")
         // Empty, it also stands before the program that `core.askPass` names.
         .env("GIT_ASKPASS", "")

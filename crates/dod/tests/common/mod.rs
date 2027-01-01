@@ -11,6 +11,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::Value;
 
+#[path = "../stand_in/mod.rs"]
+mod stands_in;
+
+pub use stands_in::stand_in;
+
 pub const FORMATTED: &str = "pub fn one() -> u32 {\n    1\n}\n";
 pub const UNFORMATTED: &str = "pub fn one()->u32{1}\n";
 /// No registry may take it, so it needs neither a smoke nor a contract test until it has a program.
@@ -18,13 +23,13 @@ pub const MANIFEST: &str = "[package]\nname = \"sample\"\nversion = \"0.1.0\"\n\
                             edition = \"2024\"\npublish = false\n";
 
 /// Answers GitHub gave on Dec 26, 2026. Of a branch, a release, a run and an artifact, only the
-/// parts about people and pages are cut, and of a project and an issue only the parts that name it
-/// are kept.
-pub const PROJECT: &str = include_str!("../github/project.json");
+/// parts about people and pages are cut, and of an issue only the parts that name it are kept.
 pub const RULES: &str = include_str!("../github/rules.json");
 pub const BRANCH: &str = include_str!("../github/branch.json");
 pub const ISSUE: &str = include_str!("../github/issue.json");
 pub const NOT_FOUND: &str = include_str!("../github/not-found.json");
+/// What Git answered of a project on GitHub on Jan 1, 2027.
+const HEAD: &str = include_str!("../github/ls-remote.txt");
 pub const RUNS: &str = include_str!("../github/runs.json");
 pub const ARTIFACTS: &str = include_str!("../github/artifacts.json");
 /// The JUnit report of a model that passed, packed by the code of `actions/upload-artifact`.
@@ -201,19 +206,22 @@ impl Drop for Sample {
     }
 }
 
-/// The folder of the answers GitHub gives a project, with the stand-in for curl that reads them.
+/// The folder of the answers GitHub gives a project, with the stand-ins for curl and git that read them.
 pub fn github(root: &Path) -> PathBuf {
     let folder = root.with_extension("github");
-    let stand_in = folder.join("curl");
     // A test may have made the folder already, for files of its own.
-    if !stand_in.exists() {
+    if !folder.join("curl").exists() {
         std::fs::create_dir_all(&folder).unwrap();
-        let curl = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/github/curl");
-        std::os::unix::fs::symlink(curl, stand_in).unwrap();
+        for program in ["curl", "git"] {
+            stand_in(&folder, program);
+        }
         for (path, status, body) in [
             ("not-found", 404, NOT_FOUND),
-            ("rojcarranza_dod_releases", 200, "[\n\n]\n"),
-            ("sample_sample", 200, PROJECT),
+            (
+                "rojcarranza_dod_releases_latest",
+                200,
+                "https://github.com/rojcarranza/dod/releases",
+            ),
             ("sample_sample_rules_branches_main", 200, RULES),
             ("sample_sample_issues_1", 200, &issue(ASKED)),
         ] {
@@ -258,6 +266,8 @@ fn answer_main(root: &Path, github: &Path) {
         .unwrap();
     if out.status.success() {
         let newest = String::from_utf8(out.stdout).unwrap();
+        let head = format!("0\n{}", head("main", newest.trim()));
+        std::fs::write(github.join("ls-remote.own"), head).unwrap();
         for (path, answer) in [
             (
                 "sample_sample_branches_main.own".into(),
@@ -278,6 +288,14 @@ pub fn runs(commit: &str) -> Value {
     let mut answer: Value = serde_json::from_str(RUNS).unwrap();
     answer["workflow_runs"][0]["head_sha"] = commit.into();
     answer
+}
+
+/// What Git answers of a project on GitHub, for a default branch of this name with this as its newest
+/// commit.
+pub fn head(branch: &str, newest: &str) -> String {
+    let recorded = HEAD.split_whitespace().nth(3).unwrap();
+    let head = HEAD.replace("heads/main", &format!("heads/{branch}"));
+    head.replace(recorded, newest)
 }
 
 /// A recorded answer about a branch, with another commit as its newest.
@@ -319,15 +337,16 @@ pub fn run(at: &Path, args: &[&str], env: &[(&str, &str)]) -> Run {
     let mut text = String::from_utf8(out.stdout).unwrap();
     text.push_str(&String::from_utf8(out.stderr).unwrap());
     Run {
-        code: out.status.code().expect(
-            "a signal ended dod, as tests/no_github/curl does where a test asks GitHub itself",
-        ),
+        code: out
+            .status
+            .code()
+            .expect("a signal ended dod, as tests/no_github does where a test asks GitHub itself"),
         out: text,
     }
 }
 
-/// This computer's search path, with the stand-in for curl first and then these folders. A test
-/// that sets another path for dod has to take the stand-in along.
+/// This computer's search path, with the stand-ins for curl and git first and then these folders. A
+/// test that sets another path for dod has to take the stand-ins along.
 pub fn search_path(root: &Path, folders: &[&Path]) -> String {
     let path = std::env::var_os("PATH").unwrap();
     let own = folders.iter().map(|folder| folder.to_path_buf());

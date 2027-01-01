@@ -119,6 +119,7 @@ A Check is run from the root of the repository.
 | [x] | 91 | Tests catch three planted faults in how dod judges Python | 90 | none | `cargo nextest run -p dod --test int_python_layers --test int_python_coverage`, `e2e python` | normal | The [record of the attack on Python](trials/python-and-bitbucket.md#the-three-since-then) names three planted faults that dod's tests missed and that could change what dod says of a change. Each was planted again, and the record names the test that failed on it. dod's own code stays the same |
 | [x] | 92 | Number the Python and Bitbucket release 0.1.1 | 90 | none | `e2e release`, and the release workflow's dry run | normal | The program, the changelog and the release notes name 0.1.1, and the release workflow's dry run passes the release of that number. The release stays with piece 64 |
 | [x] | 93 | A newer push ends the older gate run of a change to dod | 77 | R11 | `cargo nextest run -p dod --test int_gate_run`, `proofs`, and two pushes to dod's own pull request | normal | The run of the older commit ends within a minute of a newer push, also while it waits for the Mac of the owner, and the gate of the newer commit starts. The required check is a job of its own that runs in a cancelled run too. It passes only when every job before it passed, and a test tries each way in which those can end |
+| [x] | 94 | dod takes fewer of the questions that GitHub counts | 13, 14, 61, 82 | R1, R10, R12 | `e2e host`, `e2e asked`, `e2e bitbucket`, `cargo nextest run -p dod --test int_refusals --test fuzz_join`, `proofs`, and one real read of dod's own project outside the gate | normal | main comes from plain Git on GitHub too, whatever Git's settings say, and dod's newest release from the address of its page. The API is asked for the issues first and then for the merge rule, two questions where the change names one issue. When the limit is used up, the report names the time it renews, dod asks nothing more that counts and starts no test. With the network off the tests still run |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -227,6 +228,9 @@ flowchart TB
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]
   p77 --> p82
+  p14 --> p94[94 Fewer counted questions]
+  p61 --> p94
+  p82 --> p94
   p5 --> p83[83 Shell sources]
   p23 --> p83
   p56 --> p83
@@ -270,12 +274,12 @@ flowchart TB
 | RUN-1 | 1, 3, 15, 61 |
 | RUN-2 | 1, 3 |
 | RUN-3 | 3, 16, 25, 81, 85 |
-| RUN-4 | 1, 2, 13, 14, 17, 36, 38 |
+| RUN-4 | 1, 2, 13, 14, 17, 36, 38, 94 |
 | RUN-5 | 1, 2 |
 | RUN-6 | 2, 30 |
 | RUN-7 | 8 |
 | RUN-8 | 1, 23 |
-| SET-1 | 13 |
+| SET-1 | 13, 94 |
 | SET-2 | 2, 30, 62, 66, 68 |
 | SET-3, SET-4 | 4, 5, 6, 10, 30, 50, 54, 59, 62, 66, 68, 70, 84 |
 | SET-5 | 7, 57 |
@@ -287,7 +291,7 @@ flowchart TB
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83 |
 | CHG-6 | 14, 57, 61 |
 | MRG-1, MRG-2 | 16, 22 |
-| MRG-3 | 13, 36 |
+| MRG-3 | 13, 36, 94 |
 | MRG-4, MRG-5 | 35 |
 | MRG-6 | 36 |
 | REL-1 | 15, 24, 53, 63, 67, 80 |

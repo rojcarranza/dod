@@ -5,16 +5,20 @@
 mod bitbucket;
 mod common;
 mod gate;
+mod host;
 mod json;
 mod refused;
+mod tested;
 
 use bitbucket::*;
 use common::*;
 use gate::gate;
+use host::answer;
 use json::{check_of, with_json};
 use refused::Refused;
+use tested::tested;
 
-const ASKED_GITHUB: &str = "https://api.github.com/repos/rojcarranza/dod/releases?per_page=100";
+const ASKED_GITHUB: &str = "https://github.com/rojcarranza/dod/releases/latest";
 const ASKED_FOR: &str = "what was asked for: not run: dod reads no issue on a host other than \
                          GitHub, so it cannot see what was asked for. Hold the change against its \
                          request yourself";
@@ -218,4 +222,14 @@ fn replay_r10_a_second_address_on_github_leaves_main_to_the_host_that_git_fetche
     let run = gate(&sample);
     run.refuses(1, &["proven merge"]);
     run.expect(1, &format!("proven merge: fail: {NOT_HELD}{newest}"));
+}
+
+// No answer of GitHub brings a pass there, and what the tests find is why such a project runs dod.
+#[test]
+fn a_refused_page_of_the_newest_release_still_runs_the_tests() {
+    let sample = tested(&[]);
+    on_bitbucket(&sample);
+    answer(&sample, "rojcarranza/dod/releases/latest", 429, "");
+    let run = run(&sample.root, &["report"], &[]);
+    run.expect(0, "tests run, unit: pass: tests that passed: 1");
 }

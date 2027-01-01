@@ -3,10 +3,15 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "../stand_in/mod.rs"]
+mod stands_in;
+
+use stands_in::stand_in;
+
 /// Its folders go with it.
 pub struct Project {
     pub root: PathBuf,
-    /// What stands beside it: the stand-in for curl with the answers it gives, and dod's cache.
+    /// What stands beside it: the stand-ins for curl and git with the answers they give, and dod's cache.
     pub beside: PathBuf,
 }
 
@@ -24,9 +29,10 @@ impl Project {
             let git = Command::new("git").current_dir(&root).args(args).status();
             assert!(git.unwrap().success(), "git {args:?}");
         }
-        // The stand-in for curl then answers as with no network, so that no test asks GitHub.
-        let curl = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/github/curl");
-        std::os::unix::fs::symlink(curl, beside.join("curl")).unwrap();
+        // The stand-ins then answer as with no network, so that no test asks GitHub.
+        for program in ["curl", "git"] {
+            stand_in(&beside, program);
+        }
         std::fs::write(beside.join("offline"), "").unwrap();
         Self { root, beside }
     }

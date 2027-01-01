@@ -151,7 +151,7 @@ pub fn newest(
         ));
     }
     let (repository, branch, main) = match (&host.repository, &host.branch, &host.main) {
-        (Some(repository), Some(branch), Ok(main)) => (repository, branch, main.newest()),
+        (Some(repository), Some(branch), Ok(main)) => (repository, branch, main.as_str()),
         (.., Err(gap)) => return Newest::Unknown(gap.clone()),
         _ => return Newest::Unknown(unreadable()),
     };

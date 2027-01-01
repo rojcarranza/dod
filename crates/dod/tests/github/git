@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Stands in for git where dod asks a host for main, so that a sample gets the answer it names and no
+# test asks the network. The sample's folder of answers starts it and names itself in `ANSWERS`. An
+# answer is a file there, `ls-remote`: the exit code on the first line, and then what git prints. It
+# comes once no file `hold` is there. Every other command goes to the git after it on the search path.
+# So does a question to an `origin` that the sample names no answer for, and one that Git's settings
+# send to an address other than GitHub's. It starts no program but git where nothing holds it, since a
+# test may leave it none.
+folder=$ANSWERS
+git=$folder/real/git
+if [ ! -x "$git" ]; then
+	git=git
+	after=:$PATH:
+	PATH=${after%%":$folder:"*}:${after#*":$folder:"}
+	PATH=${PATH#:}
+	PATH=${PATH%:}
+	export PATH
+fi
+answer=
+case " $* " in
+*" ls-remote --symref https://github.com/"*)
+	printf '%s\n' "$@" >>"$folder/git-arguments"
+	for part; do
+		case $part in
+		https://github.com/*) address=$part ;;
+		esac
+	done
+	case $("$git" ls-remote --get-url "$address") in
+	https://github.com/*)
+		answer=$folder/ls-remote
+		[ -f "$answer" ] || answer=$folder/ls-remote.own
+		if [ -f "$folder/offline" ] || [ ! -f "$answer" ]; then
+			exit 128
+		fi
+		;;
+	esac
+	;;
+*" ls-remote "*)
+	[ ! -f "$folder/ls-remote" ] || answer=$folder/ls-remote
+	;;
+esac
+if [ -z "$answer" ]; then
+	exec "$git" "$@"
+fi
+while [ -e "$folder/hold" ]; do sleep 0.1; done
+{
+	read -r code
+	while IFS= read -r line || [ -n "$line" ]; do
+		printf '%s\n' "$line"
+	done
+} <"$answer"
+echo "fatal: could not read from https://someone:hunter2@example.com/" >&2
+exit "$code"

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# The same as the curl beside it, for the question that dod has plain Git ask GitHub. Every other command
+# goes to the git after it on the search path.
+case " $* " in
+*" ls-remote --symref https://github.com/"*)
+	echo "tests/no_github/git: a test of dod asks the network itself: git $*" >&2
+	kill -KILL "$PPID"
+	exit 1
+	;;
+esac
+folder=${0%/*}
+after=:$PATH:
+PATH=${after%%":$folder:"*}:${after#*":$folder:"}
+PATH=${PATH#:}
+PATH=${PATH%:}
+export PATH
+exec git "$@"

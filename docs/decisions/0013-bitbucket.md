@@ -25,7 +25,8 @@ The first.
 - Proven merge refuses a branch that lacks main's newest commit. A branch that holds it reads as not run, because nothing that dod can read stops a merge. It never reads as a pass.
 - What was asked for reads as not run and says why.
 - A `dod:` mark may name an issue key, such as `ABC-123`, because there is no GitHub issue to number.
-- dod's own newest release still comes from GitHub.
+- dod's own newest release still comes from GitHub, from the address of its page ([decision 0008](0008-curl-asks-the-host.md)).
+- Plain Git reads main of a project on GitHub too, since GitHub's API has a limit of questions an hour and Git's own protocol does not count among them. There it asks the project's address on github.com and not `origin`, with none of this computer's or the project's settings of Git. Else `url.<address>.insteadOf` could name a folder as GitHub. `GH_TOKEN` gives it the sign-in for a private project.
 - R10 names GitHub's merge rule, so it claims nothing on another host. Its replay, that dod refuses a branch that lacks part of main, holds there too.
 
 ## Consequences

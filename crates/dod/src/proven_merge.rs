@@ -5,7 +5,7 @@
 use dod_core::{Age, Site, Status, proven_merge_status, tag_version};
 
 use crate::files::Project;
-use crate::github::{self, ADDRESS, Gap, Host, Rule};
+use crate::github::{ADDRESS, Gap, Host, Rule};
 use crate::issues::Wait;
 use crate::report::{Check, Fix, Listed};
 
@@ -16,25 +16,22 @@ const LACKS: &str = "the checked-out commit lacks main's newest commit on GitHub
 const HOLDS_THERE: &str = "the checked-out commit holds main's newest commit on its host, ";
 const LACKS_THERE: &str = "the checked-out commit lacks main's newest commit on its host, ";
 
-/// How this dod stands against its releases on GitHub, and the newest of them.
+/// How this dod stands against its newest release on GitHub.
 pub struct Standing {
     pub age: Age,
     pub newest: Option<String>,
-    /// Why its releases could not be read.
+    /// Why that release could not be read.
     gap: Option<Gap>,
 }
 
 impl Standing {
-    pub fn of(releases: &Result<Vec<String>, Gap>) -> Self {
-        let released = releases.as_deref().ok();
-        let newest = released.and_then(|tags| {
-            let known = tags.iter().filter(|tag| tag_version(tag).is_some());
-            known.max_by_key(|tag| tag_version(tag)).cloned()
-        });
+    pub fn of(release: &Result<Option<String>, Gap>) -> Self {
+        let released = release.as_ref().ok().map(Option::as_slice);
+        let newest = release.as_ref().ok().cloned().flatten();
         Self {
             age: dod_core::age(env!("CARGO_PKG_VERSION"), released),
-            newest,
-            gap: releases.as_ref().err().cloned(),
+            newest: newest.filter(|tag| tag_version(tag).is_some()),
+            gap: release.as_ref().err().cloned(),
         }
     }
 
@@ -58,7 +55,7 @@ impl Standing {
         let (why, write) = match &self.gap {
             Some(gap) => (gap.why.as_str(), gap.write()),
             None => (
-                "a release there names no version",
+                "it names no version",
                 "name each release at https://github.com/rojcarranza/dod/releases by its \
                  version, such as v1.2.3, then run dod again"
                     .into(),
@@ -83,7 +80,7 @@ pub fn holds(project: &Project, host: &Host) -> Result<bool, Fix> {
         .into(),
         write: gap.write(),
     })?;
-    project.holds(main.newest()).ok_or_else(|| Fix {
+    project.holds(main).ok_or_else(|| Fix {
         saw: "the history here is cut short, so main's newest commit may be missing from it alone"
             .into(),
         cause: "only a whole history shows whether the branch holds all of main".into(),
@@ -114,7 +111,7 @@ pub fn lacked(saw: &str) -> Option<&str> {
 
 /// What the check names of the project there: main's newest commit, and the page of its rules.
 pub fn names(host: &Host) -> Vec<String> {
-    let newest = host.main.iter().map(|main| main.newest().to_string());
+    let newest = host.main.iter().cloned();
     newest
         .chain(host.repository.iter().map(|name| settings(name)))
         .collect()
@@ -127,9 +124,9 @@ fn settings(repository: &str) -> String {
 /// `holds` is whether the branch holds main's newest commit there, or why that is not known.
 pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Check {
     let status = proven_merge_status(host.site, standing.age, holds.as_ref().ok().copied());
-    let main = host.main.as_ref().map_or("", |main| main.newest());
+    let main = host.main.as_deref().unwrap_or_default();
     let branch = host.branch.as_deref().unwrap_or("main");
-    let rule = MergeRule::of(host);
+    let rule = host.rules.as_deref().map(MergeRule::of);
     let (detail, fix) = match (status, holds) {
         (Status::NotRun, _) if host.site == Site::Elsewhere => {
             (unread(standing, holds, main), None)
@@ -177,7 +174,7 @@ pub fn check(host: &Host, standing: &Standing, holds: &Result<bool, Fix>) -> Che
         status,
         detail,
         ran: Some(host.ran),
-        answers: Some(github::came(&host.answers)),
+        answers: Some(host.came),
         waits: (fix.is_none() && status == Status::NotRun).then_some(Wait::Host),
         fix,
         listed: listed(host, branch, rule),
@@ -208,8 +205,7 @@ struct MergeRule<'a> {
 }
 
 impl<'a> MergeRule<'a> {
-    fn of(host: &'a Host) -> Result<Self, &'a Gap> {
-        let rules = host.rules.as_ref()?;
+    fn of(rules: &'a [Rule]) -> Self {
         let has = |kind: &str| rules.iter().any(|rule| rule.kind == kind);
         let required = |rule: &&Rule| {
             rule.kind == "required_status_checks" && !rule.parameters.checks.is_empty()
@@ -238,11 +234,16 @@ impl<'a> MergeRule<'a> {
             (has("non_fast_forward"), "Block force pushes"),
         ];
         let missing = settings.into_iter().filter(|(there, _)| !there);
-        Ok(Self {
+        Self {
             missing: missing.map(|(_, setting)| setting).collect(),
             checks,
-        })
+        }
     }
+}
+
+/// Asks GitHub for the merge rule on main, unless it already `refused` to answer.
+pub fn ask_rule(host: &mut Host, refused: Option<&Gap>) {
+    host.ask_rules(refused, |rules| !MergeRule::of(rules).missing.is_empty());
 }
 
 /// The merge rule's faults, which refuse nothing: only the project's owner can set it.
@@ -258,7 +259,7 @@ fn listed(host: &Host, branch: &str, rule: Result<MergeRule, &Gap>) -> Vec<Liste
         }];
     }
     // Where the branch itself could not be read, the check already says why.
-    let (Some(repository), Ok(main)) = (&host.repository, &host.main) else {
+    let (Some(repository), Ok(_)) = (&host.repository, &host.main) else {
         return Vec::new();
     };
     let rule = match rule {
@@ -275,7 +276,7 @@ fn listed(host: &Host, branch: &str, rule: Result<MergeRule, &Gap>) -> Vec<Liste
     }
     let settings = settings(repository);
     let missing = rule.missing.join("; ");
-    vec![if main.classic() {
+    vec![if host.is_classic {
         Listed {
             saw: format!(
                 "{branch} has classic branch protection, which dod cannot read, and its rulesets \

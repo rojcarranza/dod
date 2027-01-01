@@ -96,6 +96,8 @@ pub enum Wait {
     Stopped,
     /// `--static` asks for no more than the first stage.
     Gate,
+    /// GitHub refused an answer that every verdict needs.
+    Answer,
     /// What has to pass first.
     Stage(Vec<String>),
     /// The runs on these systems, which `dod join` judges together.
@@ -193,6 +195,9 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
     if waits.iter().any(|(_, wait)| **wait == Wait::Gate) {
         return vec!["the stages after the first run with dod check".into()];
     }
+    if waits.iter().any(|(_, wait)| **wait == Wait::Answer) {
+        return vec!["the stages after the first start once GitHub answers".into()];
+    }
     let mut layers = Vec::new();
     let mut tests: Option<&[String]> = None;
     let mut others: Vec<(&str, &[String])> = Vec::new();
@@ -204,7 +209,7 @@ pub fn waiting(checks: &[Check]) -> Vec<String> {
                 joined = Some(joins(systems));
                 continue;
             }
-            Wait::Stopped | Wait::Gate | Wait::Host => continue,
+            Wait::Stopped | Wait::Gate | Wait::Answer | Wait::Host => continue,
         };
         if check.rule == tests_run::RULE {
             tests = Some(before);
@@ -378,7 +383,7 @@ pub mod tests {
             main: None,
             uncommitted: false,
             lines: BTreeMap::new(),
-            standing: Standing::of(&Ok(Vec::new())),
+            standing: Standing::of(&Ok(None)),
             answers: Vec::new(),
             github_issues: Vec::new(),
             site: Site::GitHub,

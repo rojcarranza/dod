@@ -8,6 +8,7 @@ mod gate;
 mod host;
 mod json;
 mod models;
+mod offline;
 mod refused;
 mod shell_tools;
 mod tested;
@@ -15,9 +16,10 @@ mod tested;
 use asks::asks;
 use common::*;
 use gate::gate;
-use host::{OFFLINE, answer, go_offline};
+use host::answer;
 use json::{check_of, with_json};
 use models::MODELS;
+use offline::{NO_MAIN, go_offline};
 use refused::Refused;
 use serde_json::json;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
@@ -464,7 +466,7 @@ fn run_4_with_no_network_or_no_issue_to_read_the_check_is_not_run() {
     gate(&sample).expect(1, NAMED);
     go_offline(&sample);
     let (run, report) = with_json(&sample, &["check"]);
-    let saw = format!("dod could not read main's newest commit: {OFFLINE}");
+    let saw = format!("dod could not read main's newest commit: {NO_MAIN}");
     run.expect(1, &format!("what was asked for: not run: {saw}"));
     // One thing to fix, for both rules that read GitHub.
     run.expect(1, "✗ what was asked for  needs 1");
@@ -497,8 +499,8 @@ fn r14_a_clone_that_lacks_commits_of_the_change_is_not_run() {
     // `git remote get-url` would give it as this computer's own `insteadOf` rewrites it.
     let origin = sample.git(&["config", "--get", "remote.origin.url"]);
     sample.git(&["-C", to, "remote", "set-url", "origin", origin.trim()]);
-    let newest = format!("200\n{}", branch(BRANCH, main.trim()));
-    std::fs::write(github(&there).join("sample_sample_branches_main"), newest).unwrap();
+    let newest = format!("0\n{}", head("main", main.trim()));
+    std::fs::write(github(&there).join("ls-remote"), newest).unwrap();
     let run = run(&there, &["check"], &[]);
     for line in [
         &format!(

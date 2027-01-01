@@ -34,11 +34,11 @@ impl Opened {
         let holds = proven_merge::holds(&project, &host);
         // This computer may know an older main than the host does, and its settings would then judge.
         let main = match (&host.main, &holds) {
-            (Ok(main), Ok(true)) => Ok(main.newest().to_string()),
+            (Ok(main), Ok(true)) => Ok(main.clone()),
             _ => project.main(host.branch.as_deref()),
         };
         Ok(Self {
-            standing: Standing::of(&host.releases),
+            standing: Standing::of(&host.release),
             project,
             state,
             json,

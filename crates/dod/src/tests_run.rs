@@ -15,7 +15,7 @@ use crate::adapters::Adapters;
 use crate::after_merge::{self, Newest};
 use crate::check::Outcome;
 use crate::files::{self, text};
-use crate::github::{Answer, Host};
+use crate::github::{Answer, Gap, Host};
 use crate::issues::{Issue, Wait};
 use crate::layer_faults::{Faults, failed, passed, slow, untried, without_programs};
 use crate::layer_rows::Rows;
@@ -24,6 +24,7 @@ use crate::needs::Needs;
 use crate::report::{self, Check, Fix, Listed, timed};
 use crate::runners::{Ran, Runners, Selection, Undone};
 use crate::sides::{Sides, Tree};
+use crate::stage_waits::{only_static, unanswered, waits_for};
 use crate::tested::{self, Notes, TESTED, Tested};
 use crate::{alone, build_settings, contract, languages, progress, prop, rule_file, tlc};
 
@@ -82,8 +83,20 @@ pub struct Project<'a> {
     pub code: &'a Adapters<'a>,
     /// Whether `--static` asked for no more than the first stage.
     pub only_static: bool,
+    /// Why GitHub refused an answer without which no change passes, where it did.
+    pub refused: Option<&'a Gap>,
     /// What notes the lines that the tests run, where coverage is judged.
     pub notes: Notes<'a>,
+}
+
+impl Project<'_> {
+    /// Why no stage after the first runs, whatever the first one finds.
+    fn held(&self) -> Option<(Wait, Fix)> {
+        if self.only_static {
+            return Some((Wait::Gate, only_static()));
+        }
+        self.refused.map(|gap| (Wait::Answer, unanswered(gap)))
+    }
 }
 
 /// Every stage but the last. `first` holds the other checks of the first stage, which are the
@@ -172,11 +185,7 @@ pub fn check<'a>(project: &'a Project<'a>, first: &[Check]) -> (Judged, Layers<'
     for stage in STAGES {
         judged.later.extend(layers.stage(stage));
     }
-    judged.waits = if project.only_static {
-        Some((Wait::Gate, only_static()))
-    } else {
-        layers.unmet()
-    };
+    judged.waits = project.held().or_else(|| layers.unmet());
     judged.ran = layers.ran.take();
     judged.alone = layers.alone.take();
     (judged, layers)
@@ -206,24 +215,6 @@ fn rows(root: &Path, names: &[String]) -> Vec<Row> {
     let text = text(root, names, rule_file::FILE).ok().flatten();
     // Nobody reads the examples of a refusal here.
     layer_table::read(text.as_deref(), TESTED[0]).unwrap_or_default()
-}
-
-/// Why nothing of the later stages runs under `--static`.
-fn only_static() -> Fix {
-    Fix {
-        saw: "`--static` asks for the first stage alone".into(),
-        cause: "the tests run in the stages after it".into(),
-        write: "run `dod check`, which is the gate".into(),
-    }
-}
-
-fn waits_for(left: &str) -> Fix {
-    Fix {
-        saw: format!("a stage before this one did not pass: {left}"),
-        cause: "the cheapest checks run first, and a stage starts once the ones before it passed"
-            .into(),
-        write: "mend what those say, then run dod check again".into(),
-    }
 }
 
 /// The commands on main, or `None` when main is not known. A main with no table names none.
@@ -606,8 +597,8 @@ impl Layers<'_> {
     /// Why a layer of a later stage cannot start yet, where something keeps it.
     fn waiting(&self, layer: Layer, command: Option<&Command>) -> Option<Check> {
         let results: Vec<Status> = self.before.iter().map(|(_, status)| *status).collect();
-        let (wait, fix) = if self.project.only_static {
-            (Wait::Gate, only_static())
+        let (wait, fix) = if let Some(held) = self.project.held() {
+            held
         } else if !done(&results) {
             let stage = Wait::Stage(names(&self.before));
             (stage, waits_for(&left(&self.before)))

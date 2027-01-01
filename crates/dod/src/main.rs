@@ -110,6 +110,7 @@ mod shellcheck;
 mod shfmt;
 mod sides;
 mod sources;
+mod stage_waits;
 mod standard;
 mod systems;
 mod terminal;
@@ -376,13 +377,6 @@ fn judge(asked: &Asked) -> Result<u8, String> {
         }
     };
     let stop = stop.as_ref();
-    let proven = match stop {
-        Some(why) => vec![Check::stopped(proven_merge::RULE, None, "dod", why)],
-        None => {
-            let check = proven_merge::check(&host, &standing, &holds);
-            std::iter::once(check).chain(systems.check()).collect()
-        }
-    };
     let asked_for = match stop {
         Some(_) => None,
         None => {
@@ -390,6 +384,15 @@ fn judge(asked: &Asked) -> Result<u8, String> {
                 progress::on(asked_for::RULE, "GitHub");
             }
             Some(AskedFor::read(&project, &mut host, &holds, &main)?)
+        }
+    };
+    let refused = asked_for.as_ref().and_then(AskedFor::refused);
+    let proven = match stop {
+        Some(why) => vec![Check::stopped(proven_merge::RULE, None, "dod", why)],
+        None => {
+            proven_merge::ask_rule(&mut host, refused);
+            let check = proven_merge::check(&host, &standing, &holds);
+            std::iter::once(check).chain(systems.check()).collect()
         }
     };
     let github_issues = asked_for.iter().flat_map(AskedFor::entries).collect();
@@ -453,7 +456,7 @@ fn judge_systems(results: &Results) -> Result<u8, String> {
         project,
         state,
         json,
-        host,
+        mut host,
         standing,
         holds,
         main,
@@ -464,7 +467,10 @@ fn judge_systems(results: &Results) -> Result<u8, String> {
     let named = named.map(|commit| Systems::read_at(&project, commit, &main).named);
     let proven = match standing.stop() {
         Some(why) => Check::refused(proven_merge::RULE, None, "dod", &why),
-        None => proven_merge::check(&host, &standing, &holds),
+        None => {
+            proven_merge::ask_rule(&mut host, None);
+            proven_merge::check(&host, &standing, &holds)
+        }
     };
     let beside = join::Beside {
         named: &named.unwrap_or_default(),
@@ -497,7 +503,7 @@ fn judge_tag(tag: &str) -> Result<u8, String> {
     let project = files::Project::open()?;
     let state = State::of(&project)?;
     let tracked = project.tracked()?;
-    let standing = Standing::of(&github::releases(&mut Vec::new()));
+    let standing = Standing::of(&github::release(&mut Vec::new()));
     let checks = match standing.stop().or_else(|| standing.unknown()) {
         Some(why) => vec![Check::refused(release::RULE, None, "dod", &why)],
         None => release::tag(&project, &tracked, tag)?,
@@ -666,12 +672,17 @@ fn judged(
             code: &code,
         };
         checks.extend(tests.check(&checks)?);
+        let of_issue = whole.asked_for.as_ref().and_then(AskedFor::refused);
+        let of_release = host.release.as_ref().err().filter(|gap| gap.is_refused);
+        // On another host no answer brings a pass, and its report is wanted for what the tests find.
+        let of_release = of_release.filter(|_| host.site == Site::GitHub);
+        let refused = of_issue.or(of_release);
         let coverage = coverage::Coverage::gather(&coverage::Project {
             root: &project.root,
             tracked: files,
             sides: sides.as_ref(),
             code: &code,
-            only_static: asked.only_static,
+            runs_tests: !asked.only_static && refused.is_none(),
             systems,
         })?;
         let of_layers = tests_run::Project {
@@ -683,6 +694,7 @@ fn judged(
             sides: sides.as_ref(),
             code: &code,
             only_static: asked.only_static,
+            refused,
             notes: coverage.notes(),
         };
         let (judged, layers) = tests_run::check(&of_layers, &checks);
