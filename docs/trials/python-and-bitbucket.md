@@ -39,23 +39,25 @@ It plants none in dod's scripts of Python.
 
 | Outcome | Faults |
 |---|---|
-| Caught: a test failed | 28 |
-| Missed: every test passed | 6 |
+| Caught: a test failed | 27 |
+| Missed: every test passed | 7 |
 | Does not build, so no test was needed | 5 |
 | Planted | 39 |
 
-dod's tests caught 28 of the 34 faults that build, which is 82.4%.
+dod's tests caught 27 of the 34 faults that build, which is 79.4%.
 The number refuses nothing.
 With no fault planted, all 713 tests passed on the same computer.
+One fault, at `python.rs` 271, first failed only a test that judges timing, on a busy computer. It was planted again and all 713 tests ran on it: every one passed, so it counts as missed.
 
-As the code reads, two of the six missed faults could change what dod decides:
+As the code reads, two of the seven missed faults could change what dod decides:
 
 | Missed fault, at commit `5343cda` | What it touches |
 |---|---|
 | `pytest.rs` 544, `&=` to `\|=` in `gathered` | A parametrized test of a property or fuzz layer would be read as passed when one of its cases passed |
 | `python_source.rs` 76, `\|\|` to `&&` in `is_for_tests` | Which files of Python count as a test's own, whose lines count once any layer runs them |
 
-The other four change only words that the report shows: the command it suggests for a layer (`rust_tests.rs` 71), the command and the lines it shows for a layout (`python_format.rs` 149, `unified_diff.rs` 17), and the reason it gives for a temporary folder that failed (`python_watch.rs` 116).
+Four others change only words that the report shows: the command it suggests for a layer (`rust_tests.rs` 71), the command and the lines it shows for a layout (`python_format.rs` 149, `unified_diff.rs` 17), and the reason it gives for a temporary folder that failed (`python_watch.rs` 116).
+The last one (`python.rs` 271) has dod take a Python as started when it answers and then ends with an error.
 
 ## What this round did not try
 
