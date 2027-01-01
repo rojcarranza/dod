@@ -246,24 +246,6 @@ pub fn opens(words: &[Word], at: usize) -> Option<usize> {
     (words.get(opens) == Some(&Word::Sign('{'))).then_some(opens)
 }
 
-/// The first script that sets up an extension in another way than by a block that dod can read, such as
-/// `extensions.configure<PmdExtension>("pmd") { }` or `pmd.ruleSetFiles = files("own.xml")`.
-pub fn unread_setup<'s>(scripts: &'s Scripts, class: &str, setting: &str) -> Option<&'s str> {
-    let mut scripts = scripts.iter();
-    let found = scripts.find(|(_, words)| {
-        let mut said = words.iter().enumerate();
-        said.any(|(at, word)| match word {
-            Word::Name(word) if word.ends_with(class) => {
-                let is_import = at > 0 && words[at - 1] == Word::Name("import".into());
-                !is_import && opens(words, at).is_none()
-            }
-            Word::Name(word) if word.starts_with(setting) => opens(words, at).is_none(),
-            _ => false,
-        })
-    });
-    found.map(|(script, _)| script)
-}
-
 /// Takes a script apart. Comments are no part of it.
 pub fn words(text: &str) -> Vec<Word> {
     let letters: Vec<char> = text.chars().collect();

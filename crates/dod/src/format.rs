@@ -150,6 +150,8 @@ impl Formatted {
 /// What main's settings make of the change, by the formatter that main names.
 pub struct Mains {
     pub tool: &'static str,
+    /// What may keep that tool from its work.
+    pub stops: &'static str,
     pub formatted: Formatted,
 }
 
@@ -167,15 +169,19 @@ pub fn judge<T>(
     let status = code.status(pin, stricter(Some(own.run), Some(mains_run)));
 
     let mut under = "";
-    let (tool, ran, fix) = match mains {
-        Some(Mains { tool, formatted }) if own.run == ToolRun::Clean => {
+    let (tool, stops, ran, fix) = match mains {
+        Some(Mains {
+            tool,
+            stops,
+            formatted,
+        }) if own.run == ToolRun::Clean => {
             let fix = mains_fix(tool, formatted.fix(tool));
             under = " under main's settings";
-            (tool, formatted, fix)
+            (tool, stops, formatted, fix)
         }
         _ => {
             let fix = own.fix(tool);
-            (tool, own, fix)
+            (tool, stops, own, fix)
         }
     };
     match status {

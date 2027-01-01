@@ -226,6 +226,21 @@ fn r1_a_spotless_of_gradle_that_passes_over_files_judges_them_all_the_same() {
     a_setup_cannot_pass_over_files(&OF_GRADLE, hide, listed);
 }
 
+// The cheat: a task that a script turns off once Gradle has planned its work still seemed to have read
+// its files.
+#[test]
+fn r1_a_spotless_that_gradle_turns_off_at_the_last_leaves_the_layout_not_run() {
+    for task in ["spotlessJava", "spotlessJavaApply"] {
+        let off = format!("gradle.taskGraph.whenReady {{ tasks.{task}.enabled = false }}\n");
+        let set_up = spotless_gradle(OF_GRADLE.step) + &off;
+        let pins = build_pin(GRADLE);
+        let run = pinned(&pins, GRADLE, &[("build.gradle", &set_up)], &[]).check();
+        run.expect(1, "format: not run: spotless did not do its work");
+        let why = "the build gave Spotless no Java file";
+        assert!(run.out.contains(why), "{task}: {}", run.out);
+    }
+}
+
 // SET-3. The cheat: the change takes the team's formatter out, and dod's own pick alone would judge it.
 #[test]
 fn r2_a_change_that_removes_the_teams_layout_is_judged_by_it_all_the_same() {
@@ -238,12 +253,20 @@ fn r2_a_change_that_removes_the_teams_layout_is_judged_by_it_all_the_same() {
     let main = [("pom.xml", set_up.as_str()), (APP, &by_four(CLEAN))];
     let change = [("pom.xml", pom("")), (APP, CLEAN.into())];
     let change = change.each_ref().map(|(name, text)| (*name, text.as_str()));
-    let run = pinned(&pins, MAVEN, &main, &change).check();
+    let sample = pinned(&pins, MAVEN, &main, &change);
+    let run = sample.check();
     run.expect(1, TEAM_REFUSES);
     run.expect(
         1,
         &format!("  saw: under main's settings, spotless would change {APP}"),
     );
+
+    // Another Maven than the pinned one may take another Spotless.
+    let pins = pins.replace(&build_pin(MAVEN), "maven 3.1.0\n");
+    sample.commit(&[(".tool-versions", &pins)]);
+    let found = version("mvn");
+    let line = format!("format: not run: pinned Maven 3.1.0 (.tool-versions), found {found}");
+    sample.check().expect(1, &line);
 }
 
 // Main's setup then reads no file, and that is no fault of the change's.
@@ -274,7 +297,11 @@ fn r1_a_setup_that_dod_cannot_read_leaves_its_tool_not_run() {
     let plugins = "plugins {\n  java\n  id(\"com.diffplug.spotless\") version \"8.12.0\"\n}\n";
     let spotless = "extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension>(\"spotless\") {\n  \
                     java { palantirJavaFormat(\"2.90.0\") }\n}\n";
+    let unread = "lint: not run: PMD could not read all of the code";
     let pmd = "pmd.ruleSetFiles = files(\"config/own.xml\")\n";
+    let tasks = "tasks.withType<Pmd> { ruleSetFiles = files(\"config/own.xml\") }\n";
+    let twice =
+        "pmd { toolVersion = \"7.28.0\" }\npmd { setRuleSetFiles(files(\"config/own.xml\")) }\n";
     for (more, line) in [
         (
             spotless,
@@ -284,7 +311,9 @@ fn r1_a_setup_that_dod_cannot_read_leaves_its_tool_not_run() {
             "",
             "format: not run: build.gradle.kts names Spotless, and no build file says what it does",
         ),
-        (pmd, "lint: not run: PMD could not read all of the code"),
+        (pmd, unread),
+        (tasks, unread),
+        (twice, unread),
     ] {
         let script = format!("{plugins}{more}");
         let run = linted(&[("build.gradle.kts", &script), (APP, CLEAN)], &[]).check();
@@ -479,6 +508,43 @@ fn r2_a_change_cannot_loosen_the_rules_of_pmd_for_its_own_code() {
         .check();
         run.opens(1, "src/New.java:7", "UnnecessaryReturn");
         assert!(run.out.contains(line), "no {line:?} in:\n{}", run.out);
+    }
+}
+
+// Main's rules could then judge neither side, and no change could mend them.
+#[test]
+fn a_change_can_mend_a_rule_set_of_main_that_pmd_cannot_take() {
+    let one = needless("One");
+    let set = rule_set("");
+    let read = script(
+        "  id \"pmd\"\n",
+        "\npmd {\n  ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")\n}\n",
+    );
+    let unread = script(
+        "  id \"pmd\"\n",
+        "\npmd.ruleSetFiles = files(\"config/own.xml\")\n",
+    );
+    let unknown = set.replace("UnnecessaryReturn", "NoSuchRule");
+    for (main_script, main_set) in [(&unread, &set), (&read, &unknown)] {
+        let sample = linted(
+            &[
+                ("settings.gradle", SETTINGS_GRADLE),
+                ("build.gradle", main_script),
+                ("config/own.xml", main_set),
+                ("src/One.java", &one),
+            ],
+            &[("build.gradle", &read), ("config/own.xml", &set)],
+        );
+        let run = sample.check();
+        run.expect(1, "lint: pass: Java files read by PMD: 1");
+        run.expect(1, OLDER);
+        let listed = "PMD cannot take the rules that main has for src/One.java";
+        assert!(run.out.contains(listed), "{}", run.out);
+
+        sample.commit(&[("src/New.java", &needless("New"))]);
+        let run = sample.check();
+        run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+        run.expect(1, ONE_NEW);
     }
 }
 

@@ -35,6 +35,15 @@ gradle.projectsEvaluated {
         task.enabled = true
         task.setOnlyIf { true }
       }
+      // Noted once it has laid them out, since a script can turn it off as late as Gradle starts its work.
+      project.tasks.matching { it.name == 'spotlessJavaApply' }.configureEach { task ->
+        task.doFirst {
+          def java = project.tasks.spotlessJava
+          if (java.state.didWork) {
+            java.target.files.each { say('laid-out', it) }
+          }
+        }
+      }
     }
   }
   rootProject.tasks.register('dodCompile') {
@@ -42,10 +51,5 @@ gradle.projectsEvaluated {
   }
   rootProject.tasks.register('dodLayOut') {
     dependsOn all.collect { it.tasks.matching { task -> task.name == 'spotlessJavaApply' } }
-  }
-  gradle.taskGraph.whenReady { graph ->
-    graph.allTasks.findAll { it.name == 'spotlessJava' }.each { task ->
-      task.target.files.each { say('laid-out', it) }
-    }
   }
 }

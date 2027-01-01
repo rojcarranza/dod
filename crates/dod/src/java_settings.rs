@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use roxmltree::Node;
 
-use crate::gradle_scripts::{Scripts, Word, block, is_of_build, opens, unread_setup};
+use crate::gradle_scripts::{Scripts, Word, block, is_of_build, opens};
 use crate::maven_poms::{Element, Poms, is_pom, without};
 use crate::report::Listed;
 use crate::settings::{listed, within};
@@ -267,24 +267,33 @@ impl JavaSettings {
     /// A file's own script comes first, then those of the folders above it, and then any other, which
     /// may set up each module as a plugin of the project's own.
     fn of_gradle(&self, scripts: &Scripts, file: &str) -> Result<Vec<String>, String> {
-        if let Some(name) = unread_setup(scripts, "PmdExtension", "pmd.ruleSet") {
-            return Err(format!(
-                "{name} sets up PMD in a way that dod does not read"
-            ));
-        }
         let is_above = |name: &str| {
             let folder = folder(name);
             folder.is_empty() || file.starts_with(&format!("{folder}/"))
         };
-        let set_up = scripts.iter().filter_map(|(name, words)| {
+        let mut set_up = Vec::new();
+        for (name, words) in scripts.iter() {
             let opens = words.iter().enumerate().find_map(|(at, word)| match word {
                 Word::Name(word) if word == "pmd" || word.ends_with("PmdExtension") => {
                     opens(words, at)
                 }
                 _ => None,
-            })?;
-            Some((name, block(words, opens)))
-        });
+            });
+            let read = opens.map_or(&words[..0], |opens| block(words, opens));
+            // One more stands on a task, in another block or outside of any.
+            if words.iter().filter(|word| is_rule_set_of(word)).count()
+                > read.iter().filter(|word| is_rule_set_of(word)).count()
+            {
+                return Err(format!(
+                    "{name} gives PMD's rule sets outside the first `pmd` block, where dod does not \
+                     read them"
+                ));
+            }
+            if opens.is_some() {
+                set_up.push((name, read));
+            }
+        }
+        let set_up = set_up.into_iter();
         let (mut above, others): (Vec<_>, Vec<_>) = set_up.partition(|(name, _)| is_above(name));
         above.sort_by_key(|(name, _)| std::cmp::Reverse(folder(name).len()));
         for (name, words) in above.into_iter().chain(others) {
@@ -340,9 +349,19 @@ impl JavaSettings {
     }
 }
 
+/// Whether a script names one of what Gradle calls PMD's rule sets, also by `setRuleSets(...)` or behind
+/// what holds it.
+fn is_rule_set_of(word: &Word) -> bool {
+    const SETS: [&str; 3] = ["ruleSets", "ruleSetFiles", "ruleSetConfig"];
+    let is_one = |part: &str| {
+        let part = part.strip_prefix("set").unwrap_or(part);
+        SETS.iter().any(|set| part.eq_ignore_ascii_case(set))
+    };
+    matches!(word, Word::Name(name) if name.split('.').any(is_one))
+}
+
 /// The texts that a `pmd { }` block gives as its rule sets.
 fn named_in(script: &str, words: &[Word]) -> Result<Vec<String>, String> {
-    const SETS: [&str; 3] = ["ruleSets", "ruleSetFiles", "ruleSetConfig"];
     /// The calls around a path, which say nothing of their own.
     const CALLS: [&str; 12] = [
         "listOf",
@@ -360,11 +379,7 @@ fn named_in(script: &str, words: &[Word]) -> Result<Vec<String>, String> {
     ];
     let mut named = Vec::new();
     for (at, word) in words.iter().enumerate() {
-        let is_one = |set: &&str| {
-            matches!(word, Word::Name(name) if name == *set || name.strip_prefix(*set)
-                .is_some_and(|rest| rest.starts_with('.')))
-        };
-        if !SETS.iter().any(is_one) {
+        if !is_rule_set_of(word) {
             continue;
         }
         let mut depth = 0_i32;

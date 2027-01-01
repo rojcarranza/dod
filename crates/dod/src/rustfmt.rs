@@ -28,6 +28,9 @@ pub const RULE: Rule<Toolchain> = Rule {
     judge,
 };
 
+/// What may keep rustfmt from its work.
+const STOPS: &str = "rustfmt, or reading the edition it needs,";
+
 fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
     if let Err(why) = &rust.sides.main {
         return rust.no_main(pin, why);
@@ -40,10 +43,10 @@ fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
         .filter(|under_main| under_main.format)
         .map(|under_main| Mains {
             tool: "rustfmt",
+            stops: STOPS,
             formatted: check(&rust.tools, &under_main.tree, &rust.files),
         });
-    let stops = "rustfmt, or reading the edition it needs,";
-    format::judge(rust, pin, "rustfmt", own, mains, stops)
+    format::judge(rust, pin, "rustfmt", own, mains, STOPS)
 }
 
 fn check(toolchain: &Toolchain, tree: &Tree, files: &[String]) -> Formatted {

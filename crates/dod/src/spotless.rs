@@ -35,6 +35,9 @@ pub const GRADLE: Rule<Java> = java_format::rule(
     |java, pin| judge(java, pin, Build::Gradle),
 );
 
+/// What may keep Spotless from its work.
+const BUILD: &str = "the build";
+
 /// What Spotless made of one side's copies, with the files it read, by their names in the change.
 struct Ran {
     formatted: Formatted,
@@ -50,18 +53,41 @@ fn judge(java: &Code<Java>, pin: Pin, build: Build) -> Outcome {
     let own = run(java, build, &settled.change, &[java.own()], true);
     let read = own.read;
     let mains = mains(java, build, &java.under_main(Tool::Spotless));
-    let outcome = format::judge(java, pin, SPOTLESS, own.formatted, mains, "the build");
+    let outcome = format::judge(java, pin, SPOTLESS, own.formatted, mains, BUILD);
     told(java, outcome, &read, own.version)
+}
+
+/// Whether main names a Spotless that dod can run.
+pub fn is_of_main(java: &Code<Java>, build: Build) -> bool {
+    let main = java.tools.settled().of_main();
+    main.is_some_and(|main| {
+        matches!(
+            spotless_setup::formatter(main, build),
+            Formatter::Spotless(_)
+        )
+    })
+}
+
+/// Why main's Spotless cannot judge a change that no longer names it: the build and its Java have to
+/// be the pinned ones there too.
+pub fn stopped(java: &Code<Java>, build: Build) -> Option<Outcome> {
+    let (pinned, name) = match build {
+        Build::Maven => (&pins::MAVEN, "mvn"),
+        Build::Gradle => (&pins::GRADLE, "gradle"),
+    };
+    let version = java::version(java, build.program());
+    let unpinned = java.unpinned(pinned, version, format::RULE, name);
+    unpinned.or_else(|| java::other_jdk(java, format::RULE))
 }
 
 /// What main's setup makes of the change. Where main names no Spotless that dod can run, it says nothing
 /// of the layout.
 pub fn mains(java: &Code<Java>, build: Build, batches: &[Batch]) -> Option<Mains> {
     let main = java.tools.settled().of_main()?;
-    let formatter = spotless_setup::formatter(main, build);
-    let is_judged = matches!(formatter, Formatter::Spotless(_)) && !batches.is_empty();
+    let is_judged = is_of_main(java, build) && !batches.is_empty();
     is_judged.then(|| Mains {
         tool: SPOTLESS,
+        stops: BUILD,
         formatted: run(java, build, main, batches, false).formatted,
     })
 }

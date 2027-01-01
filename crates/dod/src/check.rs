@@ -43,6 +43,23 @@ impl<'a, T> Code<'a, T> {
         tool_status(self.language, self.tracked, pin, run)
     }
 
+    /// Why a rule is not run when another tool that it takes is not the pinned one.
+    pub fn unpinned(
+        &self,
+        pinned: &pins::Pinned,
+        version: Result<String, String>,
+        rule: &str,
+        tool: &str,
+    ) -> Option<Outcome> {
+        let root = &self.sides.change.tree.root;
+        let state = pinned.judge(root, self.tracked, version, rule, tool);
+        let fix = state.fix?;
+        Some(Outcome {
+            issues: state.issues,
+            ..Outcome::refused(self.status(state.pin, None), fix, state.log)
+        })
+    }
+
     /// For a check that compares with main, when main could not be found.
     pub fn no_main(&self, pin: Pin, why: &str) -> Outcome {
         Outcome::no_main(self.status(pin, None), why)

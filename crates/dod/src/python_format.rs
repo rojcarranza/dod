@@ -119,6 +119,18 @@ pub fn judge(python: &Code<Python>, pin: Pin, tool: Tool) -> Outcome {
             pins::python_formatter(&main.root, &main.files()),
             Formatter::Black
         );
+    if is_swapped {
+        let version = (black::RULE.version)(python);
+        let unpinned = python.unpinned(&pins::BLACK, version, format::RULE, BLACK.name);
+        if let Some(mut stop) = unpinned {
+            if let Some(fix) = &mut stop.fix {
+                fix.cause = "main names Black, which judges this change too, so its pin can go in \
+                             the next one"
+                    .into();
+            }
+            return stop;
+        }
+    }
     let (mains_command, mains) = match is_swapped {
         true => (BLACK, python.all_under_main(Tool::Black)),
         false => (
@@ -128,6 +140,7 @@ pub fn judge(python: &Code<Python>, pin: Pin, tool: Tool) -> Outcome {
     };
     let mains = (!mains.is_empty()).then(|| Mains {
         tool: mains_command.name,
+        stops: mains_command.name,
         formatted: layout(&python.tools, &mains_command, &mains, false),
     });
     format::judge(python, pin, command.name, own, mains, command.name)

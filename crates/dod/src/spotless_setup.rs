@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gradle_scripts;
-use crate::gradle_scripts::{Scripts, Word, block, is_exact, opens, unread_setup};
+use crate::gradle_scripts::{Scripts, Word, block, is_exact, opens};
 use crate::java_build::Build;
 use crate::java_settings::{JavaSettings, Tool, folder};
 use crate::maven_poms::{Element, Poms};
@@ -179,7 +179,7 @@ fn of_maven(poms: &Poms) -> Formatter {
 }
 
 fn of_gradle(scripts: &Scripts) -> Formatter {
-    if let Some(name) = unread_setup(scripts, "SpotlessExtension", "spotless.java") {
+    if let Some(name) = unread_setup(scripts) {
         return unseen(format!(
             "{name} sets up Spotless in a way that dod does not read"
         ));
@@ -242,6 +242,24 @@ fn lays_out(plugin: &str) -> bool {
         .iter()
         .any(|part| plugin.contains(part))
         && !FOR_OTHERS.iter().any(|part| plugin.contains(part))
+}
+
+/// The first script that sets Spotless up in another way than by a block that dod can read, such as
+/// `extensions.configure<SpotlessExtension>("spotless") { }`.
+fn unread_setup(scripts: &Scripts) -> Option<&str> {
+    let mut scripts = scripts.iter();
+    let found = scripts.find(|(_, words)| {
+        let mut said = words.iter().enumerate();
+        said.any(|(at, word)| match word {
+            Word::Name(word) if word.ends_with("SpotlessExtension") => {
+                let is_import = at > 0 && words[at - 1] == Word::Name("import".into());
+                !is_import && opens(words, at).is_none()
+            }
+            Word::Name(word) if word.starts_with("spotless.java") => opens(words, at).is_none(),
+            _ => false,
+        })
+    });
+    found.map(|(script, _)| script)
 }
 
 /// Each block of a setup of Spotless, and what it says of Java alone.
@@ -400,9 +418,7 @@ fn narrows(settings: &JavaSettings) -> BTreeSet<(String, String)> {
             .into_iter()
             .flat_map(|(_, java)| &java.children);
         let java = java.map(|one| one.name.as_str());
-        let java = java.filter(|name| OF_MAVEN.contains(name));
-        let skip = plugin.below("skip").into_iter().map(|_| "skip");
-        java.chain(skip)
+        java.filter(|name| OF_MAVEN.contains(name))
             .map(move |name| (pom.to_string(), format!("<{name}>")))
             .collect::<Vec<_>>()
     });

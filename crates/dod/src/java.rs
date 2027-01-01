@@ -135,14 +135,7 @@ impl Java {
 
 /// Why a tool that runs on Java cannot be trusted, where that is not the pinned Java.
 pub fn other_jdk(java: &Code<Java>, rule: &str) -> Option<Outcome> {
-    let root = &java.sides.change.tree.root;
-    let version = java.tools.jdk_version();
-    let state = pins::JAVA.judge(root, java.tracked, version, rule, "Java");
-    let fix = state.fix?;
-    Some(Outcome {
-        issues: state.issues,
-        ..Outcome::refused(java.status(state.pin, None), fix, state.log)
-    })
+    java.unpinned(&pins::JAVA, java.tools.jdk_version(), rule, "Java")
 }
 
 /// The version of one of them where the project's files are, for a rule.

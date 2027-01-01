@@ -1,14 +1,15 @@
 //! The lint rule on Java files: PMD on the change and on main, and on the change once more under
 //! main's rule sets where they differ. dod names each file to it, so no setting takes one out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use dod_core::{Finding, Language, Pin};
 use serde::Deserialize;
 
 use crate::check::{Code, Outcome, Rule};
 use crate::java::{self, Java, Program, output};
-use crate::java_settings::{JavaSettings, Tool};
+use crate::java_settings::Tool;
 use crate::lint::{self, Beside, Found, Linted, Words, marked};
 use crate::pins;
 use crate::report::Listed;
@@ -72,9 +73,45 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
     };
     let settled = java.tools.settled();
     let of_main = settled.of_main().unwrap_or(&settled.change);
-    let mut on_main = check(java, of_main, &[java.on_main(main)]);
+    let there = java.on_main(main);
+    let (mut on_main, unruled) = check(java, &|place| of_main.rule_sets(place), &[there]);
+    // Where main's rules cannot be taken, the change's own judge both sides, or no change could mend
+    // main's.
+    let mut left = java.on_main(main);
+    left.files.retain(|place, _| unruled.contains(place));
+    let change = &java.sides.change.tree.root;
+    let in_change = |place: &str| {
+        main.renames
+            .get(place)
+            .map_or(place, String::as_str)
+            .to_string()
+    };
+    let own_sets = |place: &str| {
+        let sets = settled.change.rule_sets(&in_change(place))?.into_iter();
+        let sets = sets.map(|set| match change.join(&set) {
+            own if own.is_file() => own.to_string_lossy().into_owned(),
+            _ => set,
+        });
+        Ok(sets.collect())
+    };
+    let (by_own, _) = check(java, &own_sets, &[left]);
+    on_main.found.extend(by_own.found);
+    on_main.is_complete &= by_own.is_complete;
     lint::rename(&mut on_main.found, &main.renames);
+    let mut unruled: BTreeSet<String> = unruled.iter().map(|place| in_change(place)).collect();
     let mains = java.under_main(Tool::Pmd);
+    let mains = (!mains.is_empty())
+        .then(|| check(java, &|place| of_main.rule_sets(place), &mains))
+        .map(|(linted, files)| {
+            unruled.extend(files);
+            linted
+        });
+    let (mut own, unread) = check(
+        java,
+        &|place| settled.change.rule_sets(place),
+        &[java.own()],
+    );
+    own.is_complete &= unread.is_empty();
 
     let words = Words {
         tool: "PMD",
@@ -91,15 +128,32 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
     };
     let beside = Beside {
         files: java.files.clone(),
-        own: check(java, &settled.change, &[java.own()]),
-        mains: (!mains.is_empty()).then(|| check(java, of_main, &mains)),
+        own,
+        mains,
         main: on_main,
     };
-    lint::judge(java, pin, beside, words)
+    let mut outcome = lint::judge(java, pin, beside, words);
+    if unread.is_empty() && !unruled.is_empty() {
+        let files: Vec<&str> = unruled.iter().map(String::as_str).collect();
+        outcome.listed.push(Listed {
+            saw: format!(
+                "PMD cannot take the rules that main has for {}, so those of the change count alone \
+                 there",
+                files.join(", ")
+            ),
+            write: "look at the rules that this change gives PMD, since main's did not count"
+                .into(),
+        });
+    }
+    outcome
 }
 
-/// `settings` are those that the copies hold.
-fn check(java: &Code<Java>, settings: &JavaSettings, batches: &[Batch]) -> Linted {
+type RuleSets<'a> = &'a dyn Fn(&str) -> Result<Vec<String>, String>;
+
+/// Beside what PMD found, the files whose rule sets it cannot take, which no finding is of. The log
+/// says why.
+fn check(java: &Code<Java>, rule_sets: RuleSets, batches: &[Batch]) -> (Linted, BTreeSet<String>) {
+    let mut unruled = BTreeSet::new();
     let mut linted = Linted {
         found: Vec::new(),
         is_complete: true,
@@ -109,10 +163,10 @@ fn check(java: &Code<Java>, settings: &JavaSettings, batches: &[Batch]) -> Linte
         // Two modules may take two rule sets, and a start of PMD takes one for all of its files.
         let mut by_sets: BTreeMap<Vec<String>, Vec<&String>> = BTreeMap::new();
         for place in batch.files.keys() {
-            match settings.rule_sets(place) {
+            match rule_sets(place) {
                 Ok(sets) => by_sets.entry(sets).or_default().push(place),
                 Err(why) => {
-                    linted.is_complete = false;
+                    unruled.insert(batch.in_change(place));
                     if !linted.log.contains(&why) {
                         linted.log.push_str(&format!("{why}\n"));
                     }
@@ -120,33 +174,40 @@ fn check(java: &Code<Java>, settings: &JavaSettings, batches: &[Batch]) -> Linte
             }
         }
         for (sets, files) in by_sets {
-            if let Err(why) = read(java, batch, &sets, &files, &mut linted) {
-                linted.is_complete = false;
-                linted.log.push_str(&why);
+            match read(java, batch, &sets, &files, &mut linted) {
+                Ok(true) => {}
+                Ok(false) => unruled.extend(files.iter().map(|place| batch.in_change(place))),
+                Err(why) => {
+                    linted.is_complete = false;
+                    linted.log.push_str(&why);
+                }
             }
         }
     }
     linted
         .found
         .sort_by_cached_key(|found| (found.finding.file.clone(), found.at, found.shown.clone()));
-    linted
+    (linted, unruled)
 }
 
+/// Whether PMD could take the rule sets. Where it could not, it goes on with what it has of them.
 fn read(
     java: &Code<Java>,
     batch: &Batch,
     sets: &[String],
     files: &[&String],
     linted: &mut Linted,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     const LIST: &str = "pmd-files";
     let list: String = files
         .iter()
         .map(|file| format!("{}\n", named(file)))
         .collect();
     put(java.sides.above(), LIST, list)?;
-    // A set of the project's own is named from the root, and one of PMD's from its class path.
-    let set = |set: &String| match batch.root.join(set).is_file() {
+    // A set of the project's own is named from the root, one of another copy whole, and one of PMD's from
+    // its class path.
+    let is_own = |set: &str| Path::new(set).is_relative() && batch.root.join(set).is_file();
+    let set = |set: &String| match is_own(set) {
         true => named(set),
         false => set.clone(),
     };
@@ -162,20 +223,30 @@ fn read(
     let report: Option<Report> = matches!(out.status.code(), Some(0 | 4 | 5))
         .then(|| serde_json::from_slice(&out.stdout).ok())
         .flatten();
-    let report = report.ok_or_else(|| text(&out))?;
-    // It goes on past a name in a rule set that no rule has.
     let said = String::from_utf8_lossy(&out.stderr);
-    for line in said.lines().filter(|line| is_of_rules(line)) {
-        linted.is_complete = false;
-        linted.log.push_str(&format!("{line}\n"));
+    let report = match report {
+        Some(report) => report,
+        None if said.contains("Cannot load ruleset") => {
+            linted.log.push_str(&text(&out));
+            return Ok(false);
+        }
+        None => return Err(text(&out)),
+    };
+    // It goes on past a name in a rule set that no rule has.
+    let unknown = said.lines().filter(|line| is_of_rules(line));
+    let unknown = unknown.map(|line| format!("{line}\n"));
+    let missets = report.configuration_errors.iter();
+    let missets = missets.map(|error| format!("{}: {}\n", error.rule, error.message));
+    let of_rules: String = unknown.chain(missets).collect();
+    if !of_rules.is_empty() {
+        linted.log.push_str(&of_rules);
+        return Ok(false);
     }
     let errors = report.processing_errors.iter().map(|error| {
         let file = batch.in_change(&error.filename);
         format!("{file}: {}\n", error.message.trim_end())
     });
-    let missets = report.configuration_errors.iter();
-    let missets = missets.map(|error| format!("{}: {}\n", error.rule, error.message));
-    for line in errors.chain(missets) {
+    for line in errors {
         linted.is_complete = false;
         linted.log.push_str(&line);
     }
@@ -187,7 +258,7 @@ fn read(
                 .push(found(batch, &file.filename, one, &mut sources));
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// PMD warns of these and ends as it does without them.

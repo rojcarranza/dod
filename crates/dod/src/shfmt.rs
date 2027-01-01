@@ -34,6 +34,7 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
     let mains = shell.under_main(Tool::Shfmt);
     let mains = (!mains.is_empty()).then(|| Mains {
         tool: "shfmt",
+        stops: "shfmt",
         formatted: check(&shell.tools, &mains),
     });
     format::judge(shell, pin, "shfmt", own, mains, "shfmt")

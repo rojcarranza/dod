@@ -46,12 +46,13 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
         return stop;
     }
     // The change may have taken main's Spotless out.
-    let mains = Build::of(java).ok();
-    let mains =
-        mains.and_then(|build| spotless::mains(java, build, &java.all_under_main(Tool::Spotless)));
-    if let (Some(_), Some(stop)) = (&mains, java::other_jdk(java, format::RULE)) {
+    let build = Build::of(java).ok();
+    let build = build.filter(|build| spotless::is_of_main(java, *build));
+    if let Some(stop) = build.and_then(|build| spotless::stopped(java, build)) {
         return stop;
     }
+    let mains =
+        build.and_then(|build| spotless::mains(java, build, &java.all_under_main(Tool::Spotless)));
     let own = lay_out(java, &java.own()).unwrap_or_else(Formatted::unavailable);
     format::judge(java, pin, RULE.tool, own, mains, RULE.tool)
 }

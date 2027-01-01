@@ -155,12 +155,20 @@ fn r2_a_change_from_black_to_ruff_is_judged_by_black_all_the_same() {
         ("pyproject.toml", "[tool.ruff.format]\n"),
         ("app.py", by_ruff.as_str()),
     ];
-    let run = pinned(&pins, &main, &change).check();
+    let sample = pinned(&pins, &main, &change);
+    let run = sample.check();
     run.expect(
         1,
         "format: fail: black would change or cannot read the code",
     );
     run.expect(1, "  saw: under main's settings, black would change app.py");
+
+    // Most such changes take the pin of Black out as well.
+    sample.commit(&[(".tool-versions", &python_pins())]);
+    let found = version("black");
+    let line =
+        format!("format: not run: no tracked pin file names an exact black version, found {found}");
+    sample.check().expect(1, &line);
 }
 
 // WRK-1. mypy runs in parallel only beside its cache, which dod turns off, so a project that asks
