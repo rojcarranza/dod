@@ -356,14 +356,11 @@ fn r2_a_build_script_that_sets_clippys_flags_is_not_run() {
     run.expect(1, "    a build script sets CLIPPY_ARGS, which clippy reads");
 }
 
-// The cheat: change the style, and main's code with it.
+// The cheat: change the style, and with main's code a line of the change's own.
 #[test]
 fn r2_code_that_only_the_changes_own_rustfmt_settings_pass_refuses() {
-    let tabs = FORMATTED.replace("    ", "\t");
-    let change = [
-        ("rustfmt.toml", "hard_tabs = true\n"),
-        ("src/lib.rs", tabs.as_str()),
-    ];
+    let tabs = "pub fn one() -> u32 {\n\t2\n}\n";
+    let change = [("rustfmt.toml", "hard_tabs = true\n"), ("src/lib.rs", tabs)];
     let run = package(&[("src/lib.rs", FORMATTED)], &change).check();
     for line in [
         "format: fail: rustfmt would change or cannot read the code",

@@ -1,15 +1,19 @@
 //! The format rule on Shell files. Each script is named to shfmt, so that no `ignore` in an
 //! `.editorconfig` takes one out.
 
+use std::collections::BTreeSet;
+
 use dod_core::{Language, Pin, ToolRun};
 
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Change, Formatted, Part, quoted};
 use crate::pins;
+use crate::relaid;
 use crate::shell::Shell;
-use crate::shell_settings::Tool;
+use crate::shell_settings::{ShellSettings, Tool};
+use crate::shell_tree;
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settles, named};
+use crate::under_main::{Batch, Settles, named, only_settings, place};
 
 pub const RULE: Rule<Shell> = Rule {
     name: format::RULE,
@@ -31,9 +35,54 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
         return shell.no_main(pin, why);
     }
     let own = check(&shell.tools, &[shell.own()]);
-    let mains = shell.under_main(Tool::Shfmt);
+    let mains = shell.to_format_under_main(Tool::Shfmt);
     let mains = (!mains.is_empty()).then(|| check(&shell.tools, &mains));
     format::judge(shell, pin, "shfmt", own, mains, "shfmt")
+}
+
+/// The scripts that hold only main's code, laid out as the change's settings ask.
+pub fn relaid(shell: &Code<Shell>) -> Result<BTreeSet<String>, String> {
+    let sides = shell.sides;
+    let Some(mains_settings) = shell.tools.settled().settings_on_main() else {
+        return Ok(BTreeSet::new());
+    };
+    let settled = shell.tools.settled();
+    let folder_with = |settings: &ShellSettings, name: &str, more: &str| {
+        let root = sides.above().join(name);
+        only_settings(&root, settings.of(Tool::Shfmt), more).map(|()| root)
+    };
+    let laid_out = folder_with(&settled.change, "shell-laid-out", "")?;
+    let lay_out = |name: &str, text: &[u8]| {
+        place(&laid_out, name, text).ok()?;
+        let mut shfmt = shell.tools.command(Tool::Shfmt, &laid_out).ok()?;
+        let out = shfmt.arg(named(name)).output().ok()?;
+        out.status.success().then_some(out.stdout)
+    };
+    // In another dialect shfmt takes `((` for two subshells, so main's settings, which name the
+    // dialect of its code, read both texts. With `simplify` shfmt would first write one arithmetic
+    // for both, and `minify` brings that along.
+    let as_written = "\n[*]\nsimplify = false\nminify = false\n";
+    let read = folder_with(mains_settings, "shell-read", as_written)?;
+    let is_same_code = |old: &str, mains: &[u8], own: &[u8]| {
+        let commands = |text| shell_tree::commands(&shell.tools, &read, old, text);
+        // shfmt drops some and writes a space for others, and bash hands each to the command.
+        let has_returns = mains.contains(&b'\r');
+        !has_returns && commands(mains).is_ok_and(|mains| commands(own) == Ok(mains))
+    };
+    let on_main = shell
+        .tools
+        .settled()
+        .files_on_main()
+        .iter()
+        .cloned()
+        .collect();
+    Ok(relaid::read(
+        sides,
+        &shell.files,
+        &on_main,
+        relaid::each(lay_out),
+        is_same_code,
+    ))
 }
 
 fn check(shell: &Shell, batches: &[Batch]) -> Formatted {

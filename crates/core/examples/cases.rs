@@ -14,8 +14,8 @@ use dod_core::{
     Tracked, Verdict, Version, age, all_pins, asked_status, block_state, commit_day, count_once,
     counted, coverage_status, date, done, exception_states, exceptions_status, exit_code,
     file_state, files_status, fixes_status, honest_tests_status, is_enough, is_lower, is_named,
-    joined_lines, joined_status, layer_status, lint_status, model_test, named_systems,
-    new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
+    is_relaid, joined_lines, joined_status, layer_status, lint_status, mains_format, model_test,
+    named_systems, new_findings, pin_state, prop_test, proven_merge_status, reach, release_status,
     rule_file_status, rule_status, score, secret_status, share, source, stage_tests, stricter,
     system_code, systems_status, terms, tool_status,
 };
@@ -263,6 +263,30 @@ fn both<'a>(mut words: impl Iterator<Item = &'a str>) -> &'static str {
     let mains = run(words.next().expect("a tool case names main's run"));
     let tracked: Vec<File> = words.map(file).collect();
     name(tool_status(language, &tracked, state, stricter(own, mains)))
+}
+
+/// Format, with whether main's run read all, and what the files that it names hold in the change
+/// and are made of main's. `_` is a text with nothing in it, and `?` one that is not there.
+fn format<'a>(mut words: impl Iterator<Item = &'a str>) -> &'static str {
+    let mut word = || words.next().expect("a format case has six words");
+    let language = language(word());
+    let state = pin(word());
+    let own = run(word());
+    let mains = run(word()).expect("a run of main's");
+    let is_complete = word() == "all";
+    let named = word().split(',').filter(|file| *file != "-");
+    let named: Vec<bool> = named
+        .map(|file| {
+            let (change, made) = file.split_once('/').expect("a named file has two texts");
+            let text = |word: &'a str| if word == "_" { "" } else { word };
+            let made = (made != "?").then(|| text(made).as_bytes());
+            is_relaid(text(change).as_bytes(), made)
+        })
+        .collect();
+    let tracked: Vec<File> = words.map(file).collect();
+    let mains = mains_format(mains, is_complete, &named);
+    let run = stricter(own, Some(mains));
+    name(tool_status(language, &tracked, state, run))
 }
 
 fn verdict(results: &[Status]) -> String {
@@ -823,6 +847,7 @@ fn answer(rule: &str, case: &str) -> String {
             .to_string()
         }
         ("R2", "tool") => both(words).to_string(),
+        ("R2", "format") => format(words).to_string(),
         ("R5", "new") => new(words),
         ("R1" | "R2" | "R5" | "R9", "lint") => lint(words).to_string(),
         ("R1" | "R2" | "R5" | "R9", "secrets") => secrets(words).to_string(),

@@ -71,7 +71,7 @@ impl Settings for ShellSettings {
 
 impl ShellSettings {
     /// Those that a tool reads. shellcheck follows only keys of its own in `.editorconfig`.
-    fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
+    pub fn of(&self, tool: Tool) -> impl Iterator<Item = (&String, &File)> {
         self.0.iter().filter(move |(path, file)| match tool {
             Tool::Shfmt => is_editorconfig(path),
             Tool::Shellcheck => {
@@ -132,15 +132,15 @@ impl ShellSettings {
         looser.into_iter().map(listed).collect()
     }
 
-    /// Every setting that may let shfmt pass over a layout. Each other one asks for one layout, as
-    /// shfmt's own do.
+    /// Every setting that may let shfmt pass over a layout, and the one that drops comments. Each
+    /// other one asks for one layout, as shfmt's own do.
     pub fn looser_formats(&self) -> Vec<Listed> {
         let mut looser = Vec::new();
         for (_, File { name, text }) in self.of(Tool::Shfmt) {
             for (key, value) in properties(&String::from_utf8_lossy(text)) {
                 let key = key.to_ascii_lowercase();
                 let is_looser = match key.as_str() {
-                    "keep_padding" => !value.eq_ignore_ascii_case("false"),
+                    "keep_padding" | "minify" => !value.eq_ignore_ascii_case("false"),
                     "language_dialect" | "shell_variant" => !value.eq_ignore_ascii_case("auto"),
                     _ => false,
                 };
@@ -175,14 +175,15 @@ fn directives(text: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The `key = value` lines of an `.editorconfig`, whatever files their section names.
+/// The `key = value` lines of an `.editorconfig`, whatever files their section names. shfmt takes
+/// a `:` in place of the `=`.
 fn properties(text: &str) -> impl Iterator<Item = (String, String)> {
     text.lines().filter_map(|line| {
         let line = line.trim();
         if line.starts_with(['#', ';', '[']) {
             return None;
         }
-        let (key, value) = line.split_once('=')?;
+        let (key, value) = line.split_once(['=', ':'])?;
         Some((key.trim().into(), value.trim().into()))
     })
 }

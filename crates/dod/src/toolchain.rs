@@ -1,6 +1,7 @@
 //! The Rust toolchain on the search path: which release it is, and how a program of it is started.
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -145,6 +146,19 @@ pub fn find(root: &Path, program: &str) -> Result<PathBuf, String> {
         )),
         _ => Ok(found),
     }
+}
+
+/// Runs a program on a text. It has to read the whole before it writes, or the two wait for each
+/// other.
+pub fn on_text(program: &mut Command, text: &[u8]) -> std::io::Result<Output> {
+    let mut run = program
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let given = run.stdin.take().map(|mut input| input.write_all(text));
+    let out = run.wait_with_output()?;
+    given.transpose().map(|_| out)
 }
 
 pub fn text(out: &Output) -> String {

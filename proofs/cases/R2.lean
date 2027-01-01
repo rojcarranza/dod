@@ -7,10 +7,15 @@ One case a line, answered with the result for these tracked files:
   tool <language> <pin> <own run> <main's run> <file>...  one tool under both sides' settings
   lint <language> <pin> <own findings> <main's findings> <main> <file>...  Lint, with <main> found
                                                                           on main
+  format <language> <pin> <own run> <main's run> <read> <named> <file>...  Format, where <read> says
+                                            whether main's run read all, and <named> what it names
   secrets <pin> <own versions> <main's versions>  the result of Secrets
   layer and late cases, as `Rules/LayerCase.lean` describes them, and exception cases, as
     `Rules/ExceptionCase.lean` does, and systems and named cases, as `Rules/JoinCase.lean` does
 A tracked file is <path>, or <path>@<program> for one whose `#!` line names a program.
+A named file is <text>/<made>, what the change holds and what the formatter makes of main's copy. A
+list of them is split by `,`, and `-` is none. A text is itself, `_` one with nothing in it, and `?`
+one that is not there.
 A finding is <check>:<file>:<line text>, and a list of them is split by `,`.
 A version is <found>/<main>, and a list of them is split by `;`.
 -/
@@ -59,6 +64,18 @@ def findings : String → IO (Option (List Finding))
   | "-" => pure (some [])
   | word => return some (← (word.splitOn ",").mapM finding)
 
+def text : String → Option (List UInt8)
+  | "?" => none
+  | "_" => some []
+  | word => some word.toUTF8.toList
+
+def named : String → IO (List WouldChange)
+  | "-" => pure []
+  | word => (word.splitOn ",").mapM fun file => do
+    let [change, made] := file.splitOn "/" | throw <| IO.userError s!"no file reads {file}"
+    let some change := text change | throw <| IO.userError s!"no text of a change reads {file}"
+    return { change, made := text made }
+
 /-- `?` is a run that did not finish. Versions are split by `;`, each `<found>/<main>`. -/
 def versions (word : String) : IO (Option (List Version)) := do
   if word = "?" then return none
@@ -76,6 +93,10 @@ def answer (line : String) : IO String := do
   | "tool" :: code :: state :: own :: mains :: tracked =>
     return name (toolStatus (← language code) (← tracked.mapM file) (← pin state)
       (stricter (← started own) (← started mains)))
+  | "format" :: code :: state :: own :: mains :: read :: files :: tracked =>
+    let some mains ← started mains | throw <| IO.userError s!"no run of main's reads {line}"
+    return name (toolStatus (← language code) (← tracked.mapM file) (← pin state)
+      (stricter (← started own) (some (mainsFormat mains (read == "all") (← named files)))))
   | "lint" :: code :: state :: own :: mains :: main :: tracked =>
     return name (lintStatus (← language code) (← tracked.mapM file) (← pin state)
       (← findings own) (← findings mains) (← findings main))

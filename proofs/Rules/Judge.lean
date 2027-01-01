@@ -85,6 +85,24 @@ def stricter (own mains : Option ToolRun) : Option ToolRun :=
   | some .clean, run => run
   | run, _ => run
 
+/-- Whether a file of the change holds only main's code laid out anew. -/
+def isRelaid (change : List UInt8) (made : Option (List UInt8)) : Bool :=
+  decide (made = some change)
+
+/-- A file that the formatter would change under main's settings. -/
+structure WouldChange where
+  /-- What it holds in the change. -/
+  change : List UInt8
+  /-- What the formatter makes of main's copy under the change's settings. -/
+  made : Option (List UInt8)
+
+/-- A formatter's run under main's settings, given whether it read every file and each file that it
+would change is in `named`. -/
+def mainsFormat (run : ToolRun) (isComplete : Bool) (named : List WouldChange) : ToolRun :=
+  if run = .findings && isComplete && !named.isEmpty &&
+      named.all (fun file => isRelaid file.change file.made) then .clean
+  else run
+
 structure Finding where
   check : String
   file : String

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, symlink};
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -158,8 +158,8 @@ impl Sides {
         main: &Result<String, String>,
     ) -> Result<Self, String> {
         let folder = Folder::new().map_err(|why| format!("no temporary folder: {why}"))?;
-        let tree = Tree::new(folder.0.join("change"), tracked.to_vec());
-        copy(&project.root, &tree)?;
+        let mut tree = Tree::new(folder.0.join("change"), tracked.to_vec());
+        copy(&project.root, &mut tree)?;
         let entries = git(Some(&project.root), &["ls-files", "--stage", "-z"])?;
         let attributes = tree.root.clone();
         let settled = folder.0.join("change-lines");
@@ -196,8 +196,8 @@ impl Sides {
 
     /// One more copy of the change, for a tool whose settings the other copies leave as they are.
     pub fn copy_of_change(&self, name: &str) -> Result<Tree, String> {
-        let tree = Tree::new(self.folder.0.join(name), self.change.tree.tracked.clone());
-        copy(&self.change.tree.root, &tree)?;
+        let mut tree = Tree::new(self.folder.0.join(name), self.change.tree.tracked.clone());
+        copy(&self.change.tree.root, &mut tree)?;
         self.copies().push(name.into());
         Ok(tree)
     }
@@ -261,8 +261,8 @@ fn under_main(folder: &Folder, change: &Side, main: &Main) -> Result<Option<Unde
     if !lint && !format {
         return Ok(None);
     }
-    let tree = Tree::new(folder.0.join("under-main"), change.tree.tracked.clone());
-    copy(&change.tree.root, &tree)?;
+    let mut tree = Tree::new(folder.0.join("under-main"), change.tree.tracked.clone());
+    copy(&change.tree.root, &mut tree)?;
     settings.put(&tree.root, &change.settings)?;
     Ok(Some(UnderMain {
         tree,
@@ -272,7 +272,9 @@ fn under_main(folder: &Folder, change: &Side, main: &Main) -> Result<Option<Unde
     }))
 }
 
-fn copy(from: &Path, to: &Tree) -> Result<(), String> {
+/// No link of the copy leads out of it. One such as `../change/a.rs` leads from any other copy to
+/// the change's, where the change's settings count and not main's.
+fn copy(from: &Path, to: &mut Tree) -> Result<(), String> {
     std::fs::create_dir_all(&to.root).map_err(|why| why.to_string())?;
     for name in &to.tracked {
         let failed = |why: std::io::Error| format!("{name} cannot be copied: {why}");
@@ -291,16 +293,15 @@ fn copy(from: &Path, to: &Tree) -> Result<(), String> {
             std::fs::copy(&old, &new).map_err(failed)?;
         }
     }
-    Ok(())
+    keep_inside(to)
 }
 
 /// Takes the links that lead out of a copy away. What they lead to is not the project's, and a
 /// file written through one would land there.
 fn keep_inside(tree: &mut Tree) -> Result<(), String> {
     let leads_out = |name: &String| {
-        let path = tree.root.join(name);
-        let leads = path.canonicalize();
-        path.is_symlink() && leads.is_ok_and(|leads| !leads.starts_with(&tree.root))
+        let leads = leads_to(&tree.root.join(name));
+        leads.is_some_and(|leads| !leads.starts_with(&tree.root))
     };
     let (out, inside): (Vec<String>, _) = tree.tracked.iter().cloned().partition(leads_out);
     tree.tracked = inside;
@@ -308,6 +309,21 @@ fn keep_inside(tree: &mut Tree) -> Result<(), String> {
         std::fs::remove_file(tree.root.join(&name)).map_err(|why| format!("{name}: {why}"))?;
     }
     Ok(())
+}
+
+/// Where a link leads, whether something is there or not: another copy may be made later.
+fn leads_to(path: &Path) -> Option<PathBuf> {
+    let link = std::fs::read_link(path).ok()?;
+    let mut place = path.parent()?.canonicalize().ok()?;
+    for part in link.components() {
+        if part == Component::ParentDir {
+            place.pop();
+        } else {
+            place.push(part);
+        }
+        place = place.canonicalize().unwrap_or(place);
+    }
+    Some(place)
 }
 
 /// Writes one file of a copy. A link is replaced and never followed, and a folder that is a link

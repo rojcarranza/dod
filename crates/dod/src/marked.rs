@@ -86,10 +86,12 @@ impl<'a> Marked<'a> {
         main_day: u64,
         pick: fn(&Source) -> &[Place],
     ) -> Self {
-        let noted = noted(site, change, pick);
-        let own: Vec<Exception> = noted.iter().map(|one| one.exception.clone()).collect();
-        let main = crate::marked::noted(site, main, pick);
+        let main = noted(site, main, pick);
         let main: Vec<Exception> = main.into_iter().map(|one| one.exception).collect();
+        let mut noted = noted(site, change, pick);
+        let of_main = noted.iter_mut().filter(|one| change[one.file].is_relaid);
+        as_on_main(of_main, &main);
+        let own: Vec<Exception> = noted.iter().map(|one| one.exception.clone()).collect();
         let states = exception_states(&own, &main, main_day);
         Self {
             noted: noted.into_iter().zip(states).collect(),
@@ -295,6 +297,25 @@ impl Noted<'_> {
 
     fn shown(&self) -> String {
         format!("{}:{} {}", self.file, self.place.at, self.what())
+    }
+}
+
+/// Each exception of a file that is only laid out anew is one of main's. The new layout may write its
+/// line another way, or put lines between it and its mark, and keeps the order in which they stand.
+fn as_on_main<'n, 'a: 'n>(noted: impl Iterator<Item = &'n mut Noted<'a>>, main: &[Exception]) {
+    let mut left: Vec<&Exception> = main.iter().collect();
+    let mut other = Vec::new();
+    for one in noted {
+        match left.iter().position(|old| **old == one.exception) {
+            Some(at) => _ = left.remove(at),
+            None => other.push(one),
+        }
+    }
+    for one in other {
+        let file = &one.exception.finding.file;
+        if let Some(at) = left.iter().position(|old| old.finding.file == *file) {
+            one.exception = left.remove(at).clone();
+        }
     }
 }
 

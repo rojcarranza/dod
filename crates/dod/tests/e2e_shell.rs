@@ -301,7 +301,7 @@ fn r2_a_check_of_mains_that_the_change_drops_still_counts() {
     .opens_as(1, "run.sh:2", "SC2250", "(under main's settings)");
 }
 
-// The cheat: move the script away from the settings beside it.
+// The cheat: move the script away from the settings beside it, with a line of the change's own.
 #[test]
 fn r2_a_script_that_moved_is_still_judged_by_mains_settings() {
     let strict = [("strict/.shellcheckrc", ENABLES), ("strict/run.sh", CLEAN)];
@@ -323,7 +323,7 @@ fn r2_a_script_that_moved_is_still_judged_by_mains_settings() {
         &[],
     );
     sample.git(&["mv", "strict/run.sh", "run.sh"]);
-    sample.commit(&[("run.sh", "#!/bin/bash\nif true; then\n\techo one\nfi\n")]);
+    sample.commit(&[("run.sh", "#!/bin/bash\nif true; then\n\techo two\nfi\n")]);
     sample
         .check()
         .expect(1, "  saw: under main's settings, shfmt would change run.sh");

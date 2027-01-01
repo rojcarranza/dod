@@ -22,6 +22,8 @@ pub struct Read {
     pub language: Language,
     pub text: String,
     pub source: Source,
+    /// Whether it holds only main's code, laid out anew.
+    pub is_relaid: bool,
 }
 
 pub type Files = BTreeMap<String, Read>;
@@ -74,6 +76,11 @@ impl<'a> Sources<'a> {
             read_side(&mut reading, unread)
         };
         sources.change = side(&sides.change.tree, &mut sources.unread);
+        for name in code.relaid() {
+            if let Some(read) = sources.change.get_mut(&name) {
+                read.is_relaid = true;
+            }
+        }
         if let Ok(Main {
             side: side_of_main,
             renames,
@@ -182,6 +189,7 @@ fn read_side(reading: &mut Reading, unread: &mut Vec<(String, String)>) -> Files
                         language: tested.language,
                         text,
                         source,
+                        is_relaid: false,
                     };
                     files.insert(name, read);
                 }

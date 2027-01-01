@@ -1,6 +1,8 @@
 //! What the checks have in common: what one gives, and for those of code when they are set aside,
 //! the pins and the two sides.
 
+use std::collections::BTreeSet;
+
 use dod_core::{File, Language, Pin, Status, ToolRun, tool_status};
 
 use crate::issues::Issue;
@@ -16,6 +18,8 @@ pub struct Code<'a, T> {
     pub files: Vec<String>,
     pub sides: &'a Sides,
     pub tools: T,
+    /// The files that hold only main's code, laid out as the change's settings ask.
+    pub relaid: BTreeSet<String>,
 }
 
 impl<'a, T> Code<'a, T> {
@@ -36,7 +40,16 @@ impl<'a, T> Code<'a, T> {
             tools: tools(&files)?,
             files,
             sides,
+            relaid: BTreeSet::new(),
         }))
+    }
+
+    /// Whether a name leads to a file that holds only main's code. It may be a link, or pass
+    /// through a folder above, as one does that a tool found from another file.
+    pub fn is_relaid(&self, name: &str) -> bool {
+        let change = &self.sides.change.tree;
+        let file = change.real_name(&change.root.join(name));
+        file.is_some_and(|file| self.relaid.contains(&file))
     }
 
     pub fn status(&self, pin: Pin, run: Option<ToolRun>) -> Status {
@@ -58,7 +71,7 @@ pub struct Rule<T> {
     /// The version of the tool that would run, or what it said in place of one.
     pub version: fn(&Code<T>) -> Result<String, String>,
     pub looser: fn(&Code<T>) -> Vec<Listed>,
-    /// Runs the tool, which happens only when it is the pinned one.
+    /// Judges the code, which happens only when the tool is the pinned one.
     pub judge: fn(&Code<T>, Pin) -> Outcome,
 }
 

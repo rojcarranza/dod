@@ -6,23 +6,36 @@ import Rules.ExceptionCase
 import Rules.JoinCase
 
 /-
-R2: a change is never judged more loosely than main's settings or its own would judge it.
-Covers `stricter`, `lint_run`, `lint_status`, `secret_run`, `secret_status`, `tool_status`,
-`left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies` in `crates/core/src/kinds.rs`,
-`waits` and `source` in `crates/core/src/after_merge.rs`, and `exception_states` and
-`exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each language each
-check of Format and Lint, run under the change's settings and under main's, and the gate lets the
-pair through exactly when it would let each through alone. A test layer reads as pass only when it
-would with main's command left out of account, and when each test that main's command finds on the
-change is one the change's commands run, a property or fuzz test in its own layer, and one that main
-runs in the gate in a layer of the gate. A package that main lets a registry take still needs its
-smoke test, and its contract test where it has a library, when the change's manifest keeps it from
-the registry. main's newest run after a merge counts only where main names the same workflow for
-that layer. The proof takes the runs and the tests found as given: that dod runs the tool under
-main's settings, and asks for the tests of main's command, is shown by the samples in
-`crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs` for Shell, `e2e_files.rs` for Secrets,
-`e2e_layers.rs` for the layers, `e2e_kinds.rs` for the fuzz, smoke and contract tests and
-`e2e_after_merge.rs` for those that may wait for the merge. Files reads no setting.
+R2: a change is never judged more loosely than main's settings or its own would judge it. One
+exception: where a file is exactly what the pinned formatter makes of main's under the change's
+settings, those settings alone judge its layout.
+Covers `stricter`, `is_relaid`, `mains_format`, `lint_run`, `lint_status`, `secret_run`,
+`secret_status`, `tool_status`, `left_out` and `layer_status` in `crates/core/src/lib.rs`, `applies`
+in `crates/core/src/kinds.rs`, `waits` and `source` in `crates/core/src/after_merge.rs`, and
+`exception_states` and `exceptions_status` in `crates/core/src/exceptions.rs`. Secrets, and for each
+language each check of Format and Lint, run under the change's settings and under main's, and the
+gate lets the pair through exactly when it would let each through alone. Format's run under main's
+settings also counts as clean where it read every file and names each one that it would change, and
+each of those is byte for byte what the formatter made of main's. That clause states the run of
+rustfmt, which follows one file into another. shfmt follows none, so dod leaves the scripts that
+only moved out of its run and reads the rest of it as it is. Nine things about these runs no proof
+shows, but the samples in `crates/dod/tests/int_another_layout.rs`: that dod gives them every file
+with a line of the change's own, and that file as the change holds it, that `made` comes from main's
+copy and the change's settings, that a run is only called complete when it is, that a name it prints
+is that of the file whose bytes dod compares, that a file which stays as it is counts as `made`,
+that a text which was no code on main is judged, that a Shell script whose commands shfmt changes is
+not `made`, and that Coverage leaves out those same files and no other.
+A test layer reads as pass only when it would with main's command left out of account, and when each
+test that main's command finds on the change is one the change's commands run, a property or fuzz
+test in its own layer, and one that main runs in the gate in a layer of the gate. A package that
+main lets a registry take still needs its smoke test, and its contract test where it has a library,
+when the change's manifest keeps it from the registry. main's newest run after a merge counts only
+where main names the same workflow for that layer. The proof takes the runs and the tests found as
+given: that dod runs the tool under main's settings, and asks for the tests of main's command, is
+shown by the samples in `crates/dod/tests/e2e_lint.rs` for Rust, `e2e_shell.rs` for Shell,
+`e2e_files.rs` for Secrets, `e2e_layers.rs` for the layers, `e2e_kinds.rs` for the fuzz, smoke and
+contract tests and `e2e_after_merge.rs` for those that may wait for the merge. Files reads no
+setting.
 The mark above a skip or a silenced check is a setting that a change can write itself. So one passes
 only under a whole mark, or where main has as many under the very same mark, and what main holds
 frees none that would pass beside an empty main from being judged.
@@ -35,6 +48,14 @@ theorem R2 :
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own mains : Option ToolRun),
       done [toolStatus language tracked pin (stricter own mains)] = true ↔
         done [toolStatus language tracked pin own] = true ∧ done [toolStatus language tracked pin mains] = true) ∧
+    (∀ (language : Language) (tracked : List File) (pin : Pin) (own : Option ToolRun)
+        (mains : ToolRun) (isComplete : Bool) (named : List WouldChange),
+      done [toolStatus language tracked pin
+          (stricter own (some (mainsFormat mains isComplete named)))] = true ↔
+        done [toolStatus language tracked pin own] = true ∧
+          (done [toolStatus language tracked pin (some mains)] = true ∨
+            mains = ToolRun.findings ∧ isComplete = true ∧ named ≠ [] ∧
+              ∀ file ∈ named, file.made = some file.change)) ∧
     (∀ (language : Language) (tracked : List File) (pin : Pin) (own mains main : Option (List Finding)),
       done [lintStatus language tracked pin own mains main] = true ↔
         done [lintStatus language tracked pin own own main] = true ∧
@@ -101,9 +122,28 @@ theorem R2 :
   have same : ∀ run : Option ToolRun, stricter run run = run := by
     intro run
     rcases run with _ | run <;> (try cases run) <;> rfl
-  refine ⟨both, fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
+  refine ⟨both, fun language tracked pin own mains isComplete named => ?_,
+    fun language tracked pin own mains main => ?_, fun pin own mains => ?_, ?_, ?_, ?_,
     fun change main mainDay passed one => ?_, fun change main mainDay passed => ?_,
     fun mains change commit main runs passed => ?_⟩
+  · rw [both]
+    have read : mainsFormat mains isComplete named = if mains = ToolRun.findings ∧
+        isComplete = true ∧ named ≠ [] ∧ ∀ file ∈ named, file.made = some file.change
+        then ToolRun.clean else mains := by
+      cases named <;> simp [mainsFormat, isRelaid, and_assoc]
+    rw [read]
+    split
+    · rename_i excused
+      refine ⟨fun passed => ⟨passed.1, .inr excused⟩, fun passed => ⟨passed.1, ?_⟩⟩
+      replace passed := passed.1
+      unfold toolStatus ranStatus at passed ⊢
+      split
+      · rename_i applies
+        simp only [applies, ite_true] at passed
+        cases pin <;> simp_all [done, passing]
+      · simp [done, passing]
+    · rename_i judged
+      simp only [judged, or_false]
   · unfold lintStatus
     rw [same, same]
     exact both language tracked pin (lintRun own main) (lintRun mains main)

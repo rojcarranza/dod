@@ -104,7 +104,7 @@ impl<'a> Coverage<'a> {
             coverage.no_main = Some(words::no_main(why));
             return Ok(coverage);
         }
-        coverage.others = changed_lines::read(sides)?;
+        coverage.others = changed_lines::read(sides, &project.code.relaid())?;
         for tested in TESTED.into_iter().rev() {
             let edits = (tested.edits)(project, sides, &mut coverage.others);
             let edits: Edits = edits.into_iter().collect();

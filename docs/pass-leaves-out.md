@@ -107,7 +107,7 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Format | Code in a file that `include!` reads and whose name does not end in `.rs` |
 | Files, format, lint, honest tests, coverage, fixes bring tests | What stands in a file of Shell code where neither its name nor its first line says that it is Shell, and dod does not see what runs it: only a run tells its name, as in `. "$1"`, the command that runs it stands in a text for `eval` or `bash -c` or gets it over a pipe, as in `cat lib.txt \| bash`, or no Shell file runs it but a workflow, a `Makefile` or the table of the test layers does. None is listed. dod judges one that a script reads by `.`, `source` or `load` of bats, or starts, as in `bash started.txt`, also over a link ([samples](../crates/dod/tests/int_unread_faults.rs): `files_refuse_a_long_file_whatever_way_a_script_reads_it`, `files_refuse_a_long_file_whatever_way_a_script_starts_it`) |
 | Format, lint | A Rust or Shell file whose ending is in capitals, such as `main.RS`, since the tools take only small letters. No line of the report names it |
-| Format | A `rustfmt.toml` on main that loosens the style, such as a very wide line. It is listed |
+| Format | A looser layout that main's settings ask for, or that a change moves main's code to: a very wide line, or shfmt's `minify`, which drops comments. Each report lists the setting |
 | Format, lint | A Shell script whose `#!` line starts another program before the shell, such as `nice bash`. dod names it as not judged |
 | Format, lint | What a silenced check hides, while its mark holds or where main has it too. It is listed |
 | Lint | A lint that main's own settings turned off before. It is listed |
