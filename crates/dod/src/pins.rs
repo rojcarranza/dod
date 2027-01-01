@@ -23,6 +23,14 @@ pub struct Pinned<'n> {
     /// The one release that a pin names, or `None` for a pin such as `stable` or `1.97`, which
     /// would let two computers run two versions.
     release: fn(&str) -> Option<String>,
+    /// The oldest release that dod can use, where an older one would run and fail with other words.
+    oldest: Option<Oldest>,
+}
+
+struct Oldest {
+    release: &'static str,
+    /// What an older one lacks.
+    lacks: &'static str,
 }
 
 /// The files that pin a thing and that another program than mise reads.
@@ -44,6 +52,7 @@ pub const RUST: Pinned = Pinned {
     names: &["rust", "core:rust"],
     beside: Beside::Rustup,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const SHFMT: Pinned = Pinned {
@@ -57,6 +66,7 @@ pub const SHFMT: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const SHELLCHECK: Pinned = Pinned {
@@ -69,6 +79,7 @@ pub const SHELLCHECK: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const NEXTEST: Pinned = Pinned {
@@ -82,6 +93,7 @@ pub const NEXTEST: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const BATS: Pinned = Pinned {
@@ -95,6 +107,7 @@ pub const BATS: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 /// mise has no short name for it.
@@ -109,6 +122,7 @@ pub const LLVM_COV: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 /// mise has no short name for it, and the aqua registry has no package of it, so the fix writes the
@@ -124,6 +138,7 @@ pub const SEMVER_CHECKS: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 /// mise has no short name for it.
@@ -132,6 +147,7 @@ pub const BASHCOV: Pinned = Pinned {
     names: &["gem:bashcov", "bashcov"],
     beside: Beside::Nothing,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const BETTERLEAKS: Pinned = Pinned {
@@ -144,6 +160,11 @@ pub const BETTERLEAKS: Pinned = Pinned {
     ],
     beside: Beside::Nothing,
     release: three_numbers,
+    // No full release 2.0.0 or 2.0.1 was published, and a release candidate is no exact pin.
+    oldest: Some(Oldest {
+        release: "2.0.2",
+        lacks: "an older one has no `filesystem` command, which dod starts",
+    }),
 };
 
 /// The Java that runs the model checker. mise names a build by who made it and by its number, as in
@@ -153,6 +174,7 @@ pub const JAVA: Pinned = Pinned {
     names: &["java", "core:java"],
     beside: Beside::Nothing,
     release: java,
+    oldest: None,
 };
 
 pub const PYTHON: Pinned = Pinned {
@@ -160,6 +182,7 @@ pub const PYTHON: Pinned = Pinned {
     names: &["python", "core:python"],
     beside: Beside::Python,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const RUFF: Pinned = Pinned {
@@ -174,6 +197,7 @@ pub const RUFF: Pinned = Pinned {
     ],
     beside: Beside::PythonPackages,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const BLACK: Pinned = Pinned {
@@ -188,6 +212,7 @@ pub const BLACK: Pinned = Pinned {
     ],
     beside: Beside::PythonPackages,
     release: three_numbers,
+    oldest: None,
 };
 
 /// mise has no short name for it.
@@ -196,6 +221,7 @@ pub const MYPY: Pinned = Pinned {
     names: &["pipx:mypy", "pypi:mypy", "mypy"],
     beside: Beside::PythonPackages,
     release: three_numbers,
+    oldest: None,
 };
 
 /// What starts the tests of Python, which only the project's own files bring.
@@ -204,6 +230,7 @@ pub const PYTEST: Pinned = Pinned {
     names: &["pytest", "pipx:pytest", "pypi:pytest"],
     beside: Beside::ForTests,
     release: three_numbers,
+    oldest: None,
 };
 
 pub const COVERAGE_PY: Pinned = Pinned {
@@ -211,6 +238,7 @@ pub const COVERAGE_PY: Pinned = Pinned {
     names: &["coverage", "pipx:coverage", "pypi:coverage"],
     beside: Beside::ForTests,
     release: three_numbers,
+    oldest: None,
 };
 
 /// A plug-in of pytest, by its name on Python's package index. `names` holds that name alone.
@@ -220,6 +248,7 @@ pub fn plugin<'n>(name: &'n str, names: &'n [&'n str]) -> Pinned<'n> {
         names,
         beside: Beside::ForTests,
         release: one_release,
+        oldest: None,
     }
 }
 
@@ -445,6 +474,94 @@ fn read_all(
 }
 
 impl Pinned<'_> {
+    /// Whether a release comes before the oldest that dod can use.
+    fn is_too_old(&self, release: &str) -> bool {
+        let order = |release: &str| -> Option<Vec<u64>> {
+            let numbers = numbers(release)?.into_iter();
+            numbers.map(|number| number.parse().ok()).collect()
+        };
+        let oldest = self
+            .oldest
+            .as_ref()
+            .and_then(|oldest| order(oldest.release));
+        let (Some(oldest), Some(release)) = (oldest, order(release)) else {
+            return false;
+        };
+        release < oldest
+    }
+
+    /// The state where the pins ask for a release that dod cannot use. It holds whichever release
+    /// is here, since installing the pinned one would mend nothing. A file that allows a newer one
+    /// too is at fault only when the old one would run.
+    fn too_old(
+        &self,
+        exact: &[(&str, Vec<String>)],
+        here: Option<&str>,
+        pin: Pin,
+    ) -> Option<State> {
+        let Oldest { release, lacks } = self.oldest.as_ref()?;
+        let name = self.name;
+        let is_old = |version: &str| self.is_too_old(version);
+        let runs_old = pin == Pin::Matches && here.is_some_and(is_old);
+        let old: Vec<(&str, &str)> = exact
+            .iter()
+            .filter(|(_, versions)| runs_old || versions.iter().all(|version| is_old(version)))
+            .filter_map(|(file, versions)| {
+                let version = versions.iter().find(|version| is_old(version))?;
+                Some((*file, version.as_str()))
+            })
+            .collect();
+        let &(first, version) = old.first()?;
+        let pins = old
+            .iter()
+            .map(|(file, version)| format!("{version} ({file})"));
+        let pins = pins.collect::<Vec<_>>().join(" and ");
+        let files: Vec<&str> = old.iter().map(|(file, _)| *file).collect();
+        let files = files.join(" and ");
+        let fix = Fix {
+            saw: format!("pinned {name} {pins} is too old, dod needs {release} or later"),
+            cause: (*lacks).into(),
+            write: format!(
+                "pin {name} {release} or later in {files}, commit it, and install that release"
+            ),
+        };
+        let words = format!("{name} {version} is pinned, and dod needs {release} or later");
+        Some(State {
+            pin: Pin::Differs,
+            version: here.map(String::from),
+            issues: vec![Issue::of(&fix).at(first).says(words)],
+            fix: Some(fix),
+            log: String::new(),
+        })
+    }
+
+    /// The pin to write where no file has one: of the release that is here, where dod can use it.
+    fn a_pin(&self, here: Option<&str>) -> String {
+        let oldest = self.oldest.as_ref().map(|oldest| oldest.release);
+        let release = match here {
+            Some(here) if self.is_too_old(here) => oldest.unwrap_or(here),
+            Some(here) => here,
+            None => "<three numbers, such as 1.97.0>",
+        };
+        if self.beside == Beside::Rustup {
+            return format!(
+                "`channel = \"{release}\"` under `[toolchain]` in rust-toolchain.toml, and commit it"
+            );
+        }
+        if self.beside == Beside::ForTests {
+            let (name, release) = (self.name, here.unwrap_or("<its version>"));
+            return format!(
+                "have the project's lock name it, or write `{name}=={release}` in {LIST}, install \
+                 from that file and commit it"
+            );
+        }
+        let key = match self.names[0] {
+            key if key.contains(':') => format!("\"{key}\""),
+            key => key.into(),
+        };
+        format!("`{key} = \"{release}\"` under `[tools]` in mise.toml, and commit it")
+    }
+
     fn sources(&self, root: &Path, tracked: &[File]) -> Result<Vec<Source>, String> {
         read_all(root, tracked, &self.beside.files(tracked), self.names)
     }
@@ -473,6 +590,9 @@ impl Pinned<'_> {
             // A file that cannot be read may pin another version, so the others do not count.
             Err(_) => Pin::Absent,
         };
+        if let Some(state) = self.too_old(&exact, version, pin) {
+            return state;
+        }
 
         let name = self.name;
         let shown = version.unwrap_or("no version");
@@ -515,25 +635,7 @@ impl Pinned<'_> {
                     .iter()
                     .map(|source| format!("; {} says {}", source.file, source.named()))
                     .collect();
-                let release = version.unwrap_or("<three numbers, such as 1.97.0>");
-                let write = if is_rust {
-                    format!(
-                        "`channel = \"{release}\"` under `[toolchain]` in rust-toolchain.toml, \
-                         and commit it"
-                    )
-                } else if self.beside == Beside::ForTests {
-                    let release = version.unwrap_or("<its version>");
-                    format!(
-                        "have the project's lock name it, or write `{name}=={release}` in \
-                         {LIST}, install from that file and commit it"
-                    )
-                } else {
-                    let key = match self.names[0] {
-                        key if key.contains(':') => format!("\"{key}\""),
-                        key => key.into(),
-                    };
-                    format!("`{key} = \"{release}\"` under `[tools]` in mise.toml, and commit it")
-                };
+                let write = self.a_pin(version);
                 let saw = format!(
                     "no tracked pin file names an exact {name} version, found {shown}{loose}"
                 );
@@ -778,161 +880,4 @@ fn tool_versions(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use toml::Table;
-
-    use super::*;
-
-    /// The gate has mise install these on each system before it judges a change, so a pin that stands
-    /// here is one that mise installs. A test that asked mise itself would need the network.
-    const OWN: &str = include_str!("../../../mise.toml");
-    const LOCK: &str = include_str!("../../../mise.lock");
-    const GUIDE: &str = include_str!("../../../docs/usage.md");
-    const GATE: &str = include_str!("../../../.github/workflows/gate.yml");
-    const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
-    const MAC_CHECK: &str = include_str!("../../../scripts/mac-check.sh");
-    /// Every tool that mise installs. rustup installs Rust.
-    const FROM_MISE: [&Pinned; 13] = [
-        &SHFMT,
-        &SHELLCHECK,
-        &NEXTEST,
-        &BATS,
-        &LLVM_COV,
-        &SEMVER_CHECKS,
-        &BASHCOV,
-        &BETTERLEAKS,
-        &JAVA,
-        &PYTHON,
-        &RUFF,
-        &BLACK,
-        &MYPY,
-    ];
-
-    /// What only a project's own files bring, whose fixes name no line of mise's.
-    const FROM_THE_PROJECT: [&Pinned; 2] = [&PYTEST, &COVERAGE_PY];
-
-    fn tools(toml: &str) -> Table {
-        match table(toml).map(|mut file| file.remove("tools")) {
-            Ok(Some(Value::Table(tools))) => tools,
-            read => panic!("{read:?} in {toml}"),
-        }
-    }
-
-    /// Lines such as `bats = "1.14.0"`, as they stand under `[tools]`.
-    fn lines<'t>(lines: impl Iterator<Item = &'t str>) -> Table {
-        tools(&format!(
-            "[tools]\n{}",
-            lines.collect::<Vec<_>>().join("\n")
-        ))
-    }
-
-    /// What the fixes write for a project that pins nothing.
-    fn from_the_fixes() -> Table {
-        let written = |state: State| state.fix.unwrap().write;
-        let none = Path::new("");
-        let fixes =
-            FROM_MISE.map(|tool| written(tool.judge(none, &[], Ok("1.0.0".into()), "", "")));
-        let mut pins = lines(fixes.iter().filter_map(|fix| fix.split('`').nth(1)));
-        let file = written(tla2tools(none, &[], Err(String::new()), ""));
-        pins.extend(tools(file.split_once('\n').unwrap().1));
-        pins
-    }
-
-    fn from_the_guide() -> Table {
-        let rows = GUIDE.lines();
-        let rows = rows.filter_map(|row| row.split_once(" under `[tools]` in `mise.toml`"));
-        let mut pins = lines(rows.flat_map(|(pins, _)| pins.split('`').skip(1).step_by(2)));
-        let blocks = GUIDE.split("```toml\n").skip(1);
-        let blocks = blocks.filter_map(|block| block.split("```").next());
-        for block in blocks.filter(|block| block.starts_with("[tools.")) {
-            pins.extend(tools(block));
-        }
-        pins
-    }
-
-    // Piece 46 of the build plan: two fixes named a pin that mise could not install.
-    #[test]
-    fn each_pin_that_dod_names_is_one_that_its_own_gate_installs() {
-        let source = include_str!("pins.rs")
-            .lines()
-            .filter(|line| line.starts_with("pub const "));
-        let declared = source.filter(|line| line.contains(": Pinned = ")).count();
-        assert_eq!(
-            FROM_MISE.len() + FROM_THE_PROJECT.len() + [RUST].len(),
-            declared,
-            "FROM_MISE leaves out a tool"
-        );
-
-        let own = tools(OWN);
-        let (fixes, guide) = (from_the_fixes(), from_the_guide());
-        for (name, pin) in &guide {
-            assert_eq!(
-                own.get(name),
-                Some(pin),
-                "{name} in mise.toml and in docs/usage.md"
-            );
-        }
-        // Each name of the guide is in mise.toml by now, so each name of the fixes is too.
-        let names = |pins: &Table| pins.keys().cloned().collect::<Vec<_>>();
-        assert_eq!(names(&fixes), names(&guide), "the fixes and docs/usage.md");
-        // Its fix holds a version, an address and a checksum too.
-        let file = TLA2TOOLS[0];
-        assert_eq!(
-            fixes.get(file),
-            guide.get(file),
-            "the fix for {file} and docs/usage.md"
-        );
-    }
-
-    // Issue #167: the gate installs with `mise install --locked`, which stops at a Python tool whose
-    // packages are not in the lock. A plain `mise install` takes such a tool all the same.
-    #[test]
-    fn each_python_tool_of_mise_has_its_packages_in_the_lock() {
-        let locked = tools(LOCK);
-        let pinned = tools(OWN);
-        let pinned: Vec<_> = pinned
-            .iter()
-            .filter(|(name, _)| name.starts_with("pipx:"))
-            .collect();
-        assert!(!pinned.is_empty(), "{OWN}");
-        for (name, pin) in pinned {
-            let entries = locked.get(name).and_then(Value::as_array);
-            let has_packages = entries.into_iter().flatten().any(|entry| {
-                versions(entry) == versions(pin) && entry.get("uv").is_some_and(Value::is_table)
-            });
-            assert!(
-                has_packages,
-                "mise.lock holds no packages for {name} = {pin}. Run `mise lock {name}`"
-            );
-        }
-    }
-
-    // Issue #137: an older mise can fail the install of bats, and dod's own gate and Mac check install bats.
-    #[test]
-    fn the_gate_installs_with_the_mise_that_the_guide_asks_for() {
-        let release = |text: &str, before: &str| -> Vec<u32> {
-            let (_, after) = text.split_once(before).expect(before);
-            let version = after.split_whitespace().next().unwrap();
-            version
-                .split('.')
-                .map(|part| part.parse().unwrap())
-                .collect()
-        };
-        let asked = release(GUIDE, "keeps a `mise.lock` needs mise ");
-        let step = |workflow: &'static str| {
-            let step = workflow.split_once("jdx/mise-action@");
-            step.expect("no step for mise").1
-        };
-        let installs = [
-            ("gate.yml", release(step(GATE), "version: ")),
-            ("main.yml", release(step(MAIN), "version: ")),
-            ("mac-check.sh", release(MAC_CHECK, "\nmise=")),
-        ];
-        for (file, installed) in installs {
-            assert!(
-                installed >= asked,
-                "{file}: {installed:?} is older than {asked:?}"
-            );
-        }
-    }
-}
+mod tests;

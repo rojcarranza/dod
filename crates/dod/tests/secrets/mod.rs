@@ -1,5 +1,7 @@
 //! What the secrets check refuses, lists and leaves not run.
 
+use std::path::Path;
+
 use crate::common::*;
 use crate::opened::Opened;
 use crate::path::only_git;
@@ -378,15 +380,67 @@ fn r1_a_scanner_that_is_not_the_pinned_one_is_not_run() {
     );
 
     std::fs::remove_file(sample.root.join("mise.toml")).unwrap();
-    sample.commit(&[(".tool-versions", "betterleaks 2.0.0\n")]);
+    sample.commit(&[(".tool-versions", "betterleaks 3.0.0\n")]);
     let run = sample.check();
     run.expect(
         1,
-        &format!("secrets: not run: pinned betterleaks 2.0.0 (.tool-versions), found {found}"),
+        &format!("secrets: not run: pinned betterleaks 3.0.0 (.tool-versions), found {found}"),
     );
     run.expect(
         1,
-        "  write: install betterleaks 2.0.0, and have it first on the search path",
+        "  write: install betterleaks 3.0.0, and have it first on the search path",
+    );
+}
+
+// Seen on Dec 31, 2026 in a public project that pins 1.10.1: dod named its settings or a file as the
+// cause. The stand-in says what that release says to `--version` and to the command it lacks.
+#[test]
+fn r1_a_scanner_too_old_for_dod_is_named_as_that() {
+    let stand_in = Sample::new(&[]);
+    stand_in.write(
+        "betterleaks",
+        "#!/bin/sh\n\
+         [ \"$1\" = --version ] && echo betterleaks version 1.10.1 && exit\n\
+         echo \"Error: unknown command \\\"$1\\\" for \\\"betterleaks\\\"\" >&2\n\
+         exit 1\n",
+    );
+    let check = |sample: &Sample, folders: &[&Path]| {
+        let path = search_path(&sample.root, folders);
+        run(&sample.root, &["check", "--static"], &[("PATH", &path)])
+    };
+    let old = [stand_in.root.as_path()];
+
+    let pin = "[tools]\nbetterleaks = \"1.10.1\"\n";
+    let pinned = Sample::unpinned(&[("mise.toml", pin)], &[("notes.md", "Words only.\n")]);
+    // Installing the pinned release would mend nothing, so the answer is one with another here too.
+    for folders in [&old[..], &[]] {
+        let run = check(&pinned, folders);
+        for line in [
+            "secrets: not run: pinned betterleaks 1.10.1 (mise.toml) is too old, dod needs 2.0.2 or later",
+            "  cause: an older one has no `filesystem` command, which dod starts",
+            "  write: pin betterleaks 2.0.2 or later in mise.toml, commit it, and install that release",
+        ] {
+            run.expect(1, line);
+        }
+    }
+
+    let unpinned = Sample::unpinned(&[], &[("notes.md", "Words only.\n")]);
+    check(&unpinned, &old).expect(
+        1,
+        "  write: `betterleaks = \"2.0.2\"` under `[tools]` in mise.toml, and commit it",
+    );
+
+    // A file may allow several, and then the one that runs decides.
+    let found = scanner();
+    let both = format!("betterleaks {found} 1.10.1\n");
+    let several = Sample::unpinned(&[], &[(".tool-versions", &both)]);
+    check(&several, &[]).expect(
+        0,
+        "secrets: pass: tracked files given to betterleaks: 2, and commits: 1",
+    );
+    check(&several, &old).expect(
+        1,
+        "secrets: not run: pinned betterleaks 1.10.1 (.tool-versions) is too old, dod needs 2.0.2 or later",
     );
 }
 
