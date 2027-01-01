@@ -107,20 +107,21 @@ impl Sample {
     /// The same with no pin but those it is given.
     pub fn unpinned(main: &[(&str, &str)], change: &[(&str, &str)]) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        // A killed run leaves a sample's folders behind, and its process id comes round again.
-        let root = loop {
+        let mut roots = std::iter::repeat_with(|| {
             let next = NEXT.fetch_add(1, Ordering::Relaxed);
-            let name = format!("dod-sample-{}-{next}", std::process::id());
-            let root = std::env::temp_dir().join(name);
-            // `github` would take the old answers for this sample's.
-            if root.with_extension("github").exists() {
-                continue;
-            }
-            match std::fs::create_dir(&root) {
-                Ok(()) => break root,
-                Err(why) => assert_eq!(why.kind(), ErrorKind::AlreadyExists, "{root:?}: {why}"),
-            }
+            std::env::temp_dir().join(format!("dod-sample-{}-{next}", std::process::id()))
+        });
+        // A killed run leaves a sample's folders behind, and its process id comes round again. No line
+        // here runs only then, or two runs on one commit would tell two numbers of lines (RUN-3).
+        let is_made = |root: &PathBuf| {
+            let made = std::fs::create_dir(root).map_err(|why| why.kind());
+            let is_known = matches!(made, Ok(()) | Err(ErrorKind::AlreadyExists));
+            assert!(is_known, "{root:?}: {made:?}");
+            made.is_ok()
         };
+        // `github` would take the old answers for this sample's.
+        let is_new = |root: &PathBuf| !root.with_extension("github").exists() && is_made(root);
+        let root = roots.find(is_new).unwrap();
         let sample = Self { root };
         sample.git(&["init", "--quiet", "--initial-branch=main"]);
         sample.git(&[
@@ -351,7 +352,11 @@ pub fn dod(at: &Path, args: &[&str]) -> Command {
         .env_remove("GH_TOKEN")
         .env_remove("GITHUB_TOKEN")
         // The tests may run in a run of GitHub Actions, and a sample is part of none.
+        .env_remove("GITHUB_SERVER_URL")
+        .env_remove("GITHUB_REPOSITORY")
         .env_remove("GITHUB_RUN_ID")
+        // A shell of Linux on Windows sets this one, and dod adds to what stands there.
+        .env_remove("WSLENV")
         // Cargo sets this for its tests, and it overrides a project's toolchain file.
         .env_remove("RUSTUP_TOOLCHAIN");
     dod

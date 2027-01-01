@@ -25,11 +25,13 @@ pub const NOT_READ: &str =
 
 /// Stands in for git where dod asks origin for main, so that a sample gets the answer it names and no
 /// test asks Bitbucket. An answer is a file beside it: the exit code on the first line, and then what
-/// git prints. Every other command goes to the git after it on the search path.
+/// git prints. It comes once no file `hold` is there. Every other command goes to the git after it on
+/// the search path.
 const GIT: &str = r#"#!/bin/sh
 folder=$(dirname "$0")
 case " $* " in
 *" ls-remote "*)
+	while [ -e "$folder/hold" ]; do sleep 0.1; done
 	tail -n +2 "$folder/ls-remote"
 	echo "fatal: could not read from https://someone:hunter2@example.com/" >&2
 	exit "$(head -n 1 "$folder/ls-remote")"

@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 
 use crate::scanner_settings::Config;
+use crate::toolchain::{starts, without};
 
 pub struct Scanner {
     pub program: PathBuf,
@@ -216,12 +217,9 @@ pub fn version(program: &Path, at: &Path) -> Result<String, String> {
 fn command(program: &Path, at: &Path) -> Command {
     let mut command = Command::new(program);
     command.current_dir(at).stdin(Stdio::null());
-    for (name, _) in std::env::vars_os() {
-        let text = name.to_string_lossy();
-        if text.starts_with("BETTERLEAKS_") || text.starts_with("GITLEAKS_") {
-            command.env_remove(&name);
-        }
-    }
+    without(&mut command, |name| {
+        starts(name, &["BETTERLEAKS_", "GITLEAKS_"])
+    });
     command
 }
 

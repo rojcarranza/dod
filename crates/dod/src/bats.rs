@@ -13,7 +13,7 @@ use crate::command_line::tests_at;
 use crate::runners::{self, Ran, Undone};
 use crate::sides::Tree;
 use crate::tested::Notes;
-use crate::toolchain::{find, text};
+use crate::toolchain::{find, text, without};
 
 /// The name bats gives the report of a formatter that is not its own.
 const REPORT: &str = "report.log";
@@ -103,11 +103,9 @@ impl<'a> Bats<'a> {
     /// bats with no setting of this shell. Its libraries, which `BATS_LIB_PATH` names, stay.
     fn command(&self) -> Result<Command, String> {
         let mut command = runners::shell(self.program.as_ref()?, &self.tree.root);
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("BATS_") && name != "BATS_LIB_PATH" {
-                command.env_remove(&name);
-            }
-        }
+        without(&mut command, |name| {
+            name.starts_with("BATS_") && name != "BATS_LIB_PATH"
+        });
         Ok(command)
     }
 

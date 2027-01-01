@@ -20,7 +20,7 @@ use crate::runners::{CASES, Ran, SEED, Undone};
 use crate::sides::Tree;
 use crate::tested::Notes;
 use crate::tests_run::RULE;
-use crate::toolchain::text;
+use crate::toolchain::{starts, text, without};
 
 /// Starts pytest as its own program does, which puts no folder on the search path of modules. Only
 /// the settings of the project say what stands there.
@@ -161,13 +161,8 @@ impl<'a> Pytest<'a> {
     fn command(&self) -> Result<Command, String> {
         let mut command = Command::new(self.python.of_tests()?);
         clean(&mut command);
-        for (name, _) in std::env::vars_os() {
-            let text = name.to_string_lossy();
-            let sets = ["COVERAGE_", "COV_CORE_", "HYPOTHESIS_", "PYTEST_"];
-            if sets.iter().any(|start| text.starts_with(start)) {
-                command.env_remove(&name);
-            }
-        }
+        let sets = ["COVERAGE_", "COV_CORE_", "HYPOTHESIS_", "PYTEST_"];
+        without(&mut command, |name| starts(name, &sets));
         without_token(&mut command).current_dir(&self.tree.root);
         Ok(command)
     }

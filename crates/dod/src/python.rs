@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use crate::python_settings::{PythonSettings, Tool};
 use crate::shell::LOCALE;
 use crate::sides::{Sides, put};
-use crate::toolchain::{find, text};
+use crate::toolchain::{find, starts, text, without};
 use crate::under_main::{Batch, Settled, Settles, named};
 
 /// Where uv, Poetry and the editors put a project's own packages.
@@ -218,14 +218,11 @@ impl Python {
 
 /// No setting of this shell, and what is read and printed is UTF-8.
 pub fn clean(command: &mut Command) -> &mut Command {
-    for (name, _) in std::env::vars_os() {
-        let text = name.to_string_lossy();
-        let sets = ["PYTHON", "MYPY", "RUFF_", "BLACK_"];
-        let colors = ["FORCE_COLOR", "CLICOLOR_FORCE"];
-        if sets.iter().any(|start| text.starts_with(start)) || colors.contains(&&*text) {
-            command.env_remove(&name);
-        }
-    }
+    const SETS: [&str; 4] = ["PYTHON", "MYPY", "RUFF_", "BLACK_"];
+    const COLORS: [&str; 2] = ["FORCE_COLOR", "CLICOLOR_FORCE"];
+    without(command, |name| {
+        starts(name, &SETS) || COLORS.contains(&name)
+    });
     command
         .env("LC_ALL", LOCALE)
         .env("PYTHONUTF8", "1")

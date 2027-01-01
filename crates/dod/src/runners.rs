@@ -25,7 +25,7 @@ use crate::sides::Tree;
 use crate::tested::Notes;
 use crate::tests_run::RULE;
 use crate::tlc::{self, Tlc};
-use crate::toolchain::Toolchain;
+use crate::toolchain::{Toolchain, without};
 
 /// The inputs that dod has each property and fuzz test try, and where they start.
 pub const CASES: usize = PROPERTY_INPUTS;
@@ -322,12 +322,9 @@ pub fn shell(program: &Path, at: &Path) -> Command {
         "SHELLOPTS",
     ];
     let mut command = Command::new(program);
-    for (name, _) in std::env::vars_os() {
-        let text = name.to_string_lossy();
-        if SET.contains(&&*text) || text.starts_with("BASH_FUNC_") {
-            command.env_remove(&name);
-        }
-    }
+    without(&mut command, |name| {
+        SET.contains(&name) || name.starts_with("BASH_FUNC_")
+    });
     without_token(&mut command)
         .current_dir(at)
         .env("LC_ALL", LOCALE)

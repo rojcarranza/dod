@@ -2,6 +2,7 @@
 //! of Rust or of Shell passed over, or that a change left to `dod join` (CHG-2, CHG-3). Each cheat
 //! that got past Coverage in docs/wrong-passes.md has its sample here, with the easiest ways to
 //! write it another way (TST-3), and beside it the ordinary code that looks alike and passes.
+//! The last test keeps the number of dod's own lines that ran the same in every run.
 
 mod asks;
 mod common;
@@ -559,4 +560,53 @@ fn r3_shell_that_no_test_ran_counts_under_a_name_that_says_nothing_of_it() {
         "lib/more.txt 3 to 6; lib/started.txt 3 to 6"
     );
     run.refuses(1, &["coverage"]);
+}
+
+/// A unit test of Rust that waits for Git, which it starts under a name that no reader of the source
+/// knows.
+const WAITS: &str = "
+#[cfg(test)]
+mod waits {
+    type Program = std::process::Command;
+
+    fn is_there() -> bool {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        Program::new(\"git\").arg(\"--version\").output().is_ok()
+    }
+
+    #[test]
+    fn for_git() {
+        while !is_there() {}
+        assert!(is_there());
+    }
+}
+";
+
+// CHG-4 and RUN-3. The tests run a second time with no program on the search path, up to a time
+// limit. Neither of these ever ends there, and the gate does. On a busy computer the second run of
+// any sample reaches that limit by chance, and the lines behind it are dod's own. So this test stands
+// in a layer that counts for coverage, or two runs on one commit would tell two numbers of lines.
+#[test]
+fn a_unit_test_that_waits_for_a_program_holds_no_gate() {
+    let rust = [
+        ("src/lib.rs", &*format!("{DOUBLE}{WAITS}")),
+        // It has cargo-nextest wait for a slow test for ever.
+        (
+            ".config/nextest.toml",
+            "[profile.default]\nslow-timeout = \"60s\"\n",
+        ),
+    ];
+    let bats = "@test \"waits for git\" {\n\tuntil git --version; do sleep 1; done\n}\n";
+    let shell = [("tests/unit/two.bats", bats)];
+    std::thread::scope(|both| {
+        let rust = both.spawn(|| gate(&tested(&rust)));
+        for run in [gate(&scripts_beside(&[], &shell)), rust.join().unwrap()] {
+            run.expect(0, "tests run, unit: pass: tests that passed: 2");
+            run.expect(
+                0,
+                "  ·   the unit tests did not run a second time with no program on the search \
+                 path: it did not end, so dod stopped it",
+            );
+        }
+    });
 }

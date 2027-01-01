@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use rustix::process::{ioctl_tiocsctty, setsid};
@@ -61,12 +61,11 @@ impl Window {
         let (send, drawn) = channel();
         std::thread::spawn(move || {
             let mut some = [0; 4096];
-            // Linux ends with an error once dod is gone, and macOS with nothing read.
-            while let Ok(count @ 1..) = reader.read(&mut some) {
-                if send.send(some[..count].to_vec()).is_err() {
-                    break;
-                }
-            }
+            // Linux ends with an error once dod is gone, and macOS with nothing read. Whether the
+            // window closes first is chance, and no line may run for that alone (RUN-3).
+            while let Ok(count @ 1..) = reader.read(&mut some)
+                && send.send(some[..count].to_vec()).is_ok()
+            {}
         });
         Self {
             child,
@@ -92,7 +91,8 @@ impl Window {
         self.wait(whole, |shown| shown == whole);
     }
 
-    fn wait(&mut self, wanted: &str, is_there: impl Fn(&str) -> bool) -> String {
+    /// The window once this holds for it. `wanted` says what that is, for whoever reads a failure.
+    pub fn wait(&mut self, wanted: &str, is_there: impl Fn(&str) -> bool) -> String {
         let since = Instant::now();
         loop {
             let shown = screen(&self.raw);
@@ -109,8 +109,18 @@ impl Window {
 
     /// The exit code, and what stays in the window when dod is gone.
     pub fn end(&mut self) -> (i32, String) {
-        while let Ok(more) = self.drawn.recv_timeout(PATIENCE) {
-            self.take(&more);
+        loop {
+            match self.drawn.recv_timeout(PATIENCE) {
+                Ok(more) => self.take(&more),
+                Err(RecvTimeoutError::Disconnected) => break,
+                // dod may wait for a key that the test never presses, and `Child::wait` has no limit.
+                Err(RecvTimeoutError::Timeout) => {
+                    panic!(
+                        "dod never ends, and the window stays at\n{}",
+                        screen(&self.raw)
+                    )
+                }
+            }
         }
         let code = self.child.wait().unwrap().code().unwrap();
         (code, screen(&self.raw))
@@ -119,10 +129,8 @@ impl Window {
     fn take(&mut self, more: &[u8]) {
         self.bytes.extend_from_slice(more);
         // The last letter may have come in part.
-        let whole = match std::str::from_utf8(&self.bytes) {
-            Ok(whole) => whole.len(),
-            Err(why) => why.valid_up_to(),
-        };
+        let whole = std::str::from_utf8(&self.bytes);
+        let whole = whole.map_or_else(|why| why.valid_up_to(), str::len);
         let whole: Vec<u8> = self.bytes.drain(..whole).collect();
         self.raw.push_str(&String::from_utf8(whole).unwrap());
     }
