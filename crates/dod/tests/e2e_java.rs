@@ -4,6 +4,7 @@
 
 mod common;
 mod java_builds;
+mod java_lint;
 mod java_project;
 mod java_settings;
 mod java_tools;
