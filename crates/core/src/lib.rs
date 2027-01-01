@@ -77,6 +77,7 @@ pub enum Language {
     Rust,
     Shell,
     Python,
+    Java,
 }
 
 /// What says which language a tracked file is code of.
@@ -106,6 +107,8 @@ impl Language {
                 [".py", ".pyi"].iter().any(|end| path.ends_with(end))
                     || file.program.as_deref() == Some("python")
             }
+            // javac, Maven and Gradle take no other capitals.
+            Self::Java => file.path.ends_with(".java"),
         }
     }
 }

@@ -81,6 +81,10 @@ impl<S: Settings> Settled<S> {
         Self::of_change(sides).beside_main(language, sides, files)
     }
 
+    pub fn of_main(&self) -> Option<&S> {
+        Some(&self.main.as_ref()?.settings)
+    }
+
     pub fn beside_main(
         mut self,
         language: Language,

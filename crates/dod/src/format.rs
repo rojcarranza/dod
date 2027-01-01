@@ -72,6 +72,29 @@ impl Formatted {
         }
     }
 
+    /// What two runs on two parts of the code gave together.
+    pub fn and(self, other: Self) -> Self {
+        let run = match (self.run, other.run) {
+            (ToolRun::Unavailable, _) | (_, ToolRun::Unavailable) => ToolRun::Unavailable,
+            (ToolRun::Findings, _) | (_, ToolRun::Findings) => ToolRun::Findings,
+            _ => ToolRun::Clean,
+        };
+        let mut commands = self.commands;
+        for command in other.commands {
+            if !commands.contains(&command) {
+                commands.push(command);
+            }
+        }
+        Self {
+            run,
+            would_change: [self.would_change, other.would_change].concat(),
+            is_complete: self.is_complete && other.is_complete,
+            commands,
+            changes: self.changes.into_iter().chain(other.changes).collect(),
+            log: self.log + &other.log,
+        }
+    }
+
     fn fix(&self, tool: &str) -> Fix {
         let (saw, write) = if self.commands.is_empty() {
             (format!("{tool} could not read the code"), UNREAD.into())

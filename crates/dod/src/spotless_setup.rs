@@ -1,0 +1,410 @@
+//! Which formatter a Java project's own build files name: the one of its Spotless setup, another
+//! formatter plugin, or none.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::gradle_scripts::{Scripts, Word, block, is_exact};
+use crate::java_build::Build;
+use crate::java_settings::{JavaSettings, Tool, folder};
+use crate::maven_poms::{Element, Poms};
+use crate::report::{Fix, Listed};
+use crate::settings::listed;
+
+pub const PLUGIN: &str = "spotless-maven-plugin";
+const GROUP: &str = "com.diffplug.spotless";
+const GRADLE_LIBRARY: &str = "com.diffplug.spotless:spotless-plugin-gradle";
+
+/// The steps that lay out the whole of a file. Each other one does a part, such as the imports.
+const FORMATTERS: [&str; 4] = [
+    "googleJavaFormat",
+    "palantirJavaFormat",
+    "eclipse",
+    "princeOfSpace",
+];
+
+pub enum Formatter {
+    /// The project names none.
+    Google,
+    Spotless(Setup),
+    Other(String),
+    /// What it names cannot be told from its files, or is no exact version.
+    Unread(Fix),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Setup {
+    /// Each version that a file pins Spotless at.
+    pub versions: Vec<String>,
+    /// The execution that holds the setup, where the plugin as a whole has none.
+    pub execution: Option<String>,
+}
+
+/// Whether any build file speaks of it at all.
+pub fn is_there(settings: &JavaSettings) -> bool {
+    let poms = settings.poms.iter().flat_map(Poms::all_plugins);
+    let mut poms = poms.filter_map(|(_, plugin)| plugin.text_of("artifactId"));
+    let mut scripts = settings.scripts.iter().flat_map(Scripts::iter);
+    poms.any(|id| id == PLUGIN) || scripts.any(|(_, words)| mentions(words))
+}
+
+pub fn formatter(settings: &JavaSettings, build: Build) -> Formatter {
+    match build {
+        Build::Maven => match &settings.poms {
+            Ok(poms) => of_maven(poms),
+            Err(why) => unread(why.clone()),
+        },
+        Build::Gradle => match &settings.scripts {
+            Ok(scripts) => of_gradle(scripts),
+            Err(why) => unread(why.clone()),
+        },
+    }
+}
+
+fn unread(why: String) -> Formatter {
+    Formatter::Unread(Fix {
+        saw: why,
+        cause: "that file may name the formatter that judges the layout".into(),
+        write: "mend that file and commit it".into(),
+    })
+}
+
+fn inexact(saw: String) -> Formatter {
+    Formatter::Unread(Fix {
+        saw,
+        cause: "the layout is judged by the project's own formatter, at the one release that its \
+                files name"
+            .into(),
+        write: "name one release of Spotless and one of the formatter in that build file, such as \
+                1.28.0 of google-java-format, and commit it"
+            .into(),
+    })
+}
+
+fn no_formatter(file: &str) -> Formatter {
+    Formatter::Unread(Fix {
+        saw: format!("{file} sets up Spotless for Java with no formatter that dod knows"),
+        cause: "the layout is judged by the project's own formatter, and dod knows google-java-format, \
+                Palantir's, Eclipse's and Prince of Space"
+            .into(),
+        write: format!(
+            "name one of {} in that setup, with its version",
+            FORMATTERS.join(", ")
+        ),
+    })
+}
+
+/// A setup for Java in a pom, with the execution that holds it.
+fn setups(plugin: &Element) -> Vec<(Option<String>, &Element)> {
+    let of = |element: &'_ Element| element.child("configuration").is_some();
+    let whole = of(plugin).then_some((None, plugin));
+    let executions = plugin.child("executions").into_iter();
+    let executions = executions.flat_map(|all| &all.children).map(|one| {
+        let id = one.text_of("id").unwrap_or("default");
+        (Some(id.to_string()), one)
+    });
+    let held = whole.into_iter().chain(executions);
+    let java =
+        held.filter_map(|(id, element)| Some((id, element.child("configuration")?.child("java")?)));
+    java.collect()
+}
+
+fn of_maven(poms: &Poms) -> Formatter {
+    let mut versions = BTreeSet::new();
+    let mut executions = BTreeSet::new();
+    let mut is_set_up = false;
+    for module in poms.names() {
+        let plugins = poms.plugins(module, PLUGIN);
+        let java = plugins.iter().flat_map(|(pom, plugin)| {
+            let setups = setups(plugin).into_iter();
+            setups.map(move |(id, java)| (*pom, id, java))
+        });
+        let java: Vec<_> = java.collect();
+        // The nearest setup overrules those that it inherits.
+        let Some((pom, id, setup)) = java.first() else {
+            continue;
+        };
+        is_set_up = true;
+        executions.insert(id.clone());
+        let Some(step) = setup.children.iter().find(|step| is_formatter(&step.name)) else {
+            return no_formatter(pom);
+        };
+        let exact = |of: &str, said: Option<&str>| {
+            let said = said.ok_or_else(|| format!("{pom} names no version of {of}"))?;
+            let value = poms.value(module, said)?;
+            match is_exact(&value) {
+                true => Ok(value),
+                false => Err(format!(
+                    "{pom} names {value} of {of}, which is no one release"
+                )),
+            }
+        };
+        let of_plugin = plugins
+            .iter()
+            .find_map(|(_, plugin)| plugin.text_of("version"));
+        let pins =
+            exact(&step.name, step.text_of("version")).and_then(|_| exact("Spotless", of_plugin));
+        match pins {
+            Ok(version) => versions.insert(version),
+            Err(why) => return inexact(why),
+        };
+    }
+    if !is_set_up {
+        let all = poms.all_plugins();
+        let other = all.filter_map(|(_, plugin)| plugin.text_of("artifactId"));
+        return other
+            .into_iter()
+            .find(|id| lays_out(id))
+            .map_or(Formatter::Google, |id| Formatter::Other(id.into()));
+    }
+    let mut executions = executions.into_iter();
+    match (versions.len(), executions.next(), executions.next()) {
+        (1, Some(execution), None) => Formatter::Spotless(Setup {
+            versions: versions.into_iter().collect(),
+            execution,
+        }),
+        _ => inexact("the modules set up more than one Spotless for Java".into()),
+    }
+}
+
+fn of_gradle(scripts: &Scripts) -> Formatter {
+    let mut is_set_up = false;
+    for (name, java) in java_blocks(scripts) {
+        is_set_up = true;
+        let steps = java.iter().enumerate().filter_map(|(at, word)| match word {
+            Word::Name(step) if is_formatter(step) => Some((at, step)),
+            _ => None,
+        });
+        let steps: Vec<_> = steps.collect();
+        if steps.is_empty() {
+            return no_formatter(name);
+        }
+        for (at, step) in steps {
+            match scripts.given(java, at + 1) {
+                Some(Ok(_)) => {}
+                Some(Err(said)) => {
+                    return inexact(format!(
+                        "{name} names {said} of {step}, which is no one release"
+                    ));
+                }
+                None => return inexact(format!("{name} names no version of {step}")),
+            }
+        }
+    }
+    if !is_set_up {
+        let other = scripts.plugin_ids().into_iter().find(|id| lays_out(id));
+        return other.map_or(Formatter::Google, Formatter::Other);
+    }
+    let versions = scripts.plugin(GROUP, GRADLE_LIBRARY).into_iter();
+    let versions: BTreeSet<String> = versions.map(|(_, version)| version).collect();
+    match versions.is_empty() {
+        true => inexact("no build file names one release of Spotless".into()),
+        false => Formatter::Spotless(Setup {
+            versions: versions.into_iter().collect(),
+            execution: None,
+        }),
+    }
+}
+
+fn is_formatter(step: &str) -> bool {
+    FORMATTERS.contains(&step)
+}
+
+/// Whether a plugin has the name of one that lays Java out, such as `fmt-maven-plugin`,
+/// `formatter-maven-plugin` or `com.palantir.java-format`.
+fn lays_out(plugin: &str) -> bool {
+    const FOR_OTHERS: [&str; 7] = ["ktfmt", "xml", "scala", "json", "sql", "proto", "groovy"];
+    let plugin = plugin.to_lowercase();
+    ["format", "fmt", "prettier"]
+        .iter()
+        .any(|part| plugin.contains(part))
+        && !FOR_OTHERS.iter().any(|part| plugin.contains(part))
+}
+
+/// What each script says of Java within its setup of Spotless.
+fn java_blocks(scripts: &Scripts) -> Vec<(&str, &[Word])> {
+    let mut blocks = Vec::new();
+    for (name, words) in scripts.iter() {
+        for (at, word) in words.iter().enumerate() {
+            let Word::Name(word) = word else {
+                continue;
+            };
+            let opens = opens(words, at);
+            match (word.as_str(), opens) {
+                ("spotless.java", Some(opens)) => blocks.push((name, block(words, opens))),
+                // `configure<SpotlessExtension> { }` is what a plugin of the project's own writes.
+                (word, Some(opens))
+                    if word == "spotless" || word.ends_with("SpotlessExtension") =>
+                {
+                    let all = block(words, opens);
+                    let java = (0..all.len()).filter(|at| all[*at] == Word::Name("java".into()));
+                    let java = java.filter_map(|at| self::opens(all, at));
+                    blocks.extend(java.map(|opens| (name, block(all, opens))));
+                }
+                _ => {}
+            }
+        }
+    }
+    blocks
+}
+
+/// The place of the bracket that opens a block behind a name.
+fn opens(words: &[Word], at: usize) -> Option<usize> {
+    let behind = words[at + 1..].iter();
+    let skipped = behind.take_while(|word| {
+        matches!(word, Word::Sign('>' | ')' | ':' | ',') | Word::Line)
+            || matches!(word, Word::Name(name) if name == ".class" || name == "class.java")
+    });
+    let opens = at + 1 + skipped.count();
+    (words.get(opens) == Some(&Word::Sign('{'))).then_some(opens)
+}
+
+fn mentions(words: &[Word]) -> bool {
+    words.iter().any(|word| match word {
+        Word::Name(text) | Word::Text(text) => text.to_lowercase().contains("spotless"),
+        _ => false,
+    })
+}
+
+/// Every text that a setup of Spotless holds.
+pub fn texts(settings: &JavaSettings) -> Vec<String> {
+    let poms = settings.poms.iter().flat_map(|poms| {
+        let plugins = poms.all_plugins();
+        let own = plugins.filter(|(_, plugin)| plugin.text_of("artifactId") == Some(PLUGIN));
+        own.flat_map(move |(pom, plugin)| {
+            let texts = plugin.texts().into_iter();
+            texts.map(move |text| poms.value(pom, text).unwrap_or_else(|_| text.into()))
+        })
+    });
+    let scripts = settings.scripts.iter().flat_map(Scripts::iter);
+    let scripts = scripts.filter(|(_, words)| mentions(words));
+    let scripts = scripts.flat_map(|(_, words)| {
+        words.iter().filter_map(|word| match word {
+            Word::Text(text) => Some(text.clone()),
+            _ => None,
+        })
+    });
+    poms.chain(scripts).collect()
+}
+
+/// What each module of Maven gives Spotless, with the values that stand for it there.
+fn by_module(poms: &Poms) -> BTreeMap<&str, Vec<Element>> {
+    fn filled(poms: &Poms, module: &str, element: &Element) -> Element {
+        let children = element.children.iter();
+        Element {
+            name: element.name.clone(),
+            text: poms
+                .value(module, &element.text)
+                .unwrap_or_else(|_| element.text.clone()),
+            children: children.map(|child| filled(poms, module, child)).collect(),
+        }
+    }
+    let modules = poms.names().map(|module| {
+        let plugins = poms.plugins(module, PLUGIN).into_iter();
+        (
+            module,
+            plugins
+                .map(|(_, plugin)| filled(poms, module, plugin))
+                .collect(),
+        )
+    });
+    modules.collect()
+}
+
+/// A module that one side alone has is judged by what that side says of it.
+pub fn is_same(one: &JavaSettings, other: &JavaSettings) -> bool {
+    let poms = match (&one.poms, &other.poms) {
+        (Ok(one), Ok(other)) => {
+            let (one, other) = (by_module(one), by_module(other));
+            one.iter()
+                .all(|(module, own)| other.get(module).is_none_or(|other| other == own))
+        }
+        (one, other) => one.is_err() && other.is_err(),
+    };
+    let scripts = match (&one.scripts, &other.scripts) {
+        (Ok(one), Ok(other)) => {
+            fn own(scripts: &Scripts) -> BTreeMap<&str, Vec<&Word>> {
+                let own = scripts.iter().filter(|(_, words)| mentions(words));
+                let own = own.map(|(name, words)| {
+                    (
+                        name,
+                        words.iter().filter(|word| **word != Word::Line).collect(),
+                    )
+                });
+                own.collect()
+            }
+            // A script computes, so any line of one that sets Spotless up may count.
+            own(one) == own(other)
+                && one.plugin(GROUP, GRADLE_LIBRARY) == other.plugin(GROUP, GRADLE_LIBRARY)
+                && one.catalog_versions() == other.catalog_versions()
+        }
+        (one, other) => one.is_err() && other.is_err(),
+    };
+    poms && scripts
+}
+
+pub fn may_differ(settings: &JavaSettings, one: &str, other: &str) -> bool {
+    let names_files = !narrows(settings).is_empty();
+    let poms = settings.poms.as_ref().is_ok_and(|poms| {
+        let all = by_module(poms);
+        let of = |file| poms.nearest(file).and_then(|module| all.get(module));
+        of(one) != of(other)
+    });
+    let scripts = settings.scripts.as_ref().is_ok_and(|scripts| {
+        let set_up = scripts.iter().filter(|(_, words)| mentions(words));
+        set_up.count() > 1 && folder(one) != folder(other)
+    });
+    names_files || poms || scripts
+}
+
+/// Each setting for Java that may keep Spotless from a file or from a part of one, with its file.
+fn narrows(settings: &JavaSettings) -> BTreeSet<(String, String)> {
+    const OF_MAVEN: [&str; 4] = ["includes", "excludes", "toggleOffOn", "lintSuppressions"];
+    const OF_GRADLE: [&str; 6] = [
+        "target",
+        "targetExclude",
+        "targetExcludeIfContentContains",
+        "targetExcludeIfContentContainsRegex",
+        "toggleOffOn",
+        "suppressLintsFor",
+    ];
+    let poms = settings.poms.iter().flat_map(Poms::all_plugins);
+    let poms = poms.filter(|(_, plugin)| plugin.text_of("artifactId") == Some(PLUGIN));
+    let poms = poms.flat_map(|(pom, plugin)| {
+        let java = setups(plugin)
+            .into_iter()
+            .flat_map(|(_, java)| &java.children);
+        let java = java.map(|one| one.name.as_str());
+        let java = java.filter(|name| OF_MAVEN.contains(name));
+        let skip = plugin.below("skip").into_iter().map(|_| "skip");
+        java.chain(skip)
+            .map(move |name| (pom.to_string(), format!("<{name}>")))
+            .collect::<Vec<_>>()
+    });
+    let scripts = settings.scripts.iter().flat_map(java_blocks);
+    let scripts = scripts.flat_map(|(script, java)| {
+        java.iter().filter_map(move |word| match word {
+            Word::Name(name) if OF_GRADLE.contains(&name.as_str()) => {
+                Some((script.to_string(), name.clone()))
+            }
+            _ => None,
+        })
+    });
+    poms.chain(scripts).collect()
+}
+
+pub fn looser(settings: &JavaSettings) -> Vec<Listed> {
+    let narrows = narrows(settings).into_iter().map(|(file, name)| {
+        listed(format!(
+            "{file} sets {name} for Spotless, which may leave code out"
+        ))
+    });
+    let scripts = settings.scripts.iter().flat_map(Scripts::iter);
+    let ratchets = scripts.filter(|(_, words)| words.contains(&Word::Name("ratchetFrom".into())));
+    let ratchets = ratchets.map(|(script, _)| {
+        listed(format!(
+            "{script} has Spotless pass over files by ratchetFrom, which dod does not follow"
+        ))
+    });
+    let sealed = settings.sealed(Tool::Spotless).into_iter();
+    sealed.chain(ratchets).chain(narrows).collect()
+}

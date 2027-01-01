@@ -88,6 +88,8 @@ pub struct Outcome {
     /// How many of those are settings that are looser than the tool's own.
     pub looser: usize,
     pub older: Vec<String>,
+    /// The version of a tool that the pinned one starts.
+    pub version: Option<String>,
 }
 
 impl Outcome {
@@ -103,6 +105,7 @@ impl Outcome {
             listed: Vec::new(),
             looser: 0,
             older: Vec::new(),
+            version: None,
         }
     }
 
@@ -176,8 +179,10 @@ impl<T> Rule<T> {
             check.detail = fix.saw.clone();
             check.fix = Some(fix);
             check.issues.extend(state.issues);
+            check.tool_version = state.version;
             state.log
         } else {
+            check.tool_version = state.version;
             let (outcome, ran) = timed(|| (self.judge)(code, state.pin));
             check.status = outcome.status;
             check.detail = outcome.detail;
@@ -188,9 +193,9 @@ impl<T> Rule<T> {
             check.issues = outcome.issues;
             check.listed.extend(outcome.listed);
             check.older_findings = outcome.older;
+            check.tool_version = outcome.version.or(check.tool_version);
             outcome.log
         };
-        check.tool_version = state.version;
         check.log = code.sides.plain(&log);
         code.sides.plain_issues(&mut check.issues);
         check

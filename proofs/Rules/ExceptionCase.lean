@@ -60,6 +60,7 @@ def answer : List String → IO (Option String)
       | "rust" => pure Language.rust
       | "shell" => pure Language.shell
       | "python" => pure Language.python
+      | "java" => pure Language.java
       | word => throw <| IO.userError s!"no language is named {word}"
     let found := terms (← LayerCase.site site) language words
     return some s!"{found.issue.getD "-"}:{found.ends.elim "-" toString}"

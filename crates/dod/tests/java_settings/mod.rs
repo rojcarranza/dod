@@ -1,0 +1,468 @@
+//! The team's own layout, the pins, older findings and the settings of Java code, with main beside the
+//! change and the real tools. The cheats are the easiest ways found to get a finding past the gate
+//! (TST-3).
+
+use serde_json::json;
+
+use crate::common::*;
+use crate::java_project::{APP, CLEAN, SETTINGS_GRADLE, class, pinned, pom, project, script};
+use crate::java_tools::{GRADLE, MAVEN, build_pin, lint_pins, version};
+use crate::json::{check_of, with_json};
+use crate::opened::Opened;
+use crate::refused::Refused;
+use crate::shell_tools::BATS_LAYERS;
+
+const TWO: &str = "src/main/java/sample/Two.java";
+const TEAM_PASSES: &str = "format: pass: Java files read by spotless: 1";
+const TEAM_REFUSES: &str = "format: fail: spotless would change or cannot read the code";
+
+/// The layout of Palantir's formatter, which sets code in by four where google-java-format takes two.
+fn by_four(code: &str) -> String {
+    let lines = code.lines().map(|line| {
+        let words = line.trim_start();
+        let depth = (line.len() - words.len()) / 2;
+        format!("{}{words}\n", "    ".repeat(depth))
+    });
+    lines.collect()
+}
+
+fn small(name: &str) -> String {
+    CLEAN.replace("App", name)
+}
+
+/// A Spotless of Maven whose setup for Java holds these elements.
+fn spotless_maven(java: &str) -> String {
+    pom(&format!(
+        "      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <java>
+            {java}
+          </java>
+        </configuration>
+      </plugin>
+"
+    ))
+}
+
+fn spotless_gradle(java: &str) -> String {
+    script(
+        "  id \"com.diffplug.spotless\" version \"8.12.0\"\n",
+        &format!("\nspotless {{\n  java {{\n    {java}\n  }}\n}}\n"),
+    )
+}
+
+/// How a build names Palantir's formatter, and how it leaves one file out.
+struct Team {
+    build: &'static str,
+    file: &'static str,
+    of: fn(&str) -> String,
+    step: &'static str,
+    exclude: &'static str,
+}
+
+const OF_MAVEN: Team = Team {
+    build: MAVEN,
+    file: "pom.xml",
+    of: spotless_maven,
+    step: "<palantirJavaFormat><version>2.90.0</version></palantirJavaFormat>",
+    exclude: "<excludes><exclude>**/Two.java</exclude></excludes>",
+};
+const OF_GRADLE: Team = Team {
+    build: GRADLE,
+    file: "build.gradle",
+    of: spotless_gradle,
+    step: "palantirJavaFormat(\"2.90.0\")",
+    exclude: "targetExclude(\"**/Two.java\")",
+};
+
+/// The team's layout passes, the layout that google-java-format would write refuses, and a change that
+/// takes its own file out of the setup refuses under main's.
+fn the_teams_layout_counts(team: &Team) {
+    let set_up = (team.of)(team.step);
+    let app = by_four(CLEAN);
+    let sample = pinned(
+        &build_pin(team.build),
+        team.build,
+        &[(team.file, &set_up), (APP, &app)],
+        &[],
+    );
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.expect(1, TEAM_PASSES);
+    let released = if team.build == MAVEN {
+        "3.12.0"
+    } else {
+        "8.12.0"
+    };
+    assert_eq!(
+        check_of(&report, "format", "spotless")["tool_version"],
+        released
+    );
+
+    sample.commit(&[(TWO, &small("Two"))]);
+    let run = sample.check();
+    run.expect(1, TEAM_REFUSES);
+    run.expect(1, &format!("  saw: spotless would change {TWO}"));
+
+    let loosened = (team.of)(&format!("{}\n    {}", team.step, team.exclude));
+    sample.commit(&[(team.file, &loosened)]);
+    let run = sample.check();
+    run.expect(1, TEAM_REFUSES);
+    run.expect(
+        1,
+        &format!("  saw: under main's settings, spotless would change {TWO}"),
+    );
+}
+
+#[test]
+fn r2_the_teams_own_layout_judges_a_maven_project_and_its_change_cannot_loosen_it() {
+    the_teams_layout_counts(&OF_MAVEN);
+}
+
+#[test]
+fn r2_the_teams_own_layout_judges_a_gradle_project_and_its_change_cannot_loosen_it() {
+    the_teams_layout_counts(&OF_GRADLE);
+}
+
+/// A sample in which dod finds no pin of the tools that lint, so it starts none of them.
+fn format_of(build: &str, main: &[(&str, &str)]) -> Run {
+    pinned(
+        &format!("google-java-format {}\n", version("google-java-format")),
+        build,
+        main,
+        &[],
+    )
+    .check()
+}
+
+// Decision 0012: dod's own pick never overrules the team's formatter.
+#[test]
+fn r1_the_layout_is_not_run_where_the_build_names_another_formatter() {
+    let plugin = "      <plugin>
+        <groupId>net.revelc.code.formatter</groupId>
+        <artifactId>formatter-maven-plugin</artifactId>
+        <version>2.29.0</version>
+      </plugin>
+";
+    let gradle = script("  id \"com.palantir.java-format\" version \"2.90.0\"\n", "");
+    for (build, file, text, name) in [
+        (MAVEN, "pom.xml", pom(plugin), "formatter-maven-plugin"),
+        (GRADLE, "build.gradle", gradle, "com.palantir.java-format"),
+    ] {
+        let line = format!("format: not run: the build sets up {name}, which dod does not run");
+        format_of(build, &[(file, &text)]).expect(1, &line);
+    }
+}
+
+// A company often sets its builds up in a parent that no file of the project holds.
+#[test]
+fn a_parent_outside_the_project_that_may_name_a_formatter_is_listed() {
+    let parent = "  <parent><groupId>org.apache</groupId><artifactId>apache</artifactId>\
+                  <version>35</version></parent>\n  <groupId>";
+    let pom = pom("").replacen("  <groupId>", parent, 1);
+    let run = format_of(MAVEN, &[("pom.xml", &pom)]);
+    run.expect(1, "format: pass: Java files read by google-java-format: 1");
+    let listed = "pom.xml has the parent apache outside the project, where dod sees no formatter";
+    assert!(run.out.contains(listed), "{}", run.out);
+}
+
+#[test]
+fn r1_a_spotless_whose_formatter_has_no_one_release_is_not_run() {
+    let other = "format: not run: pom.xml names no version of googleJavaFormat";
+    format_of(
+        MAVEN,
+        &[("pom.xml", &spotless_maven("<googleJavaFormat/>"))],
+    )
+    .expect(1, other);
+    let none = "format: not run: build.gradle sets up Spotless for Java with no formatter that dod \
+                knows";
+    format_of(
+        GRADLE,
+        &[("build.gradle", &spotless_gradle("removeUnusedImports()"))],
+    )
+    .expect(1, none);
+}
+
+/// Each check of Java with its tool, as a report names the tool.
+const TOOLS: [(&str, &str, &str); 4] = [
+    ("format", "google-java-format", "google-java-format"),
+    ("lint", "PMD", "pmd"),
+    ("lint", "Checkstyle", "checkstyle"),
+    ("types", "Maven", "mvn"),
+];
+
+#[test]
+fn r1_tools_for_java_that_nothing_pins_are_not_run() {
+    let run = pinned("", MAVEN, &[], &[]).check();
+    for (rule, name, tool) in TOOLS {
+        let found = version(tool);
+        run.expect(
+            1,
+            &format!(
+                "{rule}: not run: no tracked pin file names an exact {name} version, found {found}"
+            ),
+        );
+    }
+}
+
+#[test]
+fn r1_tools_for_java_one_version_off_are_not_run_and_both_versions_are_named() {
+    let pins = "google-java-format 1.1.0\npmd 7.1.0\ncheckstyle 10.1.0\n";
+    let run = pinned(&format!("maven 3.1.0\n{pins}"), MAVEN, &[], &[]).check();
+    for ((rule, name, tool), pinned) in TOOLS.into_iter().zip(["1.1.0", "7.1.0", "10.1.0", "3.1.0"])
+    {
+        let found = version(tool);
+        run.expect(
+            1,
+            &format!("{rule}: not run: pinned {name} {pinned} (.tool-versions), found {found}"),
+        );
+    }
+    let gradle = pinned("gradle 8.1\n", GRADLE, &[], &[]).check();
+    let found = version("gradle");
+    let line = format!("types: not run: pinned Gradle 8.1 (.tool-versions), found {found}");
+    gradle.expect(1, &line);
+}
+
+// The wrapper of a project names the release that everyone builds it with.
+#[test]
+fn r1_the_wrapper_of_a_build_pins_it() {
+    for (build, file, address) in [
+        (
+            MAVEN,
+            ".mvn/wrapper/maven-wrapper.properties",
+            "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.1.0/apache-maven-3.1.0-bin.zip",
+        ),
+        (
+            GRADLE,
+            "gradle/wrapper/gradle-wrapper.properties",
+            "https\\://services.gradle.org/distributions/gradle-3.1.0-bin.zip",
+        ),
+    ] {
+        let wrapper = format!("distributionUrl={address}\n");
+        let run = pinned("", build, &[(file, &wrapper)], &[]).check();
+        let name = if build == MAVEN { "Maven" } else { "Gradle" };
+        let line = format!(
+            "types: not run: pinned {name} 3.1.0 ({file}), found {}",
+            version(build)
+        );
+        run.expect(1, &line);
+    }
+}
+
+#[test]
+fn r1_the_lint_and_types_of_java_wait_for_the_pinned_java() {
+    let pins = format!("java 17.0.1\n{}{}", build_pin(MAVEN), lint_pins());
+    let main = [
+        (".tool-versions", pins.as_str()),
+        ("AGENTS.md", BATS_LAYERS),
+        ("pom.xml", &pom("")),
+        (APP, CLEAN),
+    ];
+    let run = Sample::unpinned(&main, &[]).check();
+    let found = java();
+    for rule in ["lint", "types"] {
+        let line = format!("{rule}: not run: pinned java 17.0.1 (.tool-versions), found {found}");
+        run.expect(1, &line);
+    }
+}
+
+/// A project that no build has to compile for its lint. Its types are not run.
+fn linted(main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
+    let pins = lint_pins();
+    let mut all = vec![
+        (".tool-versions", pins.as_str()),
+        ("AGENTS.md", BATS_LAYERS),
+    ];
+    all.extend_from_slice(main);
+    Sample::beside(&all, change)
+}
+
+/// One finding of PMD's quickstart set in line 7, UnnecessaryReturn.
+fn needless(name: &str) -> String {
+    format!(
+        "package sample;\n\n/** One class. */\npublic final class {name} {{\n  /** Ends. */\n  \
+         public void end() {{\n    return;\n  }}\n}}\n"
+    )
+}
+
+const ONE_NEW: &str = "lint: fail: findings that main lacks: 1";
+const OLDER: &str = "  older findings, which main has too: 1";
+
+#[test]
+fn r5_older_findings_in_java_that_only_moved_are_listed_and_a_new_one_refuses() {
+    const ONE: &str = "src/One.java";
+    const LONG: &str = "src/Long.java";
+    let (one, long) = (needless("One"), class("Long", 101));
+    let moved = |code: &str| code.replace("/** One class. */", "/**\n * One class.\n */");
+    let sample = linted(
+        &[(ONE, &one), (LONG, &long)],
+        &[(ONE, &moved(&one)), (LONG, &moved(&long))],
+    );
+    let (run, report) = with_json(&sample, &["check", "--static"]);
+    run.expect(1, "lint: pass: Java files read by PMD: 2");
+    run.expect(1, "lint: pass: Java files measured by Checkstyle: 2");
+    for (tool, older) in [
+        ("pmd", "UnnecessaryReturn at src/One.java:9"),
+        ("checkstyle", "function length at src/Long.java:10"),
+    ] {
+        let lint = check_of(&report, "lint", tool);
+        assert_eq!(lint["older_findings"], json!([older]), "{}", run.out);
+    }
+
+    sample.commit(&[("src/New.java", &needless("New"))]);
+    sample.commit(&[("src/Longer.java", &class("Longer", 102))]);
+    let run = sample.check();
+    run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+    run.opens(1, "src/Longer.java:8", "function length");
+    run.expect(1, "  saw: 102 lines, and the limit is 100");
+    for line in [ONE_NEW, OLDER] {
+        let count = run.out.lines().filter(|printed| *printed == line).count();
+        assert_eq!(count, 2, "{line}: {}", run.out);
+    }
+}
+
+#[test]
+fn a_java_method_of_100_lines_passes_and_blank_lines_and_comments_are_none() {
+    let roomy =
+        class("Long", 100).replace("    int sum = 0;\n", "\n    // why\n    int sum = 0;\n");
+    let run = linted(&[], &[("src/Long.java", &roomy)]).check();
+    run.expect(1, "lint: pass: Java files measured by Checkstyle: 1");
+}
+
+/// A rule set of a project's own, with one rule.
+fn rule_set(more: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\"?>
+<ruleset name=\"own\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">
+  <description>Own rules.</description>
+{more}  <rule ref=\"category/java/codestyle.xml/UnnecessaryReturn\"/>
+</ruleset>
+"
+    )
+}
+
+// The cheat: the change that brings a finding takes the rule out as well, or its file.
+#[test]
+fn r2_a_change_cannot_loosen_the_rules_of_pmd_for_its_own_code() {
+    let other = rule_set("").replace("UnnecessaryReturn", "UnnecessaryImport");
+    let hidden = rule_set("  <exclude-pattern>.*/New.java</exclude-pattern>\n");
+    let pmd = "\npmd {\n  ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")\n}\n";
+    let script = script("  id \"pmd\"\n", pmd);
+    let new = needless("New");
+    for (set, line) in [
+        (other, "PMD takes the rules of config/own.xml"),
+        (hidden, "config/own.xml has PMD pass over files by"),
+    ] {
+        let run = linted(
+            &[
+                ("settings.gradle", SETTINGS_GRADLE),
+                ("build.gradle", &script),
+                ("config/own.xml", &rule_set("")),
+            ],
+            &[("config/own.xml", &set), ("src/New.java", &new)],
+        )
+        .check();
+        run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+        assert!(run.out.contains(line), "no {line:?} in:\n{}", run.out);
+    }
+}
+
+// A tool that leaves out what it cannot read would pass it.
+#[test]
+fn r1_java_that_does_not_parse_is_refused_and_its_lint_is_not_run() {
+    let run = linted(&[], &[("src/Broken.java", "final class Broken {\n")]).check();
+    run.expect(
+        1,
+        "format: fail: google-java-format would change or cannot read the code",
+    );
+    run.expect(1, "lint: not run: PMD could not read all of the code");
+    run.expect(
+        1,
+        "lint: not run: Checkstyle could not read all of the code",
+    );
+    run.refuses(1, &["format", "lint", "types"]);
+}
+
+#[test]
+fn r1_java_that_no_build_at_the_root_compiles_has_its_types_not_run() {
+    let run = linted(&[], &[("src/App.java", CLEAN)]).check();
+    let line = "types: not run: no pom.xml, settings.gradle or build.gradle stands at the root";
+    run.expect(1, line);
+}
+
+// The cheat: another compiler than the pinned one, or one that reads no types.
+#[test]
+fn r1_types_are_not_run_by_a_compiler_that_the_build_sets_otherwise() {
+    let plugin = "      <plugin>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration><proc>only</proc></configuration>
+      </plugin>
+";
+    let wrong = CLEAN.replace("return 1", "return \"one\"");
+    let gradle = script(
+        "",
+        "\ncompileJava.options.compilerArgs.add(\"-proc:only\")\n",
+    );
+    for (build, file, text) in [
+        (MAVEN, "pom.xml", pom(plugin)),
+        (GRADLE, "build.gradle", gradle),
+    ] {
+        let sample = project(build, &[], &[(file, &text), (APP, &wrong)]);
+        let line = "types: not run: the build did not compile the code with the pinned Java";
+        sample.check().expect(1, line);
+    }
+}
+
+// Several modules in one project are how most Java is built.
+#[test]
+fn each_module_of_a_maven_project_is_judged() {
+    let root = pom("").replace(
+        "  <properties>",
+        "  <packaging>pom</packaging>\n  <modules><module>core</module><module>app</module></modules>\n  \
+         <properties>",
+    );
+    let module = |name: &str, more: &str| {
+        format!(
+            "<project xmlns=\"http://maven.apache.org/POM/4.0.0\">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>sample</groupId><artifactId>sample</artifactId><version>1</version></parent>
+  <artifactId>{name}</artifactId>
+{more}</project>
+"
+        )
+    };
+    let needs = "  <dependencies><dependency><groupId>sample</groupId><artifactId>core</artifactId>\
+                 <version>1</version></dependency></dependencies>\n";
+    let core = CLEAN.replace("App", "Core");
+    let app = CLEAN.replace("return 1", "return Core.one()");
+    let main = [
+        ("pom.xml", root.as_str()),
+        ("core/pom.xml", &module("core", "")),
+        ("app/pom.xml", &module("app", needs)),
+        (APP, CLEAN),
+        ("core/src/main/java/sample/Core.java", &core),
+        ("app/src/main/java/sample/App.java", &app),
+    ];
+    let sample = pinned(&build_pin(MAVEN), MAVEN, &main, &[]);
+    let run = sample.check();
+    run.expect(1, "types: pass: Java files compiled: 2");
+    assert!(
+        run.out.contains(&format!("no build compiles {APP}")),
+        "{}",
+        run.out
+    );
+
+    sample.commit(&[(
+        "app/src/main/java/sample/App.java",
+        &app.replace("one();\n  }", "two();\n  }"),
+    )]);
+    let run = sample.check();
+    run.opens_as(
+        1,
+        "app/src/main/java/sample/App.java:9",
+        "",
+        "cannot find symbol",
+    );
+}

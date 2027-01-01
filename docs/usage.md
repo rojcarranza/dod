@@ -29,7 +29,10 @@ dod installs nothing.
 | Python files that Black lays out | Black, which judges the layout in place of ruff where your own files name it | `black = "26.12.0"` under `[tools]` in `mise.toml` |
 | Python tests | pytest, each plugin of it that you install, and [coverage.py](https://coverage.readthedocs.io) 7.11 or later, which says which lines they ran | A line such as `pytest==9.2.0` in `requirements-dev.txt`, or your lock file |
 | Python property tests | [Hypothesis](https://hypothesis.readthedocs.io), unless each takes dod's seeds | The same |
-| Models in TLA+ | Java | `java = "temurin-21.0.12.1+1.0.LTS"` under `[tools]` in `mise.toml` |
+| Java files, and models in TLA+ | Java | `java = "temurin-21.0.12.1+1.0.LTS"` under `[tools]` in `mise.toml` |
+| Java files | [google-java-format](https://github.com/google/google-java-format), where your build names no formatter | `google-java-format = "2.0.0"` under `[tools]` in `mise.toml` |
+| Java files | [Maven](https://maven.apache.org) or [Gradle](https://gradle.org), whichever builds them | `maven = "3.10.3"` or `gradle = "9.9.4"` under `[tools]` in `mise.toml`, or your wrapper's `distributionUrl` |
+| Java files | [PMD](https://pmd.github.io) and [Checkstyle](https://checkstyle.org) | The [lines below](#java), in `mise.toml` |
 | Models in TLA+ | The file with TLC, by its checksum | The lines below, in `mise.toml` |
 
 ```toml
@@ -48,6 +51,30 @@ bashcov needs Ruby 3.2 or later. It also needs Bash 4.3 or later first on the se
 A Python project whose `uv.lock`, `poetry.lock`, `Pipfile.lock` or `requirements-dev.txt` names an exact ruff, mypy or Black needs no second pin for it.
 A lock does not choose Black, since it also holds what other packages need: `[tool.black]` in `pyproject.toml` does, and so does Black in your own list of packages. `[tool.ruff.format]` chooses ruff. More: [which formatter judges Python](design/checks.md#python-under-mains-settings).
 Install the project's packages before you run dod, in a `.venv` at its root or in the Python on the search path, since mypy reads their types. mise installs mypy only where it finds uv, so pin `uv` beside it if you have none.
+
+### Java
+
+mise knows PMD and Checkstyle by their addresses alone, so their pins take more lines:
+
+```toml
+[tools."http:pmd"]
+version = "7.31.0"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases%2F{{version}}/pmd-dist-{{version}}-bin.zip"
+checksum = "sha256:bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925"
+bin_path = "pmd-bin-{{version}}/bin"
+```
+
+```toml
+[tools."http:checkstyle"]
+version = "14.6.0"
+url = "https://github.com/checkstyle/checkstyle/releases/download/checkstyle-{{version}}/checkstyle-{{version}}-all.jar"
+checksum = "sha256:4d412c8a0e3f20bd050ff7fa9e402ec18465daf7d67de5c466ddd9591e910891"
+```
+
+The project needs a `pom.xml`, or a `settings.gradle` or `build.gradle` in either of Gradle's languages, at its root.
+dod starts the Maven or Gradle on the search path, and no wrapper script. They fetch the packages that the project names, with the settings and the sign-in to a package server that your account has for them.
+
+Where the build sets up [Spotless](https://github.com/diffplug/spotless) for Java, its formatter judges the layout, and you need no pin of google-java-format. The build file then names one release of Spotless and one of the formatter. Where it sets up another formatter plugin, dod does not judge the layout and says so.
 
 More: [which files count as a pin](design/checks.md#pins).
 
@@ -557,7 +584,7 @@ Then commit it, and start it by its name:
 
 ## How dod judges
 
-- Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line. Python is judged with ruff, or Black where your own files name it, mypy and dod's own count.
+- Rust is judged with rustfmt, clippy, `cargo check` and dod's own count of a function's lines, and the examples in its documentation have to compile. dod runs none of them. Shell is judged with shfmt, shellcheck and dod's own count of a function's lines, and has no types. A file that a script reads or starts is Shell under any name, as in `. ./lib.txt`. shellcheck then asks it for a line `# shellcheck shell=bash`, as it does for a `.sh` file with no `#!` line. Python is judged with ruff, or Black where your own files name it, mypy and dod's own count. Java is judged with the formatter that your Spotless names or else google-java-format, PMD, Checkstyle for the lines of a method, and the compiler, which your Maven or Gradle starts. Its tests, skips, silenced checks and coverage are not judged yet, and the report says so.
 - Files and secrets cover every tracked file. A code file over 1,000 lines, a built binary or a secret refuses.
 - Lint, files and secrets are judged beside main: what main has too is listed, and what is new refuses. Format and types cover the whole project. [Settings](design/checks.md#settings) says how main's settings count.
 - dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do.

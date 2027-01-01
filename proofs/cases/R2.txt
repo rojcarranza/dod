@@ -1312,6 +1312,426 @@ lint python absent - - k:a.py:x,k:a.py:x a.py
 lint python absent - - k:a.py:y a.py
 lint python absent - - k:a.py:x,k:a.py:y a.py
 lint python absent - - ? a.py
+tool java matches not-started not-started a.java
+tool java matches not-started clean a.java
+tool java matches not-started findings a.java
+tool java matches not-started unavailable a.java
+tool java matches clean not-started a.java
+tool java matches clean clean a.java
+tool java matches clean findings a.java
+tool java matches clean unavailable a.java
+tool java matches findings not-started a.java
+tool java matches findings clean a.java
+tool java matches findings findings a.java
+tool java matches findings unavailable a.java
+tool java matches unavailable not-started a.java
+tool java matches unavailable clean a.java
+tool java matches unavailable findings a.java
+tool java matches unavailable unavailable a.java
+tool java differs not-started not-started a.java
+tool java differs not-started clean a.java
+tool java differs not-started findings a.java
+tool java differs not-started unavailable a.java
+tool java differs clean not-started a.java
+tool java differs clean clean a.java
+tool java differs clean findings a.java
+tool java differs clean unavailable a.java
+tool java differs findings not-started a.java
+tool java differs findings clean a.java
+tool java differs findings findings a.java
+tool java differs findings unavailable a.java
+tool java differs unavailable not-started a.java
+tool java differs unavailable clean a.java
+tool java differs unavailable findings a.java
+tool java differs unavailable unavailable a.java
+tool java absent not-started not-started a.java
+tool java absent not-started clean a.java
+tool java absent not-started findings a.java
+tool java absent not-started unavailable a.java
+tool java absent clean not-started a.java
+tool java absent clean clean a.java
+tool java absent clean findings a.java
+tool java absent clean unavailable a.java
+tool java absent findings not-started a.java
+tool java absent findings clean a.java
+tool java absent findings findings a.java
+tool java absent findings unavailable a.java
+tool java absent unavailable not-started a.java
+tool java absent unavailable clean a.java
+tool java absent unavailable findings a.java
+tool java absent unavailable unavailable a.java
+tool java matches not-started not-started a@java
+tool java matches not-started clean a@java
+tool java matches not-started findings a@java
+tool java matches not-started unavailable a@java
+tool java matches clean not-started a@java
+tool java matches clean clean a@java
+tool java matches clean findings a@java
+tool java matches clean unavailable a@java
+tool java matches findings not-started a@java
+tool java matches findings clean a@java
+tool java matches findings findings a@java
+tool java matches findings unavailable a@java
+tool java matches unavailable not-started a@java
+tool java matches unavailable clean a@java
+tool java matches unavailable findings a@java
+tool java matches unavailable unavailable a@java
+tool java differs not-started not-started a@java
+tool java differs not-started clean a@java
+tool java differs not-started findings a@java
+tool java differs not-started unavailable a@java
+tool java differs clean not-started a@java
+tool java differs clean clean a@java
+tool java differs clean findings a@java
+tool java differs clean unavailable a@java
+tool java differs findings not-started a@java
+tool java differs findings clean a@java
+tool java differs findings findings a@java
+tool java differs findings unavailable a@java
+tool java differs unavailable not-started a@java
+tool java differs unavailable clean a@java
+tool java differs unavailable findings a@java
+tool java differs unavailable unavailable a@java
+tool java absent not-started not-started a@java
+tool java absent not-started clean a@java
+tool java absent not-started findings a@java
+tool java absent not-started unavailable a@java
+tool java absent clean not-started a@java
+tool java absent clean clean a@java
+tool java absent clean findings a@java
+tool java absent clean unavailable a@java
+tool java absent findings not-started a@java
+tool java absent findings clean a@java
+tool java absent findings findings a@java
+tool java absent findings unavailable a@java
+tool java absent unavailable not-started a@java
+tool java absent unavailable clean a@java
+tool java absent unavailable findings a@java
+tool java absent unavailable unavailable a@java
+tool java matches not-started not-started a.rs
+tool java matches not-started clean a.rs
+tool java matches not-started findings a.rs
+tool java matches not-started unavailable a.rs
+tool java matches clean not-started a.rs
+tool java matches clean clean a.rs
+tool java matches clean findings a.rs
+tool java matches clean unavailable a.rs
+tool java matches findings not-started a.rs
+tool java matches findings clean a.rs
+tool java matches findings findings a.rs
+tool java matches findings unavailable a.rs
+tool java matches unavailable not-started a.rs
+tool java matches unavailable clean a.rs
+tool java matches unavailable findings a.rs
+tool java matches unavailable unavailable a.rs
+tool java differs not-started not-started a.rs
+tool java differs not-started clean a.rs
+tool java differs not-started findings a.rs
+tool java differs not-started unavailable a.rs
+tool java differs clean not-started a.rs
+tool java differs clean clean a.rs
+tool java differs clean findings a.rs
+tool java differs clean unavailable a.rs
+tool java differs findings not-started a.rs
+tool java differs findings clean a.rs
+tool java differs findings findings a.rs
+tool java differs findings unavailable a.rs
+tool java differs unavailable not-started a.rs
+tool java differs unavailable clean a.rs
+tool java differs unavailable findings a.rs
+tool java differs unavailable unavailable a.rs
+tool java absent not-started not-started a.rs
+tool java absent not-started clean a.rs
+tool java absent not-started findings a.rs
+tool java absent not-started unavailable a.rs
+tool java absent clean not-started a.rs
+tool java absent clean clean a.rs
+tool java absent clean findings a.rs
+tool java absent clean unavailable a.rs
+tool java absent findings not-started a.rs
+tool java absent findings clean a.rs
+tool java absent findings findings a.rs
+tool java absent findings unavailable a.rs
+tool java absent unavailable not-started a.rs
+tool java absent unavailable clean a.rs
+tool java absent unavailable findings a.rs
+tool java absent unavailable unavailable a.rs
+tool java matches not-started not-started a.fish a.java
+tool java matches not-started clean a.fish a.java
+tool java matches not-started findings a.fish a.java
+tool java matches not-started unavailable a.fish a.java
+tool java matches clean not-started a.fish a.java
+tool java matches clean clean a.fish a.java
+tool java matches clean findings a.fish a.java
+tool java matches clean unavailable a.fish a.java
+tool java matches findings not-started a.fish a.java
+tool java matches findings clean a.fish a.java
+tool java matches findings findings a.fish a.java
+tool java matches findings unavailable a.fish a.java
+tool java matches unavailable not-started a.fish a.java
+tool java matches unavailable clean a.fish a.java
+tool java matches unavailable findings a.fish a.java
+tool java matches unavailable unavailable a.fish a.java
+tool java differs not-started not-started a.fish a.java
+tool java differs not-started clean a.fish a.java
+tool java differs not-started findings a.fish a.java
+tool java differs not-started unavailable a.fish a.java
+tool java differs clean not-started a.fish a.java
+tool java differs clean clean a.fish a.java
+tool java differs clean findings a.fish a.java
+tool java differs clean unavailable a.fish a.java
+tool java differs findings not-started a.fish a.java
+tool java differs findings clean a.fish a.java
+tool java differs findings findings a.fish a.java
+tool java differs findings unavailable a.fish a.java
+tool java differs unavailable not-started a.fish a.java
+tool java differs unavailable clean a.fish a.java
+tool java differs unavailable findings a.fish a.java
+tool java differs unavailable unavailable a.fish a.java
+tool java absent not-started not-started a.fish a.java
+tool java absent not-started clean a.fish a.java
+tool java absent not-started findings a.fish a.java
+tool java absent not-started unavailable a.fish a.java
+tool java absent clean not-started a.fish a.java
+tool java absent clean clean a.fish a.java
+tool java absent clean findings a.fish a.java
+tool java absent clean unavailable a.fish a.java
+tool java absent findings not-started a.fish a.java
+tool java absent findings clean a.fish a.java
+tool java absent findings findings a.fish a.java
+tool java absent findings unavailable a.fish a.java
+tool java absent unavailable not-started a.fish a.java
+tool java absent unavailable clean a.fish a.java
+tool java absent unavailable findings a.fish a.java
+tool java absent unavailable unavailable a.fish a.java
+lint java matches - - - a.java
+lint java matches - - k:a.java:x a.java
+lint java matches - - k:a.java:x,k:a.java:x a.java
+lint java matches - - k:a.java:y a.java
+lint java matches - - k:a.java:x,k:a.java:y a.java
+lint java matches - - ? a.java
+lint java matches - k:a.java:x - a.java
+lint java matches - k:a.java:x k:a.java:x a.java
+lint java matches - k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches - k:a.java:x k:a.java:y a.java
+lint java matches - k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches - k:a.java:x ? a.java
+lint java matches - k:a.java:x,k:a.java:x - a.java
+lint java matches - k:a.java:x,k:a.java:x k:a.java:x a.java
+lint java matches - k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches - k:a.java:x,k:a.java:x k:a.java:y a.java
+lint java matches - k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches - k:a.java:x,k:a.java:x ? a.java
+lint java matches - k:a.java:y - a.java
+lint java matches - k:a.java:y k:a.java:x a.java
+lint java matches - k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches - k:a.java:y k:a.java:y a.java
+lint java matches - k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches - k:a.java:y ? a.java
+lint java matches - k:a.java:x,k:a.java:y - a.java
+lint java matches - k:a.java:x,k:a.java:y k:a.java:x a.java
+lint java matches - k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches - k:a.java:x,k:a.java:y k:a.java:y a.java
+lint java matches - k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches - k:a.java:x,k:a.java:y ? a.java
+lint java matches - ? - a.java
+lint java matches - ? k:a.java:x a.java
+lint java matches - ? k:a.java:x,k:a.java:x a.java
+lint java matches - ? k:a.java:y a.java
+lint java matches - ? k:a.java:x,k:a.java:y a.java
+lint java matches - ? ? a.java
+lint java matches k:a.java:x - - a.java
+lint java matches k:a.java:x - k:a.java:x a.java
+lint java matches k:a.java:x - k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x - k:a.java:y a.java
+lint java matches k:a.java:x - k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x - ? a.java
+lint java matches k:a.java:x k:a.java:x - a.java
+lint java matches k:a.java:x k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:x ? a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:x - a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:x ? a.java
+lint java matches k:a.java:x k:a.java:y - a.java
+lint java matches k:a.java:x k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:y ? a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:y - a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x k:a.java:x,k:a.java:y ? a.java
+lint java matches k:a.java:x ? - a.java
+lint java matches k:a.java:x ? k:a.java:x a.java
+lint java matches k:a.java:x ? k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x ? k:a.java:y a.java
+lint java matches k:a.java:x ? k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x ? ? a.java
+lint java matches k:a.java:x,k:a.java:x - - a.java
+lint java matches k:a.java:x,k:a.java:x - k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x - k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x - k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x - k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x - ? a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x - a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x ? a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x - a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x ? a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:y - a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:y ? a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y - a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y ? a.java
+lint java matches k:a.java:x,k:a.java:x ? - a.java
+lint java matches k:a.java:x,k:a.java:x ? k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x ? k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:x ? k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x ? k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:x ? ? a.java
+lint java matches k:a.java:y - - a.java
+lint java matches k:a.java:y - k:a.java:x a.java
+lint java matches k:a.java:y - k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:y - k:a.java:y a.java
+lint java matches k:a.java:y - k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:y - ? a.java
+lint java matches k:a.java:y k:a.java:x - a.java
+lint java matches k:a.java:y k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:x ? a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:x - a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:x ? a.java
+lint java matches k:a.java:y k:a.java:y - a.java
+lint java matches k:a.java:y k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:y ? a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:y - a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:y k:a.java:x,k:a.java:y ? a.java
+lint java matches k:a.java:y ? - a.java
+lint java matches k:a.java:y ? k:a.java:x a.java
+lint java matches k:a.java:y ? k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:y ? k:a.java:y a.java
+lint java matches k:a.java:y ? k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:y ? ? a.java
+lint java matches k:a.java:x,k:a.java:y - - a.java
+lint java matches k:a.java:x,k:a.java:y - k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y - k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y - k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y - k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y - ? a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x - a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x ? a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x - a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x ? a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:y - a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:y ? a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y - a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y ? a.java
+lint java matches k:a.java:x,k:a.java:y ? - a.java
+lint java matches k:a.java:x,k:a.java:y ? k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y ? k:a.java:x,k:a.java:x a.java
+lint java matches k:a.java:x,k:a.java:y ? k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y ? k:a.java:x,k:a.java:y a.java
+lint java matches k:a.java:x,k:a.java:y ? ? a.java
+lint java matches ? - - a.java
+lint java matches ? - k:a.java:x a.java
+lint java matches ? - k:a.java:x,k:a.java:x a.java
+lint java matches ? - k:a.java:y a.java
+lint java matches ? - k:a.java:x,k:a.java:y a.java
+lint java matches ? - ? a.java
+lint java matches ? k:a.java:x - a.java
+lint java matches ? k:a.java:x k:a.java:x a.java
+lint java matches ? k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches ? k:a.java:x k:a.java:y a.java
+lint java matches ? k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches ? k:a.java:x ? a.java
+lint java matches ? k:a.java:x,k:a.java:x - a.java
+lint java matches ? k:a.java:x,k:a.java:x k:a.java:x a.java
+lint java matches ? k:a.java:x,k:a.java:x k:a.java:x,k:a.java:x a.java
+lint java matches ? k:a.java:x,k:a.java:x k:a.java:y a.java
+lint java matches ? k:a.java:x,k:a.java:x k:a.java:x,k:a.java:y a.java
+lint java matches ? k:a.java:x,k:a.java:x ? a.java
+lint java matches ? k:a.java:y - a.java
+lint java matches ? k:a.java:y k:a.java:x a.java
+lint java matches ? k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches ? k:a.java:y k:a.java:y a.java
+lint java matches ? k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches ? k:a.java:y ? a.java
+lint java matches ? k:a.java:x,k:a.java:y - a.java
+lint java matches ? k:a.java:x,k:a.java:y k:a.java:x a.java
+lint java matches ? k:a.java:x,k:a.java:y k:a.java:x,k:a.java:x a.java
+lint java matches ? k:a.java:x,k:a.java:y k:a.java:y a.java
+lint java matches ? k:a.java:x,k:a.java:y k:a.java:x,k:a.java:y a.java
+lint java matches ? k:a.java:x,k:a.java:y ? a.java
+lint java matches ? ? - a.java
+lint java matches ? ? k:a.java:x a.java
+lint java matches ? ? k:a.java:x,k:a.java:x a.java
+lint java matches ? ? k:a.java:y a.java
+lint java matches ? ? k:a.java:x,k:a.java:y a.java
+lint java matches ? ? ? a.java
+lint java differs - - - a.java
+lint java differs - - k:a.java:x a.java
+lint java differs - - k:a.java:x,k:a.java:x a.java
+lint java differs - - k:a.java:y a.java
+lint java differs - - k:a.java:x,k:a.java:y a.java
+lint java differs - - ? a.java
+lint java absent - - - a.java
+lint java absent - - k:a.java:x a.java
+lint java absent - - k:a.java:x,k:a.java:x a.java
+lint java absent - - k:a.java:y a.java
+lint java absent - - k:a.java:x,k:a.java:y a.java
+lint java absent - - ? a.java
 layer unit c matches p256 ? - cargo nextest run --lib
 layer unit c matches p256 ? unit:a cargo nextest run --lib
 layer unit c matches p256 ? unit:b cargo nextest run --lib

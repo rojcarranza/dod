@@ -11,7 +11,12 @@ use crate::command_line::plain_words;
 use crate::tested;
 
 /// The languages whose code dod judges.
-pub const JUDGED: [Language; 3] = [Language::Rust, Language::Shell, Language::Python];
+pub const JUDGED: [Language; 4] = [
+    Language::Rust,
+    Language::Shell,
+    Language::Python,
+    Language::Java,
+];
 
 /// What dod does not judge in one of them that `tested` does not name.
 pub const UNTESTED: &str = "tests, skips, silenced checks and coverage";
@@ -29,7 +34,6 @@ const EXTENSIONS: &[(&str, &[&str])] = &[
     ("Fish", &["fish"]),
     ("Go", &["go"]),
     ("Haskell", &["hs"]),
-    ("Java", &["java"]),
     ("JavaScript", &["cjs", "js", "jsx", "mjs"]),
     ("Julia", &["jl"]),
     ("Kotlin", &["kt", "kts"]),
@@ -59,6 +63,7 @@ pub fn name(language: Language) -> &'static str {
         Language::Rust => "Rust",
         Language::Shell => "Shell",
         Language::Python => "Python",
+        Language::Java => "Java",
     }
 }
 

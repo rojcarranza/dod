@@ -2838,6 +2838,314 @@ tool python absent findings notes.md a@python
 tool python absent unavailable notes.md a@python
 lint python matches - - - notes.md a@python
 lint python matches ? - - notes.md a@python
+tool java matches not-started
+tool java matches clean
+tool java matches findings
+tool java matches unavailable
+tool java differs not-started
+tool java differs clean
+tool java differs findings
+tool java differs unavailable
+tool java absent not-started
+tool java absent clean
+tool java absent findings
+tool java absent unavailable
+lint java matches - - -
+lint java matches ? - -
+tool java matches not-started a.java
+tool java matches clean a.java
+tool java matches findings a.java
+tool java matches unavailable a.java
+tool java differs not-started a.java
+tool java differs clean a.java
+tool java differs findings a.java
+tool java differs unavailable a.java
+tool java absent not-started a.java
+tool java absent clean a.java
+tool java absent findings a.java
+tool java absent unavailable a.java
+lint java matches - - - a.java
+lint java matches ? - - a.java
+tool java matches not-started a.JAVA
+tool java matches clean a.JAVA
+tool java matches findings a.JAVA
+tool java matches unavailable a.JAVA
+tool java differs not-started a.JAVA
+tool java differs clean a.JAVA
+tool java differs findings a.JAVA
+tool java differs unavailable a.JAVA
+tool java absent not-started a.JAVA
+tool java absent clean a.JAVA
+tool java absent findings a.JAVA
+tool java absent unavailable a.JAVA
+lint java matches - - - a.JAVA
+lint java matches ? - - a.JAVA
+tool java matches not-started a.Pyi
+tool java matches clean a.Pyi
+tool java matches findings a.Pyi
+tool java matches unavailable a.Pyi
+tool java differs not-started a.Pyi
+tool java differs clean a.Pyi
+tool java differs findings a.Pyi
+tool java differs unavailable a.Pyi
+tool java absent not-started a.Pyi
+tool java absent clean a.Pyi
+tool java absent findings a.Pyi
+tool java absent unavailable a.Pyi
+lint java matches - - - a.Pyi
+lint java matches ? - - a.Pyi
+tool java matches not-started .java
+tool java matches clean .java
+tool java matches findings .java
+tool java matches unavailable .java
+tool java differs not-started .java
+tool java differs clean .java
+tool java differs findings .java
+tool java differs unavailable .java
+tool java absent not-started .java
+tool java absent clean .java
+tool java absent findings .java
+tool java absent unavailable .java
+lint java matches - - - .java
+lint java matches ? - - .java
+tool java matches not-started py
+tool java matches clean py
+tool java matches findings py
+tool java matches unavailable py
+tool java differs not-started py
+tool java differs clean py
+tool java differs findings py
+tool java differs unavailable py
+tool java absent not-started py
+tool java absent clean py
+tool java absent findings py
+tool java absent unavailable py
+lint java matches - - - py
+lint java matches ? - - py
+tool java matches not-started a.pyw
+tool java matches clean a.pyw
+tool java matches findings a.pyw
+tool java matches unavailable a.pyw
+tool java differs not-started a.pyw
+tool java differs clean a.pyw
+tool java differs findings a.pyw
+tool java differs unavailable a.pyw
+tool java absent not-started a.pyw
+tool java absent clean a.pyw
+tool java absent findings a.pyw
+tool java absent unavailable a.pyw
+lint java matches - - - a.pyw
+lint java matches ? - - a.pyw
+tool java matches not-started a.pyx
+tool java matches clean a.pyx
+tool java matches findings a.pyx
+tool java matches unavailable a.pyx
+tool java differs not-started a.pyx
+tool java differs clean a.pyx
+tool java differs findings a.pyx
+tool java differs unavailable a.pyx
+tool java absent not-started a.pyx
+tool java absent clean a.pyx
+tool java absent findings a.pyx
+tool java absent unavailable a.pyx
+lint java matches - - - a.pyx
+lint java matches ? - - a.pyx
+tool java matches not-started a.java.bak
+tool java matches clean a.java.bak
+tool java matches findings a.java.bak
+tool java matches unavailable a.java.bak
+tool java differs not-started a.java.bak
+tool java differs clean a.java.bak
+tool java differs findings a.java.bak
+tool java differs unavailable a.java.bak
+tool java absent not-started a.java.bak
+tool java absent clean a.java.bak
+tool java absent findings a.java.bak
+tool java absent unavailable a.java.bak
+lint java matches - - - a.java.bak
+lint java matches ? - - a.java.bak
+tool java matches not-started a.java/notes.md
+tool java matches clean a.java/notes.md
+tool java matches findings a.java/notes.md
+tool java matches unavailable a.java/notes.md
+tool java differs not-started a.java/notes.md
+tool java differs clean a.java/notes.md
+tool java differs findings a.java/notes.md
+tool java differs unavailable a.java/notes.md
+tool java absent not-started a.java/notes.md
+tool java absent clean a.java/notes.md
+tool java absent findings a.java/notes.md
+tool java absent unavailable a.java/notes.md
+lint java matches - - - a.java/notes.md
+lint java matches ? - - a.java/notes.md
+tool java matches not-started a.sh@java
+tool java matches clean a.sh@java
+tool java matches findings a.sh@java
+tool java matches unavailable a.sh@java
+tool java differs not-started a.sh@java
+tool java differs clean a.sh@java
+tool java differs findings a.sh@java
+tool java differs unavailable a.sh@java
+tool java absent not-started a.sh@java
+tool java absent clean a.sh@java
+tool java absent findings a.sh@java
+tool java absent unavailable a.sh@java
+lint java matches - - - a.sh@java
+lint java matches ? - - a.sh@java
+tool java matches not-started a@java
+tool java matches clean a@java
+tool java matches findings a@java
+tool java matches unavailable a@java
+tool java differs not-started a@java
+tool java differs clean a@java
+tool java differs findings a@java
+tool java differs unavailable a@java
+tool java absent not-started a@java
+tool java absent clean a@java
+tool java absent findings a@java
+tool java absent unavailable a@java
+lint java matches - - - a@java
+lint java matches ? - - a@java
+tool java matches not-started a@Python
+tool java matches clean a@Python
+tool java matches findings a@Python
+tool java matches unavailable a@Python
+tool java differs not-started a@Python
+tool java differs clean a@Python
+tool java differs findings a@Python
+tool java differs unavailable a@Python
+tool java absent not-started a@Python
+tool java absent clean a@Python
+tool java absent findings a@Python
+tool java absent unavailable a@Python
+lint java matches - - - a@Python
+lint java matches ? - - a@Python
+tool java matches not-started a@javaw
+tool java matches clean a@javaw
+tool java matches findings a@javaw
+tool java matches unavailable a@javaw
+tool java differs not-started a@javaw
+tool java differs clean a@javaw
+tool java differs findings a@javaw
+tool java differs unavailable a@javaw
+tool java absent not-started a@javaw
+tool java absent clean a@javaw
+tool java absent findings a@javaw
+tool java absent unavailable a@javaw
+lint java matches - - - a@javaw
+lint java matches ? - - a@javaw
+tool java matches not-started a.java@bash
+tool java matches clean a.java@bash
+tool java matches findings a.java@bash
+tool java matches unavailable a.java@bash
+tool java differs not-started a.java@bash
+tool java differs clean a.java@bash
+tool java differs findings a.java@bash
+tool java differs unavailable a.java@bash
+tool java absent not-started a.java@bash
+tool java absent clean a.java@bash
+tool java absent findings a.java@bash
+tool java absent unavailable a.java@bash
+lint java matches - - - a.java@bash
+lint java matches ? - - a.java@bash
+tool java matches not-started src/deep/run.java
+tool java matches clean src/deep/run.java
+tool java matches findings src/deep/run.java
+tool java matches unavailable src/deep/run.java
+tool java differs not-started src/deep/run.java
+tool java differs clean src/deep/run.java
+tool java differs findings src/deep/run.java
+tool java differs unavailable src/deep/run.java
+tool java absent not-started src/deep/run.java
+tool java absent clean src/deep/run.java
+tool java absent findings src/deep/run.java
+tool java absent unavailable src/deep/run.java
+lint java matches - - - src/deep/run.java
+lint java matches ? - - src/deep/run.java
+tool java matches not-started ü.java
+tool java matches clean ü.java
+tool java matches findings ü.java
+tool java matches unavailable ü.java
+tool java differs not-started ü.java
+tool java differs clean ü.java
+tool java differs findings ü.java
+tool java differs unavailable ü.java
+tool java absent not-started ü.java
+tool java absent clean ü.java
+tool java absent findings ü.java
+tool java absent unavailable ü.java
+lint java matches - - - ü.java
+lint java matches ? - - ü.java
+tool java matches not-started a.rs
+tool java matches clean a.rs
+tool java matches findings a.rs
+tool java matches unavailable a.rs
+tool java differs not-started a.rs
+tool java differs clean a.rs
+tool java differs findings a.rs
+tool java differs unavailable a.rs
+tool java absent not-started a.rs
+tool java absent clean a.rs
+tool java absent findings a.rs
+tool java absent unavailable a.rs
+lint java matches - - - a.rs
+lint java matches ? - - a.rs
+tool java matches not-started a.sh
+tool java matches clean a.sh
+tool java matches findings a.sh
+tool java matches unavailable a.sh
+tool java differs not-started a.sh
+tool java differs clean a.sh
+tool java differs findings a.sh
+tool java differs unavailable a.sh
+tool java absent not-started a.sh
+tool java absent clean a.sh
+tool java absent findings a.sh
+tool java absent unavailable a.sh
+lint java matches - - - a.sh
+lint java matches ? - - a.sh
+tool java matches not-started notes.md
+tool java matches clean notes.md
+tool java matches findings notes.md
+tool java matches unavailable notes.md
+tool java differs not-started notes.md
+tool java differs clean notes.md
+tool java differs findings notes.md
+tool java differs unavailable notes.md
+tool java absent not-started notes.md
+tool java absent clean notes.md
+tool java absent findings notes.md
+tool java absent unavailable notes.md
+lint java matches - - - notes.md
+lint java matches ? - - notes.md
+tool java matches not-started notes.md a.java
+tool java matches clean notes.md a.java
+tool java matches findings notes.md a.java
+tool java matches unavailable notes.md a.java
+tool java differs not-started notes.md a.java
+tool java differs clean notes.md a.java
+tool java differs findings notes.md a.java
+tool java differs unavailable notes.md a.java
+tool java absent not-started notes.md a.java
+tool java absent clean notes.md a.java
+tool java absent findings notes.md a.java
+tool java absent unavailable notes.md a.java
+lint java matches - - - notes.md a.java
+lint java matches ? - - notes.md a.java
+tool java matches not-started notes.md a@java
+tool java matches clean notes.md a@java
+tool java matches findings notes.md a@java
+tool java matches unavailable notes.md a@java
+tool java differs not-started notes.md a@java
+tool java differs clean notes.md a@java
+tool java differs findings notes.md a@java
+tool java differs unavailable notes.md a@java
+tool java absent not-started notes.md a@java
+tool java absent clean notes.md a@java
+tool java absent findings notes.md a@java
+tool java absent unavailable notes.md a@java
+lint java matches - - - notes.md a@java
+lint java matches ? - - notes.md a@java
 secrets matches ? ?
 secrets matches ? -/-
 secrets matches ? k:a.env:x/-

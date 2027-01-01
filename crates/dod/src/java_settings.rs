@@ -1,0 +1,390 @@
+//! What a project's own files say to Spotless and to PMD, on each side: the files of Maven or of
+//! Gradle, the rule sets of PMD, and the files that a setup of Spotless names.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use crate::gradle_scripts::{Scripts, Word, block, is_of_build};
+use crate::maven_poms::{Element, Poms, is_pom, without};
+use crate::report::Listed;
+use crate::settings::{listed, within};
+use crate::sides::{Tree, put};
+use crate::spotless_setup;
+use crate::under_main::{File, Settings};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tool {
+    Spotless,
+    Pmd,
+}
+
+/// PMD's own set for a project that names none.
+pub const QUICKSTART: &str = "rulesets/java/quickstart.xml";
+const PMD_PLUGIN: &str = "maven-pmd-plugin";
+
+pub struct JavaSettings {
+    files: BTreeMap<String, File>,
+    pub poms: Result<Poms, String>,
+    pub scripts: Result<Scripts, String>,
+    /// Every tracked file, which says what a path in a setup may lead to.
+    tracked: HashSet<String>,
+    sealed: Vec<(Tool, String)>,
+}
+
+/// Takes what would keep a tool from a file without a word of it out of a copy, and says what it was.
+pub fn seal(tree: &Tree) -> Result<Vec<(Tool, String)>, String> {
+    let mut sealed = Vec::new();
+    if !tree.tracked.iter().any(|name| name.ends_with(".java")) {
+        return Ok(sealed);
+    }
+    for name in tree.tracked.iter().filter(|name| name.ends_with(".xml")) {
+        // One that is no UTF-8 stays, and its tool reads it or says why not.
+        let Ok(text) = std::fs::read_to_string(tree.root.join(name)) else {
+            continue;
+        };
+        let (tool, found) = match is_pom(name) {
+            // Without the index that it keeps, Spotless does not tell which files it read.
+            true => (
+                Tool::Spotless,
+                without(&text, |node| match node.tag_name().name() {
+                    "ratchetFrom" => true,
+                    "upToDateChecking" => node.ancestors().any(|above| {
+                        let id = above
+                            .children()
+                            .find(|one| one.has_tag_name_of("artifactId"));
+                        id.and_then(|id| id.text()).map(str::trim) == Some(spotless_setup::PLUGIN)
+                    }),
+                    _ => false,
+                }),
+            ),
+            false if is_rule_set(&text) => (
+                Tool::Pmd,
+                without(&text, |node| node.has_tag_name_of("exclude-pattern")),
+            ),
+            false => continue,
+        };
+        let Some((text, said)) = found else {
+            continue;
+        };
+        put(&tree.root, name, text)?;
+        let what = match tool {
+            Tool::Spotless => "has Spotless pass over files",
+            Tool::Pmd => "has PMD pass over files",
+        };
+        sealed.extend(said.into_iter().map(|said| {
+            let said = match said.is_empty() {
+                true => String::new(),
+                false => format!(" by \"{said}\""),
+            };
+            (
+                tool,
+                format!("{name} {what}{said}, which dod does not follow"),
+            )
+        }));
+    }
+    Ok(sealed)
+}
+
+/// A name with no regard to its namespace, which a rule set and a pom each have one of.
+trait Named {
+    fn has_tag_name_of(&self, name: &str) -> bool;
+}
+
+impl Named for roxmltree::Node<'_, '_> {
+    fn has_tag_name_of(&self, name: &str) -> bool {
+        self.is_element() && self.tag_name().name() == name
+    }
+}
+
+fn is_rule_set(text: &str) -> bool {
+    text.contains("<ruleset")
+}
+
+impl Settings for JavaSettings {
+    type Tool = Tool;
+    const TOOLS: &'static [Tool] = &[Tool::Spotless, Tool::Pmd];
+    const NAME: &'static str = "java";
+
+    fn read(tree: &Tree) -> Self {
+        let read = |name: &String| std::fs::read(tree.root.join(name)).ok();
+        let mut files = BTreeMap::new();
+        for name in &tree.tracked {
+            let is_set_up = is_pom(name) || is_of_build(name) || name.starts_with(".mvn/");
+            let text = match is_set_up || name.ends_with(".xml") {
+                true => read(name),
+                false => None,
+            };
+            let text = text.filter(|text| is_set_up || is_rule_set(&String::from_utf8_lossy(text)));
+            if let Some(text) = text {
+                let name = name.clone();
+                files.insert(name.clone(), File { name, text });
+            }
+        }
+        let mut settings = Self {
+            files,
+            poms: Poms::read(&tree.root, &tree.tracked),
+            scripts: Scripts::read(&tree.root, &tree.tracked),
+            tracked: tree.tracked.iter().cloned().collect(),
+            sealed: Vec::new(),
+        };
+        for name in settings.named_by_spotless() {
+            if let Some(text) = read(&name) {
+                settings.files.insert(name.clone(), File { name, text });
+            }
+        }
+        settings
+    }
+
+    fn files(&self) -> &BTreeMap<String, File> {
+        &self.files
+    }
+
+    fn is_same(&self, other: &Self, tool: Tool) -> bool {
+        let is_same = |names: BTreeSet<String>| {
+            let text = |side: &Self, name: &String| side.files.get(name).map(|f| f.text.clone());
+            names
+                .iter()
+                .all(|name| text(self, name) == text(other, name))
+        };
+        let of_maven: BTreeSet<String> = (self.files.keys().chain(other.files.keys()))
+            .filter(|name| name.starts_with(".mvn/"))
+            .cloned()
+            .collect();
+        match tool {
+            Tool::Spotless => {
+                let both = |one: &Self| one.named_by_spotless();
+                spotless_setup::is_same(self, other)
+                    && is_same(both(self).union(&both(other)).cloned().collect())
+                    && is_same(of_maven)
+            }
+            Tool::Pmd => {
+                let (own, others) = (self.all_rule_sets(), other.all_rule_sets());
+                own == others && is_same(own.values().flatten().flatten().cloned().collect())
+            }
+        }
+    }
+
+    fn may_differ(&self, tool: Tool, one: &str, other: &str) -> bool {
+        match tool {
+            Tool::Spotless => spotless_setup::may_differ(self, one, other),
+            Tool::Pmd => self.rule_sets(one) != self.rule_sets(other),
+        }
+    }
+}
+
+impl JavaSettings {
+    /// `sealed` is what `seal` took out of this side's copy.
+    pub fn with_sealed(&mut self, sealed: &[(Tool, String)]) {
+        self.sealed = sealed.to_vec();
+    }
+
+    pub fn sealed(&self, tool: Tool) -> Vec<Listed> {
+        let own = self.sealed.iter().filter(|(of, _)| *of == tool);
+        own.map(|(_, saw)| listed(saw.clone())).collect()
+    }
+
+    /// The tracked files that have the name of a file that a setup of Spotless gives, such as
+    /// `${rootDir}/config/eclipse.xml`. The folder before it may be a value that only a build knows.
+    fn named_by_spotless(&self) -> BTreeSet<String> {
+        let texts = spotless_setup::texts(self);
+        let names: HashSet<&str> = texts
+            .iter()
+            .filter_map(|text| text.rsplit('/').next())
+            .filter(|name| name.contains('.'))
+            .collect();
+        let file = |path: &str| path.rsplit('/').next().unwrap_or(path).to_string();
+        let tracked = self.tracked.iter();
+        let named = tracked.filter(|path| names.contains(file(path).as_str()));
+        named
+            .filter(|path| !path.ends_with(".java"))
+            .cloned()
+            .collect()
+    }
+
+    /// The rule sets of each module, by what sets the module up.
+    fn all_rule_sets(&self) -> BTreeMap<String, Result<Vec<String>, String>> {
+        let poms = self.poms.iter().flat_map(Poms::names);
+        let scripts = self.scripts.iter().flat_map(Scripts::iter);
+        let scripts = scripts.map(|(name, _)| name);
+        poms.chain(scripts)
+            .map(|name| (name.to_string(), self.rule_sets(name)))
+            .collect()
+    }
+
+    /// The rule sets that PMD takes for a file, each as PMD takes it from the root.
+    pub fn rule_sets(&self, file: &str) -> Result<Vec<String>, String> {
+        let poms = self.poms.as_ref().map_err(String::clone)?;
+        let scripts = self.scripts.as_ref().map_err(String::clone)?;
+        let named = match poms.nearest(file) {
+            Some(module) => self.of_maven(poms, module)?,
+            None => Vec::new(),
+        };
+        let named = match named.is_empty() {
+            true => self.of_gradle(scripts, file)?,
+            false => named,
+        };
+        Ok(match named.is_empty() {
+            true => vec![QUICKSTART.into()],
+            false => named,
+        })
+    }
+
+    fn of_maven(&self, poms: &Poms, module: &str) -> Result<Vec<String>, String> {
+        for (pom, plugin) in poms.plugins(module, PMD_PLUGIN) {
+            let sets = plugin.below("rulesets").into_iter();
+            let sets: Vec<&Element> = sets.flat_map(|sets| &sets.children).collect();
+            if sets.is_empty() {
+                continue;
+            }
+            let folders = [folder(module), folder(pom), ""];
+            let sets = sets.iter().map(|set| {
+                let path = match in_folder(&set.text) {
+                    Some(path) => path.to_string(),
+                    None => poms.value(module, &set.text)?,
+                };
+                self.rule_set(pom, &path, &folders)
+            });
+            return sets.collect();
+        }
+        Ok(Vec::new())
+    }
+
+    /// A file's own script comes first, then those of the folders above it, and then any other, which
+    /// may set up each module as a plugin of the project's own.
+    fn of_gradle(&self, scripts: &Scripts, file: &str) -> Result<Vec<String>, String> {
+        let is_above = |name: &str| {
+            let folder = folder(name);
+            folder.is_empty() || file.starts_with(&format!("{folder}/"))
+        };
+        let set_up = scripts.iter().filter_map(|(name, words)| {
+            let at = words
+                .windows(2)
+                .position(|pair| pair == [Word::Name("pmd".into()), Word::Sign('{')])?;
+            Some((name, block(words, at + 1)))
+        });
+        let (mut above, others): (Vec<_>, Vec<_>) = set_up.partition(|(name, _)| is_above(name));
+        above.sort_by_key(|(name, _)| std::cmp::Reverse(folder(name).len()));
+        for (name, words) in above.into_iter().chain(others) {
+            let folders = [folder(file), folder(name), ""];
+            let sets = named_in(name, words)?.into_iter();
+            let sets = sets.map(|set| {
+                let path = in_folder(&set).unwrap_or(&set);
+                self.rule_set(name, path, &folders)
+            });
+            let sets = sets.collect::<Result<Vec<_>, _>>()?;
+            if !sets.is_empty() {
+                return Ok(sets);
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// A tracked file, or a set that PMD itself holds.
+    fn rule_set(&self, by: &str, path: &str, folders: &[&str]) -> Result<String, String> {
+        if path.contains("://") {
+            return Err(format!(
+                "{by} has PMD take its rules from {path}, which no tracked file holds"
+            ));
+        }
+        // Maven reads from the class path what has a slash before it.
+        let plain = path.trim_start_matches('/');
+        let mut places = folders.iter().map(|folder| within(folder, plain));
+        if let Some(own) = places.find(|place| self.tracked.contains(place)) {
+            return Ok(own);
+        }
+        match ["category/", "rulesets/"]
+            .iter()
+            .any(|start| plain.starts_with(start))
+        {
+            true => Ok(plain.into()),
+            false => Err(format!(
+                "{by} names the rule set {path}, which is no tracked file"
+            )),
+        }
+    }
+
+    /// Each rule set that is not the one of a project that names none.
+    pub fn looser_rules(&self) -> Vec<Listed> {
+        let all = self.all_rule_sets();
+        let own: BTreeSet<&String> = all.values().flatten().flatten().collect();
+        let own = own.into_iter().filter(|set| *set != QUICKSTART);
+        let own = own.map(|set| {
+            listed(format!(
+                "PMD takes the rules of {set}, which may find less than its quickstart set"
+            ))
+        });
+        self.sealed(Tool::Pmd).into_iter().chain(own).collect()
+    }
+}
+
+/// The texts that a `pmd { }` block gives as its rule sets.
+fn named_in(script: &str, words: &[Word]) -> Result<Vec<String>, String> {
+    const SETS: [&str; 3] = ["ruleSets", "ruleSetFiles", "ruleSetConfig"];
+    /// The calls around a path, which say nothing of their own.
+    const CALLS: [&str; 12] = [
+        "listOf",
+        "emptyList",
+        "setOf",
+        "files",
+        "file",
+        "rootProject.file",
+        "rootProject.files",
+        "project.file",
+        "project.files",
+        "resources.text.fromFile",
+        "layout.projectDirectory.file",
+        "rootProject.layout.projectDirectory.file",
+    ];
+    let mut named = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        let is_one = |set: &&str| {
+            matches!(word, Word::Name(name) if name == *set || name.strip_prefix(*set)
+                .is_some_and(|rest| rest.starts_with('.')))
+        };
+        if !SETS.iter().any(is_one) {
+            continue;
+        }
+        let mut depth = 0_i32;
+        for word in &words[at + 1..] {
+            match word {
+                Word::Line if depth <= 0 => break,
+                Word::Sign('(' | '[') => depth += 1,
+                Word::Sign(')' | ']') => depth -= 1,
+                Word::Text(text) => named.push(text.clone()),
+                Word::Name(name) if !CALLS.contains(&name.as_str()) => {
+                    return Err(format!(
+                        "{script} gives PMD's rule set as {name}, and no file says what that is"
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(named)
+}
+
+/// What follows a folder that only a build knows by its path, such as `${project.basedir}/`. Where it
+/// leads is looked for among the tracked files.
+fn in_folder(path: &str) -> Option<&str> {
+    const FOLDERS: [&str; 10] = [
+        "basedir",
+        "project.basedir",
+        "project.parent.basedir",
+        "maven.multiModuleProjectDirectory",
+        "session.executionRootDirectory",
+        "rootDir",
+        "projectDir",
+        "rootProject.projectDir",
+        "rootProject.rootDir",
+        "project.rootDir",
+    ];
+    let (first, rest) = path.split_once('/')?;
+    let name = first.strip_prefix('$')?;
+    let name = name
+        .strip_prefix('{')
+        .map_or(name, |name| name.trim_end_matches('}'));
+    FOLDERS.contains(&name).then_some(rest)
+}
+
+pub fn folder(name: &str) -> &str {
+    name.rsplit_once('/').map_or("", |(folder, _)| folder)
+}

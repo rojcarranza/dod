@@ -64,7 +64,7 @@ fn r5_a_finding_that_main_lacks_refuses() {
         "    2 | echo $1",
         "      |      ^",
         "lint: pass: Shell functions measured: 0",
-        "types: does not apply: no Rust or Python file is tracked",
+        "types: does not apply: no Rust, Python or Java file is tracked",
         "· waiting  the stages after the first run with dod check",
         "not done  1 to fix, 8 of 12 rules met",
         "refused",
@@ -569,7 +569,7 @@ fn r9_a_submodule_named_like_a_script_is_no_script() {
     sample.git(&["update-index", "--add", "--cacheinfo", &entry]);
     sample.check().expect(
         0,
-        "format: does not apply: no Rust, Shell or Python file is tracked",
+        "format: does not apply: no Rust, Shell, Python or Java file is tracked",
     );
 }
 
