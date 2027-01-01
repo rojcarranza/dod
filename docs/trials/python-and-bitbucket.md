@@ -74,6 +74,20 @@ So the reading above was wrong of two of them.
 The fault at `pytest.rs` 544 changes no verdict, because dod also refuses a layer whose report says another thing than pytest's exit code. The one at `python.rs` 271 does change it.
 The 27 of 34 stays the count of this round, since the other faults were not planted again.
 
+## The release
+
+[dod 0.1.1](https://github.com/rojcarranza/dod/releases/tag/v0.1.1) came out on Jan 1, 2027, for piece 64 of the [build plan](../BUILD-PLAN.md).
+A coding agent pushed the tag, with the owner's yes, once GitHub's Mac had [passed every test](https://github.com/rojcarranza/dod/actions/runs/53134987731) on the commit.
+[The workflow](https://github.com/rojcarranza/dod/actions/runs/53137185803) made the files, had the new dod judge the release, and published it.
+
+Each line ran on Linux on x86-64, with an empty home folder.
+
+| Tried | Result |
+|---|---|
+| `sha256sum -c SHA256SUMS` | The five archives have the checksums it names |
+| The `curl` line of the notes | `dod --version` prints `dod 0.1.1` |
+| The `mise use --global` line of the notes, on the day of the release | `mise exec -- dod --version` prints `dod 0.1.1`, with mise 2026.5.12 |
+
 ## What this round did not try
 
 - A function of Python over 100 lines, and the Files rule.
