@@ -14,7 +14,12 @@ use crate::toolchain::find;
 /// How long that run may take, where the first took `milliseconds`. A test that waits for a program
 /// which never comes would hold the gate for ever.
 pub fn limit(milliseconds: u64) -> Duration {
-    Duration::from_secs(10) + 2 * Duration::from_millis(milliseconds)
+    Duration::from_secs(10) + twice(milliseconds)
+}
+
+/// The time for work that took `milliseconds` a moment ago, on a computer that may be busier now.
+pub fn twice(milliseconds: u64) -> Duration {
+    2 * Duration::from_millis(milliseconds)
 }
 
 /// Starts a test of Rust with an empty folder for a search path. cargo-nextest needs the real one

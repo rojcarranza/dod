@@ -9,10 +9,10 @@ command = ["sh", "-c", '''printf 'PATH=%s\n' "$PWD/crates/dod/tests/no_github:$P
 filter = 'kind(test)'
 setup = "no-github"
 
-# These tests wait out a time limit of a minute or more. Started among the last, one of them would run
-# alone at the end, with every other processor idle.
+# These tests wait out a time limit or a slow start, of a minute or more. Started among the last, one
+# of them would run alone at the end, with every other processor idle.
 [[profile.default.overrides]]
-filter = 'test(=unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not) | test(=a_unit_test_that_waits_for_a_program_holds_no_gate)'
+filter = 'test(=unit_tests_over_60_seconds_are_listed_and_faster_ones_are_not) | test(=a_unit_test_that_waits_for_a_program_holds_no_gate) | test(=a_second_unit_run_that_starts_slowly_is_not_stopped)'
 priority = 100
 
 # The Mac that checks a change is one that people work on, and the variables that would limit cargo and
