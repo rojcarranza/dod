@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use crate::gradle_scripts::{Scripts, Word, block, is_of_build};
+use roxmltree::Node;
+
+use crate::gradle_scripts::{Scripts, Word, block, is_of_build, opens, unread_setup};
 use crate::maven_poms::{Element, Poms, is_pom, without};
 use crate::report::Listed;
 use crate::settings::{listed, within};
@@ -20,6 +22,7 @@ pub enum Tool {
 /// PMD's own set for a project that names none.
 pub const QUICKSTART: &str = "rulesets/java/quickstart.xml";
 const PMD_PLUGIN: &str = "maven-pmd-plugin";
+pub const COMPILER_PLUGIN: &str = "maven-compiler-plugin";
 
 pub struct JavaSettings {
     files: BTreeMap<String, File>,
@@ -38,24 +41,29 @@ pub fn seal(tree: &Tree) -> Result<Vec<(Tool, String)>, String> {
     }
     for name in tree.tracked.iter().filter(|name| name.ends_with(".xml")) {
         // One that is no UTF-8 stays, and its tool reads it or says why not.
-        let Ok(text) = std::fs::read_to_string(tree.root.join(name)) else {
+        let Ok(mut text) = std::fs::read_to_string(tree.root.join(name)) else {
             continue;
         };
         let (tool, found) = match is_pom(name) {
-            // Without the index that it keeps, Spotless does not tell which files it read.
-            true => (
-                Tool::Spotless,
-                without(&text, |node| match node.tag_name().name() {
+            true => {
+                // Maven takes these before what it is given for the same setting on its command line.
+                let compiled = without(&text, |node| {
+                    let name = node.tag_name().name();
+                    ["failOnError", "skip", "skipMain"].contains(&name)
+                        && is_of_plugin(node, COMPILER_PLUGIN)
+                });
+                if let Some((without, _)) = compiled {
+                    put(&tree.root, name, &without)?;
+                    text = without;
+                }
+                let is_passed_over = |node: &Node| match node.tag_name().name() {
                     "ratchetFrom" => true,
-                    "upToDateChecking" => node.ancestors().any(|above| {
-                        let id = above
-                            .children()
-                            .find(|one| one.has_tag_name_of("artifactId"));
-                        id.and_then(|id| id.text()).map(str::trim) == Some(spotless_setup::PLUGIN)
-                    }),
+                    // Without the index that it keeps, Spotless does not tell which files it read.
+                    "upToDateChecking" | "skip" => is_of_plugin(node, spotless_setup::PLUGIN),
                     _ => false,
-                }),
-            ),
+                };
+                (Tool::Spotless, without(&text, is_passed_over))
+            }
             false if is_rule_set(&text) => (
                 Tool::Pmd,
                 without(&text, |node| node.has_tag_name_of("exclude-pattern")),
@@ -84,12 +92,20 @@ pub fn seal(tree: &Tree) -> Result<Vec<(Tool, String)>, String> {
     Ok(sealed)
 }
 
+fn is_of_plugin(node: &Node, plugin: &str) -> bool {
+    node.ancestors().any(|above| {
+        let mut children = above.children();
+        let id = children.find(|one| one.has_tag_name_of("artifactId"));
+        id.and_then(|id| id.text()).map(str::trim) == Some(plugin)
+    })
+}
+
 /// A name with no regard to its namespace, which a rule set and a pom each have one of.
 trait Named {
     fn has_tag_name_of(&self, name: &str) -> bool;
 }
 
-impl Named for roxmltree::Node<'_, '_> {
+impl Named for Node<'_, '_> {
     fn has_tag_name_of(&self, name: &str) -> bool {
         self.is_element() && self.tag_name().name() == name
     }
@@ -251,15 +267,23 @@ impl JavaSettings {
     /// A file's own script comes first, then those of the folders above it, and then any other, which
     /// may set up each module as a plugin of the project's own.
     fn of_gradle(&self, scripts: &Scripts, file: &str) -> Result<Vec<String>, String> {
+        if let Some(name) = unread_setup(scripts, "PmdExtension", "pmd.ruleSet") {
+            return Err(format!(
+                "{name} sets up PMD in a way that dod does not read"
+            ));
+        }
         let is_above = |name: &str| {
             let folder = folder(name);
             folder.is_empty() || file.starts_with(&format!("{folder}/"))
         };
         let set_up = scripts.iter().filter_map(|(name, words)| {
-            let at = words
-                .windows(2)
-                .position(|pair| pair == [Word::Name("pmd".into()), Word::Sign('{')])?;
-            Some((name, block(words, at + 1)))
+            let opens = words.iter().enumerate().find_map(|(at, word)| match word {
+                Word::Name(word) if word == "pmd" || word.ends_with("PmdExtension") => {
+                    opens(words, at)
+                }
+                _ => None,
+            })?;
+            Some((name, block(words, opens)))
         });
         let (mut above, others): (Vec<_>, Vec<_>) = set_up.partition(|(name, _)| is_above(name));
         above.sort_by_key(|(name, _)| std::cmp::Reverse(folder(name).len()));

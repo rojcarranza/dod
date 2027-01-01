@@ -25,6 +25,26 @@ pub struct Built {
     pub root: PathBuf,
     pub is_done: bool,
     pub printed: String,
+    /// What Maven said of its own work.
+    pub steps: String,
+}
+
+/// What Maven prints without `-X`, and what it says with it. A line with no mark goes on with the one
+/// above it, and a line that starts with `at` is a place in Maven's own code.
+fn told_apart(printed: &str) -> (String, String) {
+    let (mut plain, mut steps) = (String::new(), String::new());
+    let mut is_step = false;
+    for line in printed.lines() {
+        if line.starts_with('[') {
+            is_step = line.starts_with("[DEBUG]");
+        } else if line.trim_start().starts_with("at ") {
+            continue;
+        }
+        let said = if is_step { &mut steps } else { &mut plain };
+        said.push_str(line);
+        said.push('\n');
+    }
+    (plain, steps)
 }
 
 const INIT: &str = include_str!("dod.init.gradle");
@@ -96,11 +116,24 @@ impl Build {
         }
         // Spotless takes the ends of lines from Git's attributes, which it reads in a repository alone.
         git(Some(&root), &["init", "--quiet", "--template="])?;
+        // A build may read the last commit, and then it stops where there is none.
+        let mut commit = vec!["-c", "user.name=dod", "-c", "user.email=dod@localhost"];
+        commit.extend([
+            "-c",
+            "commit.gpgSign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ]);
+        commit.extend(["commit", "--quiet", "--allow-empty", "--message=dod"]);
+        git(Some(&root), &commit)?;
         let mut command = java.tools.command(self.program(), &root)?;
         match self {
             Self::Maven => {
                 command.args(["--batch-mode", "--no-transfer-progress", "--fail-at-end"]);
-                command.arg("-Dstyle.color=never");
+                // With `-X` it says what each step is set to, whichever file or variable set it, and one
+                // thread keeps what two steps say apart.
+                command.args(["-Dstyle.color=never", "-X", "--threads", "1"]);
+                command.env("MAVEN_OPTS", "-Duser.language=en");
             }
             Self::Gradle => {
                 put(java.sides.above(), "dod.init.gradle", INIT)?;
@@ -112,10 +145,15 @@ impl Build {
         }
         more(&mut command);
         let out = output(command)?;
+        let (printed, steps) = match self {
+            Self::Maven => told_apart(&text(&out)),
+            Self::Gradle => (text(&out), String::new()),
+        };
         Ok(Built {
             root,
             is_done: out.status.success(),
-            printed: text(&out),
+            printed,
+            steps,
         })
     }
 }

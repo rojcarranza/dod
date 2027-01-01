@@ -8,7 +8,7 @@ use std::path::Path;
 use dod_core::{Pin, Status};
 
 use crate::check::{Code, Outcome, Rule, counts};
-use crate::format::{self, Formatted};
+use crate::format::{self, Formatted, Mains};
 use crate::gradle_scripts::is_exact;
 use crate::java::{self, Java, Program};
 use crate::java_build::{Build, Built};
@@ -47,23 +47,23 @@ fn judge(java: &Code<Java>, pin: Pin, build: Build) -> Outcome {
         return stop;
     }
     let settled = java.tools.settled();
-    let own = run(java, build, &settled.change, &[java.own()], "java-spotless");
+    let own = run(java, build, &settled.change, &[java.own()], true);
     let read = own.read;
-    // Where main names no Spotless that dod can run, it says nothing of the layout.
-    let main = settled.of_main();
-    let main = main.filter(|main| {
-        matches!(
-            spotless_setup::formatter(main, build),
-            Formatter::Spotless(_)
-        )
-    });
-    let mains = java.under_main(Tool::Spotless);
-    let mains = main.filter(|_| !mains.is_empty()).map(|main| {
-        let ran = run(java, build, main, &mains, "java-spotless-main");
-        ran.formatted
-    });
+    let mains = mains(java, build, &java.under_main(Tool::Spotless));
     let outcome = format::judge(java, pin, SPOTLESS, own.formatted, mains, "the build");
     told(java, outcome, &read, own.version)
+}
+
+/// What main's setup makes of the change. Where main names no Spotless that dod can run, it says nothing
+/// of the layout.
+pub fn mains(java: &Code<Java>, build: Build, batches: &[Batch]) -> Option<Mains> {
+    let main = java.tools.settled().of_main()?;
+    let formatter = spotless_setup::formatter(main, build);
+    let is_judged = matches!(formatter, Formatter::Spotless(_)) && !batches.is_empty();
+    is_judged.then(|| Mains {
+        tool: SPOTLESS,
+        formatted: run(java, build, main, batches, false).formatted,
+    })
 }
 
 /// Says which files Spotless was given by the build. One that it was not is listed, since no run of it
@@ -108,11 +108,23 @@ fn run(
     build: Build,
     settings: &JavaSettings,
     batches: &[Batch],
-    copy: &str,
+    is_own: bool,
 ) -> Ran {
+    let copy = if is_own {
+        "java-spotless"
+    } else {
+        "java-spotless-main"
+    };
     let mut all: Option<Ran> = None;
     for (at, batch) in batches.iter().enumerate() {
-        let ran = lay_out(java, build, settings, batch, &format!("{copy}-{at}"));
+        let ran = lay_out(
+            java,
+            build,
+            settings,
+            batch,
+            &format!("{copy}-{at}"),
+            is_own,
+        );
         let ran = ran.unwrap_or_else(|why| Ran {
             formatted: Formatted::unavailable(why),
             read: BTreeSet::new(),
@@ -144,6 +156,7 @@ fn lay_out(
     settings: &JavaSettings,
     batch: &Batch,
     copy: &str,
+    is_own: bool,
 ) -> Result<Ran, String> {
     let Formatter::Spotless(setup) = spotless_setup::formatter(settings, build) else {
         return Err("the build sets up no Spotless for Java".into());
@@ -179,7 +192,8 @@ fn lay_out(
         .into_iter()
         .filter(|at| batch.files.contains_key(at))
         .collect();
-    if read.is_empty() && !is_unread {
+    // Main's may name only folders that the change has moved, and no change could mend that.
+    if is_own && read.is_empty() && !is_unread {
         return Err(format!(
             "the build gave Spotless no Java file\n{}",
             built.printed

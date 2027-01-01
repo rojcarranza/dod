@@ -3,6 +3,7 @@
 //! Every sample names its rule or requirement and expects its result and reason (TST-1, TST-2).
 
 mod common;
+mod java_builds;
 mod java_project;
 mod java_settings;
 mod java_tools;
@@ -24,7 +25,7 @@ const LONG: &str = "src/main/java/sample/Long.java";
 const TEST: &str = "src/test/java/sample/AppTest.java";
 const STATIC: [&str; 2] = ["check", "--static"];
 
-/// The Java that compiles them has to be the pinned one, so the build alone decides this.
+/// Tells the build to pass over what the compiler finds.
 const SOFT_MAVEN: &str = "\
       <plugin>
         <artifactId>maven-compiler-plugin</artifactId>
@@ -35,12 +36,13 @@ const SOFT_GRADLE: &str = "
 tasks.withType(JavaCompile) {
   options.failOnError = false
   enabled = false
+  onlyIf { false }
 }
 ";
 
 /// A clean project passes, and then one fault of each kind refuses, a wrong type in a test among them,
-/// while the build is told to pass over errors.
-fn each_fault_refuses(build: &str, soft: (&str, &str)) {
+/// while the build is told to pass over errors and to speak German.
+fn each_fault_refuses(build: &str, soft: &[(&str, &str)]) {
     let sample = project(build, &[], &[]);
     let (run, report) = with_json(&sample, &STATIC);
     passes(&run, 1);
@@ -54,12 +56,12 @@ fn each_fault_refuses(build: &str, soft: (&str, &str)) {
     );
     let wrong_type = "package sample;\n\nfinal class AppTest {\n  private AppTest() {}\n\n  \
                       static String one() {\n    return App.one();\n  }\n}\n";
+    sample.commit(soft);
     sample.commit(&[
         (APP, &wrong_layout),
         ("src/main/java/sample/Lint.java", &unused),
         (LONG, &class("Long", 101)),
         (TEST, wrong_type),
-        soft,
     ]);
     let (run, report) = with_json(&sample, &STATIC);
     run.refuses(1, &["format", "lint", "types"]);
@@ -113,12 +115,20 @@ fn by_the_pinned_tools(report: &Value) {
 
 #[test]
 fn r1_r5_each_fault_in_a_maven_project_refuses_under_its_own_rule() {
-    each_fault_refuses(MAVEN, ("pom.xml", &pom(SOFT_MAVEN)));
+    let german = (".mvn/jvm.config", "-Duser.language=de\n");
+    each_fault_refuses(MAVEN, &[("pom.xml", &pom(SOFT_MAVEN)), german]);
 }
 
 #[test]
 fn r1_r5_each_fault_in_a_gradle_project_refuses_under_its_own_rule() {
-    each_fault_refuses(GRADLE, ("build.gradle", &script("", SOFT_GRADLE)));
+    let german = (
+        "gradle.properties",
+        "org.gradle.jvmargs=-Duser.language=de\n",
+    );
+    each_fault_refuses(
+        GRADLE,
+        &[("build.gradle", &script("", SOFT_GRADLE)), german],
+    );
 }
 
 // WRK-1. No check reads the tests, skips and uncovered lines of Java yet, so a pass must not read as one

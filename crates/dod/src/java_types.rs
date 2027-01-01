@@ -1,15 +1,15 @@
 //! The types rule on Java files: the compiler of the pinned Java, started by the project's own build on
 //! the code and on its tests, whoever brought an error into it.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use dod_core::{File, Finding, Language, Pin, Status, ToolRun};
 
 use crate::check::{Code, Outcome, Rule, counts};
 use crate::java::{self, Java, Program};
 use crate::java_build::{Build, Built};
+use crate::java_settings::COMPILER_PLUGIN;
 use crate::lint::{Found, marked};
-use crate::maven_poms::Poms;
 use crate::report::{Check, Fix, Listed};
 use crate::ruff::Sources;
 use crate::under_main::Settles;
@@ -160,12 +160,6 @@ fn failed(java: &Code<Java>, status: Status, ran: Ran) -> Outcome {
 
 fn compile(java: &Code<Java>, build: Build) -> Result<Ran, String> {
     let settings = &java.tools.settled().change;
-    if build == Build::Maven {
-        let poms = settings.poms.as_ref().map_err(String::clone)?;
-        if let Some(why) = other_compiler(poms) {
-            return Err(why);
-        }
-    }
     let root = &java.sides.change.tree.root;
     let built = build.run(
         java,
@@ -191,7 +185,10 @@ fn compile(java: &Code<Java>, build: Build) -> Result<Ran, String> {
         },
     )?;
     let compiled: Vec<String> = match build {
-        Build::Maven => listed_by_maven(&built),
+        Build::Maven => {
+            own_compiler(&built)?;
+            listed_by_maven(&built)
+        }
         Build::Gradle => {
             same_compiler(java, &built)?;
             let said = built.said("compiled");
@@ -234,32 +231,61 @@ fn compile(java: &Code<Java>, build: Build) -> Result<Ran, String> {
     })
 }
 
-/// What in the poms would have another program than the pinned Java's compiler judge the code, or would
-/// have that one judge no types.
-fn other_compiler(poms: &Poms) -> Option<String> {
-    let mut plugins = poms.all_plugins();
-    plugins.find_map(|(pom, plugin)| {
-        let what = match plugin.text_of("artifactId")? {
-            "maven-toolchains-plugin" => "the maven-toolchains-plugin",
-            "maven-compiler-plugin" => {
-                let named = ["jdkToolchain", "executable", "compilerId"].into_iter();
-                let mut named = named.filter(|name| !plugin.below(name).is_empty());
-                let only = plugin.below("proc").iter().any(|proc| proc.text == "only")
-                    || plugin.texts().contains(&"-proc:only");
-                match named.next() {
-                    Some("compilerId") if plugin.below("compilerId")[0].text == "javac" => None?,
-                    Some(name) => name,
-                    None if only => "proc with \"only\"",
-                    None => None?,
-                }
-            }
-            _ => None?,
-        };
-        Some(format!(
-            "{pom} sets {what}, so another compiler than that of the pinned Java may judge the code, \
-             or none. Take it out, and have the pinned Java first on the search path\n"
+/// Maven may take another program than the pinned Java's compiler, or have that one read no types or
+/// pass over errors. It says what each of its steps is set to, whether a pom, a property, its config or
+/// a parent outside the project set that.
+fn own_compiler(built: &Built) -> Result<(), String> {
+    let stop = |what: &str| {
+        Err(format!(
+            "{}\nMaven's compiler step {what}, so the compiler of the pinned Java did not judge the \
+             code. Take that setting out\n",
+            built.printed
         ))
-    })
+    };
+    if built
+        .printed
+        .contains(&format!("Toolchain in {COMPILER_PLUGIN}:"))
+    {
+        return stop("takes the Java of a toolchain");
+    }
+    let mut steps = built.steps.lines();
+    let mut is_any = false;
+    while let Some(line) = steps.next() {
+        if !line.contains("Configuring mojo") || !line.contains(&format!(":{COMPILER_PLUGIN}:")) {
+            continue;
+        }
+        is_any = true;
+        let set = steps
+            .by_ref()
+            .take_while(|line| !line.contains("-- end configuration --"));
+        // `[DEBUG]   (f) proc = only`, where `(s)` stands for one that a method sets.
+        let set: HashMap<&str, &str> = set
+            .filter_map(|line| line.split_once(") ")?.1.split_once(" = "))
+            .collect();
+        let is = |name: &str, value: &str| set.get(name) == Some(&value);
+        let compiler = set.get("compilerId").copied().unwrap_or("javac");
+        if compiler != "javac" {
+            return stop(&format!("takes the compiler {compiler}"));
+        }
+        if let (true, Some(program)) = (is("fork", "true"), set.get("executable")) {
+            return stop(&format!("starts the program {program}"));
+        }
+        if is("proc", "only") || set.values().any(|value| value.contains("-proc:only")) {
+            return stop("has proc at \"only\", which reads no types");
+        }
+        let passes = [
+            ("failOnError", "false"),
+            ("skip", "true"),
+            ("skipMain", "true"),
+        ];
+        if let Some((name, value)) = passes.iter().find(|(name, value)| is(name, value)) {
+            return stop(&format!("has {name} at {value}"));
+        }
+    }
+    match is_any || !built.is_done {
+        true => Ok(()),
+        false => stop("did not run, or Maven does not say how"),
+    }
 }
 
 /// Gradle may take a compiler of a toolchain that a script asks for.

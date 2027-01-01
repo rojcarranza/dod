@@ -27,6 +27,8 @@ pub const RULE: Rule<Java> = Rule {
 
 const CONFIG: &str = "checkstyle.xml";
 
+/// Without `localeLanguage` Checkstyle says the length in the language of the computer.
+///
 /// Without `haltOnException` a file that does not parse gives an error of its own, and the others are
 /// measured all the same.
 fn config() -> String {
@@ -36,6 +38,7 @@ fn config() -> String {
          <!DOCTYPE module PUBLIC \"-//Checkstyle//DTD Checkstyle Configuration 1.3//EN\" \
          \"https://checkstyle.org/dtds/configuration_1_3.dtd\">\n\
          <module name=\"Checker\"><property name=\"haltOnException\" value=\"false\"/>\
+         <property name=\"localeLanguage\" value=\"en\"/>\
          <module name=\"TreeWalker\"><module name=\"MethodLength\">\
          <property name=\"max\" value=\"{max}\"/><property name=\"countEmpty\" value=\"false\"/>\
          </module></module></module>\n"
@@ -167,3 +170,39 @@ fn function(error: &Node, source: &[u8]) -> Option<Function> {
 
 /// How far below its first line the name of a method is looked for.
 const ANNOTATIONS: usize = 20;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sides::Folder;
+    use std::process::Command;
+
+    // Checkstyle translates its message, and on macOS no variable of dod's keeps Java from the
+    // language of the system.
+    #[test]
+    fn the_length_of_a_method_is_read_where_java_speaks_another_language() {
+        let folder = Folder::new().unwrap();
+        let path = |name: &str| folder.0.join(name);
+        let steps = "    one();\n".repeat(100);
+        let code = format!("class Long {{\n  void one() {{\n{steps}  }}\n}}\n");
+        std::fs::write(path(CONFIG), config()).unwrap();
+        std::fs::write(path("Long.java"), &code).unwrap();
+        for language in ["de", "ja"] {
+            let out = Command::new("java")
+                .arg(format!("-Duser.language={language}"))
+                .arg("-jar")
+                .arg(java::checkstyle(&folder.0).unwrap())
+                .arg("-c")
+                .args([path(CONFIG), path("Long.java")])
+                .args(["-f", "xml"])
+                .output()
+                .unwrap();
+            let printed = String::from_utf8(out.stdout).unwrap();
+            let end = printed.find("</checkstyle>").unwrap() + "</checkstyle>".len();
+            let report = Document::parse(&printed[..end]).unwrap();
+            let error = report.descendants().find(|node| node.has_tag_name("error"));
+            let long = function(&error.unwrap(), code.as_bytes()).unwrap();
+            assert_eq!((long.at, long.lines), (2, 102), "{printed}");
+        }
+    }
+}

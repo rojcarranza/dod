@@ -8,7 +8,7 @@ use std::process::Output;
 use dod_core::{Language, Pin, ToolRun};
 
 use crate::check::{Code, Outcome, Rule};
-use crate::format::{self, Change, Formatted, Part, quoted};
+use crate::format::{self, Change, Formatted, Mains, Part, quoted};
 use crate::pins;
 use crate::settings::RUSTFMT;
 use crate::sides::Tree;
@@ -38,7 +38,10 @@ fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
         .under_main
         .as_ref()
         .filter(|under_main| under_main.format)
-        .map(|under_main| check(&rust.tools, &under_main.tree, &rust.files));
+        .map(|under_main| Mains {
+            tool: "rustfmt",
+            formatted: check(&rust.tools, &under_main.tree, &rust.files),
+        });
     let stops = "rustfmt, or reading the edition it needs,";
     format::judge(rust, pin, "rustfmt", own, mains, stops)
 }

@@ -147,6 +147,12 @@ impl Formatted {
     }
 }
 
+/// What main's settings make of the change, by the formatter that main names.
+pub struct Mains {
+    pub tool: &'static str,
+    pub formatted: Formatted,
+}
+
 /// `mains` is `None` where main's settings are the change's own. `stops` says what may keep the
 /// tool from its work.
 pub fn judge<T>(
@@ -154,22 +160,22 @@ pub fn judge<T>(
     pin: Pin,
     tool: &str,
     own: Formatted,
-    mains: Option<Formatted>,
+    mains: Option<Mains>,
     stops: &str,
 ) -> Outcome {
-    let mains_run = mains.as_ref().map_or(own.run, |mains| mains.run);
+    let mains_run = mains.as_ref().map_or(own.run, |mains| mains.formatted.run);
     let status = code.status(pin, stricter(Some(own.run), Some(mains_run)));
 
     let mut under = "";
-    let (ran, fix) = match mains {
-        Some(mains) if own.run == ToolRun::Clean => {
-            let fix = mains_fix(tool, mains.fix(tool));
+    let (tool, ran, fix) = match mains {
+        Some(Mains { tool, formatted }) if own.run == ToolRun::Clean => {
+            let fix = mains_fix(tool, formatted.fix(tool));
             under = " under main's settings";
-            (mains, fix)
+            (tool, formatted, fix)
         }
         _ => {
             let fix = own.fix(tool);
-            (own, fix)
+            (tool, own, fix)
         }
     };
     match status {

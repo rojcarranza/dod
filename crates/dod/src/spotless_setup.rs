@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::gradle_scripts::{Scripts, Word, block, is_exact};
+use crate::gradle_scripts;
+use crate::gradle_scripts::{Scripts, Word, block, is_exact, opens, unread_setup};
 use crate::java_build::Build;
 use crate::java_settings::{JavaSettings, Tool, folder};
 use crate::maven_poms::{Element, Poms};
@@ -65,6 +66,17 @@ fn unread(why: String) -> Formatter {
         saw: why,
         cause: "that file may name the formatter that judges the layout".into(),
         write: "mend that file and commit it".into(),
+    })
+}
+
+fn unseen(saw: String) -> Formatter {
+    Formatter::Unread(Fix {
+        saw,
+        cause:
+            "the layout is judged by the project's own formatter, and dod cannot tell which that is"
+                .into(),
+        write: "set Spotless up as `spotless { java { ... } }` in a build file, or take it out"
+            .into(),
     })
 }
 
@@ -167,9 +179,14 @@ fn of_maven(poms: &Poms) -> Formatter {
 }
 
 fn of_gradle(scripts: &Scripts) -> Formatter {
-    let mut is_set_up = false;
-    for (name, java) in java_blocks(scripts) {
-        is_set_up = true;
+    if let Some(name) = unread_setup(scripts, "SpotlessExtension", "spotless.java") {
+        return unseen(format!(
+            "{name} sets up Spotless in a way that dod does not read"
+        ));
+    }
+    let Blocks { is_any, java } = blocks(scripts);
+    let is_set_up = !java.is_empty();
+    for (name, java) in java {
         let steps = java.iter().enumerate().filter_map(|(at, word)| match word {
             Word::Name(step) if is_formatter(step) => Some((at, step)),
             _ => None,
@@ -191,6 +208,13 @@ fn of_gradle(scripts: &Scripts) -> Formatter {
         }
     }
     if !is_set_up {
+        // A plugin of the project's own may set it up, in code that is no script.
+        let mut named = scripts.iter().filter(|(_, words)| mentions(words));
+        if let (false, Some((name, _))) = (is_any, named.next()) {
+            return unseen(format!(
+                "{name} names Spotless, and no build file says what it does"
+            ));
+        }
         let other = scripts.plugin_ids().into_iter().find(|id| lays_out(id));
         return other.map_or(Formatter::Google, Formatter::Other);
     }
@@ -220,9 +244,15 @@ fn lays_out(plugin: &str) -> bool {
         && !FOR_OTHERS.iter().any(|part| plugin.contains(part))
 }
 
-/// What each script says of Java within its setup of Spotless.
-fn java_blocks(scripts: &Scripts) -> Vec<(&str, &[Word])> {
+/// Each block of a setup of Spotless, and what it says of Java alone.
+struct Blocks<'s> {
+    is_any: bool,
+    java: Vec<(&'s str, &'s [Word])>,
+}
+
+fn blocks(scripts: &Scripts) -> Blocks<'_> {
     let mut blocks = Vec::new();
+    let mut is_any = false;
     for (name, words) in scripts.iter() {
         for (at, word) in words.iter().enumerate() {
             let Word::Name(word) = word else {
@@ -230,32 +260,28 @@ fn java_blocks(scripts: &Scripts) -> Vec<(&str, &[Word])> {
             };
             let opens = opens(words, at);
             match (word.as_str(), opens) {
-                ("spotless.java", Some(opens)) => blocks.push((name, block(words, opens))),
+                ("spotless.java", Some(opens)) => {
+                    is_any = true;
+                    blocks.push((name, block(words, opens)));
+                }
                 // `configure<SpotlessExtension> { }` is what a plugin of the project's own writes.
                 (word, Some(opens))
                     if word == "spotless" || word.ends_with("SpotlessExtension") =>
                 {
+                    is_any = true;
                     let all = block(words, opens);
                     let java = (0..all.len()).filter(|at| all[*at] == Word::Name("java".into()));
-                    let java = java.filter_map(|at| self::opens(all, at));
+                    let java = java.filter_map(|at| gradle_scripts::opens(all, at));
                     blocks.extend(java.map(|opens| (name, block(all, opens))));
                 }
                 _ => {}
             }
         }
     }
-    blocks
-}
-
-/// The place of the bracket that opens a block behind a name.
-fn opens(words: &[Word], at: usize) -> Option<usize> {
-    let behind = words[at + 1..].iter();
-    let skipped = behind.take_while(|word| {
-        matches!(word, Word::Sign('>' | ')' | ':' | ',') | Word::Line)
-            || matches!(word, Word::Name(name) if name == ".class" || name == "class.java")
-    });
-    let opens = at + 1 + skipped.count();
-    (words.get(opens) == Some(&Word::Sign('{'))).then_some(opens)
+    Blocks {
+        is_any,
+        java: blocks,
+    }
 }
 
 fn mentions(words: &[Word]) -> bool {
@@ -380,7 +406,10 @@ fn narrows(settings: &JavaSettings) -> BTreeSet<(String, String)> {
             .map(move |name| (pom.to_string(), format!("<{name}>")))
             .collect::<Vec<_>>()
     });
-    let scripts = settings.scripts.iter().flat_map(java_blocks);
+    let scripts = settings
+        .scripts
+        .iter()
+        .flat_map(|scripts| blocks(scripts).java);
     let scripts = scripts.flat_map(|(script, java)| {
         java.iter().filter_map(move |word| match word {
             Word::Name(name) if OF_GRADLE.contains(&name.as_str()) => {

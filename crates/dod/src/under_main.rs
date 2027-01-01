@@ -215,6 +215,21 @@ impl<T: Settles> Code<'_, T> {
     }
 }
 
+impl<T: Settles> Code<'_, T> {
+    /// Every file, for a tool that main names and the change no longer does. Where main's settings are
+    /// the change's own, the copy of the change holds them.
+    pub fn all_under_main(&self, tool: <T::Of as Settings>::Tool) -> Vec<Batch<'_>> {
+        let mut batches = self.under_main(tool);
+        let given: BTreeSet<&String> = batches.iter().flat_map(|one| one.files.values()).collect();
+        let mut rest = self.own();
+        rest.files.retain(|_, name| !given.contains(name));
+        if !rest.files.is_empty() {
+            batches.push(rest);
+        }
+        batches
+    }
+}
+
 impl<'a> Batch<'a> {
     fn whole(root: &'a Path, files: &[String]) -> Self {
         Self {

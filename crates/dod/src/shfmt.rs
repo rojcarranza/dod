@@ -4,7 +4,7 @@
 use dod_core::{Language, Pin, ToolRun};
 
 use crate::check::{Code, Outcome, Rule};
-use crate::format::{self, Change, Formatted, Part, quoted};
+use crate::format::{self, Change, Formatted, Mains, Part, quoted};
 use crate::pins;
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
@@ -32,7 +32,10 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
     }
     let own = check(&shell.tools, &[shell.own()]);
     let mains = shell.under_main(Tool::Shfmt);
-    let mains = (!mains.is_empty()).then(|| check(&shell.tools, &mains));
+    let mains = (!mains.is_empty()).then(|| Mains {
+        tool: "shfmt",
+        formatted: check(&shell.tools, &mains),
+    });
     format::judge(shell, pin, "shfmt", own, mains, "shfmt")
 }
 

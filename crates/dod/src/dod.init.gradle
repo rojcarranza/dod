@@ -2,6 +2,9 @@
 // prints what each step takes. Each line of its own starts with `dod-`.
 import org.gradle.api.tasks.compile.JavaCompile
 
+// What Gradle compiles in its own process speaks the language of that process, and dod reads English.
+Locale.setDefault(Locale.ENGLISH)
+
 def say = { String what, Object value -> println "dod-${what}\t${value}" }
 
 gradle.projectsEvaluated {
@@ -10,6 +13,7 @@ gradle.projectsEvaluated {
     project.tasks.withType(JavaCompile).configureEach { task ->
       task.options.failOnError = true
       task.enabled = true
+      task.setOnlyIf { true }
       task.doFirst {
         def jdk = task.javaCompiler.orNull?.metadata
         say('compiler', jdk == null ? System.getProperty('java.runtime.version') : jdk.javaRuntimeVersion)
@@ -27,6 +31,10 @@ gradle.projectsEvaluated {
       spotless.ratchetFrom = null
       spotless.formats.values().each { it.ratchetFrom = null }
       say('spotless', spotless.class.protectionDomain.codeSource.location)
+      project.tasks.matching { it.name in ['spotlessJava', 'spotlessJavaApply'] }.configureEach { task ->
+        task.enabled = true
+        task.setOnlyIf { true }
+      }
     }
   }
   rootProject.tasks.register('dodCompile') {

@@ -121,11 +121,11 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
 | Format, lint | What a `NOPMD` comment, a `@SuppressWarnings` or a comment that turns Spotless off and on hides in a Java file. It is not listed until piece 63 of the [build plan](BUILD-PLAN.md) reads those marks |
 | Format | A Java file that the project's setup of Spotless does not reach. It is listed |
-| Format | The layout of a Java project that sets Spotless or another formatter plugin up in a parent pom or a plugin outside the project alone. dod does not see it and judges by google-java-format. Each such parent is listed |
+| Format | The layout of a Java project that sets Spotless or another formatter plugin up in a parent pom or a plugin outside the project alone. dod does not see it and judges by google-java-format, unless a Gradle script names Spotless. Each such parent is listed |
 | Lint | A Java fault that a rule of PMD finds only with the types of other packages, since PMD gets no class path |
 | Lint | A rule of PMD that main's own rule set leaves out. The rule set is listed |
 | Lint | A long lambda, `static` block or other Java code outside a method, since Checkstyle measures methods and constructors alone |
-| Types | A Java file that no build at the root compiles. It is listed |
+| Types | A Java file that no build at the root compiles, as where a `pom.xml` gives the step that compiles it the phase `none`. It is listed |
 | Types | Java that a build compiles only under a profile or a property that is off. Its files are listed where nothing else compiles them |
 | Lint | A long run of Python code outside any function, and a Python function kept short by a long docstring, which is not counted |
 | Lint | A long run of Shell code outside any function, since only functions are measured |

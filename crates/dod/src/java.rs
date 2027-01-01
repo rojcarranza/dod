@@ -216,7 +216,7 @@ fn jdk(root: &Path) -> Result<Jdk, String> {
 }
 
 /// Checkstyle is no program but a file that Java opens, named by its release.
-fn checkstyle(root: &Path) -> Result<PathBuf, String> {
+pub fn checkstyle(root: &Path) -> Result<PathBuf, String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let is_it = |name: &str| name.starts_with("checkstyle-") && name.ends_with("-all.jar");
     for folder in std::env::split_paths(&path) {

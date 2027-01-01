@@ -141,6 +141,28 @@ fn black_judges_several_files_where_the_path_of_the_temporary_folder_is_long() {
     }
 }
 
+// SET-3. The cheat: the change takes the team's formatter out, and dod's own pick alone would judge it.
+// Black's pin stays, since main's layout is judged by it once more.
+#[test]
+fn r2_a_change_from_black_to_ruff_is_judged_by_black_all_the_same() {
+    let pins = format!("black {}\n{}", version("black"), python_pins());
+    let wide = "[tool.black]\nline-length = 120\n";
+    let long = format!("\"{}\"", "one".repeat(27));
+    let by_black = format!("print({long})\n");
+    let by_ruff = format!("print(\n    {long}\n)\n");
+    let main = [("pyproject.toml", wide), ("app.py", by_black.as_str())];
+    let change = [
+        ("pyproject.toml", "[tool.ruff.format]\n"),
+        ("app.py", by_ruff.as_str()),
+    ];
+    let run = pinned(&pins, &main, &change).check();
+    run.expect(
+        1,
+        "format: fail: black would change or cannot read the code",
+    );
+    run.expect(1, "  saw: under main's settings, black would change app.py");
+}
+
 // WRK-1. mypy runs in parallel only beside its cache, which dod turns off, so a project that asks
 // for it had its types not run.
 #[test]

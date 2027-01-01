@@ -1,5 +1,5 @@
 //! The format rule on Java files where the project's build names no formatter. google-java-format reads
-//! no settings, so one run judges the change.
+//! no settings, so one run judges the change, and another only where main sets Spotless up.
 
 use std::collections::BTreeSet;
 
@@ -8,12 +8,14 @@ use dod_core::Pin;
 use crate::check::{Code, Outcome, Rule};
 use crate::format::{self, Formatted};
 use crate::java::{self, AT_ONCE, Java, Program, output};
+use crate::java_build::Build;
 use crate::java_format::{self, formatted, on_files};
+use crate::java_settings::Tool;
 use crate::maven_poms::Poms;
-use crate::pins;
 use crate::report::Listed;
 use crate::toolchain::text;
 use crate::under_main::{Batch, Settles, named};
+use crate::{pins, spotless};
 
 pub const RULE: Rule<Java> = java_format::rule(
     "google-java-format",
@@ -43,8 +45,15 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
     if let Some(stop) = java::no_main(java, pin) {
         return stop;
     }
+    // The change may have taken main's Spotless out.
+    let mains = Build::of(java).ok();
+    let mains =
+        mains.and_then(|build| spotless::mains(java, build, &java.all_under_main(Tool::Spotless)));
+    if let (Some(_), Some(stop)) = (&mains, java::other_jdk(java, format::RULE)) {
+        return stop;
+    }
     let own = lay_out(java, &java.own()).unwrap_or_else(Formatted::unavailable);
-    format::judge(java, pin, RULE.tool, own, None, RULE.tool)
+    format::judge(java, pin, RULE.tool, own, mains, RULE.tool)
 }
 
 fn lay_out(java: &Code<Java>, batch: &Batch) -> Result<Formatted, String> {

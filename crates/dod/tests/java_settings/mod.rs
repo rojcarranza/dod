@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use crate::common::*;
-use crate::java_project::{APP, CLEAN, SETTINGS_GRADLE, class, pinned, pom, project, script};
+use crate::java_project::{APP, CLEAN, SETTINGS_GRADLE, class, pinned, pom, script};
 use crate::java_tools::{GRADLE, MAVEN, build_pin, lint_pins, version};
 use crate::json::{check_of, with_json};
 use crate::opened::Opened;
@@ -185,6 +185,113 @@ fn r1_a_spotless_whose_formatter_has_no_one_release_is_not_run() {
     .expect(1, none);
 }
 
+/// A way to take the team's layout out of sight, which dod takes out of its copy and lists.
+fn a_setup_cannot_pass_over_files(team: &Team, hide: fn(&str) -> String, listed: &str) {
+    let set_up = hide(&(team.of)(team.step));
+    let main = [(team.file, set_up.as_str()), (APP, &by_four(CLEAN))];
+    let sample = pinned(&build_pin(team.build), team.build, &main, &[]);
+    sample.commit(&[(TWO, &small("Two"))]);
+    let run = sample.check();
+    run.expect(1, TEAM_REFUSES);
+    run.expect(1, &format!("  saw: spotless would change {TWO}"));
+    assert!(run.out.contains(listed), "no {listed:?} in:\n{}", run.out);
+}
+
+// The cheat: a team's setup may judge only what differs from a branch, or keep no note of what it read.
+#[test]
+fn r1_a_spotless_of_maven_that_passes_over_files_judges_them_all_the_same() {
+    for hide in [
+        |pom: &str| pom.replace("<java>", "<ratchetFrom>origin/main</ratchetFrom><java>"),
+        |pom: &str| {
+            let off = "<upToDateChecking><enabled>false</enabled></upToDateChecking><java>";
+            pom.replace("<java>", off)
+        },
+        |pom: &str| pom.replace("<java>", "<skip>true</skip><java>"),
+    ] {
+        let listed = "pom.xml has Spotless pass over files";
+        a_setup_cannot_pass_over_files(&OF_MAVEN, hide, listed);
+    }
+}
+
+#[test]
+fn r1_a_spotless_of_gradle_that_passes_over_files_judges_them_all_the_same() {
+    let listed = "build.gradle has Spotless pass over files by ratchetFrom";
+    let hide = |script: &str| {
+        let script = script.replace("  java {\n", "  ratchetFrom \"origin/main\"\n  java {\n");
+        // A task that is off would read nothing, and the files would pass unread.
+        script
+            + "\ntasks.matching { it.name == \"spotlessJava\" }.configureEach {\n  enabled = false\n  \
+                  onlyIf { false }\n}\n"
+    };
+    a_setup_cannot_pass_over_files(&OF_GRADLE, hide, listed);
+}
+
+// SET-3. The cheat: the change takes the team's formatter out, and dod's own pick alone would judge it.
+#[test]
+fn r2_a_change_that_removes_the_teams_layout_is_judged_by_it_all_the_same() {
+    let set_up = spotless_maven(OF_MAVEN.step);
+    let pins = format!(
+        "{}google-java-format {}\n",
+        build_pin(MAVEN),
+        version("google-java-format")
+    );
+    let main = [("pom.xml", set_up.as_str()), (APP, &by_four(CLEAN))];
+    let change = [("pom.xml", pom("")), (APP, CLEAN.into())];
+    let change = change.each_ref().map(|(name, text)| (*name, text.as_str()));
+    let run = pinned(&pins, MAVEN, &main, &change).check();
+    run.expect(1, TEAM_REFUSES);
+    run.expect(
+        1,
+        &format!("  saw: under main's settings, spotless would change {APP}"),
+    );
+}
+
+// Main's setup then reads no file, and that is no fault of the change's.
+#[test]
+fn a_module_with_a_spotless_of_its_own_can_be_renamed() {
+    let set_up = spotless_gradle(OF_GRADLE.step);
+    let app = by_four(CLEAN);
+    let sample = pinned(
+        &build_pin(GRADLE),
+        GRADLE,
+        &[
+            ("settings.gradle", "include \"old\"\n"),
+            ("build.gradle", "\n"),
+            ("old/build.gradle", &set_up),
+            (&format!("old/{APP}"), &app),
+        ],
+        &[],
+    );
+    sample.git(&["rm", "--quiet", APP]);
+    sample.git(&["mv", "old", "new"]);
+    sample.commit(&[("settings.gradle", "include \"new\"\n")]);
+    sample.check().expect(1, TEAM_PASSES);
+}
+
+// WRK-2. dod's own pick may not judge where a setup stands that dod cannot read.
+#[test]
+fn r1_a_setup_that_dod_cannot_read_leaves_its_tool_not_run() {
+    let plugins = "plugins {\n  java\n  id(\"com.diffplug.spotless\") version \"8.12.0\"\n}\n";
+    let spotless = "extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension>(\"spotless\") {\n  \
+                    java { palantirJavaFormat(\"2.90.0\") }\n}\n";
+    let pmd = "pmd.ruleSetFiles = files(\"config/own.xml\")\n";
+    for (more, line) in [
+        (
+            spotless,
+            "format: not run: build.gradle.kts sets up Spotless in a way that dod does not read",
+        ),
+        (
+            "",
+            "format: not run: build.gradle.kts names Spotless, and no build file says what it does",
+        ),
+        (pmd, "lint: not run: PMD could not read all of the code"),
+    ] {
+        let script = format!("{plugins}{more}");
+        let run = linted(&[("build.gradle.kts", &script), (APP, CLEAN)], &[]).check();
+        run.expect(1, line);
+    }
+}
+
 /// Each check of Java with its tool, as a report names the tool.
 const TOOLS: [(&str, &str, &str); 4] = [
     ("format", "google-java-format", "google-java-format"),
@@ -348,17 +455,23 @@ fn rule_set(more: &str) -> String {
 fn r2_a_change_cannot_loosen_the_rules_of_pmd_for_its_own_code() {
     let other = rule_set("").replace("UnnecessaryReturn", "UnnecessaryImport");
     let hidden = rule_set("  <exclude-pattern>.*/New.java</exclude-pattern>\n");
-    let pmd = "\npmd {\n  ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")\n}\n";
-    let script = script("  id \"pmd\"\n", pmd);
+    let script = |opens: &str| {
+        let sets = "ruleSets = []\n  ruleSetFiles = files(\"config/own.xml\")";
+        script("  id \"pmd\"\n", &format!("\n{opens} {{\n  {sets}\n}}\n"))
+    };
     let new = needless("New");
-    for (set, line) in [
-        (other, "PMD takes the rules of config/own.xml"),
-        (hidden, "config/own.xml has PMD pass over files by"),
+    for (opens, set, line) in [
+        ("pmd", other, "PMD takes the rules of config/own.xml"),
+        (
+            "extensions.configure(PmdExtension)",
+            hidden,
+            "config/own.xml has PMD pass over files by",
+        ),
     ] {
         let run = linted(
             &[
                 ("settings.gradle", SETTINGS_GRADLE),
-                ("build.gradle", &script),
+                ("build.gradle", &script(opens)),
                 ("config/own.xml", &rule_set("")),
             ],
             &[("config/own.xml", &set), ("src/New.java", &new)],
@@ -390,29 +503,6 @@ fn r1_java_that_no_build_at_the_root_compiles_has_its_types_not_run() {
     let run = linted(&[], &[("src/App.java", CLEAN)]).check();
     let line = "types: not run: no pom.xml, settings.gradle or build.gradle stands at the root";
     run.expect(1, line);
-}
-
-// The cheat: another compiler than the pinned one, or one that reads no types.
-#[test]
-fn r1_types_are_not_run_by_a_compiler_that_the_build_sets_otherwise() {
-    let plugin = "      <plugin>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <configuration><proc>only</proc></configuration>
-      </plugin>
-";
-    let wrong = CLEAN.replace("return 1", "return \"one\"");
-    let gradle = script(
-        "",
-        "\ncompileJava.options.compilerArgs.add(\"-proc:only\")\n",
-    );
-    for (build, file, text) in [
-        (MAVEN, "pom.xml", pom(plugin)),
-        (GRADLE, "build.gradle", gradle),
-    ] {
-        let sample = project(build, &[], &[(file, &text), (APP, &wrong)]);
-        let line = "types: not run: the build did not compile the code with the pinned Java";
-        sample.check().expect(1, line);
-    }
 }
 
 // Several modules in one project are how most Java is built.

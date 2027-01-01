@@ -247,7 +247,7 @@ pub const GOOGLE_JAVA_FORMAT: Pinned = Pinned {
     release: three_numbers,
 };
 
-/// mise has no short name for it, and no other place that it can fetch it from.
+/// mise has no short name for it, so dod gives the lines that fetch it by its address.
 pub const PMD: Pinned = Pinned {
     name: "PMD",
     names: &["http:pmd", "pmd", "github:pmd/pmd", "ubi:pmd/pmd"],
