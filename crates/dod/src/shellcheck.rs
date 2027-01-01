@@ -13,7 +13,7 @@ use crate::report::Listed;
 use crate::shell::Shell;
 use crate::shell_settings::Tool;
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settles, named};
+use crate::under_main::{Batch, Settles, named, ran};
 
 pub const RULE: Rule<Shell> = Rule {
     name: lint::RULE,
@@ -78,7 +78,7 @@ fn judge(shell: &Code<Shell>, pin: Pin) -> Outcome {
     let beside = Beside {
         files: shell.files.clone(),
         own: shellcheck(&[shell.own()]),
-        mains: (!mains.is_empty()).then(|| shellcheck(&mains)),
+        mains: ran(mains, shellcheck, Linted::unread),
         main: on_main,
     };
     lint::judge(shell, pin, beside, words)

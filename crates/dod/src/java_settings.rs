@@ -197,7 +197,9 @@ impl Settings for JavaSettings {
             }
             Tool::Pmd => {
                 let (own, others) = (self.all_rule_sets(), other.all_rule_sets());
-                own == others && is_same(self.of_pmd.union(&other.of_pmd).cloned().collect())
+                own == others
+                    && self.unfollowed == other.unfollowed
+                    && is_same(self.of_pmd.union(&other.of_pmd).cloned().collect())
             }
         }
     }

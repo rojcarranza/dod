@@ -1,7 +1,7 @@
 //! The lint rule on Java files: PMD on the change and on main, and on the change once more under
 //! main's rule sets where they differ. dod names each file to it, so no setting takes one out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use dod_core::{Finding, Language, Pin};
 use serde::Deserialize;
@@ -13,9 +13,9 @@ use crate::lint::{self, Beside, Found, Linted, Words, marked};
 use crate::pins;
 use crate::report::Listed;
 use crate::ruff::Sources;
-use crate::sides::{Main, put};
+use crate::sides::{Main, Tree, put};
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settles, named, replace};
+use crate::under_main::{Batch, Settles, named, ran, replace};
 
 pub const RULE: Rule<Java> = Rule {
     name: lint::RULE,
@@ -82,15 +82,18 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
     let mains = java.under_main(Tool::Pmd);
     let mut pins_another = false;
     let (mut without, mut in_part) = (BTreeSet::new(), BTreeSet::new());
-    let mains = (!mains.is_empty()).then(|| {
-        let (mut linted, untaken_here) = check(java, &mains_sets, &mains);
+    let run = |mains: &[Batch]| {
+        let (mut linted, untaken_here) = check(java, &mains_sets, mains);
         for one in untaken_here {
             // Only what is wrong on main itself may be set aside. Else a change could pin a PMD that
             // lacks a rule of main's, and its own rules would judge it alone.
             pins_another = pins_another || is_other_pin(java, main);
             let is_mains = one.sets.as_ref().is_none_or(|sets| {
-                let is_known = untaken.iter().any(|of_main| of_main.sets == one.sets);
-                is_known || is_wrong_on_main(java, main, sets)
+                let as_here = |on_main: &Untaken| {
+                    (&on_main.sets, on_main.is_in_part) == (&one.sets, one.is_in_part)
+                };
+                untaken.iter().any(as_here)
+                    || is_in_part_on_main(java, main, sets) == Some(one.is_in_part)
             });
             linted.is_complete &= is_mains && !pins_another;
             match one.is_in_part {
@@ -99,7 +102,8 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
             }
         }
         linted
-    });
+    };
+    let mains = ran(mains, run, Linted::unread);
     let own_sets = |place: &str| settled.change.rule_sets(place);
     let (mut own, unread) = check(java, &own_sets, &[java.own()]);
     own.is_complete &= unread.is_empty();
@@ -176,9 +180,15 @@ fn judge_by_own(
     let root = java
         .sides
         .scratch(&main.side.tree.root, "java-main-by-own")?;
-    replace(&root, of_main, &settled.change)?;
+    let copy = Tree {
+        root,
+        tracked: main.side.tree.tracked.clone(),
+        as_shell: HashSet::new(),
+    };
+    let change = (&java.sides.change.tree, &settled.change);
+    let copy = replace(copy, of_main, change, &[])?;
     let mut left = java.on_main(main);
-    left.root = &root;
+    left.root = copy.root_for(Tool::Pmd)?;
     left.files
         .retain(|place, _| untaken.iter().any(|one| one.files.contains_key(place)));
     let own_sets = |place: &str| {
@@ -204,8 +214,9 @@ fn is_other_pin(java: &Code<Java>, main: &Main) -> bool {
     state.pin == Pin::Differs
 }
 
-/// For rule sets that no Java file of main is under, so that PMD was not yet asked there.
-fn is_wrong_on_main(java: &Code<Java>, main: &Main, sets: &[String]) -> bool {
+/// Whether PMD takes some of these rule sets on main itself, or `None` where it takes all of them. No Java
+/// file of main may be under them, so that PMD was not yet asked there.
+fn is_in_part_on_main(java: &Code<Java>, main: &Main, sets: &[String]) -> Option<bool> {
     let mut batch = java.on_main(main);
     batch.files.clear();
     let mut linted = Linted {
@@ -213,10 +224,11 @@ fn is_wrong_on_main(java: &Code<Java>, main: &Main, sets: &[String]) -> bool {
         is_complete: true,
         log: String::new(),
     };
-    matches!(
-        read(java, &batch, sets, &[], &mut linted),
-        Ok(Taken::InPart | Taken::Not)
-    )
+    match read(java, &batch, sets, &[], &mut linted).ok()? {
+        Taken::Whole => None,
+        Taken::InPart => Some(true),
+        Taken::Not => Some(false),
+    }
 }
 
 type RuleSets<'a> = &'a dyn Fn(&str) -> Result<Vec<String>, String>;

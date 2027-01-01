@@ -17,7 +17,7 @@ use crate::java_settings::{JavaSettings, Tool};
 use crate::pins;
 use crate::report::Listed;
 use crate::spotless_setup::{self, Formatter, Setup};
-use crate::under_main::{Batch, Settles};
+use crate::under_main::{Batch, Settles, ran};
 
 pub const MAVEN: Rule<Java> = java_format::rule(
     SPOTLESS,
@@ -52,7 +52,7 @@ fn judge(java: &Code<Java>, pin: Pin, build: Build) -> Outcome {
     let settled = java.tools.settled();
     let own = run(java, build, &settled.change, &[java.own()], true);
     let read = own.read;
-    let mains = mains(java, build, &java.under_main(Tool::Spotless));
+    let mains = mains(java, build, java.under_main(Tool::Spotless));
     let outcome = format::judge(java, pin, SPOTLESS, own.formatted, mains, BUILD);
     told(java, outcome, &read, own.version)
 }
@@ -82,13 +82,20 @@ pub fn stopped(java: &Code<Java>, build: Build) -> Option<Outcome> {
 
 /// What main's setup makes of the change. Where main names no Spotless that dod can run, it says nothing
 /// of the layout.
-pub fn mains(java: &Code<Java>, build: Build, batches: &[Batch]) -> Option<Mains> {
+pub fn mains(
+    java: &Code<Java>,
+    build: Build,
+    batches: Result<Vec<Batch>, String>,
+) -> Option<Mains> {
     let main = java.tools.settled().of_main()?;
-    let is_judged = is_of_main(java, build) && !batches.is_empty();
-    is_judged.then(|| Mains {
+    if !is_of_main(java, build) {
+        return None;
+    }
+    let run = |batches: &[Batch]| run(java, build, main, batches, false).formatted;
+    ran(batches, run, Formatted::unavailable).map(|formatted| Mains {
         tool: SPOTLESS,
         stops: BUILD,
-        formatted: run(java, build, main, batches, false).formatted,
+        formatted,
     })
 }
 

@@ -13,7 +13,7 @@ use crate::python::Python;
 use crate::python_settings::Tool;
 use crate::report::{Check, Fix};
 use crate::toolchain::text;
-use crate::under_main::Batch;
+use crate::under_main::{Batch, ran};
 use crate::{black, languages, pins, ruff, unified_diff};
 
 /// What a formatter's command starts with.
@@ -138,10 +138,11 @@ pub fn judge(python: &Code<Python>, pin: Pin, tool: Tool) -> Outcome {
             python.under_main(tool),
         ),
     };
-    let mains = (!mains.is_empty()).then(|| Mains {
+    let run = |batches: &[Batch]| layout(&python.tools, &mains_command, batches, false);
+    let mains = ran(mains, run, Formatted::unavailable).map(|formatted| Mains {
         tool: mains_command.name,
         stops: mains_command.name,
-        formatted: layout(&python.tools, &mains_command, &mains, false),
+        formatted,
     });
     format::judge(python, pin, command.name, own, mains, command.name)
 }

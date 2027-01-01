@@ -329,6 +329,22 @@ fn r2_a_script_that_moved_is_still_judged_by_mains_settings() {
         .expect(1, "  saw: under main's settings, shfmt would change run.sh");
 }
 
+// Main's settings in that folder say nothing of any script that is left.
+#[test]
+fn r2_a_script_that_takes_the_name_of_a_folder_with_settings_passes() {
+    let sample = project(
+        &[
+            ("run/.shellcheckrc", ENABLES),
+            ("run/one.sh", &long(20)),
+            ("run/two.sh", &long(30)),
+        ],
+        &[],
+    );
+    sample.git(&["rm", "--quiet", "-r", "run"]);
+    sample.commit(&[("run", CLEAN)]);
+    sample.check().expect(0, LINT_PASSES);
+}
+
 // A folder that is renamed as a whole takes its settings along, and a script in it may read one
 // that is new.
 #[test]

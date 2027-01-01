@@ -567,11 +567,78 @@ fn r2_a_change_that_moves_the_rules_of_pmd_is_judged_by_mains_all_the_same() {
     run.opens(1, "src/New.java:7", "UnnecessaryReturn");
 }
 
+/// A change that has its build name looser rules in another folder, and brings a finding of main's.
+fn with_rules_elsewhere(mains: &str) -> Sample {
+    const MAINS: &str = "config/pmd/own.xml";
+    let less = rule_set("").replace("UnnecessaryReturn", "UnnecessaryImport");
+    linted(
+        &[
+            ("settings.gradle", SETTINGS_GRADLE),
+            (
+                "build.gradle",
+                &own_rules().replace("config/own.xml", MAINS),
+            ),
+            (MAINS, mains),
+        ],
+        &[
+            ("build.gradle", &own_rules().replace("config/", "gradle/")),
+            ("gradle/own.xml", &less),
+            ("src/New.java", &needless("New")),
+        ],
+    )
+}
+
+/// Rules that PMD takes, in a file that does not say so: PMD reads past the name of its first element.
+fn unnamed(rules: &str) -> String {
+    rule_set(rules).replace("ruleset", "rules")
+}
+
+// The cheat: a file that no setting of the change names, where PMD looks for one that main's rules name.
+#[test]
+fn r2_a_file_that_only_mains_rules_of_pmd_reach_does_not_loosen_them() {
+    let sample = with_rules_elsewhere(&rule_set(""));
+    let renamed = "  <rule name=\"UnnecessaryReturn\" \
+                   ref=\"category/java/codestyle.xml/UnnecessaryImport\"/>\n";
+    let last = "  <rule ref=\"category/java/codestyle.xml/UnnecessaryReturn\"/>\n";
+    let planted = unnamed(renamed).replace(last, "");
+    sample.commit(&[("config/pmd/category/java/codestyle.xml", &planted)]);
+    let run = sample.check();
+    run.expect(
+        1,
+        "lint: not run: under main's settings, PMD could not read all of the code",
+    );
+}
+
+// The cheat: a link in the place of the folder that main's rules stand in.
+#[test]
+fn r2_a_link_in_the_place_of_mains_rules_of_pmd_does_not_replace_them() {
+    let sample = with_rules_elsewhere(&rule_set(""));
+    let less = unnamed("").replace("UnnecessaryReturn", "UnnecessaryImport");
+    sample.git(&["rm", "--quiet", "-r", "config"]);
+    std::os::unix::fs::symlink("loose", sample.root.join("config")).unwrap();
+    sample.commit(&[("loose/pmd/own.xml", &less)]);
+    let run = sample.check();
+    run.expect(1, ONE_NEW);
+    run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+}
+
+// The cheat: PMD cannot load main's rules at all then, while on main it leaves only one of them out.
+#[test]
+fn r2_a_file_in_the_way_of_mains_rules_of_pmd_does_not_set_them_aside() {
+    let wrong = "  <rule ref=\"category/java/design.xml/LoosePackageCoupling\"/>\n";
+    let sample = with_rules_elsewhere(&rule_set(wrong));
+    sample.git(&["rm", "--quiet", "-r", "config"]);
+    sample.commit(&[("config", "")]);
+    let run = sample.check();
+    run.expect(1, ONE_NEW);
+    run.opens(1, "src/New.java:7", "UnnecessaryReturn");
+}
+
 // PMD opens what stands there by any name, and dod would compare another file with main's.
 #[test]
 fn r1_rules_of_pmd_that_dod_cannot_follow_leave_the_lint_not_run() {
     const STAND_IN: &str = "rulesets/java/quickstart.xml";
-    let sample = linted(&[], &[("src/New.java", &needless("New"))]);
+    let sample = linted(&[], &[("src/App.java", CLEAN)]);
     sample.write("other/quickstart.xml", rule_set(""));
     std::fs::create_dir(sample.root.join("rulesets")).unwrap();
     std::os::unix::fs::symlink("../other", sample.root.join("rulesets/java")).unwrap();

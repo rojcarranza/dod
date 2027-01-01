@@ -1,8 +1,8 @@
 //! The copies of the change that hold main's settings in place of its own, for a language whose
 //! tools read their settings from the project's files.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 
 use dod_core::Language;
 
@@ -19,7 +19,7 @@ pub struct File {
 
 /// What the settings files of one side say to the tools of one language.
 pub trait Settings: Sized {
-    type Tool: Copy + 'static;
+    type Tool: Copy + PartialEq + 'static;
     const TOOLS: &'static [Self::Tool];
     /// What the folders of the copies start with.
     const NAME: &'static str;
@@ -33,21 +33,28 @@ pub trait Settings: Sized {
 }
 
 /// Both sides' settings, with the copies that they need.
-pub struct Settled<S> {
+pub struct Settled<S: Settings> {
     pub change: S,
     /// `None` when there is no main to compare with.
     main: Option<OnMain<S>>,
 }
 
-struct OnMain<S> {
+struct OnMain<S: Settings> {
     settings: S,
     files: Vec<String>,
     /// The change with main's settings in place of its own.
-    under_main: Option<Tree>,
+    under_main: Option<Replaced<S>>,
     /// The same, with each file that moved at the place it has on main.
-    moved: Option<Tree>,
+    moved: Option<Replaced<S>>,
     /// The name on main of each file that moved, by the one in the change.
     old_names: BTreeMap<String, String>,
+}
+
+/// A copy of one side that holds the other's settings in place of its own.
+pub struct Replaced<S: Settings> {
+    root: PathBuf,
+    /// The tools that would read something else there than on the other side.
+    misled: Vec<S::Tool>,
 }
 
 /// Files to give a tool, each at its place in one copy.
@@ -119,8 +126,7 @@ impl<S: Settings> OnMain<S> {
             None
         } else {
             let tree = sides.copy_of_change(&format!("{}-under-main", S::NAME))?;
-            replace(&tree.root, change, &settings)?;
-            Some(tree)
+            Some(replace(tree, change, (&main.side.tree, &settings), files)?)
         };
         let differs = |(new, old): (&String, &String)| {
             S::TOOLS
@@ -128,21 +134,21 @@ impl<S: Settings> OnMain<S> {
                 .any(|tool| settings.may_differ(*tool, old, new))
         };
         let moved = if old_names.iter().any(differs) {
-            let tree = sides.copy_of_change(&format!("{}-moved", S::NAME))?;
+            let mut tree = sides.copy_of_change(&format!("{}-moved", S::NAME))?;
             for (new, old) in &old_names {
                 make_way(&tree.root, old).map_err(|why| format!("{old}: {why}"))?;
                 // One that cannot be read is left out, and the tool then says that it is missing.
                 let (from, to) = (sides.change.tree.root.join(new), tree.root.join(old));
                 if let Ok(text) = std::fs::read(&from) {
                     put(&tree.root, old, text)?;
+                    tree.tracked.push(old.clone());
                     // ruff asks whether a script may be started.
                     std::fs::metadata(from)
                         .and_then(|there| std::fs::set_permissions(to, there.permissions()))
                         .map_err(|why| format!("{old}: {why}"))?;
                 }
             }
-            replace(&tree.root, change, &settings)?;
-            Some(tree)
+            Some(replace(tree, change, (&main.side.tree, &settings), files)?)
         } else {
             None
         };
@@ -169,11 +175,12 @@ impl<T: Settles> Code<'_, T> {
     }
 
     /// The files for which main's settings differ from the change's own, where main's count. A
-    /// file that moved is judged by those it had on main, as its place there says.
-    pub fn under_main(&self, tool: <T::Of as Settings>::Tool) -> Vec<Batch<'_>> {
+    /// file that moved is judged by those it had on main, as its place there says. `Err` where the tool
+    /// would read others than main's in such a copy.
+    pub fn under_main(&self, tool: <T::Of as Settings>::Tool) -> Result<Vec<Batch<'_>>, String> {
         let settled = self.tools.settled();
         let Some(main) = &settled.main else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let old_name = |name: &String| {
             let old = main.old_names.get(name)?;
@@ -182,51 +189,69 @@ impl<T: Settles> Code<'_, T> {
         let (moved, stayed): (Vec<_>, Vec<_>) =
             self.files.iter().partition(|name| old_name(name).is_some());
         let mut batches = Vec::new();
-        if let Some(tree) = &main.under_main
+        if let Some(copy) = &main.under_main
             && !main.settings.is_same(&settled.change, tool)
             && !stayed.is_empty()
         {
+            let root = copy.root_for(tool)?;
             let same = stayed.into_iter().map(|name| (name.clone(), name.clone()));
             batches.push(Batch {
                 files: same.collect(),
-                ..Batch::whole(&tree.root, &self.files)
+                ..Batch::whole(root, &self.files)
             });
         }
-        if let Some(tree) = &main.moved
+        if let Some(copy) = &main.moved
             && !moved.is_empty()
         {
+            let root = copy.root_for(tool)?;
             let places = moved.iter().filter_map(|new| Some((old_name(new)?, *new)));
             let files: BTreeMap<String, String> = places
                 .map(|(old, new)| (old.clone(), new.clone()))
                 .collect();
             // A file may stand no more where the folder of one on main had to go.
             let still = self.files.iter().filter(|name| {
-                let path = tree.root.join(name);
+                let path = root.join(name);
                 !files.contains_key(*name) && path.is_file()
             });
             batches.push(Batch {
-                root: &tree.root,
+                root,
                 beside: files.keys().chain(still).cloned().collect(),
                 sources: moved.iter().map(|new| folder(new)).collect(),
                 files,
             });
         }
-        batches
+        Ok(batches)
     }
 }
 
 impl<T: Settles> Code<'_, T> {
     /// Every file, for a tool that main names and the change no longer does. Where main's settings are
     /// the change's own, the copy of the change holds them.
-    pub fn all_under_main(&self, tool: <T::Of as Settings>::Tool) -> Vec<Batch<'_>> {
-        let mut batches = self.under_main(tool);
+    pub fn all_under_main(
+        &self,
+        tool: <T::Of as Settings>::Tool,
+    ) -> Result<Vec<Batch<'_>>, String> {
+        let mut batches = self.under_main(tool)?;
         let given: BTreeSet<&String> = batches.iter().flat_map(|one| one.files.values()).collect();
         let mut rest = self.own();
         rest.files.retain(|_, name| !given.contains(name));
         if !rest.files.is_empty() {
             batches.push(rest);
         }
-        batches
+        Ok(batches)
+    }
+}
+
+/// What a tool made of the files under main's settings, or `None` where those are the change's own.
+pub fn ran<R>(
+    mains: Result<Vec<Batch>, String>,
+    run: impl FnOnce(&[Batch]) -> R,
+    unread: impl FnOnce(String) -> R,
+) -> Option<R> {
+    match mains {
+        Ok(batches) if batches.is_empty() => None,
+        Ok(batches) => Some(run(&batches)),
+        Err(why) => Some(unread(why)),
     }
 }
 
@@ -263,24 +288,70 @@ fn folder(name: &str) -> String {
     named(name.rsplit_once('/').map_or("", |(folder, _)| folder))
 }
 
-/// Puts one side's settings files in a copy of the other, in place of its own.
-pub fn replace<S: Settings>(root: &Path, own: &S, others: &S) -> Result<(), String> {
+impl<S: Settings> Replaced<S> {
+    pub fn root_for(&self, tool: S::Tool) -> Result<&Path, String> {
+        match self.misled.contains(&tool) {
+            true => Err(
+                "a file or a link stands where the other side's settings have a tool look, so it \
+                 would read others than those\n"
+                    .into(),
+            ),
+            false => Ok(&self.root),
+        }
+    }
+}
+
+/// Puts the other side's settings files in a copy of one side, in place of its own, and reads them there
+/// again: a file or a link that no setting of the copy's own side names may lead a tool elsewhere.
+/// `judged` are the files of the copy that a tool is given.
+pub fn replace<S: Settings>(
+    mut copy: Tree,
+    own: &S,
+    (other, others): (&Tree, &S),
+    judged: &[String],
+) -> Result<Replaced<S>, String> {
     for name in own.files().keys() {
-        let path = root.join(name);
+        let path = copy.root.join(name);
         // A file at its place on main may have taken that of the settings file's folder.
         if path.symlink_metadata().is_ok() {
             std::fs::remove_file(&path).map_err(|why| format!("{name}: {why}"))?;
         }
     }
-    for (name, file) in others.files() {
-        // A change may take away the last file of a folder that main has settings in. Where a file is in
-        // the way, `put` leaves the settings out, and the tool says what it misses.
-        if let Some(folder) = root.join(name).parent() {
-            std::fs::create_dir_all(folder).ok();
-        }
-        put(root, name, &file.text)?;
+    // What stood in the folder of a script's name has no script below it to set up any more.
+    let gone: Vec<&String> = judged
+        .iter()
+        .filter(|name| copy.root.join(name).is_file())
+        .collect();
+    let is_gone = |name: &String| {
+        let mut above = Path::new(name).ancestors().skip(1);
+        above.any(|above| gone.iter().any(|gone| Path::new(gone) == above))
+    };
+    for (name, file) in others.files().iter().filter(|(name, _)| !is_gone(name)) {
+        make_way(&copy.root, name).map_err(|why| format!("{name}: {why}"))?;
+        put(&copy.root, name, &file.text)?;
+        copy.tracked.push(name.clone());
     }
-    Ok(())
+    let is_there = |name: &String| copy.root.join(name).symlink_metadata().is_ok();
+    copy.tracked.retain(is_there);
+    copy.tracked.sort();
+    copy.tracked.dedup();
+    let there = S::read(&copy);
+    let left = others.files().keys().any(is_gone).then(|| {
+        let tracked = other.tracked.iter().filter(|name| !is_gone(name));
+        S::read(&Tree {
+            root: other.root.clone(),
+            tracked: tracked.cloned().collect(),
+            as_shell: HashSet::new(),
+        })
+    });
+    let others = left.as_ref().unwrap_or(others);
+    let misled = S::TOOLS.iter().copied();
+    Ok(Replaced {
+        misled: misled
+            .filter(|tool| !others.is_same(&there, *tool))
+            .collect(),
+        root: copy.root,
+    })
 }
 
 /// Clears a place in a copy for a file, and makes the folders above it.

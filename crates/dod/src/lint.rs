@@ -77,6 +77,16 @@ pub struct Linted {
     pub log: String,
 }
 
+impl Linted {
+    pub fn unread(why: String) -> Self {
+        Self {
+            found: Vec::new(),
+            is_complete: false,
+            log: why,
+        }
+    }
+}
+
 /// The linter on each side.
 pub struct Beside {
     /// The files it read in the change.

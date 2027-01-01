@@ -52,7 +52,7 @@ fn judge(java: &Code<Java>, pin: Pin) -> Outcome {
         return stop;
     }
     let mains =
-        build.and_then(|build| spotless::mains(java, build, &java.all_under_main(Tool::Spotless)));
+        build.and_then(|build| spotless::mains(java, build, java.all_under_main(Tool::Spotless)));
     let own = lay_out(java, &java.own()).unwrap_or_else(Formatted::unavailable);
     format::judge(java, pin, RULE.tool, own, mains, RULE.tool)
 }
