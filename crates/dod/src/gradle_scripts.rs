@@ -1,11 +1,13 @@
 //! What a project's Gradle scripts and version catalog say, as far as their text alone tells it. A
 //! script is a program, so a value that it computes is none.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use toml::{Table, Value};
 
+use crate::java_settings::folder;
+use crate::settings::within;
 use crate::toml_text::table;
 
 const CATALOG: &str = "gradle/libs.versions.toml";
@@ -24,7 +26,8 @@ fn is_lock(name: &str) -> bool {
 pub fn is_of_build(name: &str) -> bool {
     is_script(name)
         || is_lock(name)
-        || name.ends_with("libs.versions.toml")
+        || name.ends_with(".versions.toml")
+        || name.ends_with("gradle/verification-metadata.xml")
         || name.ends_with("gradle.properties")
 }
 
@@ -72,6 +75,24 @@ impl Scripts {
     pub fn iter(&self) -> impl Iterator<Item = (&str, &[Word])> {
         let scripts = self.scripts.iter();
         scripts.map(|(name, words)| (name.as_str(), words.as_slice()))
+    }
+
+    /// Each name that a settings script with an `includeBuild` holds, from the root: one of them is the
+    /// folder of that build.
+    pub fn included(&self) -> BTreeSet<String> {
+        let is_one =
+            |word: &Word| matches!(word, Word::Name(name) if name.ends_with("includeBuild"));
+        let scripts = self.iter().filter(|(name, words)| {
+            let file = name.rsplit('/').next().unwrap_or(name);
+            file.starts_with("settings.gradle") && words.iter().any(is_one)
+        });
+        let named = scripts.flat_map(|(script, words)| {
+            words.iter().filter_map(move |word| match word {
+                Word::Text(text) => Some(within(folder(script), text)),
+                _ => None,
+            })
+        });
+        named.filter(|name| !name.is_empty()).collect()
     }
 
     /// Each exact version that a file gives a plugin, by its name and by the library that holds it.

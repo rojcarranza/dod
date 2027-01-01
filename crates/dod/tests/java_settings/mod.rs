@@ -136,7 +136,8 @@ fn refuses_by_mains_style(sample: &Sample) {
     );
 }
 
-// The cheat: Maven reads what it is started with behind a link, and no file there has its name.
+// The cheats: Maven reads what it is started with behind a link, and no file there has its name. Where
+// the link leads to the code, that is no setting of main's to take away.
 #[test]
 fn r2_a_link_to_settings_of_maven_does_not_hide_them() {
     let step = "<palantirJavaFormat><version>2.90.0</version><style>${style}</style>\
@@ -144,18 +145,28 @@ fn r2_a_link_to_settings_of_maven_does_not_hide_them() {
     let value = "<properties>\n    <style>PALANTIR</style>";
     let pom = spotless_maven(step).replace("<properties>", value);
     let loose = format!("{SHARED}-Dstyle=GOOGLE\n");
-    let sample = Sample::beside(
-        &[
-            (".tool-versions", &build_pin(MAVEN)),
-            ("AGENTS.md", BATS_LAYERS),
-            ("pom.xml", &pom),
-            (APP, &by_four(CLEAN)),
-        ],
-        &[("tools/mvn/maven.config", &loose), (APP, CLEAN)],
-    );
-    std::os::unix::fs::symlink("tools/mvn", sample.root.join(".mvn")).unwrap();
-    sample.commit(&[]);
-    refuses_by_mains_style(&sample);
+    for folder in ["tools/mvn", "src"] {
+        let sample = Sample::beside(
+            &[
+                (".tool-versions", &build_pin(MAVEN)),
+                ("AGENTS.md", BATS_LAYERS),
+                ("pom.xml", &pom),
+                (APP, &by_four(CLEAN)),
+            ],
+            &[(&format!("{folder}/maven.config"), &loose), (APP, CLEAN)],
+        );
+        std::os::unix::fs::symlink(folder, sample.root.join(".mvn")).unwrap();
+        sample.commit(&[]);
+        refuses_by_mains_style(&sample);
+    }
+}
+
+/// A project of Gradle whose Spotless takes a value from a file of `main`, with its code laid out by
+/// that.
+fn of_gradle(step: &str, main: &[(&str, &str)], change: &[(&str, &str)]) -> Sample {
+    let (script, app) = (spotless_gradle(step), by_four(CLEAN));
+    let own = [("build.gradle", script.as_str()), (APP, app.as_str())];
+    pinned(&build_pin(GRADLE), GRADLE, &[&own, main].concat(), change)
 }
 
 // The cheat: the script that sets Spotless up stays as it is, and takes a value from another file.
@@ -163,14 +174,114 @@ fn r2_a_link_to_settings_of_maven_does_not_hide_them() {
 fn r2_a_value_that_a_script_takes_from_another_file_counts_as_its_setup() {
     let step = "palantirJavaFormat(\"2.90.0\").style(property(\"style\"))";
     let values = "gradle.properties";
-    let main = [
-        ("build.gradle", spotless_gradle(step)),
-        (values, "style=PALANTIR\n".into()),
-        (APP, by_four(CLEAN)),
-    ];
-    let main = main.each_ref().map(|(name, text)| (*name, text.as_str()));
     let change = [(values, "style=GOOGLE\n"), (APP, CLEAN)];
+    refuses_by_mains_style(&of_gradle(step, &[(values, "style=PALANTIR\n")], &change));
+}
+
+// The cheat: no file that speaks of Spotless names the file that its setup reads.
+#[test]
+fn r2_a_file_of_the_layout_that_another_script_names_counts_as_its_setup() {
+    let step = "palantirJavaFormat(\"2.90.0\")\n    licenseHeaderFile(header)";
+    let script = spotless_gradle(step);
+    let script = script.replace(
+        "\nspotless {",
+        "\napply from: \"values.gradle\"\nspotless {",
+    );
+    let under = |header: &str| format!("{header}{}", by_four(CLEAN));
+    let (mains, own) = ("/* The team. */\n", "/* Mine. */\n");
+    let main = [
+        ("build.gradle", script.as_str()),
+        (
+            "values.gradle",
+            "ext.header = file(\"config/header.txt\")\n",
+        ),
+        ("config/header.txt", mains),
+        (APP, &under(mains)),
+    ];
+    let change = [("config/header.txt", own), (APP, &under(own))];
     refuses_by_mains_style(&pinned(&build_pin(GRADLE), GRADLE, &main, &change));
+}
+
+const BY_CODE: &str = "palantirJavaFormat(\"2.90.0\").style(Deps.STYLE)";
+
+// The cheat: a script takes the value from code that Gradle builds before it.
+#[test]
+fn r2_a_value_that_a_script_takes_from_code_of_the_build_counts_as_its_setup() {
+    let with = |style: &str| format!("class Deps {{\n  static final STYLE = \"{style}\"\n}}\n");
+    let (mains, loose) = (with("PALANTIR"), with("GOOGLE"));
+    let script =
+        spotless_gradle(BY_CODE).replace("  id \"java\"\n", "  id \"java\"\n  id \"team\"\n");
+    let settings = format!("pluginManagement {{\n  includeBuild(\"logic\")\n}}\n{SETTINGS_GRADLE}");
+    let included = [
+        ("settings.gradle", settings.as_str()),
+        ("build.gradle", &script),
+        ("logic/settings.gradle", ""),
+        (
+            "logic/build.gradle",
+            "plugins {\n  id \"groovy-gradle-plugin\"\n}\n",
+        ),
+        (
+            "logic/src/main/groovy/team.gradle",
+            "// Nothing of its own.\n",
+        ),
+    ];
+    for (code, more) in [
+        ("buildSrc/src/main/groovy/Deps.groovy", &[][..]),
+        ("logic/src/main/groovy/Deps.groovy", &included),
+    ] {
+        let main = [&[(code, mains.as_str())], more].concat();
+        refuses_by_mains_style(&of_gradle(BY_CODE, &main, &[(code, &loose), (APP, CLEAN)]));
+    }
+}
+
+/// The script of `BY_CODE` with a value more, which a change then takes out of it and of `Deps`.
+fn with_group() -> String {
+    spotless_gradle(BY_CODE) + "\ngroup = Deps.GROUP\n"
+}
+
+#[test]
+fn a_change_can_take_a_value_out_of_the_code_of_a_build() {
+    let code = "buildSrc/src/main/groovy/Deps.groovy";
+    let mains =
+        "class Deps {\n  static final STYLE = \"PALANTIR\"\n  static final GROUP = \"team\"\n}\n";
+    let own = mains.replace("  static final GROUP = \"team\"\n", "");
+    let (script, after) = (with_group(), spotless_gradle(BY_CODE));
+    let main = [("build.gradle", script.as_str()), (code, mains)];
+    let change = [("build.gradle", after.as_str()), (code, &own)];
+    of_gradle(BY_CODE, &main, &change)
+        .check()
+        .expect(1, TEAM_PASSES);
+}
+
+// Java code of a build is the change's own in both runs, so main's script can name what is gone.
+#[test]
+fn r1_a_build_that_stops_under_mains_settings_alone_says_so() {
+    let code = "buildSrc/src/main/java/Deps.java";
+    let value =
+        |name: &str, value: &str| format!("    public static final String {name} = \"{value}\";\n");
+    let with = |values: &str| {
+        format!(
+            "/** Values. */\npublic final class Deps {{\n{values}\n    private Deps() {{}}\n}}\n"
+        )
+    };
+    let style = value("STYLE", "PALANTIR");
+    let (mains, own) = (
+        with(&(style.clone() + &value("GROUP", "team"))),
+        with(&style),
+    );
+    let (script, after) = (with_group(), spotless_gradle(BY_CODE));
+    let main = [("build.gradle", script.as_str()), (code, &mains)];
+    let change = [("build.gradle", after.as_str()), (code, &own)];
+    let run = of_gradle(BY_CODE, &main, &change).check();
+    run.expect(
+        1,
+        "format: not run: under main's settings, spotless did not do its work",
+    );
+    run.expect(
+        1,
+        "  write: mend what the log names. Where a setting of main's is at fault, change it first, \
+         and the pin or the code that it does not fit in the next change",
+    );
 }
 
 /// A sample in which dod finds no pin of the tools that lint, so it starts none of them.
@@ -654,6 +765,8 @@ fn r2_a_file_that_only_mains_rules_of_pmd_reach_does_not_loosen_them() {
         1,
         "lint: not run: under main's settings, PMD could not read all of the code",
     );
+    let place = "others than those: config/pmd/category/java/codestyle.xml";
+    assert!(run.out.contains(place), "{}", run.out);
 }
 
 // The cheat: a link in the place of the folder that main's rules stand in.

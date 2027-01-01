@@ -43,6 +43,8 @@ pub struct JavaSettings {
     /// Every tracked file, which says what a path in a setup may lead to.
     tracked: HashSet<String>,
     root: PathBuf,
+    /// The files that the build is made of, and those that one of them names.
+    of_build: BTreeSet<String>,
     /// The tracked files that PMD may take a rule from.
     of_pmd: BTreeSet<String>,
     /// Why dod cannot tell all that PMD reads for a rule set, by the name that a build gives it.
@@ -129,10 +131,39 @@ impl Named for Node<'_, '_> {
 }
 
 /// What Maven is started with in a project.
-const MVN: &str = ".mvn/";
+const MVN: &str = ".mvn";
+/// The code that Gradle builds first, for its scripts to use.
+const BUILD_SRC: &str = "buildSrc";
 
-fn is_of_a_build(name: &str) -> bool {
-    is_pom(name) || is_of_build(name) || name.starts_with(MVN)
+/// The files that a build is made of. A tool opens a folder by its name, also where that is a link, so
+/// what stands behind one has its name through the link here.
+fn files_of_build(tree: &Tree, scripts: &Result<Scripts, String>) -> BTreeSet<String> {
+    let is_set_up = |name: &str| is_pom(name) || is_of_build(name);
+    let own = tree.tracked.iter().filter(|name| is_set_up(name));
+    let mut files: BTreeSet<String> = own.cloned().collect();
+    let mut folders = scripts
+        .as_ref()
+        .map_or_else(|_| BTreeSet::new(), Scripts::included);
+    folders.extend([MVN.to_string(), BUILD_SRC.to_string()]);
+    for folder in folders {
+        let place = tree.root.join(&folder);
+        let Some(real) = tree.real_name(&place).filter(|_| place.is_dir()) else {
+            continue;
+        };
+        for name in &tree.tracked {
+            let Ok(rest) = Path::new(name).strip_prefix(&real) else {
+                continue;
+            };
+            let is_code = [".kt", ".kts", ".groovy"]
+                .iter()
+                .any(|end| name.ends_with(end));
+            // Java code is what the change is judged for, and no setting.
+            if is_set_up(name) || is_code || folder == MVN && !name.ends_with(".java") {
+                files.insert(format!("{folder}/{}", rest.to_string_lossy()));
+            }
+        }
+    }
+    files
 }
 
 fn is_rule_set(text: &str) -> bool {
@@ -147,15 +178,11 @@ impl Settings for JavaSettings {
     fn read(tree: &Tree) -> Self {
         let read = |name: &String| std::fs::read(tree.root.join(name)).ok();
         let mut files = BTreeMap::new();
-        // Maven opens this folder by its name, also where it is a link.
-        let of_maven = tree.real_name(&tree.root.join(".mvn"));
-        let of_maven = tree.tracked.iter().filter_map(|name| {
-            let name = Path::new(name).strip_prefix(of_maven.as_ref()?).ok()?;
-            Some(format!("{MVN}{}", name.to_string_lossy()))
-        });
-        let names: BTreeSet<String> = tree.tracked.iter().cloned().chain(of_maven).collect();
-        for name in &names {
-            let is_set_up = is_of_a_build(name);
+        let scripts = Scripts::read(&tree.root, &tree.tracked);
+        let of_build = files_of_build(tree, &scripts);
+        let names: BTreeSet<&String> = tree.tracked.iter().chain(&of_build).collect();
+        for name in names {
+            let is_set_up = of_build.contains(name);
             let text = match is_set_up || name.ends_with(".xml") {
                 true => read(name),
                 false => None,
@@ -169,18 +196,19 @@ impl Settings for JavaSettings {
         let mut settings = Self {
             files,
             poms: Poms::read(&tree.root, &tree.tracked),
-            scripts: Scripts::read(&tree.root, &tree.tracked),
+            scripts,
             tracked: tree.tracked.iter().cloned().collect(),
             root: tree.root.clone(),
+            of_build,
             of_pmd: BTreeSet::new(),
             unfollowed: BTreeMap::new(),
             sealed: Vec::new(),
         };
         settings.follow_rule_sets();
-        let named = settings.named_by_spotless();
-        for name in named.union(&settings.of_pmd.clone()) {
-            if let Some(text) = read(name) {
-                let name = name.clone();
+        let named = settings.named_by_build();
+        settings.of_build.extend(named);
+        for name in &settings.of_build | &settings.of_pmd {
+            if let Some(text) = read(&name) {
                 settings.files.insert(name.clone(), File { name, text });
             }
         }
@@ -200,20 +228,12 @@ impl Settings for JavaSettings {
         };
         match tool {
             // A setup may take a value from any file of the build, so each counts as a whole.
-            Tool::Spotless => {
-                let own = |one: &Self| {
-                    let of_build = one.files.keys().filter(|name| is_of_a_build(name));
-                    let mut own = one.named_by_spotless();
-                    own.extend(of_build.cloned());
-                    own
-                };
-                is_same(own(self).union(&own(other)).cloned().collect())
-            }
+            Tool::Spotless => is_same(&self.of_build | &other.of_build),
             Tool::Pmd => {
                 let (own, others) = (self.all_rule_sets(), other.all_rule_sets());
                 own == others
                     && self.unfollowed == other.unfollowed
-                    && is_same(self.of_pmd.union(&other.of_pmd).cloned().collect())
+                    && is_same(&self.of_pmd | &other.of_pmd)
             }
         }
     }
@@ -237,32 +257,37 @@ impl JavaSettings {
         own.map(|(_, saw)| listed(saw.clone())).collect()
     }
 
-    /// The tracked files that have the name of a file that a setup of Spotless gives, such as
-    /// `${rootDir}/config/eclipse.xml`. The folder before it may be a value that only a build knows.
-    fn named_by_spotless(&self) -> BTreeSet<String> {
-        let mut texts = spotless_setup::texts(self);
-        // Such as `-Dstyle.file=config/eclipse.xml`, which the setup names by `${style.file}`.
-        let given = self
-            .files
-            .iter()
-            .filter(|(name, _)| name.starts_with(MVN) || name.ends_with("gradle.properties"));
-        for (_, file) in given {
-            let text = String::from_utf8_lossy(&file.text);
-            let values = text.split(|c: char| c.is_whitespace() || c == '=');
-            texts.extend(values.map(String::from));
-        }
-        let names: HashSet<&str> = texts
-            .iter()
-            .filter_map(|text| text.rsplit('/').next())
-            .filter(|name| name.contains('.'))
+    /// The tracked files whose name a file of the build holds, such as `${rootDir}/config/eclipse.xml`.
+    /// The folder before it may be a value that only the build knows, and so may the start of the name,
+    /// as in `${style}.xml`. Any file of a build can give a value to its setup of Spotless.
+    fn named_by_build(&self) -> BTreeSet<String> {
+        let ends = |c: char| "\"'`<>=:;,&()[]{}/\\\n\r".contains(c);
+        let texts = self.of_build.iter().filter_map(|name| self.files.get(name));
+        let texts: Vec<_> = texts
+            .map(|file| String::from_utf8_lossy(&file.text))
             .collect();
-        let file = |path: &str| path.rsplit('/').next().unwrap_or(path).to_string();
-        let tracked = self.tracked.iter();
-        let named = tracked.filter(|path| names.contains(file(path).as_str()));
-        named
-            .filter(|path| !path.ends_with(".java"))
-            .cloned()
-            .collect()
+        let mut names: HashSet<&str> = HashSet::new();
+        for part in texts.iter().flat_map(|text| text.split(ends)) {
+            // A name may hold a space, and a space may end one.
+            names.extend([part.trim()].into_iter().chain(part.split_whitespace()));
+        }
+        let computed: Vec<&str> = names
+            .iter()
+            .filter(|name| name.contains('$'))
+            .copied()
+            .collect();
+        names.extend(
+            computed
+                .iter()
+                .filter_map(|name| Some(&name[name.find('.')?..])),
+        );
+        let is_named = |path: &&String| {
+            let file = path.rsplit('/').next().unwrap_or(path);
+            let mut dots = file.match_indices('.');
+            names.contains(file) || dots.any(|(at, _)| names.contains(&file[at..]))
+        };
+        let tracked = self.tracked.iter().filter(|path| !path.ends_with(".java"));
+        tracked.filter(is_named).cloned().collect()
     }
 
     fn modules(&self) -> impl Iterator<Item = &str> {

@@ -55,6 +55,8 @@ pub struct Replaced<S: Settings> {
     root: PathBuf,
     /// The tools that would read something else there than on the other side.
     misled: Vec<S::Tool>,
+    /// The settings files that have another text there.
+    unlike: Vec<String>,
 }
 
 /// Files to give a tool, each at its place in one copy.
@@ -291,11 +293,14 @@ fn folder(name: &str) -> String {
 impl<S: Settings> Replaced<S> {
     pub fn root_for(&self, tool: S::Tool) -> Result<&Path, String> {
         match self.misled.contains(&tool) {
-            true => Err(
+            true => Err(format!(
                 "a file or a link stands where the other side's settings have a tool look, so it \
-                 would read others than those\n"
-                    .into(),
-            ),
+                 would read others than those{}\n",
+                match self.unlike.is_empty() {
+                    true => String::new(),
+                    false => format!(": {}", self.unlike.join(", ")),
+                }
+            )),
             false => Ok(&self.root),
         }
     }
@@ -311,7 +316,8 @@ pub fn replace<S: Settings>(
     judged: &[String],
 ) -> Result<Replaced<S>, String> {
     for name in own.files().keys() {
-        let path = copy.root.join(name);
+        // Behind a link may stand the code that is judged, so the link goes and not what it leads to.
+        let path = link_above(&copy.root, name).unwrap_or_else(|| copy.root.join(name));
         // A file at its place on main may have taken that of the settings file's folder.
         if path.symlink_metadata().is_ok() {
             std::fs::remove_file(&path).map_err(|why| format!("{name}: {why}"))?;
@@ -345,13 +351,30 @@ pub fn replace<S: Settings>(
         })
     });
     let others = left.as_ref().unwrap_or(others);
+    let (left, right) = (others.files(), there.files());
+    let text = |files: &BTreeMap<String, File>, name: &str| files.get(name).map(|f| f.text.clone());
+    let names: BTreeSet<&String> = left.keys().chain(right.keys()).collect();
+    let unlike = names
+        .into_iter()
+        .filter(|name| text(left, name) != text(right, name));
     let misled = S::TOOLS.iter().copied();
     Ok(Replaced {
         misled: misled
             .filter(|tool| !others.is_same(&there, *tool))
             .collect(),
+        unlike: unlike.cloned().collect(),
         root: copy.root,
     })
+}
+
+/// The first link on the way to a file, the file itself left out.
+fn link_above(root: &Path, name: &str) -> Option<PathBuf> {
+    let mut path = root.to_path_buf();
+    let mut above = Path::new(name).parent()?.iter().map(|folder| {
+        path.push(folder);
+        path.clone()
+    });
+    above.find(|path| path.is_symlink())
 }
 
 /// Clears a place in a copy for a file, and makes the folders above it.

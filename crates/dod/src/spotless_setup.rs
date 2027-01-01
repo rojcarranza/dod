@@ -309,27 +309,6 @@ fn mentions(words: &[Word]) -> bool {
     })
 }
 
-/// Every text that a setup of Spotless holds.
-pub fn texts(settings: &JavaSettings) -> Vec<String> {
-    let poms = settings.poms.iter().flat_map(|poms| {
-        let plugins = poms.all_plugins();
-        let own = plugins.filter(|(_, plugin)| plugin.text_of("artifactId") == Some(PLUGIN));
-        own.flat_map(move |(pom, plugin)| {
-            let texts = plugin.texts().into_iter();
-            texts.map(move |text| poms.value(pom, text).unwrap_or_else(|_| text.into()))
-        })
-    });
-    let scripts = settings.scripts.iter().flat_map(Scripts::iter);
-    let scripts = scripts.filter(|(_, words)| mentions(words));
-    let scripts = scripts.flat_map(|(_, words)| {
-        words.iter().filter_map(|word| match word {
-            Word::Text(text) => Some(text.clone()),
-            _ => None,
-        })
-    });
-    poms.chain(scripts).collect()
-}
-
 /// What each module of Maven gives Spotless, with the values that stand for it there.
 fn by_module(poms: &Poms) -> BTreeMap<&str, Vec<Element>> {
     fn filled(poms: &Poms, module: &str, element: &Element) -> Element {

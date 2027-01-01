@@ -227,10 +227,18 @@ pub fn judge<T>(
             }
         }
         _ => {
+            let (before, write) = match under.is_empty() {
+                true => ("", "mend what the log names, then run dod check again"),
+                false => (
+                    "under main's settings, ",
+                    "mend what the log names. Where a setting of main's is at fault, change it first, \
+                     and the pin or the code that it does not fit in the next change",
+                ),
+            };
             let fix = Fix {
-                saw: format!("{tool} did not do its work"),
-                cause: format!("{stops} stopped before the files were judged"),
-                write: "mend what the log names, then run dod check again".into(),
+                saw: format!("{before}{tool} did not do its work"),
+                cause: format!("{stops} stopped before the files were judged{under}"),
+                write: write.into(),
             };
             Outcome::refused(status, fix, ran.log)
         }

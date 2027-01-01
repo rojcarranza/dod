@@ -54,13 +54,6 @@ impl Element {
         }
         found
     }
-
-    /// Every text in it.
-    pub fn texts(&self) -> Vec<&str> {
-        let own = (!self.text.is_empty()).then_some(self.text.as_str());
-        let below = self.children.iter().flat_map(Self::texts);
-        own.into_iter().chain(below).collect()
-    }
 }
 
 pub struct Poms(BTreeMap<String, Element>);
