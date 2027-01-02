@@ -56,6 +56,8 @@ pub fn edited(project: &Project) -> Result<HashSet<String>, String> {
 /// settings made of them, both sides then have the same. The project asks by the
 /// attributes it tracks, which the copy at `change` holds.
 ///
+/// Any other file, such as one that somebody edited, gets those that a commit would give it.
+///
 /// `entries` is what `git ls-files --stage` or `git ls-tree` prints of the files in the copy.
 pub fn settle(
     project: &Project,
@@ -68,86 +70,156 @@ pub fn settle(
     let (mut index, mut names) = (String::new(), Vec::new());
     for entry in entries.split_terminator('\0') {
         let (about, name) = entry.split_once('\t').ok_or("git's files are not read")?;
-        let about: Vec<&str> = about.split(' ').collect();
-        let ([mode, "blob", _] | [mode, _, "0"]) = about[..] else {
-            // A submodule, or one side of a merge that is not resolved, which Git checks out none of.
+        // A merge that is not resolved has an entry for each side, one after the other.
+        if names.last() == Some(&name) {
             continue;
-        };
+        }
         // Where `change` has no attributes in a folder, Git would take those of the index.
         let is_attributes = Path::new(name).file_name() == Some(".gitattributes".as_ref());
         if is_attributes && !is_file(change.join(name)) {
             continue;
         }
-        // A link has no lines. Git for Windows writes it as a plain file that holds its target.
-        if mode == "120000" || !is_file(copy.root.join(name)) {
+        // A link and a submodule have no lines, and a plain file may stand in the place of each: Git
+        // for Windows writes a link as one that holds its target.
+        if !about.starts_with("100") || !is_file(copy.root.join(name)) {
             continue;
         }
-        index.push_str(entry);
-        index.push('\0');
+        // Git would write no file of a side.
+        let about = match about.rsplit_once(' ') {
+            Some((side, "1" | "2" | "3")) => format!("{side} 0"),
+            _ => about.to_string(),
+        };
+        index.extend([&about, "\t", name, "\0"]);
         names.push(name);
     }
-    let out = check_out(project, &index, &names, change, folder)?;
+    let git = Apart::new(project, &index, change, folder)?;
+    let held = git.check_out(&names, "held")?;
+    let (mut others, mut is_of_windows) = (Vec::new(), false);
     for name in names {
-        let failed = |why: std::io::Error| format!("the line endings of {name} are not set: {why}");
-        let path = copy.root.join(name);
-        // Not what Git holds, since it writes a file with `ident` in other bytes.
-        let asked = std::fs::read(out.join(name)).map_err(failed)?;
-        let shown = std::fs::read(&path).map_err(failed)?;
-        if asked == shown || !is_same_text(&asked, &shown) {
-            continue;
+        let (asked, shown) = (read(&held, name)?, read(&copy.root, name)?);
+        if !is_same_text(&asked, &shown) {
+            others.push(name);
+        } else if asked != shown {
+            is_of_windows |= asked.len() < shown.len();
+            write(&copy.root, name, asked)?;
         }
-        let mode = path.metadata().map_err(failed)?.permissions();
-        put(&copy.root, name, asked)?;
-        std::fs::set_permissions(path, mode).map_err(failed)?;
+    }
+    // Main's copy is as Git wrote it.
+    if copy.root != change || others.is_empty() {
+        return Ok(());
+    }
+    // Git takes none of them where it cannot read one in the encoding that the project names for
+    // it. That one then stays as it stands.
+    if git.take(&others, is_of_windows).is_err() {
+        others.retain(|name| git.take(&[name], is_of_windows).is_ok());
+    }
+    let taken = git.check_out(&others, "taken")?;
+    for name in others {
+        write(&copy.root, name, read(&taken, name)?)?;
     }
     Ok(())
 }
 
-/// Has Git write these files into a folder of its own, by the attributes in `change` alone. Git
-/// always reads `info/attributes` of the repository it works in, so this one is new and empty, and
-/// borrows the project's objects.
-fn check_out(
-    project: &Project,
-    entries: &str,
-    names: &[&str],
-    change: &Path,
-    folder: &Path,
-) -> Result<PathBuf, String> {
-    let root = Some(&project.root);
-    let objects = git(root, &["rev-parse", "--git-path", "objects"])?;
-    let objects = project.root.join(objects.trim_end_matches('\n'));
-    let format = git(root, &["rev-parse", "--show-object-format"])?;
-    std::fs::create_dir(folder).map_err(|why| format!("no temporary folder: {why}"))?;
-    let (repository, out) = (folder.join("git"), folder.join("files"));
-    let run = |args: &[&str], input: &str| {
-        let mut command = own_settings(change);
+fn read(root: &Path, name: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(root.join(name)).map_err(|why| not_set(name, &why))
+}
+
+/// Writes a file of a copy anew, which stays one that may be started.
+fn write(root: &Path, name: &str, text: Vec<u8>) -> Result<(), String> {
+    let path = root.join(name);
+    let mode = path.metadata().map_err(|why| not_set(name, &why))?;
+    put(root, name, text)?;
+    std::fs::set_permissions(path, mode.permissions()).map_err(|why| not_set(name, &why))
+}
+
+fn not_set(name: &str, why: &std::io::Error) -> String {
+    format!("the line endings of {name} are not set: {why}")
+}
+
+/// Git in a repository of its own, which reads the attributes in `change` alone. Git always reads
+/// `info/attributes` of the repository it works in, so this one is new and empty. It borrows the
+/// project's objects and writes none there.
+struct Apart<'a> {
+    change: &'a Path,
+    folder: &'a Path,
+}
+
+impl<'a> Apart<'a> {
+    /// `index` names the files that it holds, as `git update-index --index-info` reads them.
+    fn new(
+        project: &Project,
+        index: &str,
+        change: &'a Path,
+        folder: &'a Path,
+    ) -> Result<Self, String> {
+        let root = Some(&project.root);
+        let objects = git(root, &["rev-parse", "--git-path", "objects"])?;
+        let objects = project.root.join(objects.trim_end_matches('\n'));
+        let objects = objects.to_str().ok_or("the folder is not UTF-8")?;
+        let format = git(root, &["rev-parse", "--show-object-format"])?;
+        let failed = |why: std::io::Error| format!("no temporary folder: {why}");
+        std::fs::create_dir(folder).map_err(failed)?;
+        let apart = Self { change, folder };
+        let format = format!("--object-format={}", format.trim());
+        let mut init = own_settings(folder);
+        // Git would take a repository that the shell names for the one to make, as in a hook.
+        init.env("GIT_DIR", apart.repository())
+            .env_remove("GIT_COMMON_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_OBJECT_DIRECTORY")
+            .args(["init", "--quiet", "--bare", "--template=", &format]);
+        output(init, b"")?;
+        let borrows = apart.repository().join("objects/info/alternates");
+        std::fs::write(borrows, format!("{objects}\n")).map_err(failed)?;
+        apart.run(&["update-index", "-z", "--index-info"], index)?;
+        Ok(apart)
+    }
+
+    fn repository(&self) -> PathBuf {
+        self.folder.join("git")
+    }
+
+    fn run(&self, args: &[&str], input: &str) -> Result<String, String> {
+        let mut command = own_settings(self.change);
         command
-            .env("GIT_DIR", &repository)
-            .env("GIT_WORK_TREE", change)
-            .env("GIT_OBJECT_DIRECTORY", &objects)
-            .env("GIT_INDEX_FILE", folder.join("index"))
+            .env("GIT_DIR", self.repository())
+            .env("GIT_WORK_TREE", self.change)
+            .env("GIT_INDEX_FILE", self.folder.join("index"))
+            .env_remove("GIT_OBJECT_DIRECTORY")
             // Git would read `info/attributes` of the repository that this names.
             .env_remove("GIT_COMMON_DIR")
             .args(args);
         output(command, input.as_bytes())
-    };
-    let format = format!("--object-format={}", format.trim());
-    let mut init = own_settings(folder);
-    // Git would take a repository that the shell names for the one to make, as in a hook.
-    init.env("GIT_DIR", &repository)
-        .env_remove("GIT_COMMON_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_OBJECT_DIRECTORY")
-        .args(["init", "--quiet", "--bare", "--template=", &format]);
-    output(init, b"")?;
-    run(&["update-index", "-z", "--index-info"], entries)?;
-    let prefix = format!(
-        "--prefix={}/",
-        out.to_str().ok_or("the folder is not UTF-8")?
-    );
-    let names: String = names.iter().map(|name| format!("{name}\0")).collect();
-    run(&["checkout-index", "-z", "--stdin", &prefix], &names)?;
-    Ok(out)
+    }
+
+    /// Has Git write these files into a new folder, as a checkout would.
+    fn check_out(&self, names: &[&str], to: &str) -> Result<PathBuf, String> {
+        let to = self.folder.join(to);
+        let prefix = to.to_str().ok_or("the folder is not UTF-8")?;
+        let prefix = format!("--prefix={prefix}/");
+        self.run(
+            &["checkout-index", "-z", "--stdin", &prefix],
+            &listed(names),
+        )?;
+        Ok(to)
+    }
+
+    /// Has Git take these files from `change`, as a commit would. Git for Windows takes its own
+    /// line endings out again, but for a file that it already holds with some.
+    fn take(&self, names: &[&str], is_of_windows: bool) -> Result<(), String> {
+        let value = if is_of_windows { "input" } else { "false" };
+        let setting = format!("core.autocrlf={value}");
+        // What this folder holds is gone after the run, so Git need not wait for the disk or
+        // compress a large file of Git LFS.
+        let quick = ["-c", "core.fsync=none", "-c", "core.looseCompression=0"];
+        let quick = [&quick[..], &["-c", &setting]].concat();
+        let take = [&quick[..], &["update-index", "-z", "--stdin"]].concat();
+        self.run(&take, &listed(names)).map(drop)
+    }
+}
+
+fn listed(names: &[&str]) -> String {
+    names.iter().map(|name| format!("{name}\0")).collect()
 }
 
 #[cfg(test)]
