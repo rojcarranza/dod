@@ -122,13 +122,10 @@ pub fn judge(python: &Code<Python>, pin: Pin, tool: Tool) -> Outcome {
     if is_swapped {
         let version = (black::RULE.version)(python);
         let unpinned = python.unpinned(&pins::BLACK, version, format::RULE, BLACK.name);
-        if let Some(mut stop) = unpinned {
-            if let Some(fix) = &mut stop.fix {
-                fix.cause = "main names Black, which judges this change too, so its pin can go in \
-                             the next one"
-                    .into();
-            }
-            return stop;
+        if let Some(stop) = unpinned {
+            return stop.because(
+                "main names Black, which judges this change too, so its pin can go in the next one",
+            );
         }
     }
     let (mains_command, mains) = match is_swapped {

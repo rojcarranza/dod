@@ -79,8 +79,18 @@ pub fn stopped(java: &Code<Java>, build: Build) -> Option<Outcome> {
         Build::Gradle => (&pins::GRADLE, "gradle"),
     };
     let version = java::version(java, build.program());
-    let unpinned = java.unpinned(pinned, version, format::RULE, name);
-    unpinned.or_else(|| java::other_jdk(java, format::RULE))
+    if let Some(stop) = java.unpinned(pinned, version, format::RULE, name) {
+        // The plain cause asks for the pin back alone, and with the files of both builds at the root
+        // two pins are refused, so it would lead in a circle.
+        return Some(match Build::of(java).ok() == Some(build) {
+            true => stop,
+            false => stop.because(
+                "main's Spotless judges this change too, by main's build, so take that build's \
+                 files out now and its pin in the next change",
+            ),
+        });
+    }
+    java::other_jdk(java, format::RULE)
 }
 
 /// What main's setup makes of the change, run by main's build.

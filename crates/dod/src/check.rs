@@ -135,6 +135,18 @@ impl Outcome {
         }
     }
 
+    /// Gives a stop another cause. A stop for a pin holds its issue already, and that is what a reader
+    /// sees, so the issue takes it too.
+    pub fn because(mut self, cause: &str) -> Self {
+        if let Some(fix) = &mut self.fix {
+            fix.cause = cause.into();
+        }
+        for issue in &mut self.issues {
+            issue.cause = cause.into();
+        }
+        self
+    }
+
     /// For a rule that compares with main, when main could not be found.
     pub fn no_main(status: Status, why: &str) -> Self {
         Self::refused(status, no_main(why), String::new())

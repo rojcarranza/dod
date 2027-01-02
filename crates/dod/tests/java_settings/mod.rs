@@ -191,7 +191,13 @@ fn r2_a_change_from_maven_to_gradle_is_judged_by_mains_spotless_all_the_same() {
     let found = version(MAVEN);
     let line =
         format!("format: not run: no tracked pin file names an exact Maven version, found {found}");
-    sample.check().expect(1, &line);
+    let run = sample.check();
+    run.expect(1, &line);
+    run.expect(
+        1,
+        "  cause: main's Spotless judges this change too, by main's build, so take that build's \
+         files out now and its pin in the next change",
+    );
 }
 
 // The cheat: the change goes to the other build and sets a looser Spotless up there.

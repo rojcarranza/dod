@@ -168,7 +168,12 @@ fn r2_a_change_from_black_to_ruff_is_judged_by_black_all_the_same() {
     let found = version("black");
     let line =
         format!("format: not run: no tracked pin file names an exact black version, found {found}");
-    sample.check().expect(1, &line);
+    let run = sample.check();
+    run.expect(1, &line);
+    run.expect(
+        1,
+        "  cause: main names Black, which judges this change too, so its pin can go in the next one",
+    );
 }
 
 // The cheat: a link in the place of the folder that main's settings name a file in.
