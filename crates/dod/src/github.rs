@@ -140,8 +140,7 @@ pub struct Required {
     pub context: String,
 }
 
-pub fn ask(project: &Project) -> Host {
-    let site = site(project);
+pub fn ask(project: &Project, site: Site) -> Host {
     let mut answers = Vec::new();
     let ((releases, there), ran) = timed(|| {
         let releases = releases(&mut answers);
@@ -276,12 +275,16 @@ pub fn releases(answers: &mut Vec<Answer>) -> Result<Vec<String>, Gap> {
 /// How to name a project of GitHub as `origin`.
 pub const ADDRESS: &str = "https://github.com/<owner>/<name>";
 
-/// Where the project is. Any address on github.com says GitHub, and so does no remote `origin`,
-/// since dod then asks for that first.
-fn site(project: &Project) -> Site {
+/// Where the project is, and what a person calls that host. Any address on github.com says GitHub, and
+/// so does no remote `origin`, since dod then asks for that first. Where an address names no host, as
+/// that of a folder, Git is what dod asks.
+pub fn place(project: &Project) -> (Site, String) {
     match project.origin() {
-        Some(urls) if !urls.iter().any(|url| parts(url).is_some()) => Site::Elsewhere,
-        _ => Site::GitHub,
+        Some(urls) if !urls.iter().any(|url| parts(url).is_some()) => {
+            let name = urls.iter().find_map(|url| host_name(url));
+            (Site::Elsewhere, name.unwrap_or_else(|| "Git".into()))
+        }
+        _ => (Site::GitHub, "GitHub".into()),
     }
 }
 
@@ -298,16 +301,33 @@ fn named(project: &Project) -> Result<String, Gap> {
     })
 }
 
-/// What follows the host in the address of a remote on github.com. An address may hold a password,
-/// so no message quotes it.
-fn parts(url: &str) -> Option<&str> {
+/// The host in the address of a remote, and what follows it. An address may hold a password, so no
+/// message quotes more of it than `host_name` gives.
+fn split(url: &str) -> (String, &str) {
     let url = url.trim();
     let (host, path) = match url.split_once("://") {
         Some((_, rest)) => rest.split_once('/').unwrap_or((rest, "")),
         None => url.split_once(':').unwrap_or(("", url)),
     };
     let host = host.rsplit('@').next().unwrap_or(host);
-    let host = host.split(':').next().unwrap_or(host).to_ascii_lowercase();
+    let host = host.split(':').next().unwrap_or(host);
+    (host.to_ascii_lowercase(), path)
+}
+
+/// The name of the host in the address of a remote. `None` for a folder, for a host with a number of
+/// IPv6, and for an address that a helper of Git reads in its own way, such as `codecommit::`.
+fn host_name(url: &str) -> Option<String> {
+    let (host, _) = split(url);
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    let scheme = |c: char| c.is_ascii_alphanumeric() || "+-.".contains(c);
+    let has_helper = url.trim().trim_start_matches(scheme).starts_with("::");
+    let is_name = !host.is_empty() && !has_helper && host.bytes().all(plain);
+    is_name.then_some(host)
+}
+
+/// What follows the host in the address of a remote on github.com.
+fn parts(url: &str) -> Option<&str> {
+    let (host, path) = split(url);
     let known = ["github.com", "www.github.com", "ssh.github.com"].contains(&host.as_str());
     known.then_some(path)
 }
@@ -490,4 +510,68 @@ fn headers() -> Result<String, Gap> {
         headers.push_str(&format!("header = \"Authorization: Bearer {token}\"\n"));
     }
     Ok(headers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // WRK-4: a terminal shows the name of the host in an address and nothing else of it. Here a password
+    // stands wherever an address may hold one.
+    #[test]
+    fn wrk_4_only_the_name_of_the_host_is_shown_of_an_address() {
+        let shows = |url: String, host: &str| {
+            let name = host_name(&url);
+            assert_eq!(name, Some(host.to_ascii_lowercase()), "{url}");
+        };
+        for host in [
+            "bitbucket.org",
+            "Git.Example.com",
+            "build_host-2",
+            "10.0.0.7",
+        ] {
+            for path in ["", "/", "/sample/sample.git", "/~hunter2/a:b@c::d"] {
+                for (scheme, port) in [
+                    ("https", ""),
+                    ("http", ":8080"),
+                    ("ssh", ""),
+                    ("ssh", ":7999"),
+                    ("git+ssh", ":22"),
+                ] {
+                    for signed_in in [
+                        "",
+                        "git@",
+                        "hunter2@",
+                        ":hunter2@",
+                        "someone:hunter2@",
+                        "someone:hun@ter:2@",
+                        "someone:hun::ter2@",
+                        "someone@example.com:hunter%2F2@",
+                    ] {
+                        shows(format!("{scheme}://{signed_in}{host}{port}{path}"), host);
+                    }
+                }
+                for signed_in in ["", "git@", "hunter2@"] {
+                    shows(format!("{signed_in}{host}:{path}"), host);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wrk_4_an_address_with_no_name_of_a_host_shows_nothing() {
+        for url in [
+            "",
+            "/srv/git/sample.git",
+            "../sample.git",
+            "/srv/hunter2:a/sample.git",
+            "file:///srv/git/sample.git",
+            "https://[2001:db8::1]:8443/sample.git",
+            "codecommit::eu-west-1://someone@sample",
+            "ext::ssh -i hunter2 someone@example.com",
+            "https://\u{1b}[31mexample.com/sample.git",
+        ] {
+            assert_eq!(host_name(url), None, "{url}");
+        }
+    }
 }
