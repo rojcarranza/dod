@@ -121,6 +121,7 @@ A Check is run from the root of the repository.
 | [x] | 93 | A newer push ends the older gate run of a change to dod | 77 | R11 | `cargo nextest run -p dod --test int_gate_run`, `proofs`, and two pushes to dod's own pull request | normal | The run of the older commit ends within a minute of a newer push, also while it waits for the Mac of the owner, and the gate of the newer commit starts. The required check is a job of its own that runs in a cancelled run too. It passes only when every job before it passed, and a test tries each way in which those can end |
 | [x] | 94 | The block says which tests count for coverage | 7, 11 | none | `e2e block` | normal | The Coverage line that `dod block` prints names the unit, integration and property tests, and [the release page](releasing.md#what-a-release-needs) lists what a release needs |
 | [x] | 95 | A busy computer fails no gate at the second run of the unit tests | 10, 85 | none | `cargo nextest run -p dod --test int_hidden_lines`, `e2e exceptions`, `e2e layers`, `e2e show` | normal | The limit of that run grows with the time that cargo-nextest takes to start, measured right before it. A sample whose cargo-nextest starts 12 seconds late is judged as any other, and a test that never ends is still stopped and listed. No sample fails because its tests take a second longer than they ask for |
+| [x] | 96 | An edit on a Windows checkout is judged as its commit will be | 60 | R3, R4, R5 | `cargo nextest run -p dod --test int_line_endings`, `proofs`, and a run in WSL on a Windows test computer | normal | On a checkout that Git for Windows made, a sound edit to a Bash script and its tests passes before its commit as it does after, Coverage counts the edited lines alone, and a real fault in such an edit is named once. In any other checkout Windows line endings in an edit are still named, since Git commits them there. A test tries each edit of a short text under each attribute for line endings, and finds the bytes that dod judges before the commit to be those that it judges after |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -209,7 +210,7 @@ flowchart TB
   p4 --> p53
   p6 --> p53
   p15 --> p53
-  p23 --> p60[60 Line endings]
+  p23 --> p60[60 Line endings] --> p96[96 Edits on Windows]
   p50 --> p70[70 Build settings]
   p5 --> p56[56 Shell analysis]
   p23 --> p56
@@ -285,7 +286,7 @@ flowchart TB
 | SET-6 | 8, 9, 17, 31, 34, 36, 50, 63, 67, 69 |
 | SET-7 | 18, 34, 63, 67, 69 |
 | CHG-1 | 4, 5, 6, 10, 30, 32, 53, 59, 62, 63, 66, 67, 68, 69, 73, 76, 78, 84 |
-| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78, 84 |
+| CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78, 84, 96 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83 |
 | CHG-6 | 14, 57, 61 |
@@ -314,7 +315,7 @@ flowchart TB
 | WRK-1 | 62, 63, 66, 67, 68, 69, checked whole in 64 and 71 |
 | WRK-2, WRK-3 | 62, 66, 68 |
 | WRK-4, WRK-5 | 61 |
-| WRK-6 | 60, 65 |
+| WRK-6 | 60, 65, 96 |
 | WRK-7 | 65 |
 
 ## Milestones

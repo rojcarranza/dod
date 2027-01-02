@@ -476,7 +476,7 @@ dod check
 ```
 
 - Git for Windows usually writes files with Windows line endings. Git in WSL then shows files as changed that nobody edited. dod compares their text, so such a file is no edit.
-- Commit before you run dod. It reads an edit that is not committed as the file stands, so shfmt and shellcheck object to its Windows line endings until the commit takes them out, and Coverage counts each of its lines as changed and not only the edited ones.
+- You can run dod before you commit. It reads an edit as Git for Windows will commit it, without the Windows line endings. dod 0.1.1 and older do not: commit first there, or shfmt and shellcheck object to each line of an edited script.
 - Commit with Git for Windows, since it made that checkout. Git in WSL would commit the Windows line endings, and dod then counts each line of the file as changed. To commit from WSL too, run `git config core.autocrlf true` in the checkout first.
 - No setting of your clone changes how dod reads line endings. A file that needs Windows line endings, such as test data, says so in a tracked `.gitattributes`: `lines.txt text eol=crlf`.
 - A checkout inside WSL, such as under `~/code`, is quicker to read than one on the Windows drive.
