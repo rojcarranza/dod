@@ -377,6 +377,11 @@ impl Layers<'_> {
         }
     }
 
+    /// Keeps the last stage from starting, over a rule that was judged before it and refused.
+    pub fn stop_over(&mut self, rule: &str) {
+        self.before.push((rule.into(), Status::Fail));
+    }
+
     /// The stages so far that did not pass, for what starts once they did.
     fn unmet(&self) -> Option<(Wait, Fix)> {
         let left = left(&self.before);

@@ -174,13 +174,21 @@ impl<'a> Coverage<'a> {
         left.collect()
     }
 
-    pub fn check(&self, layers: &Judged, mut before: Before, last: &Last) -> Vec<Check> {
+    /// The rule's checks, where no test of the last stage can change them: only the lines of an
+    /// edited test that no stage before it ran can still come to count.
+    pub fn settled(&self, layers: &Judged, before: &Before) -> Option<Vec<Check>> {
+        let is_settled = before.of_tests.is_empty();
+        is_settled.then(|| self.check(layers, before, None))
+    }
+
+    /// `last` is what the last stage ran, where it was waited for.
+    pub fn check(&self, layers: &Judged, before: &Before, last: Option<&Last>) -> Vec<Check> {
         if let Some(fix) = &self.no_main {
             let status = coverage_status(Pin::Absent, None, false);
             let outcome = Outcome::refused(status, fix.clone(), String::new());
             return vec![outcome.check(RULE, (LLVM_COV, None), Vec::new(), None)];
         }
-        let ran = before.ran.iter_mut().map(Option::take);
+        let ran = before.ran.iter().cloned();
         let own = self
             .own
             .iter()
@@ -188,7 +196,7 @@ impl<'a> Coverage<'a> {
         let mut checks: Vec<Check> = own
             .filter_map(|(own, ran)| {
                 let is_last = before.of_tests.contains(&own.tested.language);
-                self.of(own, layers, ran, is_last.then_some(last))
+                self.of(own, layers, ran, last.filter(|_| is_last))
             })
             .collect();
         if checks.is_empty() {
