@@ -23,6 +23,10 @@ use serde_json::Value;
 use shell_tools::BATS_LAYERS;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/two-judges.sh");
+const ALONE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/documents-alone.sh"
+);
 const BLOCK: &str = include_str!("../../../standard/block.md");
 const NEW: &str = "#### The change's own build of dod\n";
 const LAST: &str = "#### dod's last release, v0.0.0\n";
@@ -209,6 +213,35 @@ fn opn_2_a_change_to_dod_passes_only_when_both_of_its_judges_pass_it() {
         "{}",
         judged.comment
     );
+}
+
+// Rule R11 and decision 0017: the result that dod itself writes on Linux, of a change to documents
+// alone under a rule file that names two systems, is a whole pass with no line left for `dod join`.
+#[test]
+fn opn_2_documents_alone_pass_on_what_dod_wrote_on_linux() {
+    let rules = on_systems("linux, macos", BATS_LAYERS);
+    let sample = scripts_beside(&[("AGENTS.md", &rules)], &[("docs/a.md", "# A\n")]);
+    let (run, linux) = gate_on(&sample, "linux");
+    run.ended(0);
+    let folder = kept(&sample, "results", &[&linux]);
+    let new = folder.join("new");
+    std::fs::create_dir(&new).unwrap();
+    std::fs::rename(folder.join("gate-0"), new.join("new-linux")).unwrap();
+    // The script asks origin for main, which here is the sample's own.
+    let main = format!("url.{}.insteadOf", sample.root.display());
+    let comment = folder.join("comment.md");
+    let mut script = Command::new("bash");
+    script.arg(ALONE).arg(linux["commit"].as_str().unwrap());
+    script.arg(&folder).arg("none").arg(&comment);
+    script.current_dir(&sample.root).envs([
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", &main),
+        ("GIT_CONFIG_VALUE_0", "https://github.com/sample/sample.git"),
+    ]);
+    let out = script.output().unwrap();
+    assert!(out.status.success(), "{out:?} of {linux}");
+    let comment = std::fs::read_to_string(comment).unwrap();
+    assert!(comment.contains("### ✅ Passed on Linux"), "{comment}");
 }
 
 // Issue #126: the Mac's result comes from no job, so the comment asks nobody to look for one.

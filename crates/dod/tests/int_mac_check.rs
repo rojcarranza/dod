@@ -18,6 +18,7 @@ const WAIT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../scripts/own-mac-result.sh"
 );
+const ALONE: &str = include_str!("../../../scripts/documents-alone.sh");
 const SHARE: &str = include_str!("../../../scripts/share-builds.sh");
 const GATE: &str = include_str!("../../../.github/workflows/gate.yml");
 const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
@@ -150,6 +151,8 @@ impl Mac {
         mac.git(&["remote", "add", "origin", origin]);
         mac.write("clone/scripts/share-builds.sh", SHARE);
         mac.0.program("../clone/scripts/share-builds.sh", SHARE);
+        mac.write("clone/scripts/documents-alone.sh", ALONE);
+        mac.0.program("../clone/scripts/documents-alone.sh", ALONE);
         mac.commit(PASSED, "0");
         mac.git(&["push", "--quiet", "origin", "main"]);
         mac.git(&["checkout", "--quiet", "-b", "change"]);
@@ -661,4 +664,297 @@ fn own_mac_only_the_results_that_no_gate_reads_again_are_deleted() {
         )
     });
     assert_eq!(deleted(), gone.concat());
+}
+
+/// One thing that a change does to a path.
+#[derive(Clone, Copy)]
+enum Does {
+    /// The path holds this file of this mode from then on.
+    Puts(&'static str, &'static str),
+    Deletes(&'static str),
+    Moves(&'static str, &'static str),
+}
+
+use Does::{Deletes, Moves, Puts};
+
+const PLAIN: &str = "100644";
+const PROGRAM: &str = "100755";
+const LINK: &str = "120000";
+const MODULE: &str = "160000";
+
+/// What main holds beside the scripts, each with its mode.
+const HELD: [(&str, &str); 13] = [
+    (PLAIN, "README.md"),
+    (PLAIN, "CHANGELOG.md"),
+    (PLAIN, "VISION.md"),
+    (PLAIN, "SECURITY.md"),
+    (PLAIN, "AGENTS.md"),
+    (PLAIN, "CLAUDE.md"),
+    (PLAIN, "docs/a.md"),
+    (PLAIN, "docs/deep/b.md"),
+    (PROGRAM, "docs/run.md"),
+    (LINK, "docs/link.md"),
+    (PLAIN, "standard/block.md"),
+    (PLAIN, "skill/dod/SKILL.md"),
+    (PLAIN, "crates/dod/src/main.rs"),
+];
+
+/// Each with whether decision 0017 calls it a change to documents.
+const DONE: [(Does, bool); 31] = [
+    (Puts(PLAIN, "README.md"), true),
+    (Puts(PLAIN, "CHANGELOG.md"), true),
+    (Puts(PLAIN, "VISION.md"), true),
+    (Puts(PLAIN, "SECURITY.md"), true),
+    (Deletes("SECURITY.md"), true),
+    (Puts(PLAIN, "docs/a.md"), true),
+    (Puts(PLAIN, "docs/new.md"), true),
+    (Puts(PLAIN, "docs/new/er/c.md"), true),
+    (Puts(PLAIN, "docs/with a space\nand a line.md"), true),
+    (Deletes("docs/deep/b.md"), true),
+    (Moves("docs/a.md", "docs/moved.md"), true),
+    (Puts(PLAIN, "AGENTS.md"), false),
+    (Puts(PLAIN, "CLAUDE.md"), false),
+    (Puts(PLAIN, "standard/block.md"), false),
+    (Puts(PLAIN, "skill/dod/SKILL.md"), false),
+    (Puts(PLAIN, "crates/dod/src/main.rs"), false),
+    (Puts(PLAIN, "crates/dod/tests/notes.md"), false),
+    (Puts(PLAIN, "notes.md"), false),
+    (Puts(PLAIN, "docs/data.json"), false),
+    (Puts(PLAIN, "docs/shouts.MD"), false),
+    (Puts(PLAIN, "docsx/a.md"), false),
+    (Puts(PLAIN, "crates/docs/a.md"), false),
+    (Puts(PLAIN, "docs/run.md"), false),
+    (Puts(PROGRAM, "docs/a.md"), false),
+    (Puts(LINK, "docs/a.md"), false),
+    (Puts(PLAIN, "docs/link.md"), false),
+    (Deletes("docs/link.md"), false),
+    (Puts(LINK, "docs/new-link.md"), false),
+    (Puts(MODULE, "docs/module.md"), false),
+    (Moves("crates/dod/src/main.rs", "docs/main.md"), false),
+    (Moves("docs/a.md", "a.md"), false),
+];
+
+impl Does {
+    fn paths(self) -> Vec<&'static str> {
+        match self {
+            Puts(_, path) | Deletes(path) => vec![path],
+            Moves(from, to) => vec![from, to],
+        }
+    }
+}
+
+impl Mac {
+    /// A clone whose main holds `HELD`, with a result of both judges that is a whole pass on Linux.
+    fn with_documents(name: &str) -> Self {
+        let mac = Self::new(name);
+        mac.git(&["checkout", "--quiet", "main"]);
+        for (mode, path) in HELD {
+            mac.put(mode, path, path);
+        }
+        mac.git(&["commit", "--quiet", "-m", "what main holds"]);
+        mac.git(&["push", "--quiet", "origin", "main"]);
+        mac
+    }
+
+    fn put(&self, mode: &str, path: &str, text: &str) {
+        let object = match mode {
+            MODULE => self.git(&["rev-parse", "HEAD"]),
+            _ => {
+                self.write("blob", text);
+                self.git(&["hash-object", "-w", "../blob"])
+            }
+        };
+        let entry = format!("{mode},{object},{path}");
+        self.git(&["update-index", "--add", "--cacheinfo", &entry]);
+    }
+
+    /// A commit on main that does all of these.
+    fn doing(&self, all: &[Does]) -> String {
+        self.git(&["read-tree", "main"]);
+        for does in all {
+            match *does {
+                Puts(mode, path) => self.put(mode, path, "what the change writes\n"),
+                Deletes(path) => {
+                    self.git(&["update-index", "--force-remove", path]);
+                }
+                Moves(from, to) => {
+                    self.git(&["update-index", "--force-remove", from]);
+                    self.put(PLAIN, to, from);
+                }
+            }
+        }
+        let tree = self.git(&["write-tree"]);
+        self.git(&["commit-tree", &tree, "-p", "main", "-m", "a change"])
+    }
+
+    /// The result that each judge leaves of a whole pass of `commit` on Linux, changed by `with`.
+    fn results(&self, commit: &str, judges: &[&str], with: impl Fn(&mut Value)) {
+        std::fs::remove_dir_all(self.root().join("results")).ok();
+        let mut result: Value = serde_json::from_str(PASSED).unwrap();
+        result["commit"] = commit.into();
+        result["main"] = self.git(&["rev-parse", "main"]).into();
+        result["system"] = "linux-x86_64".into();
+        result["stages"] = "all".into();
+        result["verdict"] = "done".into();
+        result["uncommitted"] = false.into();
+        with(&mut result);
+        for judge in judges {
+            let file = format!("results/{judge}/{judge}-linux/result.json");
+            self.write(&file, &result.to_string());
+        }
+    }
+
+    /// What `scripts/documents-alone.sh` says, and the comment that it left.
+    fn alone(&self, commit: &str, release: &str) -> (bool, String, String) {
+        std::fs::remove_file(self.root().join("comment.md")).ok();
+        let script = "scripts/documents-alone.sh";
+        let out = self.run(script, &[commit, "../results", release, "../comment.md"]);
+        let code = out.status.code();
+        assert!(matches!(code, Some(0 | 1)), "{out:?}");
+        (code == Some(0), told(&out), self.read("comment.md"))
+    }
+}
+
+// Rule R11 and decision 0017, on every change of one of `DONE`, and of two where one is to documents.
+#[test]
+fn own_mac_only_a_change_to_documents_alone_needs_no_result_of_it() {
+    let mac = Mac::with_documents("own-mac-documents");
+    let mut cases: Vec<Vec<(Does, bool)>> = DONE.iter().map(|done| vec![*done]).collect();
+    for (at, first) in DONE.iter().enumerate() {
+        for second in &DONE[at + 1..] {
+            let taken = first.0.paths();
+            let has_document = first.1 || second.1;
+            if has_document && !second.0.paths().iter().any(|path| taken.contains(path)) {
+                cases.push(vec![*first, *second]);
+            }
+        }
+    }
+    assert!(cases.len() > 250, "{}", cases.len());
+    for case in cases {
+        let all: Vec<Does> = case.iter().map(|(does, _)| *does).collect();
+        let commit = mac.doing(&all);
+        mac.results(&commit, &["new", "last"], |_| {});
+        let (passes, says, comment) = mac.alone(&commit, "v0.1.0");
+        let paths: Vec<_> = all.iter().map(|does| does.paths()).collect();
+        let expected = case.iter().all(|(_, is_document)| *is_document);
+        assert_eq!(passes, expected, "{paths:?}: {says}");
+        assert_eq!(!comment.is_empty(), expected, "{paths:?}: {comment}");
+    }
+}
+
+#[test]
+fn own_mac_documents_wait_for_it_unless_both_judges_passed_them_beside_mains_newest() {
+    let mac = Mac::with_documents("own-mac-unsure");
+    let commit = mac.doing(&[Puts(PLAIN, "docs/a.md")]);
+    let waits = |release: &str, why: &str| {
+        let (passes, says, comment) = mac.alone(&commit, release);
+        assert!(!passes, "{why}: {says}");
+        assert!(says.contains(why), "no {why:?} in {says}");
+        assert_eq!(comment, "", "{why}");
+    };
+
+    // The comment names Linux as the one system, and says why.
+    mac.results(&commit, &["new", "last"], |_| {});
+    let (passes, says, comment) = mac.alone(&commit, "v0.1.0");
+    assert!(passes, "{says}");
+    let mut lines = comment.lines();
+    assert_eq!(lines.next(), Some("<!-- dod -->"));
+    let heading = "### ✅ Passed on Linux: the change touches documents alone";
+    assert_eq!(lines.next(), Some(heading));
+    assert!(comment.contains("Both of dod's judges passed it on Linux. No Mac judged it"));
+    mac.results(&commit, &["new"], |_| {});
+    let (passes, says, comment) = mac.alone(&commit, "none");
+    assert!(passes, "{says}");
+    assert!(comment.contains("dod has no release yet"), "{comment}");
+
+    waits("v0.1.0", "not one result of the last dod");
+    waits("", "which release of dod is the last");
+    for (key, value) in [
+        ("commit", json!("0".repeat(40))),
+        ("main", json!(commit.clone())),
+        ("uncommitted", json!(true)),
+        ("stages", json!("static")),
+        ("system", json!("macos-aarch64")),
+        ("verdict", json!("not done")),
+    ] {
+        mac.results(&commit, &["new"], |result| result[key] = value.clone());
+        waits("none", "is no whole pass of this commit on Linux");
+    }
+    // Lines that only `dod join` judges.
+    mac.results(&commit, &["new"], |result| {
+        result["checks"][0]["lines"] = json!({"files": [], "whole": []});
+    });
+    waits("none", "is no whole pass of this commit on Linux");
+    mac.results(&commit, &["new"], |_| {});
+    mac.write("results/new/other/result.json", "{}");
+    waits("none", "not one result of the new dod");
+
+    mac.results(&commit, &["new"], |_| {});
+    let empty = mac.doing(&[]);
+    let (passes, says, _) = mac.alone(&empty, "none");
+    assert!(!passes && says.contains("it changes no file"), "{says}");
+    mac.git(&["checkout", "--quiet", "--force", "main"]);
+    mac.commit(PASSED, "0");
+    mac.git(&["push", "--quiet", "origin", "main"]);
+    waits("none", "does not hold main's newest commit");
+    mac.git(&["remote", "set-url", "origin", "../nowhere.git"]);
+    waits(
+        "none",
+        "GitHub does not say which commit of main is the newest",
+    );
+}
+
+// The order that `proofs/tla/R11.documents.cfg` finds: the Mac is left out for a change that holds more
+// than documents. The step of the gate is run as it stands in the workflow.
+#[test]
+fn replay_r11_a_change_with_another_file_gets_no_pass_without_the_own_mac() {
+    let mac = Mac::with_documents("own-mac-replay");
+    let script = step(GATE, "- name: Take documents alone without the own Mac");
+    let took = |commit: &str| {
+        mac.results(commit, &["new"], |_| {});
+        for file in ["output", "report.md", "summary.md"] {
+            std::fs::remove_file(mac.root().join(file)).ok();
+        }
+        let root = mac.root().display().to_string();
+        let set = [("HEAD_SHA", commit), ("RELEASE", "none")];
+        // The runner's folder for temporary files is the one above the clone.
+        let out = start(&format!("cd clone\n{script}"), mac.root(), &set);
+        assert!(out.status.success(), "{root}: {out:?}");
+        (
+            mac.read("output"),
+            mac.read("report.md"),
+            mac.read("summary.md"),
+        )
+    };
+    let documents = mac.doing(&[Puts(PLAIN, "docs/a.md")]);
+    let (output, report, summary) = took(&documents);
+    assert_eq!(output, "alone=true\n");
+    assert!(report.contains("Passed on Linux"), "{report}");
+    assert_eq!(summary, report);
+    let with_code = mac.doing(&[
+        Puts(PLAIN, "docs/a.md"),
+        Puts(PLAIN, "crates/dod/src/main.rs"),
+    ]);
+    assert_eq!(took(&with_code), Default::default());
+
+    // The step that takes them runs only once Linux passed the change, and only where it did not, the
+    // gate waits for the Mac and asks `dod join`.
+    for (name, condition) in [
+        (
+            "Take documents alone without the own Mac",
+            "if: env.OWN_MAC && needs.check.result == 'success'",
+        ),
+        (
+            "Wait for the own Mac",
+            "if: env.OWN_MAC && !steps.documents.outputs.alone",
+        ),
+        (
+            "Judge the change over every system",
+            "if: ${{ !cancelled() && !steps.documents.outputs.alone }}",
+        ),
+    ] {
+        let (_, own) = GATE.split_once(&format!("- name: {name}\n")).unwrap();
+        let (head, _) = own.split_once("run: |").unwrap();
+        assert!(head.lines().any(|line| line.trim() == condition), "{head}");
+    }
 }

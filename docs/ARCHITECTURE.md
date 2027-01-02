@@ -187,7 +187,7 @@ sequenceDiagram
 
 - **What holds.** `dod join` reads the Mac's file as any other. So a file that is missing, of another commit, beside an older main or not a pass refuses (R11).
 - **What ends the wait.** A newer push cancels the older run, and the joining job with it. The required check is a job of its own, which runs all the same and then fails, because GitHub counts a skipped job as a success (R11).
-- **Which change does not wait.** One of dod's own branches that touches documents alone. Both judges have to pass it on Linux, and GitHub's Mac tests it on main like any other commit. [Decision 0017](decisions/0017-documents-alone.md) says which files count, and piece 96 of the [build plan](BUILD-PLAN.md) builds it. Until then such a change waits too.
+- **Which change does not wait.** One of dod's own branches that touches documents alone. Both judges have to pass it on Linux, and GitHub's Mac tests it on main like any other commit. [Decision 0017](decisions/0017-documents-alone.md) says which files count, and [one script](../scripts/documents-alone.sh) holds a change to it.
 - **What the script runs.** Only a commit on a branch of dod that holds main's newest one. It has a home of its own and none of the owner's variables, but no sandbox. At most four tests run at once, and each build runs at most four jobs.
 - **What it sends.** The result files alone, as a branch that everyone can read. It sends nothing that names the computer, the account or a home folder.
 - **What becomes of the branches.** A job that checks out nothing deletes those of merged changes and of older commits, on each push to main.

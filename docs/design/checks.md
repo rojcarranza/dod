@@ -622,6 +622,10 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 - **Each rule has to be met by each run by itself.** The verdict in a file counts for nothing. `dod join` makes its own from the results of the checks, and a result in words that dod does not write reads as not run.
 - **Coverage is judged once,** over the lines of every file together (R3, R4). A line counts as run only by the hit of a run. The files name each changed file by its path, with any secret in it masked.
 - What every system says is told once. What only some say stands beside the name of the system, as in `on macos`.
+- **Documents alone, in dod's own gate.** Before it waits, `verdict` asks [one script](../../scripts/documents-alone.sh) whether the change needs the Mac. It needs none only where all of this holds, and then no `dod join` runs (R11, [decision 0017](../decisions/0017-documents-alone.md)):
+  - Both judges passed it on Linux. Each result is a whole pass of the head commit beside main's newest, which the head holds, and leaves no line to `dod join`.
+  - Git's plumbing, with no renames, names at least one path between main and the head. Each is `README.md`, `CHANGELOG.md`, `VISION.md`, `SECURITY.md` or a `.md` file under `docs/`, and on each side a plain file or none.
+  - Anything that cannot be read counts as no, and the change waits like any other.
 - With no `Systems:` line, one file of any system is enough, and `dod check` judges its coverage by itself.
 - **In the workflow** the job `gate` runs with `if: always()`, because GitHub counts a skipped job as a success. It builds nothing of the change. In dod's own gate the job `verdict` waits for the Mac and runs `dod join`, and `gate` only reads how the jobs before it ended. GitHub lets a job with `always()` run on in a run that it cancels, so a wait there would hold up the gate of a newer push. The job that comments holds the one token that may write, and checks nothing out.
 
