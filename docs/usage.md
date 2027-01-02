@@ -11,6 +11,7 @@ mise hides every release for its first 24 hours. The end of that line turns this
 dod runs a tool only at the exact release that a tracked file of your project names.
 Without a pin, or with another release installed, the check reads as not run and dod refuses.
 dod installs nothing.
+With [mise](https://mise.jdx.dev), once `mise.toml` names the tools, run `mise trust` and `mise install` in the project.
 
 | Your project has | Pin | Such as |
 |---|---|---|
@@ -24,6 +25,8 @@ dod installs nothing.
 | Shell scripts | shfmt and shellcheck | `shfmt = "3.15.0"` and `shellcheck = "0.12.0"` under `[tools]` in `mise.toml` |
 | Shell tests | bats 1.9 or later | `bats = "1.14.0"` under `[tools]` in `mise.toml` |
 | Shell tests | [bashcov](https://github.com/infertux/bashcov), which counts the lines they ran | `"gem:bashcov" = "4.0.3"` under `[tools]` in `mise.toml` |
+| Shell tests | Ruby 3.2 or later, which bashcov needs | `ruby = "3.4.7"` under `[tools]` in `mise.toml` |
+| Python files | uv, with which mise fetches mypy | `uv = "0.14.0"` under `[tools]` in `mise.toml` |
 | Python files | Python and ruff | `python = "3.12.16"` and `ruff = "0.17.8"` under `[tools]` in `mise.toml` |
 | Python files | [mypy](https://mypy-lang.org), which mise fetches with uv | `"pipx:mypy" = "2.5.0"` under `[tools]` in `mise.toml` |
 | Python files that Black lays out | Black, which judges the layout in place of ruff where your own files name it | `black = "26.12.0"` under `[tools]` in `mise.toml` |
@@ -110,6 +113,7 @@ For Python:
 | contract | `pytest tests/contract` | gate |
 ```
 
+- A project in two languages puts the rows of both in one table. dod reads only the first `## Test layers` table, and says nothing of a second.
 - Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then all the others. It stops after a stage that fails.
 - A layer passes when at least one of its tests ran and every one passed.
 - Property tests are written with proptest, as scripts that `dod prop` runs, or [for pytest](#property-and-fuzz-tests-in-python). dod has each one try 256 inputs and refuses one that tried fewer, so leave `cases` out of the `Config` of a `TestRunner`.
@@ -180,7 +184,8 @@ Hypothesis stops early where there are fewer than 256 inputs to try, such as for
 
 A property test in Shell is a script that starts with `#!` and may be started (`chmod +x`).
 `dod prop` runs it on 256 texts, the same ones each time, and hands it each as `$1`.
-The script ends with 0 when what it says holds for that text:
+The script ends with 0 when what it says holds for that text.
+Git for Windows does not record `chmod +x`, so in a checkout that it made, add each script with `git add --chmod=+x <file>`. Without it the test fails in a clone on Linux with "Permission denied".
 
 ```sh
 #!/usr/bin/env bash
@@ -441,6 +446,7 @@ GitHub then refuses to merge a change that failed on any system, whose job was s
 
 dod runs on Windows inside [WSL](https://learn.microsoft.com/en-us/windows/wsl/), Windows' own Linux.
 Install dod and the tools your project pins there, and run `dod check` from a WSL terminal.
+From PowerShell or Git Bash, which do not find dod, type `wsl bash -lc "mise exec -- dod report"`, or `dod check` in place of `dod report`.
 It judges a checkout in WSL, and one on the Windows drive that your editor in Windows works on:
 
 ```sh
@@ -452,9 +458,125 @@ dod check
 - Commit before you run dod. It reads an edit that is not committed as the file stands, so shfmt and shellcheck object to its Windows line endings until the commit takes them out, and Coverage counts each of its lines as changed and not only the edited ones.
 - Commit with Git for Windows, since it made that checkout. Git in WSL would commit the Windows line endings, and dod then counts each line of the file as changed. To commit from WSL too, run `git config core.autocrlf true` in the checkout first.
 - No setting of your clone changes how dod reads line endings. A file that needs Windows line endings, such as test data, says so in a tracked `.gitattributes`: `lines.txt text eol=crlf`.
+- Git for Windows writes your Shell scripts with Windows line endings too, and Bash cannot run them so: `bats` and `dod prop` by hand fail on them. Track a `.gitattributes` with the lines `*.sh text eol=lf` and `*.bats text eol=lf`, and have Git write the scripts again, as in step 6 below.
+- Make no `.venv` from WSL on the Windows drive. It is very slow to make, and it breaks a `.venv` that Python for Windows made in the same place. Install the packages into the Python that mise pins: `python -m pip install -r requirements-dev.txt`.
 - A checkout inside WSL, such as under `~/code`, is quicker to read than one on the Windows drive.
 
 More: [which files count as edited](design/checks.md#files).
+
+### Set up a work computer
+
+These steps need no script of their own. You type each one.
+You need WSL with Ubuntu, Git for Windows and your project's checkout on the Windows drive.
+[A trial](trials/windows.md#the-steps-typed-by-hand) typed them for a project with Python, Shell and a TLA+ model, and says what it did not try.
+
+1. In an Ubuntu window, install mise and turn it on:
+
+   ```sh
+   curl https://mise.run | sh
+   echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
+   ```
+
+2. Close that window, open a new one, and install dod:
+
+   ```sh
+   mise use --global "github:rojcarranza/dod[minimum_release_age=0s]"
+   ```
+
+3. In your editor, save these three files at the top of your project. Where one exists already, add the lines to it.
+
+   `mise.toml`:
+
+   ```toml
+   [tools]
+   betterleaks = "2.0.3"
+   shfmt = "3.15.0"
+   shellcheck = "0.12.0"
+   ruby = "3.4.7"
+   bats = "1.14.0"
+   "gem:bashcov" = "4.0.3"
+   uv = "0.14.0"
+   python = "3.12.16"
+   ruff = "0.17.8"
+   "pipx:mypy" = "2.5.0"
+   java = "temurin-21.0.12.1+1.0.LTS"
+
+   [tools."http:tla2tools"]
+   version = "1.7.4"
+   url = "https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar"
+   checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+   ```
+
+   `.gitattributes`:
+
+   ```text
+   *.sh text eol=lf
+   *.bats text eol=lf
+   ```
+
+   `AGENTS.md`, with your project's name and only the rows that you have tests for. The report names each row that is still missing.
+
+   ```markdown
+   # your-project
+
+   - Setup: `mise install`
+   - Single file: `ruff check <file>`
+
+   ## Test layers
+
+   | Layer | Command | Runs |
+   |---|---|---|
+   | static | `dod check --static` | gate |
+   | unit | `pytest tests/unit` | gate |
+   | unit | `bats tests/unit` | gate |
+   | integration | `pytest tests/integration` | gate |
+   | property | `pytest tests/property` | gate |
+   | property | `dod prop tests/property` | gate |
+   | end-to-end | `bats tests/e2e` | gate |
+   | model | `tlc models` | gate |
+   | fuzz | `pytest tests/fuzz` | gate |
+   | smoke | `bats tests/smoke` | gate |
+   | contract | `bats tests/contract` | gate |
+   ```
+
+4. Name the test packages in `requirements-dev.txt`, at your team's versions where you have them:
+
+   ```text
+   pytest==9.2.0
+   coverage==7.18.1
+   hypothesis==6.179.0
+   ```
+
+5. In the Ubuntu window, go to the project and install what those files name. Run the last line once, since it adds dod's block to `AGENTS.md`.
+
+   ```sh
+   cd /mnt/c/Users/<you>/code/<project>
+   mise trust
+   mise install
+   python -m pip install --quiet -r requirements-dev.txt
+   dod block >> AGENTS.md
+   ```
+
+6. In Git Bash, on a branch of your own, commit:
+
+   ```sh
+   git add -A
+   git commit -m "Set up dod"
+   ```
+
+   Then give the scripts you had already Linux line endings. This deletes each Shell script and has Git write it again, so run it only when `git status` shows nothing: a change that is not committed would be lost.
+
+   ```sh
+   git ls-files -z '*.sh' '*.bats' | xargs -0 rm; git checkout -- .
+   ```
+
+7. In the Ubuntu window, ask for the report. The arrows move, Enter opens an issue and `q` closes the list.
+
+   ```sh
+   dod report
+   ```
+
+Save each new Shell script with Linux line endings: in VS Code, click `CRLF` at the bottom right and choose `LF`.
 
 ## Read the report
 
