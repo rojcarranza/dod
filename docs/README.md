@@ -12,6 +12,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | [standard/](../standard/) | Each rule's words, as the report quotes them, the block for a project's rule file, and the workflow that runs the gate on GitHub |
 | [pass-leaves-out.md](pass-leaves-out.md) | What dod trusts, what it does not check yet and which faults it can miss |
 | [wrong-passes.md](wrong-passes.md) | Every faulty change that dod let through, how it was found, and the sample that now refuses it |
+| [verdicts.md](verdicts.md) | The real changes that dod judged, and whether a reviewer found each verdict right |
 | [SECURITY.md](../SECURITY.md) | How to report a vulnerability in private |
 
 ## How dod is planned and built
@@ -42,6 +43,7 @@ Each planning document says in its `Status:` line whether it is approved.
 | [trials/first-release.md](trials/first-release.md) | The first release: how it installs, its reports on four computers, and both verdicts on one change |
 | [trials/someone-elses-project.md](trials/someone-elses-project.md) | A dated reading of dod for names that only its owner has, and the released dod in a public project by another person |
 | [trials/bitbucket.md](trials/bitbucket.md) | What dod reads of a public project on Bitbucket, with no token and no question |
+| [trials/first-pilot.md](trials/first-pilot.md) | The first pilot: what roj changed to join, dod's first verdict there, and the planted fault that GitHub refused |
 | [prototype/model/](prototype/model/README.md) | A TLA+ model of the gate, the fix loop and the settings |
 | [prototype/coverage/](prototype/coverage/README.md) | A trial of the 95% coverage gate on real changes |
 | [prototype/layers/](prototype/layers/README.md) | A trial of the six test layers on roj, done by hand |
