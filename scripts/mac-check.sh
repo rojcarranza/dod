@@ -83,6 +83,18 @@ commit=$(git rev-parse --verify --quiet "$1^{commit}") ||
 judged merge-base --is-ancestor origin/main "$commit" ||
 	cannot "$commit lacks main's newest commit, so the gate refuses it whatever this Mac finds"
 judged checkout --quiet --detach "$commit"
+
+# Everyone can read the branch that a result goes to.
+names=$(id -un && hostname -s && scutil --get ComputerName && scutil --get LocalHostName)
+# Prints each line of these files that names this computer, your account or a home folder.
+named() {
+	grep -Fiw -e "$names" -e "$HOME" "$@" || grep -E '/Users/' "$@"
+}
+# A result names files, so a path that holds such a word would cost the whole run and send nothing.
+judged ls-tree -r -z --name-only "$commit" | tr '\0' '\n' >"$scratch/paths"
+if named "$scratch/paths"; then
+	cannot "the paths above name this computer, your account or a home folder, so nothing was judged or sent"
+fi
 cd "$scratch/dod"
 
 clean() {
@@ -132,9 +144,7 @@ for judge in "${judges[@]}"; do
 	refuses=$((refuses | code))
 done
 
-# Everyone can read the branch.
-names=$(id -un && hostname -s && scutil --get ComputerName && scutil --get LocalHostName)
-if grep -Fiw -e "$names" -e "$HOME" "$scratch"/results/*.json || grep -E '/Users/' "$scratch"/results/*.json; then
+if named "$scratch"/results/*.json; then
 	cannot "the lines above name this computer, your account or a home folder, so nothing was sent"
 fi
 
