@@ -290,7 +290,9 @@ fn r1_a_property_test_that_cannot_start_fails() {
     let run = gate(&sample);
     run.expect(
         1,
-        &format!("tests run, property: fail: tests that failed: {IN_PROPERTY}"),
+        &format!(
+            "tests run, property: fail: tests that did not start, with no executable mark: {IN_PROPERTY}"
+        ),
     );
     assert!(run.out.contains("it did not start: "), "{}", run.out);
 }

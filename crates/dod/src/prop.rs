@@ -1,8 +1,9 @@
 //! `dod prop`: property and fuzz tests that are scripts. dod starts each one once for every input
 //! that it makes from a fixed seed, and counts the inputs that the script held for.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 use std::time::Instant;
@@ -10,6 +11,8 @@ use std::time::Instant;
 use dod_core::{Layer, Test, ToolRun, prop_test, tests_run};
 
 use crate::command_line::{all_tests_at, found};
+use crate::files::{git, real};
+use crate::format;
 use crate::inputs;
 use crate::runners::{self, CASES, Ran};
 use crate::tested::Notes;
@@ -54,8 +57,45 @@ pub fn is_script(path: &Path) -> bool {
         .is_ok_and(|()| start == *b"#!")
 }
 
-/// Runs each test until an input that it fails on. The log says which input that was.
-pub fn run(root: &Path, selection: &Selection, notes: Notes) -> (Ran, String) {
+/// The files that Git holds with no executable mark, in a checkout that cannot show it. On a
+/// Windows drive the system starts every file, and Git knows by this setting that it says nothing.
+/// Anywhere else a file shows its own mark, and one that is not staged yet is an edit.
+fn unshown(checkout: &Path) -> HashSet<String> {
+    let checkout = checkout.to_path_buf();
+    // Outside a repository there is none to hold a mark.
+    let git = |args: &[&str]| git(Some(&checkout), args).unwrap_or_default();
+    if git(&["config", "--type=bool", "core.fileMode"]).trim() != "false" {
+        return HashSet::new();
+    }
+    let entries = git(&["ls-files", "--stage", "-z"]);
+    let names = entries.split_terminator('\0').filter_map(|entry| {
+        let (_, name) = entry.strip_prefix("100644 ")?.split_once('\t')?;
+        Some(name.into())
+    });
+    names.collect()
+}
+
+/// The file that keeps a test from starting, for want of the mark. A link has none of its own.
+fn unmarked_file(root: &Path, name: &str, unshown: &HashSet<String>) -> Option<String> {
+    let file = real(root, Path::new(name))?;
+    let mode = root.join(&file).metadata().ok()?.permissions().mode();
+    let file = file.to_string_lossy().into_owned();
+    // Git reads the mark from the owner's bit alone.
+    (mode & 0o100 == 0 || unshown.contains(&file)).then_some(file)
+}
+
+/// What gives these files the mark, in Git and in the checkout.
+pub fn mark(files: &[String]) -> String {
+    let files = format::quoted(files);
+    format!(
+        "run `git add --chmod=+x {files}`, and `chmod +x {files}` too unless the checkout is on a \
+         Windows drive"
+    )
+}
+
+/// Runs each test until an input that it fails on. The log says which input that was. `root` may be
+/// a copy of `checkout`, whose Git says which files have the executable mark.
+pub fn run(root: &Path, checkout: &Path, selection: &Selection, notes: Notes) -> (Ran, String) {
     let timer = Instant::now();
     let inputs: Vec<Input> = if selection.is_bytes {
         inputs::bytes().into_iter().map(Input::Bytes).collect()
@@ -73,7 +113,21 @@ pub fn run(root: &Path, selection: &Selection, notes: Notes) -> (Ran, String) {
             tests.push((path.clone(), prop_test(&[])));
         }
     }
+    let unshown = unshown(checkout);
+    let mut unmarked = BTreeMap::new();
     for name in list(root, selection) {
+        // Not started even where it could be, or one commit would get two verdicts.
+        if let Some(file) = unmarked_file(root, &name, &unshown) {
+            let why = format!(
+                "{name}: it did not start: it has no executable mark, which a checkout on a \
+                 Windows drive does not show\n"
+            );
+            log.push_str(&why);
+            said.insert(name.clone(), why);
+            unmarked.insert(name.clone(), file);
+            tests.push((name, prop_test(&[])));
+            continue;
+        }
         let mut held = Vec::new();
         for input in &inputs {
             let ended = ask(&root.join(&name), root, input, notes);
@@ -94,6 +148,7 @@ pub fn run(root: &Path, selection: &Selection, notes: Notes) -> (Ran, String) {
     let ran = Ran {
         tests,
         said,
+        unmarked,
         milliseconds: timer.elapsed().as_millis() as u64,
         ..Ran::none()
     };
@@ -157,7 +212,7 @@ fn quoted(text: &str) -> String {
 /// the layer that has such tests would pass with them.
 pub fn report(selection: &Selection) -> Result<(String, bool), String> {
     let root = std::env::current_dir().map_err(|why| why.to_string())?;
-    let (ran, log) = run(&root, selection, Notes::default());
+    let (ran, log) = run(&root, &root, selection, Notes::default());
     let mut out = String::new();
     for (name, test) in &ran.tests {
         let result = if test.passed { "pass" } else { "fail" };
@@ -170,6 +225,10 @@ pub fn report(selection: &Selection) -> Result<(String, bool), String> {
         out.push_str("no test ran: no file there starts with `#!`\n");
     }
     out.push_str(&log);
+    if !ran.unmarked.is_empty() {
+        let files: Vec<String> = ran.unmarked.values().cloned().collect();
+        out.push_str(&format!("to mend that, {}\n", mark(&files)));
+    }
     let tests: Vec<Test> = ran.tests.iter().map(|(_, test)| *test).collect();
     let layer = if selection.is_bytes {
         Layer::Fuzz

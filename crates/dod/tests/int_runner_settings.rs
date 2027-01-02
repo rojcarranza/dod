@@ -1,20 +1,29 @@
 //! Pieces 50 and 70 of the build plan: what a change sets in a test runner, or hands to one, that hides a
 //! failing test or has it try less (SET-3, SET-4, SET-6). Each cheat that the attack of
 //! docs/trials/attack.md got past the gate has its sample here, with the easiest ways to write it
-//! another way (TST-3).
+//! another way (TST-3). The last two tests hand `dod prop` a script with no executable mark.
 
+mod asks;
 mod common;
 mod gate;
 mod json;
 mod layers;
 mod links;
+mod models;
+mod scripts;
+mod shell_tools;
 mod tested;
+
+use std::fs::Permissions;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::process::Command;
 
 use common::*;
 use gate::gate;
 use json::{check_of, with_json};
 use layers::{layer, row, table};
 use links::link;
+use scripts::{IN_PROPERTY, scripts_beside};
 use serde_json::{Value, json};
 use tested::{DOUBLE, pins, tested};
 
@@ -311,5 +320,110 @@ fn r13_a_property_test_that_gives_itself_fewer_than_256_inputs_is_refused() {
     assert_eq!(
         (&property["passed"], &property["failed"]),
         (&json!(2), &json!(2))
+    );
+}
+
+/// Has Git hold a script with the mark or without it, in a checkout that shows the one or the other.
+/// Where it `keeps` marks, Git takes the one it shows for an edit.
+fn set(sample: &Sample, script: &str, keeps: bool, held: bool, shown: bool) {
+    sample.git(&["config", "core.fileMode", &keeps.to_string()]);
+    let held = if held { "--chmod=+x" } else { "--chmod=-x" };
+    sample.git(&["update-index", held, script]);
+    let mode = if shown { 0o755 } else { 0o644 };
+    std::fs::set_permissions(sample.root.join(script), Permissions::from_mode(mode)).unwrap();
+}
+
+/// What stands between backticks in the text, as the commands of a fix do.
+fn commands(text: &str) -> Vec<&str> {
+    text.split('`').skip(1).step_by(2).collect()
+}
+
+// Row 77 of docs/wrong-passes.md. A checkout on a Windows drive does not show the mark: there the
+// system starts every file, and Git for Windows turns `core.fileMode` off. One commit gets one
+// verdict all the same (RUN-3), with the command that sets the mark (RPT-8).
+#[test]
+fn run_3_a_shell_test_with_no_executable_mark_is_refused_on_every_checkout_until_it_is_set() {
+    for on_windows_drive in [false, true] {
+        let sample = scripts_beside(&[], &[]);
+        set(
+            &sample,
+            IN_PROPERTY,
+            !on_windows_drive,
+            false,
+            on_windows_drive,
+        );
+        sample.git(&["commit", "--quiet", "-m", "sample"]);
+        let run = gate(&sample);
+        run.expect(
+            1,
+            &format!(
+                "tests run, property: fail: tests that did not start, with no executable mark: \
+                 {IN_PROPERTY}"
+            ),
+        );
+        let mut lines = run.out.lines();
+        let fix = lines.find(|line| line.contains("git add --chmod=+x "));
+        let fix = fix.unwrap_or_else(|| panic!("no command in:\n{}", run.out));
+        let given = commands(fix);
+        assert_eq!(
+            given,
+            [
+                format!("git add --chmod=+x ./{IN_PROPERTY}"),
+                format!("chmod +x ./{IN_PROPERTY}"),
+                "dod check".into()
+            ]
+        );
+        // On the Windows drive the first one is enough.
+        for command in &given[..if on_windows_drive { 1 } else { 2 }] {
+            let mut shell = Command::new("bash");
+            let shell = shell.current_dir(&sample.root).args(["-c", command]);
+            assert!(shell.status().unwrap().success(), "{command}");
+        }
+        let run = gate(&sample);
+        run.expect(
+            0,
+            "tests run, property: pass: tests that passed: 1, each on 256 generated inputs or more",
+        );
+    }
+}
+
+// Every state that a script can be in, for a property test and for a fuzz test. Git itself says
+// whether the commit made from that state has the mark.
+#[test]
+fn a_script_passes_only_when_it_may_start_and_its_commit_has_the_mark() {
+    let sample = Sample::new(&[("any.sh", "#!/bin/sh\n")]);
+    symlink("any.sh", sample.root.join("link.sh")).unwrap();
+    let mut passed = 0;
+    for state in 0..8 {
+        let [keeps, held, shown] = [1, 2, 4].map(|bit| state & bit != 0);
+        for words in [
+            ["prop", "any.sh"].as_slice(),
+            &["prop", "--bytes", "any.sh"],
+        ] {
+            set(&sample, "any.sh", keeps, held, shown);
+            let run = run(&sample.root, words, &[]);
+            // A link has no mark of its own, and Git sets none on it.
+            let linked = common::run(&sample.root, &["prop", "link.sh"], &[]);
+            sample.git(&["add", "any.sh"]);
+            let commit = sample.git(&["ls-files", "--stage", "any.sh"]);
+            let is_good = shown && commit.starts_with("100755 ");
+            let about = format!("keeps {keeps}, held {held}, shown {shown}: {}", run.out);
+            assert_eq!(run.code, i32::from(!is_good), "{about}");
+            assert_eq!(linked.code, run.code, "{about}{}", linked.out);
+            let names_the_mark = |run: &Run| {
+                run.out.contains("no executable mark")
+                    && commands(&run.out)[0] == "git add --chmod=+x ./any.sh"
+            };
+            assert!(
+                is_good || names_the_mark(&run) && names_the_mark(&linked),
+                "{about}{}",
+                linked.out
+            );
+            passed += i32::from(is_good);
+        }
+    }
+    assert_eq!(
+        passed, 6,
+        "three of the eight states, for two kinds of test"
     );
 }
