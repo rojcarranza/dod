@@ -360,6 +360,33 @@ fn the_line_that_names_the_check_that_runs_counts_the_seconds() {
     assert!(!left.contains("checking"), "{left}");
 }
 
+// RPT-1 and WRK-4: while dod reads the project's host, the line on a terminal names that host. Its
+// address may hold a password, and the line shows none of it.
+#[test]
+fn the_line_that_names_the_check_that_runs_names_the_projects_own_host() {
+    let sample = documents();
+    for (origin, host) in [
+        (
+            "https://someone:hunter2@bitbucket.org/sample/sample.git",
+            "bitbucket.org",
+        ),
+        ("git@github.com:sample/sample.git", "GitHub"),
+    ] {
+        sample.git(&["remote", "set-url", "origin", origin]);
+        let mut dod = dod(&sample.root, &["check", "--static"]);
+        dod.env("TERM", "xterm-256color").env_remove("NO_COLOR");
+        let mut window = Window::open(dod, 100, 30);
+        window.until("q quits");
+        window.press("q");
+        window.end();
+        let drawn = window.raw.split("checking proven merge with ").skip(1);
+        let named: Vec<&str> = drawn.filter_map(|line| line.split(", ").next()).collect();
+        assert!(!named.is_empty(), "{}", window.raw);
+        assert!(named.iter().all(|name| *name == host), "{named:?}");
+        assert!(!window.raw.contains("hunter2"), "{}", window.raw);
+    }
+}
+
 // WRK-4, with Git itself: it reads a project from a folder, and a branch pushed as `x/HEAD` is not
 // taken for its main.
 #[test]

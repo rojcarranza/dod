@@ -550,6 +550,7 @@ A project whose `origin` is not on github.com is read with plain Git ([decision 
 - A commit that holds it reads as not run: nothing dod can read stops a merge there. It never reads as a pass.
 - Only the line for `HEAD` itself counts, with the full name of a commit. A pushed branch whose name ends in `/HEAD` is in the same answer and is not taken for main.
 - With no answer, Proven merge reads as not run, and the other checks take main from this computer. dod does not repeat Git's own words, since they may hold a password. The report then has a line `· unknown`, which says that dod could not tell whether the branch holds main's newest commit, and `dod show proven merge` gives the reason and the way to mend it. The hand-over leaves that line out.
+- While dod reads it, the line on a terminal names the host in the address of `origin`, such as bitbucket.org, and nothing else of that address, which may hold a password. Where the address names no host, as that of a folder, the line names Git.
 - The merge rule is listed as not known.
 - dod's newest release is still read from GitHub.
 - With Proven merge and What was asked for not run, `dod check` refuses every change there and the verdict is never done. Such a project runs `dod report`.

@@ -29,8 +29,9 @@ impl Opened {
         let state = State::of(&project)?;
         let json = json.map(|file| outside(&project.root, file)).transpose()?;
         let tracked = project.tracked()?;
-        progress::on(proven_merge::RULE, "GitHub");
-        let host = github::ask(&project);
+        let (site, name) = github::place(&project);
+        progress::on(proven_merge::RULE, &name);
+        let host = github::ask(&project, site);
         let holds = proven_merge::holds(&project, &host);
         // This computer may know an older main than the host does, and its settings would then judge.
         let main = match (&host.main, &holds) {
