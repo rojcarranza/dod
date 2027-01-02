@@ -10,6 +10,7 @@ use dod_core::{File, Test, Verdict, all_pins, model_test};
 
 use crate::command_line::{all_tests_at, found};
 use crate::github::without_token;
+use crate::model_pins;
 use crate::pins::{self, State};
 use crate::report::{Fix, Listed, checksum};
 use crate::runners::Ran;
@@ -18,7 +19,7 @@ use crate::toolchain::{find, find_file, text};
 
 const JAR: &str = "tla2tools.jar";
 /// What Java takes from a shell beside its arguments. One commit has to get one verdict.
-const VARIABLES: [&str; 4] = [
+pub const VARIABLES: [&str; 4] = [
     "CLASSPATH",
     "JAVA_TOOL_OPTIONS",
     "JDK_JAVA_OPTIONS",
@@ -255,7 +256,7 @@ impl<'a> Tlc<'a> {
         let root = &self.tree.root;
         let java = pins::JAVA.judge(root, tracked, self.java_version(), rule, "TLC");
         let sha256 = self.jar.as_ref().map(|(_, sha256)| sha256.clone());
-        let tools = pins::tla2tools(root, tracked, sha256.map_err(String::clone), rule);
+        let tools = model_pins::tla2tools(root, tracked, sha256.map_err(String::clone), rule);
         let fixes: Vec<&Fix> = [&tools.fix, &java.fix].into_iter().flatten().collect();
         let all = |part: fn(&Fix) -> &str| {
             let parts: Vec<&str> = fixes.iter().map(|fix| part(fix)).collect();

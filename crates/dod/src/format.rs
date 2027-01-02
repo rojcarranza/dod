@@ -72,6 +72,29 @@ impl Formatted {
         }
     }
 
+    /// What two runs on two parts of the code gave together.
+    pub fn and(self, other: Self) -> Self {
+        let run = match (self.run, other.run) {
+            (ToolRun::Unavailable, _) | (_, ToolRun::Unavailable) => ToolRun::Unavailable,
+            (ToolRun::Findings, _) | (_, ToolRun::Findings) => ToolRun::Findings,
+            _ => ToolRun::Clean,
+        };
+        let mut commands = self.commands;
+        for command in other.commands {
+            if !commands.contains(&command) {
+                commands.push(command);
+            }
+        }
+        Self {
+            run,
+            would_change: [self.would_change, other.would_change].concat(),
+            is_complete: self.is_complete && other.is_complete,
+            commands,
+            changes: self.changes.into_iter().chain(other.changes).collect(),
+            log: self.log + &other.log,
+        }
+    }
+
     fn fix(&self, tool: &str) -> Fix {
         let (saw, write) = if self.commands.is_empty() {
             (format!("{tool} could not read the code"), UNREAD.into())
@@ -124,6 +147,14 @@ impl Formatted {
     }
 }
 
+/// What main's settings make of the change, by the formatter that main names.
+pub struct Mains {
+    pub tool: &'static str,
+    /// What may keep that tool from its work.
+    pub stops: &'static str,
+    pub formatted: Formatted,
+}
+
 /// `mains` is `None` where main's settings are the change's own. `stops` says what may keep the
 /// tool from its work.
 pub fn judge<T>(
@@ -131,22 +162,26 @@ pub fn judge<T>(
     pin: Pin,
     tool: &str,
     own: Formatted,
-    mains: Option<Formatted>,
+    mains: Option<Mains>,
     stops: &str,
 ) -> Outcome {
-    let mains_run = mains.as_ref().map_or(own.run, |mains| mains.run);
+    let mains_run = mains.as_ref().map_or(own.run, |mains| mains.formatted.run);
     let status = code.status(pin, stricter(Some(own.run), Some(mains_run)));
 
     let mut under = "";
-    let (ran, fix) = match mains {
-        Some(mains) if own.run == ToolRun::Clean => {
-            let fix = mains_fix(tool, mains.fix(tool));
+    let (tool, stops, ran, fix) = match mains {
+        Some(Mains {
+            tool,
+            stops,
+            formatted,
+        }) if own.run == ToolRun::Clean => {
+            let fix = mains_fix(tool, formatted.fix(tool));
             under = " under main's settings";
-            (mains, fix)
+            (tool, stops, formatted, fix)
         }
         _ => {
             let fix = own.fix(tool);
-            (own, fix)
+            (tool, stops, own, fix)
         }
     };
     match status {
@@ -192,10 +227,18 @@ pub fn judge<T>(
             }
         }
         _ => {
+            let (before, write) = match under.is_empty() {
+                true => ("", "mend what the log names, then run dod check again"),
+                false => (
+                    "under main's settings, ",
+                    "mend what the log names. Where a setting of main's is at fault, change it first, \
+                     and the pin or the code that it does not fit in the next change",
+                ),
+            };
             let fix = Fix {
-                saw: format!("{tool} did not do its work"),
-                cause: format!("{stops} stopped before the files were judged"),
-                write: "mend what the log names, then run dod check again".into(),
+                saw: format!("{before}{tool} did not do its work"),
+                cause: format!("{stops} stopped before the files were judged{under}"),
+                write: write.into(),
             };
             Outcome::refused(status, fix, ran.log)
         }
@@ -224,4 +267,37 @@ pub fn quoted(files: &[String]) -> String {
         }
     });
     quoted.collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(run: ToolRun, file: &str, command: &str) -> Formatted {
+        Formatted {
+            run,
+            would_change: vec![file.into()],
+            is_complete: run != ToolRun::Unavailable,
+            commands: vec![command.into()],
+            changes: Vec::new(),
+            log: format!("{file}\n"),
+        }
+    }
+
+    #[test]
+    fn two_runs_of_a_formatter_give_the_worse_of_both_and_each_command_once() {
+        let clean = part(ToolRun::Clean, "a", "one");
+        let findings = part(ToolRun::Findings, "b", "one");
+        let both = clean.and(findings);
+        assert_eq!(both.run, ToolRun::Findings);
+        assert_eq!(both.commands, ["one"]);
+        assert_eq!(both.would_change, ["a", "b"]);
+        assert_eq!(both.log, "a\nb\n");
+        let unread = both.and(part(ToolRun::Unavailable, "c", "two"));
+        assert_eq!(unread.run, ToolRun::Unavailable);
+        assert!(!unread.is_complete);
+        assert_eq!(unread.commands, ["one", "two"]);
+        let clean = part(ToolRun::Clean, "a", "one").and(part(ToolRun::Clean, "b", "two"));
+        assert_eq!(clean.run, ToolRun::Clean);
+    }
 }

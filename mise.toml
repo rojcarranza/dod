@@ -18,8 +18,22 @@ uv = "0.14.0"
 "pipx:coverage" = "7.18.1"
 "pipx:mypy" = "2.5.0"
 "pipx:pytest" = { version = "9.2.0", with = ["hypothesis==6.179.0"] }
+maven = "3.10.3"
+gradle = "9.9.4"
+google-java-format = "2.0.0"
 
 [tools."http:tla2tools"]
 version = "1.7.4"
 url = "https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar"
 checksum = "sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+
+[tools."http:pmd"]
+version = "7.31.0"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases%2F{{version}}/pmd-dist-{{version}}-bin.zip"
+checksum = "sha256:bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925"
+bin_path = "pmd-bin-{{version}}/bin"
+
+[tools."http:checkstyle"]
+version = "14.6.0"
+url = "https://github.com/checkstyle/checkstyle/releases/download/checkstyle-{{version}}/checkstyle-{{version}}-all.jar"
+checksum = "sha256:4d412c8a0e3f20bd050ff7fa9e402ec18465daf7d67de5c466ddd9591e910891"

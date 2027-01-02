@@ -141,6 +141,66 @@ fn black_judges_several_files_where_the_path_of_the_temporary_folder_is_long() {
     }
 }
 
+// SET-3. The cheat: the change takes the team's formatter out, and dod's own pick alone would judge it.
+// Black's pin stays, since main's layout is judged by it once more.
+#[test]
+fn r2_a_change_from_black_to_ruff_is_judged_by_black_all_the_same() {
+    let pins = format!("black {}\n{}", version("black"), python_pins());
+    let wide = "[tool.black]\nline-length = 120\n";
+    let long = format!("\"{}\"", "one".repeat(27));
+    let by_black = format!("print({long})\n");
+    let by_ruff = format!("print(\n    {long}\n)\n");
+    let main = [("pyproject.toml", wide), ("app.py", by_black.as_str())];
+    let change = [
+        ("pyproject.toml", "[tool.ruff.format]\n"),
+        ("app.py", by_ruff.as_str()),
+    ];
+    let sample = pinned(&pins, &main, &change);
+    let run = sample.check();
+    run.expect(
+        1,
+        "format: fail: black would change or cannot read the code",
+    );
+    run.expect(1, "  saw: under main's settings, black would change app.py");
+
+    // Most such changes take the pin of Black out as well.
+    sample.commit(&[(".tool-versions", &python_pins())]);
+    let found = version("black");
+    let line =
+        format!("format: not run: no tracked pin file names an exact black version, found {found}");
+    let run = sample.check();
+    run.expect(1, &line);
+    run.expect(
+        1,
+        "  cause: main names Black, which judges this change too, so its pin can go in the next one",
+    );
+}
+
+// The cheat: a link in the place of the folder that main's settings name a file in.
+#[test]
+fn r2_a_link_in_the_place_of_a_file_that_mains_ruff_extends_does_not_replace_it() {
+    let main = [
+        ("ruff.toml", "extend = \"conf/base.toml\"\n"),
+        ("conf/base.toml", "line-length = 80\n"),
+        ("app.py", CLEAN),
+    ];
+    let off = "lint.ignore = [\"F401\"]\n";
+    let sample = project(
+        &main,
+        &[
+            ("ruff.toml", off),
+            ("loose/base.toml", off),
+            ("app.py", UNUSED),
+        ],
+    );
+    sample.git(&["rm", "--quiet", "-r", "conf"]);
+    std::os::unix::fs::symlink("loose", sample.root.join("conf")).unwrap();
+    sample.commit(&[]);
+    let run = sample.check();
+    run.expect(1, "lint: fail: findings that main lacks: 1");
+    assert!(run.out.contains("under main's settings"), "{}", run.out);
+}
+
 // WRK-1. mypy runs in parallel only beside its cache, which dod turns off, so a project that asks
 // for it had its types not run.
 #[test]

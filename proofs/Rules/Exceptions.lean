@@ -77,6 +77,7 @@ def Language.sign : Language → String
   | .rust => "//"
   | .shell => "#"
   | .python => "#"
+  | .java => "//"
 
 /-- `words` is the whole line above the exception. -/
 def terms (site : Site) (language : Language) (words : List String) : Terms :=

@@ -7,13 +7,13 @@ use std::process::Output;
 use dod_core::{File, Pin, ToolRun};
 
 use crate::check::{Code, Outcome, Rule};
-use crate::format::{self, Change, Formatted, quoted};
+use crate::format::{self, Change, Formatted, Mains, quoted};
 use crate::pins::Formatter;
 use crate::python::Python;
 use crate::python_settings::Tool;
 use crate::report::{Check, Fix};
 use crate::toolchain::text;
-use crate::under_main::Batch;
+use crate::under_main::{Batch, ran};
 use crate::{black, languages, pins, ruff, unified_diff};
 
 /// What a formatter's command starts with.
@@ -107,13 +107,40 @@ pub const fn rule(
 }
 
 pub fn judge(python: &Code<Python>, pin: Pin, tool: Tool) -> Outcome {
-    if let Err(why) = &python.sides.main {
-        return python.no_main(pin, why);
-    }
+    let main = match &python.sides.main {
+        Ok(main) => &main.side.tree,
+        Err(why) => return python.no_main(pin, why),
+    };
     let command = if tool == Tool::Black { BLACK } else { RUFF };
     let own = layout(&python.tools, &command, &[python.own()], true);
-    let mains = python.under_main(tool);
-    let mains = (!mains.is_empty()).then(|| layout(&python.tools, &command, &mains, false));
+    // ruff is dod's own pick where a project names nothing, so it may not unsay main's Black.
+    let is_swapped = tool == Tool::Ruff
+        && matches!(
+            pins::python_formatter(&main.root, &main.files()),
+            Formatter::Black
+        );
+    if is_swapped {
+        let version = (black::RULE.version)(python);
+        let unpinned = python.unpinned(&pins::BLACK, version, format::RULE, BLACK.name);
+        if let Some(stop) = unpinned {
+            return stop.because(
+                "main names Black, which judges this change too, so its pin can go in the next one",
+            );
+        }
+    }
+    let (mains_command, mains) = match is_swapped {
+        true => (BLACK, python.all_under_main(Tool::Black)),
+        false => (
+            if tool == Tool::Black { BLACK } else { RUFF },
+            python.under_main(tool),
+        ),
+    };
+    let run = |batches: &[Batch]| layout(&python.tools, &mains_command, batches, false);
+    let mains = ran(mains, run, Formatted::unavailable).map(|formatted| Mains {
+        tool: mains_command.name,
+        stops: mains_command.name,
+        formatted,
+    });
     format::judge(python, pin, command.name, own, mains, command.name)
 }
 

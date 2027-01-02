@@ -8,7 +8,7 @@ use std::process::Output;
 use dod_core::{Language, Pin, ToolRun};
 
 use crate::check::{Code, Outcome, Rule};
-use crate::format::{self, Change, Formatted, Part, quoted};
+use crate::format::{self, Change, Formatted, Mains, Part, quoted};
 use crate::pins;
 use crate::settings::RUSTFMT;
 use crate::sides::Tree;
@@ -28,6 +28,9 @@ pub const RULE: Rule<Toolchain> = Rule {
     judge,
 };
 
+/// What may keep rustfmt from its work.
+const STOPS: &str = "rustfmt, or reading the edition it needs,";
+
 fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
     if let Err(why) = &rust.sides.main {
         return rust.no_main(pin, why);
@@ -38,9 +41,12 @@ fn judge(rust: &Code<Toolchain>, pin: Pin) -> Outcome {
         .under_main
         .as_ref()
         .filter(|under_main| under_main.format)
-        .map(|under_main| check(&rust.tools, &under_main.tree, &rust.files));
-    let stops = "rustfmt, or reading the edition it needs,";
-    format::judge(rust, pin, "rustfmt", own, mains, stops)
+        .map(|under_main| Mains {
+            tool: "rustfmt",
+            stops: STOPS,
+            formatted: check(&rust.tools, &under_main.tree, &rust.files),
+        });
+    format::judge(rust, pin, "rustfmt", own, mains, STOPS)
 }
 
 fn check(toolchain: &Toolchain, tree: &Tree, files: &[String]) -> Formatted {

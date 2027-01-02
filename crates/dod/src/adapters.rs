@@ -6,14 +6,15 @@ use std::path::Path;
 use dod_core::{File, Language};
 
 use crate::check::Code;
+use crate::java::Java;
 use crate::python::Python;
 use crate::report::{Check, Fix};
 use crate::shell::Shell;
 use crate::sides::Sides;
 use crate::toolchain::Toolchain;
 use crate::{
-    clippy, format, function_lines, languages, lint, mypy, python_format, python_functions, ruff,
-    rustfmt, shellcheck, shfmt, types,
+    checkstyle, clippy, format, function_lines, java_format, java_types, languages, lint, mypy,
+    pmd, python_format, python_functions, ruff, rustfmt, shellcheck, shfmt, types,
 };
 
 /// The code in each language, or `None` for one that no tracked file is in.
@@ -24,6 +25,7 @@ pub struct Adapters<'a> {
     pub rust: Option<Code<'a, Toolchain>>,
     pub shell: Option<Code<'a, Shell>>,
     pub python: Option<Code<'a, Python>>,
+    pub java: Option<Code<'a, Java>>,
 }
 
 impl<'a> Adapters<'a> {
@@ -46,6 +48,9 @@ impl<'a> Adapters<'a> {
             shell,
             python: Code::gather(Language::Python, files, sides, |own| {
                 Python::gather(root, sides, own)
+            })?,
+            java: Code::gather(Language::Java, files, sides, |own| {
+                Java::gather(root, sides, own)
             })?,
         })
     }
@@ -78,6 +83,14 @@ impl<'a> Adapters<'a> {
                 let mut checks = vec![python_format::check(files, code, stop)];
                 let rules = [ruff::LINT, python_functions::RULE, mypy::RULE];
                 checks.extend(rules.map(|rule| rule.check(files, code, stop)));
+                checks
+            }
+            Language::Java => {
+                let code = self.java.as_ref();
+                let mut checks = vec![java_format::check(files, code, stop)];
+                let rules = [pmd::RULE, checkstyle::RULE];
+                checks.extend(rules.map(|rule| rule.check(files, code, stop)));
+                checks.push(java_types::check(files, code, stop));
                 checks
             }
         }

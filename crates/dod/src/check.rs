@@ -43,6 +43,23 @@ impl<'a, T> Code<'a, T> {
         tool_status(self.language, self.tracked, pin, run)
     }
 
+    /// Why a rule is not run when another tool that it takes is not the pinned one.
+    pub fn unpinned(
+        &self,
+        pinned: &pins::Pinned,
+        version: Result<String, String>,
+        rule: &str,
+        tool: &str,
+    ) -> Option<Outcome> {
+        let root = &self.sides.change.tree.root;
+        let state = pinned.judge(root, self.tracked, version, rule, tool);
+        let fix = state.fix?;
+        Some(Outcome {
+            issues: state.issues,
+            ..Outcome::refused(self.status(state.pin, None), fix, state.log)
+        })
+    }
+
     /// For a check that compares with main, when main could not be found.
     pub fn no_main(&self, pin: Pin, why: &str) -> Outcome {
         Outcome::no_main(self.status(pin, None), why)
@@ -88,6 +105,8 @@ pub struct Outcome {
     /// How many of those are settings that are looser than the tool's own.
     pub looser: usize,
     pub older: Vec<String>,
+    /// The version of a tool that the pinned one starts.
+    pub version: Option<String>,
 }
 
 impl Outcome {
@@ -103,6 +122,7 @@ impl Outcome {
             listed: Vec::new(),
             looser: 0,
             older: Vec::new(),
+            version: None,
         }
     }
 
@@ -113,6 +133,18 @@ impl Outcome {
             fix: Some(fix.clone()),
             ..Self::new(status, fix.saw)
         }
+    }
+
+    /// Gives a stop another cause. A stop for a pin holds its issue already, and that is what a reader
+    /// sees, so the issue takes it too.
+    pub fn because(mut self, cause: &str) -> Self {
+        if let Some(fix) = &mut self.fix {
+            fix.cause = cause.into();
+        }
+        for issue in &mut self.issues {
+            issue.cause = cause.into();
+        }
+        self
     }
 
     /// For a rule that compares with main, when main could not be found.
@@ -176,8 +208,10 @@ impl<T> Rule<T> {
             check.detail = fix.saw.clone();
             check.fix = Some(fix);
             check.issues.extend(state.issues);
+            check.tool_version = state.version;
             state.log
         } else {
+            check.tool_version = state.version;
             let (outcome, ran) = timed(|| (self.judge)(code, state.pin));
             check.status = outcome.status;
             check.detail = outcome.detail;
@@ -188,9 +222,9 @@ impl<T> Rule<T> {
             check.issues = outcome.issues;
             check.listed.extend(outcome.listed);
             check.older_findings = outcome.older;
+            check.tool_version = outcome.version.or(check.tool_version);
             outcome.log
         };
-        check.tool_version = state.version;
         check.log = code.sides.plain(&log);
         code.sides.plain_issues(&mut check.issues);
         check

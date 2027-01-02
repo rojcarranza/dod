@@ -107,6 +107,66 @@ checksum_source = "mise-versions"
 url = "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v0.52.0/cargo-semver-checks-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/obi1kenobi/cargo-semver-checks/releases/assets/821018895"
 
+[[tools.google-java-format]]
+version = "2.0.0"
+backend = "aqua:google/google-java-format"
+specifiers = ["2.0.0"]
+
+[tools.google-java-format."platforms.linux-x64"]
+checksum = "sha256:c351f587e6dd1f11836be7296894ea2ab3bd91847dbd14101f4f04d390380fe9"
+checksum_source = "mise-versions"
+url = "https://github.com/google/google-java-format/releases/download/v2.0.0/google-java-format_linux-x86-64"
+url_api = "https://api.github.com/repos/google/google-java-format/releases/assets/692101694"
+
+[tools.google-java-format."platforms.macos-arm64"]
+checksum = "sha256:04b13ad486bcc29ef64f7168c2d3eb330e73ae458610ba5bcf44f6018b655dc4"
+checksum_source = "mise-versions"
+url = "https://github.com/google/google-java-format/releases/download/v2.0.0/google-java-format_darwin-arm64"
+url_api = "https://api.github.com/repos/google/google-java-format/releases/assets/692102152"
+
+[[tools.gradle]]
+version = "9.9.4"
+backend = "aqua:gradle/gradle-distributions"
+specifiers = ["9.9.4"]
+
+[tools.gradle."platforms.linux-x64"]
+checksum = "sha256:b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
+checksum_source = "mise-versions"
+url = "https://github.com/gradle/gradle-distributions/releases/download/v9.9.4/gradle-9.9.4-bin.zip"
+url_api = "https://api.github.com/repos/gradle/gradle-distributions/releases/assets/860595845"
+
+[tools.gradle."platforms.macos-arm64"]
+checksum = "sha256:b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
+checksum_source = "mise-versions"
+url = "https://github.com/gradle/gradle-distributions/releases/download/v9.9.4/gradle-9.9.4-bin.zip"
+url_api = "https://api.github.com/repos/gradle/gradle-distributions/releases/assets/860595845"
+
+[[tools."http:checkstyle"]]
+version = "14.6.0"
+backend = "http:checkstyle"
+specifiers = ["14.6.0"]
+
+[tools."http:checkstyle"."platforms.linux-x64"]
+checksum = "sha256:4d412c8a0e3f20bd050ff7fa9e402ec18465daf7d67de5c466ddd9591e910891"
+url = "https://github.com/checkstyle/checkstyle/releases/download/checkstyle-14.6.0/checkstyle-14.6.0-all.jar"
+
+[tools."http:checkstyle"."platforms.macos-arm64"]
+checksum = "sha256:4d412c8a0e3f20bd050ff7fa9e402ec18465daf7d67de5c466ddd9591e910891"
+url = "https://github.com/checkstyle/checkstyle/releases/download/checkstyle-14.6.0/checkstyle-14.6.0-all.jar"
+
+[[tools."http:pmd"]]
+version = "7.31.0"
+backend = "http:pmd"
+specifiers = ["7.31.0"]
+
+[tools."http:pmd"."platforms.linux-x64"]
+checksum = "sha256:bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases%2F7.31.0/pmd-dist-7.31.0-bin.zip"
+
+[tools."http:pmd"."platforms.macos-arm64"]
+checksum = "sha256:bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases%2F7.31.0/pmd-dist-7.31.0-bin.zip"
+
 [[tools."http:tla2tools"]]
 version = "1.7.4"
 backend = "http:tla2tools"
@@ -132,6 +192,19 @@ url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0
 [tools.java."platforms.macos-arm64"]
 checksum = "sha256:3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
 url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.12.1_1.tar.gz"
+
+[[tools.maven]]
+version = "3.10.3"
+backend = "aqua:apache/maven"
+specifiers = ["3.10.3"]
+
+[tools.maven."platforms.linux-x64"]
+checksum = "sha512:7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff"
+url = "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz"
+
+[tools.maven."platforms.macos-arm64"]
+checksum = "sha512:7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff"
+url = "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz"
 
 [[tools."pipx:coverage"]]
 version = "7.18.1"

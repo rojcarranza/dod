@@ -64,7 +64,7 @@ fn r5_a_finding_that_main_lacks_refuses() {
         "    2 | echo $1",
         "      |      ^",
         "lint: pass: Shell functions measured: 0",
-        "types: does not apply: no Rust or Python file is tracked",
+        "types: does not apply: no Rust, Python or Java file is tracked",
         "· waiting  the stages after the first run with dod check",
         "not done  1 to fix, 8 of 12 rules met",
         "refused",
@@ -329,6 +329,22 @@ fn r2_a_script_that_moved_is_still_judged_by_mains_settings() {
         .expect(1, "  saw: under main's settings, shfmt would change run.sh");
 }
 
+// Main's settings in that folder say nothing of any script that is left.
+#[test]
+fn r2_a_script_that_takes_the_name_of_a_folder_with_settings_passes() {
+    let sample = project(
+        &[
+            ("run/.shellcheckrc", ENABLES),
+            ("run/one.sh", &long(20)),
+            ("run/two.sh", &long(30)),
+        ],
+        &[],
+    );
+    sample.git(&["rm", "--quiet", "-r", "run"]);
+    sample.commit(&[("run", CLEAN)]);
+    sample.check().expect(0, LINT_PASSES);
+}
+
 // A folder that is renamed as a whole takes its settings along, and a script in it may read one
 // that is new.
 #[test]
@@ -569,7 +585,7 @@ fn r9_a_submodule_named_like_a_script_is_no_script() {
     sample.git(&["update-index", "--add", "--cacheinfo", &entry]);
     sample.check().expect(
         0,
-        "format: does not apply: no Rust, Shell or Python file is tracked",
+        "format: does not apply: no Rust, Shell, Python or Java file is tracked",
     );
 }
 

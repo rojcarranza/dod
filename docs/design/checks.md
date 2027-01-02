@@ -14,7 +14,7 @@ Swift is a file that ends in `.swift`.
 Java ends in `.java`, Go in `.go`, and Python in `.py` or `.pyi` or a `#!` line that names `python` or `pypy`, or has `uv run --script` run the file.
 
 What this page says of Swift, the stored proof, the push guard and a private project's unproven commits is not built yet. Pieces 30 to 36 of the [build plan](../BUILD-PLAN.md) build it.
-What it says of Java and of Go is not built yet either. Pieces 62, 63, 68 and 69 build it.
+What it says of Go, and of the tests, skips, silenced checks and coverage of Java, is not built yet either. Pieces 63, 68 and 69 build it.
 
 ## The 14 rules
 
@@ -291,8 +291,7 @@ A project with a published library and a program has two rows for `contract`: th
 - Types and Format judge the whole project. Lint judges the change against main. A function over 100 lines is a lint finding: clippy's `too_many_lines` and dod's own count for Rust, for Shell the lines of each function in shfmt's syntax tree, and for Swift dod's own count from the parser, because SwiftLint's passes over computed properties.
 - For Swift, swift-format is the formatter, SwiftLint the linter and the compiler the type check. Lint leaves `.build` folders out, which hold generated code. A setting of either tool that turns a rule off or raises a limit is listed as looser.
 - **The team's own formatter counts where the project pins it.** For Java it is the one that the project's Spotless setup names, such as google-java-format, Palantir's or Eclipse's with the team's settings file, run through Maven or Gradle. With no Spotless setup, google-java-format as the tool manager files pin it judges the layout. A build that sets up a formatter plugin other than Spotless leaves Format not run, so dod's own pick never overrules the team's. For Python it is Black where the project's own files name Black, and `ruff format` where they name no other formatter. A project that names another, such as yapf or autopep8, leaves Format not run. For Go it is gofmt.
-- A Spotless setting that leaves files out is listed as looser. One that checks changed files alone, as `ratchetFrom` does, is taken out of dod's copy and listed.
-- For Java, PMD is the linter, with the rule set that the project names, else its quickstart set. Checkstyle counts `MethodLength` at 100 lines, without blank lines and comments, under a config of dod's own.
+- For Java, PMD is the linter, with the rule set that the project names, else its quickstart set. Checkstyle counts `MethodLength` at 100 lines, without blank lines and comments, under a config of dod's own. [Java under main's settings](#java-under-mains-settings) says how.
 - For Python, `ruff check` is the linter, dod counts function lines from what `ast` gives each function, and mypy checks every tracked Python file. [Python under main's settings](#python-under-mains-settings) says how.
 - For Go, golangci-lint runs with `funlen` at 100 lines, and `go vet` with it. Types is the compiler, on each package and its tests.
 - Code has to be laid out as main's settings and the change's both ask, but for a file that the change only lays out anew.
@@ -363,6 +362,7 @@ Where main's differ from the change's, the tool runs on the change a second time
 
 - dod names every Python file to each tool, so no `exclude` in a settings file takes one out.
 - Black takes one settings file for a whole run. dod gives it the nearest `pyproject.toml` above each file that speaks to Black. Where the path of the temporary folder is long, Black gets `/tmp` as its own, since its processes meet at a socket there and the system limits how long the path of a socket may be.
+- Where the change goes from Black to ruff, Black still judges it under main's settings, so the pin of Black has to stay in that change and can go in the next one. Without it, or with another Black on the search path, Format reads as not run.
 - A file that moved is judged by the settings of ruff and Black that it had on main, and a new one by those that main has for its place. mypy judges a moved file at its new place alone, since each file that imports it knows it by that place.
 - Nothing from outside the project counts: no settings file in the home folder or above the copies, and no variable of the shell that sets Python, ruff, Black or mypy.
 - A file that does not parse refuses, and leaves Lint not run. On main such a file gives the findings it can, and the report says so. A setting that a tool does not know or cannot read leaves its check not run, also where mypy or Black only says so and goes on without it. Under main's settings what those two go on without does not count, so that a change can mend it.
@@ -383,6 +383,36 @@ Where main's differ from the change's, the tool runs on the change a second time
 - dod counts the lines of a function's body without its docstring, blank lines and lines that hold a comment alone. A `#` within a text over several lines is text and counts.
 - A function within another counts for both. An `async` function and a `lambda` are functions, and a class is none.
 - The pinned Python reads the syntax. No setting moves the limit, and a statement that `;` joins to another is split by the formatter.
+
+### Java under main's settings
+
+- The build is the one whose files stand at the root: a `pom.xml` for Maven, and a `settings.gradle` or `build.gradle`, also with `.kts` behind it, for Gradle. Where both stand there, it is the one that the project pins. With neither, Types reads as not run.
+- dod starts Maven or Gradle on a copy of its own, so the project's folder stays as it is. What an account keeps for them in its home folder counts, since a company's package server and the sign-in to it are set there. No variable of the shell that sets Maven, Gradle, PMD or Checkstyle does.
+- **Spotless.** A setup counts as one when it holds a section for Java with one of the steps `googleJavaFormat`, `palantirJavaFormat`, `eclipse` and `princeOfSpace`. dod reads it from the tracked build files and runs Spotless in the build, which lays out a copy, and compares. A setup of which dod cannot tell the release of Spotless or of the formatter leaves Format not run. So does a Gradle script that sets Spotless up in another form than a block with a section for Java, such as `extensions.configure<SpotlessExtension>("spotless")`, one that names Spotless where no script says what it does, and a plugin with another name that lays code out, such as `formatter-maven-plugin`.
+- Where main's setup differs from the change's, Spotless runs on the change a second time under main's. Every file of the build counts as a whole, since a setup may take a value from any of them: each `pom.xml` and Gradle script, `gradle.properties`, a version catalog, `gradle/verification-metadata.xml`, and what stands in `.mvn`, also where that is a link. So does the Kotlin and Groovy code in `buildSrc` and in a folder that a settings script with an `includeBuild` names, the files under `META-INF/gradle-plugins/` that name a build's own plugins, and each tracked file whose name one of these files holds, such as `config/eclipse.xml`, or a file found in this way. Of a name that the build computes in part, dod reads what is written before or behind a value, as in `${team}-format.xml` and `format-$team`. Where a script joins parts, as in `team + "-format.xml"`, it reads an end that starts with a sign or holds a dot, and a start that ends with `-` or `_`. What it does not read stands in [What a pass leaves out](../pass-leaves-out.md). Where main sets up no Spotless that dod can run, or its setup reads no file of the change, as after a module got another name, the change's own judges alone. Where the change takes the setup out, main's still counts beside google-java-format. Main's setup is looked up in main's own build and run by it, so it also counts where the change goes from Maven to Gradle or back, and that build has to be at its pin there too. Where it is not, dod says to take that build's files out in this change and its pin in the next one.
+- Java code is no setting, also where a build is made of it, as in `buildSrc`: it is judged itself, and the change's own stands in both runs. So a value that main's script takes from Java code is the change's.
+- Where main's build files cannot run with what the change holds, such as another pin of Gradle, Format reads as not run and says that it was under main's settings: change the build files first, and the pin in the next change.
+- A setting that leaves files out, such as `targetExclude`, is listed as looser. One that checks changed files alone, as `ratchetFrom` does, keeps no note of what was read, as `upToDateChecking` may, or sets `skip` for Spotless is taken out of dod's copy and listed. A file that the setup does not reach is listed. So is one whose Spotless task a Gradle script turned off, and where no file is left, Format reads as not run.
+- **PMD.** The rule set is the one that the `maven-pmd-plugin` or the `pmd` block of Gradle names for the module of a file, where it is a tracked file or one that PMD holds. One at an address on the network, or that a script computes or sets outside the first `pmd` block, as on a task, leaves Lint not run. Where main's rule sets differ from the change's, PMD runs on the change under both.
+- A rule set counts with every file that it reaches. dod follows each `ref` to the tracked file that PMD opens, beside the set first and then from the root. It does the same for a tracked file that PMD opens before its own of that name, such as `rulesets/java/quickstart.xml`, and lists that one. Everything under `category/` and `rulesets/` at the root counts too. A `ref` that leads to no tracked file or to the network leaves Lint not run, and so does a file that Git tracks under another name, as behind a link.
+- Main's rule sets judge the change from the places that they have on main, and a link or another file of the change there gives way to them. dod then reads what they reach in that copy. Where that is more than on main, such as a file that the change put where PMD looks first, Lint reads as not run.
+- Where PMD cannot take main's rule sets on main itself, the change's own judge main's code too, so that a change can mend them, and the report lists the files. Of a set with one rule that is set up wrongly, the others still count. Where main pins another PMD than the change, a rule set of main's that the new one cannot take is not set aside, and Lint reads as not run: change the rule set first, and pin another PMD in the next change. One that the new PMD takes judges as always.
+- dod names every Java file to PMD, so no setting of the plugin takes one out. An `exclude-pattern` in a rule set is taken out of dod's copy and listed. A rule set other than quickstart is listed as looser.
+- PMD gets no class path, so a rule that needs the types of other packages finds less.
+- A file that does not parse refuses, and leaves Lint not run.
+
+### Java types
+
+- The compiler is the one of the pinned Java, which Maven or Gradle starts on the code and its tests. A setting that lets an error pass, such as `failOnError`, `maven.test.skip` or a compile task that is off, does not count. dod takes what a `pom.xml` sets so for the compiler plugin out of its copy.
+- A build that takes another compiler, by a toolchain, a `fork` with an `executable` or a `proc` of `only`, leaves Types not run. dod takes this from what Maven and Gradle themselves say of each compile step, so it holds wherever that is set: in a `pom.xml`, a property, `.mvn/maven.config` or a parent outside the project. There a setting that lets an error pass leaves Types not run as well, since dod cannot take it out.
+- The copy is a Git repository with one empty commit of dod's own, so a build that reads the last commit finds one. It holds no branch, tag or older commit of the project.
+- A build that stops before the compiler, such as on a package that it cannot fetch, leaves Types not run.
+- A Java file that no build compiles is listed, since Types did not judge it.
+
+### The lines of a Java method
+
+- Checkstyle counts the lines of a method or constructor from its first bracket to its last, both included, without blank lines and lines that hold a comment alone. Those of a class or lambda within it count for it too. So a body of 98 lines passes, and one of 99 refuses.
+- It measures no lambda, `static` block or other code outside a method by itself.
 
 ### Rust types
 

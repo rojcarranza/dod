@@ -40,6 +40,7 @@ inductive Language where
   | rust
   | shell
   | python
+  | java
   deriving DecidableEq
 
 structure File where
@@ -58,10 +59,15 @@ def isShell (file : File) : Bool :=
 def isPython (file : File) : Bool :=
   [".py", ".pyi"].any (file.path.map Char.toLower |>.endsWith ·) || file.program == some "python"
 
+/-- Only small letters count, as for Rust. -/
+def isJava (path : String) : Bool :=
+  path.endsWith ".java"
+
 def Language.holds : Language → File → Bool
   | .rust, file => isRust file.path
   | .shell, file => isShell file
   | .python, file => isPython file
+  | .java, file => isJava file.path
 
 /-- What a tool's run says for a rule that applies. -/
 def ranStatus (pin : Pin) (run : Option ToolRun) : Status :=

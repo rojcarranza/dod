@@ -25,6 +25,8 @@ Each report lists them under "not checked", and leaves them out of the verdict a
 | Python, ruff, Black and mypy, in the project's `.venv` or on the search path | The format, lint and types of Python files, and the lines of a Python function, when their release is the pinned one |
 | pytest and its plugins, coverage.py and Hypothesis, in the Python that runs the tests | Which tests ran, how each ended, on how many inputs, and which lines of Python they ran, when their releases are the pinned ones. What these packages need in turn is not compared with a lock |
 | The packages that a Python project installed, and the plugins of mypy that it names | The types that mypy takes from them. dod does not compare them with a lock |
+| google-java-format, PMD and Checkstyle on the search path | The format and lint of Java files and the lines of a Java method, when their release is the pinned one |
+| Maven or Gradle on the search path, the plugins and packages that the project names, and what the account of whoever runs dod keeps for them in its home folder | That the project's Spotless lays out every file it reads, and that the compiler of the pinned Java gets all that the build gives it, when the release of Maven or Gradle is the pinned one |
 | betterleaks on the search path | Which text is a secret, when its release is the pinned one |
 | GitHub, and `curl` on the search path | Which branch is main, which commit is its newest, what the merge rule asks, which release of dod is the newest, and what an issue says |
 | The jobs of GitHub Actions, and the actions that the workflow names by their commits | That each result file reaches `dod join` as `dod check` wrote it, on the system it names |
@@ -117,6 +119,17 @@ A test's own lines count as covered once it runs, so many lines of test make up 
 | Types | A `.pyi` file beside its code that writes another type than the code has. mypy shows each file that imports it the stub alone |
 | Types | Python code that mypy passes over as unreachable for another reason than `TYPE_CHECKING`, such as a branch for another `sys.platform` or `sys.version_info` |
 | Types | An error in a Python file that the change moved away from where main's settings of mypy were stricter for it by name |
+| Format, lint | What a `NOPMD` comment, a `@SuppressWarnings` or a comment that turns Spotless off and on hides in a Java file. It is not listed until piece 63 of the [build plan](BUILD-PLAN.md) reads those marks |
+| Format | A Java file that the project's setup of Spotless does not reach. It is listed |
+| Format | The layout of a Java project that sets Spotless or another formatter plugin up in a parent pom or a plugin outside the project alone. dod does not see it and judges by google-java-format, unless a Gradle script names Spotless. Each such parent is listed |
+| Format | A looser layout of Java where main's build takes a value for Spotless from Java code of the build, as in `buildSrc`, and the change edits that code: it stands in both runs as the change has it. It is not listed |
+| Format | A looser layout of Java where the change edits a file that Spotless reads and whose name the build computes in a form that dod does not read: whole, with a value at its start and at its end, with a pattern as in `String.format("%s-header.txt", team)`, or cut behind a dot as in `"header." + team`. It is not listed |
+| Format | A looser layout of Java where a tracked link to a folder, such as `config`, leads to another folder in the change, and main holds the same files there. dod compares the files and not the link. It is not listed |
+| Lint | A Java fault that a rule of PMD finds only with the types of other packages, since PMD gets no class path |
+| Lint | A rule of PMD that main's own rule set leaves out. The rule set is listed |
+| Lint | A long lambda, `static` block or other Java code outside a method, since Checkstyle measures methods and constructors alone |
+| Types | A Java file that no build at the root compiles, as where a `pom.xml` gives the step that compiles it the phase `none`. It is listed |
+| Types | Java that a build compiles only under a profile or a property that is off. Its files are listed where nothing else compiles them |
 | Lint | A long run of Python code outside any function, and a Python function kept short by a long docstring, which is not counted |
 | Lint | A long run of Shell code outside any function, since only functions are measured |
 | Lint | A Shell function kept short by joining its commands with `&&` or `|` on one line, which shfmt leaves as it is |

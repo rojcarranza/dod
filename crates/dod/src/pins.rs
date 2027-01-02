@@ -1,9 +1,9 @@
 //! Reads the tool versions a project pins, from its tracked pin files alone. A file Git does not
-//! track would give each computer its own pins.
+//! track would give each computer its own pins. `model_pins` reads the checksum of the model checker.
 
 use std::path::Path;
 
-use dod_core::{File, Pin, all_pins, pin_state};
+use dod_core::{File, Pin, pin_state};
 use toml::Value;
 
 use crate::issues::Issue;
@@ -37,6 +37,10 @@ enum Beside {
     PythonPackages,
     /// The same, for what has to stand beside the project's own packages, where mise puts none.
     ForTests,
+    /// A wrapper's settings, which name the one distribution that it starts.
+    Wrapper(&'static str),
+    /// Nothing, for a tool that mise fetches by an address. This is a pin of it to start from.
+    Address(&'static str),
 }
 
 pub const RUST: Pinned = Pinned {
@@ -213,6 +217,70 @@ pub const COVERAGE_PY: Pinned = Pinned {
     release: three_numbers,
 };
 
+pub const MAVEN: Pinned = Pinned {
+    name: "Maven",
+    names: &["maven", "aqua:apache/maven", "asdf:mise-plugins/mise-maven"],
+    beside: Beside::Wrapper(".mvn/wrapper/maven-wrapper.properties"),
+    release: three_numbers,
+};
+
+pub const GRADLE: Pinned = Pinned {
+    name: "Gradle",
+    names: &[
+        "gradle",
+        "aqua:gradle/gradle-distributions",
+        "aqua:gradle/gradle",
+    ],
+    beside: Beside::Wrapper("gradle/wrapper/gradle-wrapper.properties"),
+    release: two_numbers,
+};
+
+pub const GOOGLE_JAVA_FORMAT: Pinned = Pinned {
+    name: "google-java-format",
+    names: &[
+        "google-java-format",
+        "aqua:google/google-java-format",
+        "github:google/google-java-format",
+        "ubi:google/google-java-format",
+    ],
+    beside: Beside::Nothing,
+    release: three_numbers,
+};
+
+/// mise has no short name for it, so dod gives the lines that fetch it by its address.
+pub const PMD: Pinned = Pinned {
+    name: "PMD",
+    names: &["http:pmd", "pmd", "github:pmd/pmd", "ubi:pmd/pmd"],
+    beside: Beside::Address(
+        "\
+[tools.\"http:pmd\"]
+version = \"7.31.0\"
+url = \"https://github.com/pmd/pmd/releases/download/pmd_releases%2F{{version}}/pmd-dist-{{version}}-bin.zip\"
+checksum = \"sha256:bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925\"
+bin_path = \"pmd-bin-{{version}}/bin\"",
+    ),
+    release: three_numbers,
+};
+
+/// The same.
+pub const CHECKSTYLE: Pinned = Pinned {
+    name: "Checkstyle",
+    names: &[
+        "http:checkstyle",
+        "checkstyle",
+        "github:checkstyle/checkstyle",
+        "ubi:checkstyle/checkstyle",
+    ],
+    beside: Beside::Address(
+        "\
+[tools.\"http:checkstyle\"]
+version = \"14.6.0\"
+url = \"https://github.com/checkstyle/checkstyle/releases/download/checkstyle-{{version}}/checkstyle-{{version}}-all.jar\"
+checksum = \"sha256:4d412c8a0e3f20bd050ff7fa9e402ec18465daf7d67de5c466ddd9591e910891\"",
+    ),
+    release: two_numbers,
+};
+
 /// A plug-in of pytest, by its name on Python's package index. `names` holds that name alone.
 pub fn plugin<'n>(name: &'n str, names: &'n [&'n str]) -> Pinned<'n> {
     Pinned {
@@ -282,17 +350,6 @@ fn named_formatter(root: &Path, tracked: &[File], files: &[(String, Reader)]) ->
     other.map(|(name, _)| Formatter::Other(name))
 }
 
-/// The file that holds the model checker, as mise's files name it. mise fetches it by its address,
-/// with a checksum beside the version.
-const TLA2TOOLS: [&str; 2] = ["http:tla2tools", "tla2tools"];
-/// A pin of it to start from. Its later release, 1.8.0, is built anew in place, so no checksum of
-/// that one holds for long.
-const TLA2TOOLS_PIN: &str = "\
-[tools.\"http:tla2tools\"]
-version = \"1.7.4\"
-url = \"https://github.com/tlaplus/tlaplus/releases/download/v{{version}}/tla2tools.jar\"
-checksum = \"sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88\"";
-
 /// Python's package index takes any count of numbers, and words such as `rc1` behind them. A range
 /// starts with a sign or holds a space or a `*`.
 fn one_release(pin: &str) -> Option<String> {
@@ -301,9 +358,15 @@ fn one_release(pin: &str) -> Option<String> {
     is_one.then(|| pin.into())
 }
 
-fn three_numbers(pin: &str) -> Option<String> {
+pub fn three_numbers(pin: &str) -> Option<String> {
     let numbers = numbers(pin)?;
     (numbers.len() == 3).then(|| pin.into())
+}
+
+/// For a tool whose releases have two numbers or three: Gradle's 9.1 is another than its 9.1.1.
+fn two_numbers(pin: &str) -> Option<String> {
+    let numbers = numbers(pin)?;
+    (2..=3).contains(&numbers.len()).then(|| pin.into())
 }
 
 /// A Java leaves out the zeros at the end of its version, so the first release of 25 says `25`.
@@ -333,43 +396,36 @@ fn numbers(version: &str) -> Option<Vec<&str>> {
 }
 
 /// What one pin file says.
-struct Source {
-    file: String,
+pub struct Source {
+    pub file: String,
     /// Every version it names, exact or not.
-    named: Vec<String>,
+    pub named: Vec<String>,
 }
 
 impl Source {
     /// The names that are one release.
-    fn exact(&self, release: fn(&str) -> Option<String>) -> Vec<String> {
+    pub fn exact(&self, release: fn(&str) -> Option<String>) -> Vec<String> {
         let named = self.named.iter();
         named.filter_map(|pin| release(pin)).collect()
     }
 
-    fn named(&self) -> String {
+    pub fn named(&self) -> String {
         self.named.join(" ")
     }
 }
 
-type Reader = fn(&str, &[&str]) -> Result<Vec<String>, String>;
+pub type Reader = fn(&str, &[&str]) -> Result<Vec<String>, String>;
 
 const RUSTUP: [(&str, Reader); 2] = [
     ("rust-toolchain", |text, _| legacy_toolchain(text)),
     ("rust-toolchain.toml", |text, _| toolchain(text)),
 ];
 
-const MISE: [(&str, Reader); 4] = [
+pub const MISE: [(&str, Reader); 4] = [
     ("mise.toml", mise),
     (".mise.toml", mise),
     ("mise.lock", mise),
     (".tool-versions", tool_versions),
-];
-
-/// The files where a checksum may stand beside the version.
-const CHECKSUMS: [(&str, Reader); 3] = [
-    ("mise.toml", checksums),
-    (".mise.toml", checksums),
-    ("mise.lock", checksums),
 ];
 
 /// How a check's tool stands against the pins.
@@ -395,7 +451,8 @@ impl Beside {
             files.map(|(file, read)| ((*file).into(), *read)).collect()
         };
         let mut files = match self {
-            Self::Nothing => Vec::new(),
+            Self::Nothing | Self::Address(_) => Vec::new(),
+            Self::Wrapper(file) => named(&[(file, |text, _| Ok(distribution(text)))]),
             Self::Rustup => named(&RUSTUP),
             Self::Python => named(&[(".python-version", |text, _| {
                 Ok(python_packages::lines(text).map(String::from).collect())
@@ -418,7 +475,7 @@ impl Beside {
 }
 
 /// What each of the pin files that is tracked says of the names.
-fn read_all(
+pub fn read_all(
     root: &Path,
     tracked: &[File],
     files: &[(impl AsRef<str>, Reader)],
@@ -445,6 +502,12 @@ fn read_all(
 }
 
 impl Pinned<'_> {
+    /// Whether a tracked file names it, at one release or not.
+    pub fn is_named(&self, root: &Path, tracked: &[File]) -> bool {
+        let sources = self.sources(root, tracked);
+        sources.is_ok_and(|sources| !sources.is_empty())
+    }
+
     fn sources(&self, root: &Path, tracked: &[File]) -> Result<Vec<Source>, String> {
         read_all(root, tracked, &self.beside.files(tracked), self.names)
     }
@@ -534,6 +597,12 @@ impl Pinned<'_> {
                     };
                     format!("`{key} = \"{release}\"` under `[tools]` in mise.toml, and commit it")
                 };
+                let write = match self.beside {
+                    Beside::Address(pin) => {
+                        format!("pin it in mise.toml as here, and commit it:\n{pin}")
+                    }
+                    _ => write,
+                };
                 let saw = format!(
                     "no tracked pin file names an exact {name} version, found {shown}{loose}"
                 );
@@ -578,149 +647,22 @@ impl Pinned<'_> {
     }
 }
 
-/// How the file of the model checker stands against its pins, by the SHA-256 of what is in it: the
-/// file does not say which release it is. `Err` is why there is none.
-pub fn tla2tools(
-    root: &Path,
-    tracked: &[File],
-    found: Result<String, String>,
-    rule: &str,
-) -> State {
-    let versions = read_all(root, tracked, &MISE, &TLA2TOOLS);
-    let pairs = read_all(root, tracked, &CHECKSUMS, &TLA2TOOLS);
-    let (versions, pairs) = match (versions, pairs) {
-        (Ok(versions), Ok(pairs)) => (versions, pairs),
-        (Err(why), _) | (_, Err(why)) => {
-            let write = "mend that pin file and commit it";
-            let file = why.split(' ').next().unwrap_or_default();
-            let issue = Issue::default().at(file).says(&why);
-            return unpinned(Pin::Absent, why, write.into(), rule, issue);
-        }
-    };
-    // Each pair is a version and its checksum, so that a file that holds an older pair than another
-    // one does not match by the checksum alone.
-    let pair = found.as_ref().ok().and_then(|sha256| {
-        let mut pairs = pairs.iter().flat_map(|source| &source.named);
-        pairs.find(|pair| pair.ends_with(sha256.as_str())).cloned()
+/// The release in the address of a wrapper's settings, such as
+/// `distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip`.
+fn distribution(text: &str) -> Vec<String> {
+    let lines = text.lines().filter_map(|line| line.trim().split_once('='));
+    let address = lines.filter(|(name, _)| name.trim() == "distributionUrl");
+    let release = address.filter_map(|(_, address)| {
+        let file = address.trim().rsplit('/').next()?;
+        let name = ["apache-maven-", "gradle-"]
+            .iter()
+            .find_map(|start| file.strip_prefix(start))?;
+        let release = ["-bin.zip", "-all.zip", "-bin.tar.gz"]
+            .iter()
+            .find_map(|end| name.strip_suffix(end))?;
+        Some(release.into())
     });
-    let version = pair.as_ref().and_then(|pair| pair.split(' ').next());
-    let exact: Vec<Vec<String>> = versions
-        .iter()
-        .map(|source| source.exact(three_numbers))
-        .filter(|versions| !versions.is_empty())
-        .collect();
-    let of_pairs: Vec<Vec<String>> = pairs.iter().map(|source| source.named.clone()).collect();
-    let pin = all_pins(&[
-        pin_state(&exact, version),
-        pin_state(&of_pairs, pair.as_deref()),
-    ]);
-    let said: Vec<String> = versions
-        .iter()
-        .map(|source| {
-            let pair = pairs.iter().find(|pair| pair.file == source.file);
-            let said = pair.unwrap_or(source);
-            format!("{} says {}", said.file, said.named())
-        })
-        .collect();
-    let said = said.join("; ");
-    let (saw, write) = match (pin, &found) {
-        (Pin::Matches, _) => {
-            return State {
-                pin,
-                version: version.map(String::from),
-                fix: None,
-                issues: Vec::new(),
-                log: String::new(),
-            };
-        }
-        (Pin::Absent, _) => (
-            if said.is_empty() {
-                "no tracked pin file names tla2tools".into()
-            } else {
-                format!(
-                    "no tracked pin file names an exact tla2tools version beside its SHA-256: \
-                     {said}"
-                )
-            },
-            format!("pin it in mise.toml as here, and commit it:\n{TLA2TOOLS_PIN}"),
-        ),
-        (Pin::Differs, found) => (
-            format!(
-                "pinned tla2tools: {said}, and {}",
-                match found {
-                    Ok(sha256) => format!("the tla2tools.jar found has {sha256}"),
-                    Err(why) => why.clone(),
-                }
-            ),
-            "have every pin file name one release with its checksum, and the folder of that \
-             tla2tools.jar first on the search path, as `mise exec -- dod check` does"
-                .into(),
-        ),
-    };
-    let file = versions.first().map_or("mise.toml", |source| &source.file);
-    let words = match (pin, &found) {
-        (Pin::Absent, _) => "tla2tools has no pinned version and checksum",
-        (_, Err(why)) => why,
-        _ => "another tla2tools.jar is here than the pinned one",
-    };
-    unpinned(pin, saw, write, rule, Issue::default().at(file).says(words))
-}
-
-/// `issue` holds its place and its words in the list.
-fn unpinned(pin: Pin, saw: String, write: String, rule: &str, issue: Issue) -> State {
-    let cause =
-        format!("the {rule} check counts only from the tla2tools file that the project pins");
-    State {
-        pin,
-        version: None,
-        issues: vec![Issue {
-            saw: saw.clone(),
-            cause: cause.clone(),
-            fix: write.clone(),
-            ..issue
-        }],
-        fix: Some(Fix { saw, cause, write }),
-        log: String::new(),
-    }
-}
-
-/// Each version of an entry with each SHA-256 that stands beside it, or below it for a system.
-fn checksums(text: &str, names: &[&str]) -> Result<Vec<String>, String> {
-    let table = table(text)?;
-    let tools = table.get("tools");
-    let entries = names.iter().filter_map(|name| tools?.get(*name));
-    let entries = entries.flat_map(|entry| match entry {
-        Value::Array(entries) => entries.iter().collect(),
-        entry => vec![entry],
-    });
-    let mut pairs: Vec<String> = entries
-        .flat_map(|entry| {
-            let sums = sha256(entry).into_iter();
-            let versions = versions(entry);
-            sums.flat_map(move |sum| {
-                let pair = |version: &String| format!("{version} {sum}");
-                versions.iter().map(pair).collect::<Vec<_>>()
-            })
-        })
-        .collect();
-    // A lock names the one file for each system.
-    pairs.sort();
-    pairs.dedup();
-    Ok(pairs)
-}
-
-fn sha256(entry: &Value) -> Vec<String> {
-    let Value::Table(entry) = entry else {
-        return Vec::new();
-    };
-    let sums = entry.iter().flat_map(|(name, value)| match value {
-        Value::String(sum) if name == "checksum" => {
-            let sum = sum.strip_prefix("sha256:").map(str::to_lowercase);
-            sum.into_iter().collect()
-        }
-        value => sha256(value),
-    });
-    sums.collect()
+    release.collect()
 }
 
 fn toolchain(text: &str) -> Result<Vec<String>, String> {
@@ -742,7 +684,7 @@ fn legacy_toolchain(text: &str) -> Result<Vec<String>, String> {
 }
 
 /// The versions of a tool's entry: a string, a table with `version`, or a list of either.
-fn versions(entry: &Value) -> Vec<String> {
+pub fn versions(entry: &Value) -> Vec<String> {
     match entry {
         Value::String(version) => vec![version.clone()],
         Value::Table(table) => table.get("version").map(versions).unwrap_or_default(),
@@ -782,6 +724,7 @@ mod tests {
     use toml::Table;
 
     use super::*;
+    use crate::model_pins::{TLA2TOOLS, tla2tools};
 
     /// The gate has mise install these on each system before it judges a change, so a pin that stands
     /// here is one that mise installs. A test that asked mise itself would need the network.
@@ -792,7 +735,7 @@ mod tests {
     const MAIN: &str = include_str!("../../../.github/workflows/main.yml");
     const MAC_CHECK: &str = include_str!("../../../scripts/mac-check.sh");
     /// Every tool that mise installs. rustup installs Rust.
-    const FROM_MISE: [&Pinned; 13] = [
+    const FROM_MISE: [&Pinned; 18] = [
         &SHFMT,
         &SHELLCHECK,
         &NEXTEST,
@@ -806,6 +749,11 @@ mod tests {
         &RUFF,
         &BLACK,
         &MYPY,
+        &MAVEN,
+        &GRADLE,
+        &GOOGLE_JAVA_FORMAT,
+        &PMD,
+        &CHECKSTYLE,
     ];
 
     /// What only a project's own files bring, whose fixes name no line of mise's.
@@ -832,9 +780,13 @@ mod tests {
         let none = Path::new("");
         let fixes =
             FROM_MISE.map(|tool| written(tool.judge(none, &[], Ok("1.0.0".into()), "", "")));
+        let (blocks, fixes): (Vec<_>, Vec<_>) =
+            fixes.into_iter().partition(|fix| fix.contains("\n[tools."));
         let mut pins = lines(fixes.iter().filter_map(|fix| fix.split('`').nth(1)));
         let file = written(tla2tools(none, &[], Err(String::new()), ""));
-        pins.extend(tools(file.split_once('\n').unwrap().1));
+        for block in blocks.iter().chain([&file]) {
+            pins.extend(tools(block.split_once('\n').unwrap().1));
+        }
         pins
     }
 
@@ -875,13 +827,14 @@ mod tests {
         // Each name of the guide is in mise.toml by now, so each name of the fixes is too.
         let names = |pins: &Table| pins.keys().cloned().collect::<Vec<_>>();
         assert_eq!(names(&fixes), names(&guide), "the fixes and docs/usage.md");
-        // Its fix holds a version, an address and a checksum too.
-        let file = TLA2TOOLS[0];
-        assert_eq!(
-            fixes.get(file),
-            guide.get(file),
-            "the fix for {file} and docs/usage.md"
-        );
+        // Their fixes hold a version, an address and a checksum too.
+        for file in [TLA2TOOLS[0], PMD.names[0], CHECKSTYLE.names[0]] {
+            assert_eq!(
+                fixes.get(file),
+                guide.get(file),
+                "the fix for {file} and docs/usage.md"
+            );
+        }
     }
 
     // Issue #167: the gate installs with `mise install --locked`, which stops at a Python tool whose

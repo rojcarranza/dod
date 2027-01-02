@@ -1,0 +1,55 @@
+// dod gives this script to the Gradle of a copy. It sets what would let a build pass over an error, and
+// prints what each step takes. Each line of its own starts with `dod-`.
+import org.gradle.api.tasks.compile.JavaCompile
+
+// What Gradle compiles in its own process speaks the language of that process, and dod reads English.
+Locale.setDefault(Locale.ENGLISH)
+
+def say = { String what, Object value -> println "dod-${what}\t${value}" }
+
+gradle.projectsEvaluated {
+  def all = rootProject.allprojects
+  all.each { project ->
+    project.tasks.withType(JavaCompile).configureEach { task ->
+      task.options.failOnError = true
+      task.enabled = true
+      task.setOnlyIf { true }
+      task.doFirst {
+        def jdk = task.javaCompiler.orNull?.metadata
+        say('compiler', jdk == null ? System.getProperty('java.runtime.version') : jdk.javaRuntimeVersion)
+        if (task.options.fork && (task.options.forkOptions.executable || task.options.forkOptions.javaHome)) {
+          say('other', task.path)
+        }
+        if (task.options.allCompilerArgs.contains('-proc:only')) {
+          say('unread', task.path)
+        }
+        task.source.files.each { say('compiled', it) }
+      }
+    }
+    def spotless = project.extensions.findByName('spotless')
+    if (spotless != null) {
+      spotless.ratchetFrom = null
+      spotless.formats.values().each { it.ratchetFrom = null }
+      say('spotless', spotless.class.protectionDomain.codeSource.location)
+      project.tasks.matching { it.name in ['spotlessJava', 'spotlessJavaApply'] }.configureEach { task ->
+        task.enabled = true
+        task.setOnlyIf { true }
+      }
+      // Noted once it has laid them out, since a script can turn it off as late as Gradle starts its work.
+      project.tasks.matching { it.name == 'spotlessJavaApply' }.configureEach { task ->
+        task.doFirst {
+          def java = project.tasks.spotlessJava
+          if (java.state.didWork) {
+            java.target.files.each { say('laid-out', it) }
+          }
+        }
+      }
+    }
+  }
+  rootProject.tasks.register('dodCompile') {
+    dependsOn all.collect { it.tasks.withType(JavaCompile) }
+  }
+  rootProject.tasks.register('dodLayOut') {
+    dependsOn all.collect { it.tasks.matching { task -> task.name == 'spotlessJavaApply' } }
+  }
+}

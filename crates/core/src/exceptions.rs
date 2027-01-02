@@ -99,7 +99,7 @@ pub struct Terms {
 /// in one is never read as something else.
 pub fn terms(site: Site, language: Language, words: &[&str]) -> Terms {
     let sign = match language {
-        Language::Rust => "//",
+        Language::Rust | Language::Java => "//",
         Language::Shell | Language::Python => "#",
     };
     let (number, day) = match words {

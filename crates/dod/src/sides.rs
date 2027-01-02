@@ -14,6 +14,7 @@ use crate::build_settings;
 use crate::cargo_config;
 use crate::files::{At, Project, git};
 use crate::issues::Issue;
+use crate::java_settings;
 use crate::languages;
 use crate::line_endings;
 use crate::settings::{Mains, Settings};
@@ -124,6 +125,8 @@ pub struct Side {
     pub retries: Vec<(String, String)>,
     /// Each setting that takes from the tests what a debug build checks.
     pub unchecked: Vec<String>,
+    /// What dod took out of the settings of Spotless and PMD.
+    pub sealed: Vec<(java_settings::Tool, String)>,
 }
 
 pub struct Main {
@@ -202,6 +205,18 @@ impl Sides {
         Ok(tree)
     }
 
+    /// A copy of a copy, for a tool that writes beside the files it reads.
+    pub fn scratch(&self, of: &Path, name: &str) -> Result<PathBuf, String> {
+        let root = self.folder.0.join(name);
+        let failed = |why: std::io::Error| format!("no copy to build in: {why}");
+        if root.exists() {
+            std::fs::remove_dir_all(&root).map_err(failed)?;
+        }
+        copy_all(of, &root).map_err(failed)?;
+        self.copies().push(name.into());
+        Ok(root)
+    }
+
     fn copies(&self) -> MutexGuard<'_, Vec<String>> {
         self.copies.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -236,6 +251,7 @@ impl Side {
         let mut unfollowed: Vec<_> = of_cargo.map(|saw| (Language::Rust, saw)).collect();
         let mut retries = std::mem::take(&mut sealed.retries);
         unfollowed.extend(tested::seal(&tree, &mut retries)?);
+        let sealed_java = java_settings::seal(&tree)?;
         let mut profiles = std::mem::take(&mut sealed.profiles);
         let mut unchecked = std::mem::take(&mut sealed.unchecked);
         let settings = Settings::read(&tree, sealed);
@@ -247,6 +263,7 @@ impl Side {
             unfollowed,
             retries,
             unchecked,
+            sealed: sealed_java,
         })
     }
 }
@@ -289,6 +306,23 @@ fn copy(from: &Path, to: &Tree) -> Result<(), String> {
             std::fs::create_dir_all(&new).map_err(failed)?;
         } else {
             std::fs::copy(&old, &new).map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (old, new) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            symlink(std::fs::read_link(&old)?, &new)?;
+        } else if kind.is_dir() {
+            copy_all(&old, &new)?;
+        } else {
+            std::fs::copy(&old, &new)?;
         }
     }
     Ok(())

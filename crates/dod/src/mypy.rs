@@ -15,7 +15,7 @@ use crate::python_settings::{Tool, names_modules_by_path, speaks_to_mypy};
 use crate::report::Fix;
 use crate::ruff::Sources;
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settles, named};
+use crate::under_main::{Batch, Settles, named, ran};
 use crate::{pins, types};
 
 pub const RULE: Rule<Python> = Rule {
@@ -86,7 +86,7 @@ fn judge(python: &Code<Python>, pin: Pin) -> Outcome {
         own = Ran::unavailable(own.unknown);
     }
     let mains = python.under_main(Tool::Mypy);
-    let mains = (!mains.is_empty()).then(|| check(&python.tools, &mains));
+    let mains = ran(mains, |mains| check(&python.tools, mains), Ran::unavailable);
     let mains_run = mains.as_ref().map_or(own.run, |mains| mains.run);
     let status = python.status(pin, stricter(Some(own.run), Some(mains_run)));
     match mains {

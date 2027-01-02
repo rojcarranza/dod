@@ -15,7 +15,7 @@ use crate::python::Python;
 use crate::python_settings::Tool;
 use crate::report::Listed;
 use crate::toolchain::text;
-use crate::under_main::{Batch, Settles};
+use crate::under_main::{Batch, Settles, ran};
 use crate::{pins, python_format};
 
 pub const FORMAT: Rule<Python> = python_format::rule(
@@ -96,7 +96,7 @@ fn judge(python: &Code<Python>, pin: Pin) -> Outcome {
     let beside = Beside {
         files: python.files.clone(),
         own: ruff(&[python.own()]),
-        mains: (!mains.is_empty()).then(|| ruff(&mains)),
+        mains: ran(mains, ruff, Linted::unread),
         main: on_main,
     };
     lint::judge(python, pin, beside, words)
