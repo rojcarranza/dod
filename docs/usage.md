@@ -590,6 +590,20 @@ Then commit it, and start it by its name:
 - dod builds copies of the change and of main in a temporary folder and runs the tests in the change's copy, so a check takes as long as those do.
 - The report holds each rule's result, the score, the verdict, the rules dod did not check, the languages it cannot judge and how to fix each refusal.
 
+## Commands
+
+| Command | What it does |
+|---|---|
+| `dod check` | Judges the project and refuses when something is left |
+| `dod check --static` | Checks without the tests, not enough to merge |
+| `dod join <folder>` | Answers for every system together |
+| `dod report` | Prints the same report and never refuses |
+| `dod release <tag>` | Judges the checked-out commit as that tag's release |
+| `dod show [<part>]` | Opens the last report, or one part |
+| `dod prop [--bytes] <file or folder>...` | Runs Shell property or fuzz tests, each on 256 generated inputs |
+| `dod block` | Prints the standard's text for your `AGENTS.md` |
+| `dod --version` | Prints dod's version |
+
 ## Options and exit codes
 
 | Option | For | What it does |

@@ -7,7 +7,8 @@ Each planning document says in its `Status:` line whether it is approved.
 
 | Document | What it holds |
 |---|---|
-| [usage.md](usage.md) | How to set up a project, and each option |
+| [usage.md](usage.md) | How to set up a project, each command and each option |
+| [images/](images/README.md) | How each picture in the README was made, and how to take it again |
 | [skill/dod/](../skill/dod/SKILL.md) | The `/dod` skill, which takes a coding agent from the first report to one pull request |
 | [standard/](../standard/) | Each rule's words, as the report quotes them, the block for a project's rule file, and the workflow that runs the gate on GitHub |
 | [pass-leaves-out.md](pass-leaves-out.md) | What dod trusts, what it does not check yet and which faults it can miss |
