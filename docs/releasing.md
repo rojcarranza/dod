@@ -17,11 +17,42 @@ The names of the archives end in what `uname -s` and `uname -m` print.
 
 ## What a release needs
 
-Have all three in view from the start, since each one found late holds the release back.
+Have all four in view from the start, since each one found late holds the release back.
 
 - **A row in the [build plan](BUILD-PLAN.md).** The release is a piece of its own, and it stays open until the release is out. Its row says what else it asks. A repair made on the way is a new piece, [as the plan says](BUILD-PLAN.md#pieces), and the plan guard refuses a change to code that marks no piece done.
 - **Coverage.** As in every change to dod, the unit, integration and property tests run at least 95% of the changed lines. A line that only an end-to-end test reaches counts as untested.
 - **The count of planted faults** ([TST-6](PRD.md#how-dod-itself-is-tested)). Faults are planted in dod's own code, and a record in [trials/](trials/) says how many were planted and how many dod's tests caught. The number refuses nothing. The count takes hours, so start it as soon as the code passes its review, and let it run beside the other checks.
+- **A pass on each project that dod guards**, [tried before the tag](#try-it-on-the-projects-that-dod-guards).
+
+### Try it on the projects that dod guards
+
+Each project's gate installs the newest release by itself, so what a new build refuses there stops every change to that project.
+Run the new build first on the newest main of each project in this list. A project whose gate starts to use dod joins it.
+
+| Project | Systems |
+|---|---|
+| [roj](https://github.com/rojcarranza/roj) | Linux |
+
+On each system of a project, with the commit to release checked out in a clone of dod:
+
+```sh
+dod=$PWD
+mise exec -- cargo build --release -p dod
+git clone https://github.com/rojcarranza/roj ../roj-try
+cd ../roj-try
+rustup toolchain install
+mise run setup
+mise exec -- "$dod/target/release/dod" check
+```
+
+`mise run setup` is roj's setup command, and voice/ there also needs the ALSA headers (`libasound2-dev` on Ubuntu). Set another project up as its gate workflow does.
+
+Take the whole check, since `--static` runs no test.
+On a main with no change `what was asked for` refuses, since no commit names an issue. Nothing else may refuse, so the check ends with 1 and has that one thing to fix.
+Coverage and Fixes bring tests judge a change, so this run does not try them.
+
+Mend what else it refuses before the tag, in the project by a pull request that also passes its gate with the release that is out, or in dod where dod is wrong. Then run it again on the new main.
+Run it again too when the code of dod changes before the tag.
 
 ## Make one
 
