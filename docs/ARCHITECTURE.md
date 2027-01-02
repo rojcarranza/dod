@@ -386,7 +386,7 @@ The samples of TST-1 to TST-3 are the end-to-end layer: each is a throwaway Git 
 | R11 | The one required check passes only when every named system ran the gate on that commit and passed. | TLA+ |
 | R12 | An old or offline dod never keeps fixing and checking again from coming to an end. | TLA+ |
 | R13 | A test layer with no command, or in which no test ran and passed, always fails. | Lean |
-| R14 | What was asked for passes only when every acceptance line of the change's issue names a test that ran and passed. | Lean |
+| R14 | What was asked for passes only when every acceptance line of the change's issue names a test that ran and passed, or, in a change of Markdown files alone, quotes words that the change adds to or removes from a file it names. | Lean |
 | R15 | A skip or silenced check that main lacks refuses when it names no issue or no end date. | Lean |
 | R16 | The guard lets a push through only when the newest commit of each branch it sends has a stored proof of a passed check for that very commit, and a proof it cannot read or that is partial refuses. | Lean |
 | R17 | With several working copies and checks at once, no order of commits, checks and pushes through the guard lets out a branch whose newest commit no check passed. | TLA+ |

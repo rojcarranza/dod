@@ -121,6 +121,7 @@ A Check is run from the root of the repository.
 | [x] | 93 | A newer push ends the older gate run of a change to dod | 77 | R11 | `cargo nextest run -p dod --test int_gate_run`, `proofs`, and two pushes to dod's own pull request | normal | The run of the older commit ends within a minute of a newer push, also while it waits for the Mac of the owner, and the gate of the newer commit starts. The required check is a job of its own that runs in a cancelled run too. It passes only when every job before it passed, and a test tries each way in which those can end |
 | [x] | 94 | The block says which tests count for coverage | 7, 11 | none | `e2e block` | normal | The Coverage line that `dod block` prints names the unit, integration and property tests, and [the release page](releasing.md#what-a-release-needs) lists what a release needs |
 | [x] | 95 | A busy computer fails no gate at the second run of the unit tests | 10, 85 | none | `cargo nextest run -p dod --test int_hidden_lines`, `e2e exceptions`, `e2e layers`, `e2e show` | normal | The limit of that run grows with the time that cargo-nextest takes to start, measured right before it. A sample whose cargo-nextest starts 12 seconds late is judged as any other, and a test that never ends is still stopped and listed. No sample fails because its tests take a second longer than they ask for |
+| [ ] | 96 | A change of words alone meets What was asked for with the words it adds or removes | 14 | R14 | `e2e asked`, `proofs` | normal | A change of Markdown files alone passes when each line names a test that passed or quotes words that the change adds or removes, and refuses words that main held already, words in another file and empty words. A change with any other file refuses such a line. The block, the standard, the usage guide and the page on what a pass leaves out say so |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -226,6 +227,7 @@ flowchart TB
   p24 --> p74
   p74 --> p77[77 The owner's Mac] --> p93[93 Older gate run]
   p11 --> p94[94 Coverage words]
+  p14[14 What was asked for] --> p96[96 Words alone]
   p24 --> p80[80 Release files] --> p25
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]
@@ -288,7 +290,7 @@ flowchart TB
 | CHG-2 | 11, 12, 16, 33, 34, 39, 40, 51, 58, 60, 63, 67, 69, 78, 84 |
 | CHG-3 | 11, 12, 16, 33, 51, 58, 63, 67, 69, 78 |
 | CHG-4, CHG-5, CHG-7 | 10, 32, 48, 52, 56, 61, 63, 67, 69, 78, 83 |
-| CHG-6 | 14, 57, 61 |
+| CHG-6 | 14, 57, 61, 96 |
 | MRG-1, MRG-2 | 16, 22 |
 | MRG-3 | 13, 36 |
 | MRG-4, MRG-5 | 35 |
