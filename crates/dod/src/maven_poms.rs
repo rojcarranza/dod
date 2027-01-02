@@ -224,3 +224,43 @@ pub fn without(text: &str, is_there: impl Fn(&Node) -> bool) -> Option<(String, 
     });
     Some((kept, said.collect()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sides::Folder;
+
+    #[test]
+    fn a_value_is_taken_from_the_poms_that_a_module_inherits_and_from_its_profiles() {
+        let folder = Folder::new().unwrap();
+        let parent = "<project><artifactId>above</artifactId><properties><one>${two}</one>\
+                      <two>2</two><self>${self}</self></properties><profiles><profile><build>\
+                      <plugins><plugin><artifactId>late</artifactId></plugin></plugins></build>\
+                      </profile></profiles></project>";
+        let child = "<project><parent><artifactId>above</artifactId></parent></project>";
+        let lone = "<project><parent><artifactId>from-a-registry</artifactId></parent></project>";
+        let names = ["pom.xml", "app/pom.xml", "lone/pom.xml"];
+        for (name, text) in names.iter().zip([parent, child, lone]) {
+            let path = folder.0.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let poms = Poms::read(&folder.0, &names.map(String::from)).unwrap();
+        assert_eq!(poms.nearest("app/src/App.java"), Some("app/pom.xml"));
+        assert_eq!(poms.outside(), [("lone/pom.xml", "from-a-registry")]);
+        assert_eq!(poms.value("app/pom.xml", "v${one}"), Ok("v2".into()));
+        let unknown = poms.value("app/pom.xml", "${none}").unwrap_err();
+        assert_eq!(unknown, "no pom.xml of the project gives ${none}");
+        let circle = poms.value("app/pom.xml", "${self}").unwrap_err();
+        assert_eq!(circle, "${self} names itself");
+        let late = poms.plugins("app/pom.xml", "late");
+        assert_eq!(late.len(), 1);
+        let unread = Poms::read(&folder.0, &["gone/pom.xml".to_string()]);
+        assert!(
+            unread
+                .err()
+                .unwrap()
+                .starts_with("gone/pom.xml cannot be read: ")
+        );
+    }
+}

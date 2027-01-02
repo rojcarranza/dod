@@ -400,3 +400,101 @@ pub fn looser(settings: &JavaSettings) -> Vec<Listed> {
     let sealed = settings.sealed(Tool::Spotless).into_iter();
     sealed.chain(ratchets).chain(narrows).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sides::Folder;
+
+    const LOCK: &str = "com.diffplug.spotless:spotless-plugin-gradle:8.12.0=classpath\n";
+
+    fn files(files: &[(&str, &str)]) -> (Folder, Vec<String>) {
+        let folder = Folder::new().unwrap();
+        for (name, text) in files {
+            let path = folder.0.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let names = files.iter().map(|(name, _)| name.to_string()).collect();
+        (folder, names)
+    }
+
+    /// The formatter, in a word, and what dod saw where it cannot tell.
+    fn said(formatter: Formatter) -> String {
+        match formatter {
+            Formatter::Google => "google".into(),
+            Formatter::Spotless(setup) => format!("spotless {}", setup.versions.join(" ")),
+            Formatter::Other(name) => format!("other {name}"),
+            Formatter::Unread(fix) => fix.saw,
+        }
+    }
+
+    fn gradle(script: &str, lock: &str) -> String {
+        let (folder, names) = files(&[("build.gradle", script), ("gradle.lockfile", lock)]);
+        said(of_gradle(&Scripts::read(&folder.0, &names).unwrap()))
+    }
+
+    #[test]
+    fn a_setup_of_gradle_that_dod_cannot_tell_all_of_is_not_read() {
+        let format = "spotless { java { googleJavaFormat(\"1.28.0\") } }\n";
+        assert_eq!(gradle(format, LOCK), "spotless 8.12.0");
+        assert_eq!(
+            gradle("spotless.java { palantirJavaFormat '2.90.0' }\n", LOCK),
+            "spotless 8.12.0"
+        );
+        assert_eq!(
+            gradle("spotless { java { importOrder() } }\n", LOCK),
+            "build.gradle sets up Spotless for Java with no formatter that dod knows"
+        );
+        assert!(gradle(format, "").contains("no build file names one release of Spotless"));
+        let loose = "spotless { java { googleJavaFormat(\"1.+\") } }\n";
+        assert!(gradle(loose, LOCK).contains("names \"1.+\" of googleJavaFormat"));
+        let bare = "spotless { java { googleJavaFormat() } }\n";
+        assert!(gradle(bare, LOCK).contains("no version"));
+        let unsaid = "println 'spotless'\n";
+        assert!(gradle(unsaid, LOCK).contains("no build file says what it does"));
+        assert_eq!(gradle("plugins { id 'java' }\n", LOCK), "google");
+    }
+
+    fn maven(plugins: &str) -> String {
+        let pom = format!("<project><build><plugins>{plugins}</plugins></build></project>");
+        let (folder, names) = files(&[("pom.xml", &pom)]);
+        said(of_maven(&Poms::read(&folder.0, &names).unwrap()))
+    }
+
+    fn spotless(version: &str, setup: &str) -> String {
+        maven(&format!(
+            "<plugin><artifactId>spotless-maven-plugin</artifactId>{version}{setup}</plugin>"
+        ))
+    }
+
+    #[test]
+    fn a_setup_of_maven_that_dod_cannot_tell_all_of_is_not_read() {
+        let java = |step: &str| format!("<configuration><java>{step}</java></configuration>");
+        let format = "<googleJavaFormat><version>1.28.0</version></googleJavaFormat>";
+        let pinned = "<version>3.12.0</version>";
+        assert_eq!(spotless(pinned, &java(format)), "spotless 3.12.0");
+        assert!(spotless("", &java(format)).contains("names no version of Spotless"));
+        let loose = "<version>[3,4)</version>";
+        assert!(spotless(loose, &java(format)).contains("which is no one release"));
+        assert!(
+            spotless(pinned, &java("<importOrder/>")).contains("with no formatter that dod knows")
+        );
+        let module = |version: &str| {
+            format!(
+                "<project><build><plugins><plugin><artifactId>{PLUGIN}</artifactId>\
+                 <version>{version}</version>{}</plugin></plugins></build></project>",
+                java(format)
+            )
+        };
+        let (folder, names) = files(&[
+            ("pom.xml", &module("3.12.0")),
+            ("app/pom.xml", &module("3.11.0")),
+        ]);
+        let both = said(of_maven(&Poms::read(&folder.0, &names).unwrap()));
+        assert!(both.contains("more than one Spotless for Java"), "{both}");
+        let other = "<plugin><artifactId>formatter-maven-plugin</artifactId></plugin>";
+        assert_eq!(maven(other), "other formatter-maven-plugin");
+        assert_eq!(maven(""), "google");
+    }
+}

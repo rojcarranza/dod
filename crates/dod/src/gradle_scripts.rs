@@ -343,3 +343,104 @@ fn quoted(letters: &[char], at: usize, quote: char) -> (String, usize) {
     }
     (text, at)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sides::Folder;
+
+    const CATALOG_TEXT: &str = r#"
+[versions]
+spotless-plugin = "8.12.0"
+
+[plugins]
+short = "com.diffplug.spotless:8.1.0"
+named = { id = "com.diffplug.spotless", version.ref = "spotless-plugin" }
+other = { id = "org.example.other", version = "1.0" }
+
+[libraries]
+short = "com.diffplug.spotless:spotless-plugin-gradle:8.2.0"
+module = { module = "com.diffplug.spotless:spotless-plugin-gradle", version = "8.3.0" }
+parts = { group = "com.diffplug.spotless", name = "spotless-plugin-gradle", version = "8.4.0" }
+"#;
+
+    fn read(files: &[(&str, &str)]) -> Scripts {
+        let folder = Folder::new().unwrap();
+        for (name, text) in files {
+            let path = folder.0.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let names: Vec<String> = files.iter().map(|(name, _)| name.to_string()).collect();
+        Scripts::read(&folder.0, &names).unwrap()
+    }
+
+    #[test]
+    fn a_version_of_a_plugin_is_read_from_a_lock_a_catalog_and_a_script() {
+        let scripts = read(&[
+            (
+                "buildscript-gradle.lockfile",
+                "com.diffplug.spotless:spotless-plugin-gradle:8.5.0=classpath\n",
+            ),
+            (CATALOG, CATALOG_TEXT),
+            (
+                "build.gradle",
+                "plugins { id(\"com.diffplug.spotless\") version \"8.6.0\" }\n\
+                 classpath 'com.diffplug.spotless:spotless-plugin-gradle:8.7.0'\n\
+                 classpath 'com.diffplug.spotless:spotless-plugin-gradle:8.+'\n",
+            ),
+        ]);
+        let pins = scripts.plugin(
+            "com.diffplug.spotless",
+            "com.diffplug.spotless:spotless-plugin-gradle",
+        );
+        let mut versions: Vec<&str> = pins.iter().map(|(_, pin)| pin.as_str()).collect();
+        versions.sort_unstable();
+        let all = [
+            "8.1.0", "8.12.0", "8.2.0", "8.3.0", "8.4.0", "8.5.0", "8.6.0", "8.7.0",
+        ];
+        assert_eq!(versions, all);
+    }
+
+    #[test]
+    fn the_plugins_and_the_included_builds_that_files_name_are_listed() {
+        let scripts = read(&[
+            (CATALOG, CATALOG_TEXT),
+            (
+                "tools/settings.gradle.kts",
+                "pluginManagement { includeBuild(\"logic\") }\n",
+            ),
+            (
+                "app/build.gradle",
+                "apply plugin: 'org.example.applied'\nid 'org.example.short'\n",
+            ),
+        ]);
+        let ids = scripts.plugin_ids();
+        for id in [
+            "com.diffplug.spotless",
+            "org.example.other",
+            "org.example.applied",
+            "org.example.short",
+        ] {
+            assert!(ids.iter().any(|one| one == id), "{id} in {ids:?}");
+        }
+        assert_eq!(scripts.included(), BTreeSet::from(["tools/logic".into()]));
+    }
+
+    #[test]
+    fn the_version_that_a_call_is_given_counts_only_where_a_file_says_it() {
+        let scripts = read(&[(CATALOG, CATALOG_TEXT)]);
+        let given = |call: &str| scripts.given(&words(call), 1);
+        let version = |said: &str| Some(Ok(said.to_string()));
+        assert_eq!(given("format(\"1.28.0\")"), version("1.28.0"));
+        assert_eq!(given("format '1.28.0'"), version("1.28.0"));
+        assert_eq!(
+            given("format(libs.versions.spotless.plugin.get())"),
+            version("8.12.0")
+        );
+        assert_eq!(given("format(\"1.+\")"), Some(Err("\"1.+\"".into())));
+        assert_eq!(given("format(computed)"), Some(Err("computed".into())));
+        assert_eq!(given("format()"), Some(Err("no version".into())));
+        assert_eq!(given("format { }"), None);
+    }
+}

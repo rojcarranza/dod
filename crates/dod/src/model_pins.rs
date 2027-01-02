@@ -173,3 +173,50 @@ fn sha256(entry: &Value) -> Vec<String> {
     });
     sums.collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sides::Folder;
+
+    /// How a jar with a checksum stands against one pin file.
+    fn judged(text: &str, found: Result<&str, &str>) -> (Pin, String) {
+        let folder = Folder::new().unwrap();
+        std::fs::write(folder.0.join("mise.toml"), text).unwrap();
+        let tracked = [File {
+            path: "mise.toml".into(),
+            program: None,
+        }];
+        let found = found.map(String::from).map_err(String::from);
+        let state = tla2tools(&folder.0, &tracked, found, "tests run");
+        let saw = state.fix.map(|fix| fix.saw).unwrap_or_default();
+        (state.pin, saw)
+    }
+
+    #[test]
+    fn the_model_checker_counts_only_as_the_file_with_the_pinned_checksum() {
+        let sum = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+        let pin = TLA2TOOLS_PIN;
+        assert_eq!(judged(pin, Ok(sum)), (Pin::Matches, String::new()));
+        let (state, saw) = judged(pin, Ok("0000"));
+        assert_eq!(state, Pin::Differs);
+        assert!(saw.contains("the tla2tools.jar found has 0000"), "{saw}");
+        let (state, saw) = judged(pin, Err("no tla2tools.jar is on the search path"));
+        assert_eq!(state, Pin::Differs);
+        assert!(
+            saw.ends_with("and no tla2tools.jar is on the search path"),
+            "{saw}"
+        );
+        let (state, saw) = judged("", Ok(sum));
+        assert_eq!(
+            (state, saw.as_str()),
+            (Pin::Absent, "no tracked pin file names tla2tools")
+        );
+        let (state, saw) = judged("[tools]\n\"http:tla2tools\" = \"1.7.4\"\n", Ok(sum));
+        assert_eq!(state, Pin::Absent);
+        assert!(saw.contains("beside its SHA-256: mise.toml says"), "{saw}");
+        let (state, saw) = judged("[tools", Ok(sum));
+        assert_eq!(state, Pin::Absent);
+        assert!(saw.starts_with("mise.toml "), "{saw}");
+    }
+}

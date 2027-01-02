@@ -268,3 +268,36 @@ pub fn quoted(files: &[String]) -> String {
     });
     quoted.collect::<Vec<_>>().join(" ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(run: ToolRun, file: &str, command: &str) -> Formatted {
+        Formatted {
+            run,
+            would_change: vec![file.into()],
+            is_complete: run != ToolRun::Unavailable,
+            commands: vec![command.into()],
+            changes: Vec::new(),
+            log: format!("{file}\n"),
+        }
+    }
+
+    #[test]
+    fn two_runs_of_a_formatter_give_the_worse_of_both_and_each_command_once() {
+        let clean = part(ToolRun::Clean, "a", "one");
+        let findings = part(ToolRun::Findings, "b", "one");
+        let both = clean.and(findings);
+        assert_eq!(both.run, ToolRun::Findings);
+        assert_eq!(both.commands, ["one"]);
+        assert_eq!(both.would_change, ["a", "b"]);
+        assert_eq!(both.log, "a\nb\n");
+        let unread = both.and(part(ToolRun::Unavailable, "c", "two"));
+        assert_eq!(unread.run, ToolRun::Unavailable);
+        assert!(!unread.is_complete);
+        assert_eq!(unread.commands, ["one", "two"]);
+        let clean = part(ToolRun::Clean, "a", "one").and(part(ToolRun::Clean, "b", "two"));
+        assert_eq!(clean.run, ToolRun::Clean);
+    }
+}
