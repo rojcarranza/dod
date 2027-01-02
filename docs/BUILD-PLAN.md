@@ -227,6 +227,7 @@ flowchart TB
   p24 --> p74
   p74 --> p77[77 The owner's Mac] --> p93[93 Older gate run]
   p11 --> p94[94 Coverage words]
+  p14[14 What was asked for] --> p96[96 Words alone]
   p24 --> p80[80 Release files] --> p25
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]
