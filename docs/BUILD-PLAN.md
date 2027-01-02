@@ -121,6 +121,7 @@ A Check is run from the root of the repository.
 | [x] | 93 | A newer push ends the older gate run of a change to dod | 77 | R11 | `cargo nextest run -p dod --test int_gate_run`, `proofs`, and two pushes to dod's own pull request | normal | The run of the older commit ends within a minute of a newer push, also while it waits for the Mac of the owner, and the gate of the newer commit starts. The required check is a job of its own that runs in a cancelled run too. It passes only when every job before it passed, and a test tries each way in which those can end |
 | [x] | 94 | The block says which tests count for coverage | 7, 11 | none | `e2e block` | normal | The Coverage line that `dod block` prints names the unit, integration and property tests, and [the release page](releasing.md#what-a-release-needs) lists what a release needs |
 | [x] | 95 | A busy computer fails no gate at the second run of the unit tests | 10, 85 | none | `cargo nextest run -p dod --test int_hidden_lines`, `e2e exceptions`, `e2e layers`, `e2e show` | normal | The limit of that run grows with the time that cargo-nextest takes to start, measured right before it. A sample whose cargo-nextest starts 12 seconds late is judged as any other, and a test that never ends is still stopped and listed. No sample fails because its tests take a second longer than they ask for |
+| [x] | 96 | A tracked path that names the computer stops the Mac check before it judges | 77 | none | `cargo nextest run -p dod --test int_mac_check` | normal | `scripts/mac-check.sh` refuses a commit that tracks a path naming the computer, the account or a home folder, names the path, and builds and judges nothing |
 
 Before piece 22, one pull request that is no piece formats `scripts/plan-first.sh` and `scripts/proofs.sh` as shfmt writes them.
 dod judges the format of a whole project, and shfmt would change both today.
@@ -226,6 +227,7 @@ flowchart TB
   p24 --> p74
   p74 --> p77[77 The owner's Mac] --> p93[93 Older gate run]
   p11 --> p94[94 Coverage words]
+  p77 --> p96[96 Names in tracked paths]
   p24 --> p80[80 Release files] --> p25
   p13 --> p81[81 Checksums of answers] --> p25
   p13 --> p82[82 Tests off GitHub]

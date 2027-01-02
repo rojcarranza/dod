@@ -431,6 +431,35 @@ fn own_mac_a_result_that_names_the_computer_the_account_or_a_home_folder_is_not_
     ended(&mac.run(CHECK, &[&commit]), 1, "dod refused");
 }
 
+// DOD-26: a path of the project that holds such a word stops the result, so it is found first.
+#[test]
+fn own_mac_a_tracked_path_that_names_the_computer_the_account_or_a_home_folder_stops_the_run_first()
+{
+    let mac = Mac::new("own-mac-paths");
+    for path in [
+        "docs/robin.md",
+        "docs/ROBINS-MAC/notes.md",
+        "docs/Robin's Mac Pro.md",
+        // Git quotes a name such as this one unless it is asked for the bytes.
+        "docs/é-robins-mac-pro.md",
+        "docs/Users/someone.md",
+    ] {
+        let file = format!("clone/{path}");
+        mac.write(&file, "notes\n");
+        let commit = mac.pushed(PASSED, "0");
+        let out = mac.run(CHECK, &[&commit]);
+        ended(&out, 2, "so nothing was judged or sent");
+        assert!(told(&out).contains(path), "no {path} in {}", told(&out));
+        assert_eq!(mac.read("ran"), "", "{path}");
+        assert_eq!(mac.sent(), "", "{path}");
+        std::fs::remove_file(mac.root().join(file)).unwrap();
+    }
+    // A word that only holds one of the names is none.
+    mac.write("clone/docs/robinson_robin2.md", "notes\n");
+    let commit = mac.pushed(PASSED, "0");
+    ended(&mac.run(CHECK, &[&commit]), 0, "dod passed");
+}
+
 #[test]
 fn own_mac_four_tests_run_at_once_and_each_build_runs_four_jobs() {
     let mac = Mac::new("own-mac-jobs");
@@ -466,8 +495,12 @@ fn own_mac_four_tests_run_at_once_and_each_build_runs_four_jobs() {
 fn own_mac_a_step_that_fails_ends_with_the_code_for_nothing_sent() {
     let mac = Mac::new("own-mac-fails");
     let commit = mac.pushed(REFUSED, "1");
-    // After dod judged the commit, and before anything is sent.
-    mac.0.program("scutil", "#!/bin/sh\nexit 1\n");
+    // After dod judged the commit, and before anything is sent: a judge that leaves no result.
+    let silent = format!(
+        "#!/bin/sh\necho 'new dod' >>'{}/ran'\n",
+        mac.root().display()
+    );
+    mac.0.program("../dod", &silent);
     ended(&mac.run(CHECK, &[&commit]), 2, "nothing was sent");
     assert!(mac.read("ran").ends_with("new dod\n"));
     assert_eq!(mac.sent(), "");
