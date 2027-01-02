@@ -108,7 +108,8 @@ fn second_java(sample: &Sample) -> String {
         std::fs::create_dir_all(&to).unwrap();
         for file in std::fs::read_dir(Path::new(&home).join(folder)).unwrap() {
             let file = file.unwrap();
-            if !["bin", "java"].contains(&file.file_name().to_str().unwrap()) {
+            // Gradle on macOS takes `Contents/Home` for the home, which is the first Java again.
+            if !["bin", "java", "Contents"].contains(&file.file_name().to_str().unwrap()) {
                 std::os::unix::fs::symlink(file.path(), to.join(file.file_name())).unwrap();
             }
         }
