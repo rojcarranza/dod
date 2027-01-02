@@ -26,6 +26,8 @@ use serde_json::json;
 use shell_tools::{BATS_LAYERS, shell_pins, version};
 use tested::{DOUBLE, FUZZ, llvm_cov, pins, tested, tested_beside};
 
+const LEFT_OUT: &str =
+    "tests run, end-to-end: not run: a stage before this one did not pass: coverage";
 const CARGO_CONFIG: &str = ".cargo/config.toml";
 const REACHES: &str = "  write: a test that cargo-nextest runs in the unit, integration or \
                        property layer and that reaches these lines, or take them out: ";
@@ -506,6 +508,48 @@ fn r3_a_line_that_only_a_test_of_the_last_stage_reaches_counts_as_untested() {
     run.refuses(1, &["coverage"]);
 }
 
+// No test of the last stage counts for a line of the product. So once Coverage refuses, the last
+// stage can change its answer only through the lines of a test of that stage that the change edits.
+// Every case of both: a line of the product that no test runs or none, and such a test or none.
+#[test]
+fn run_7_the_last_stage_is_left_out_only_where_it_cannot_change_coverage() {
+    let library = format!("pub fn half(n: u32) -> u32 {{\n    n / 2\n}}\n\n{DOUBLE}");
+    let halves = "#[test]\nfn halves() {\n    assert_eq!(sample::half(4), 2);\n}\n";
+    for (is_untested, is_slow_test_edited) in
+        [(false, false), (false, true), (true, false), (true, true)]
+    {
+        let mut change = vec![("src/lib.rs", library.as_str())];
+        if !is_untested {
+            change.push(("tests/int_half.rs", halves));
+        }
+        if is_slow_test_edited {
+            change.extend(EIGHT);
+        }
+        let run = gate(&tested(&change));
+        let code = i32::from(is_untested);
+        if is_untested && !is_slow_test_edited {
+            let left_out = "not run: a stage before this one did not pass: coverage";
+            run.expect(code, &format!("tests run, end-to-end: {left_out}"));
+            run.expect(code, &format!("tests run, fuzz: {left_out}"));
+        } else {
+            let tests = if is_slow_test_edited { 2 } else { 1 };
+            run.expect(
+                code,
+                &format!("tests run, end-to-end: pass: tests that passed: {tests}"),
+            );
+            run.expect(
+                code,
+                "tests run, fuzz: pass: tests that passed: 1, each on 256 generated inputs or more",
+            );
+        }
+        if is_untested {
+            run.expect(code, &format!("{REACHES}src/lib.rs 1 to 3"));
+        } else {
+            run.expect(code, "done  14 of 14 rules met");
+        }
+    }
+}
+
 // The cheat here and in the next: keep the product's code among the tests, whose own lines count
 // once that layer ran.
 #[test]
@@ -517,7 +561,8 @@ fn r3_code_of_the_product_in_the_folder_of_tests_is_no_test() {
         ("tests/aside/mod.rs", &function("aside", 4)),
         ("tests/e2e_aside.rs", test),
     ]));
-    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    // No file there counts as a test, so no later test could change the answer.
+    run.expect(1, LEFT_OUT);
     run.expect(
         1,
         &format!("{REACHES}tests/aside/mod.rs 1 to 4; tests/e2e_aside.rs 3"),
@@ -549,7 +594,8 @@ fn starts() {
         ("tests/contract_tool.rs", test),
     ]);
     let run = gate(&sample);
-    run.expect(1, "tests run, end-to-end: pass: tests that passed: 2");
+    // No file there counts as a test, so no later test could change the answer.
+    run.expect(1, LEFT_OUT);
     run.expect(
         1,
         &format!("{REACHES}tests/contract_tool.rs 3 to 4; tests/e2e_tool.rs 3 to 4; tests/smoke_tool.rs 3 to 4; tests/tool/main.rs 1 to 3"),

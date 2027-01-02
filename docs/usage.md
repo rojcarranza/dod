@@ -110,7 +110,7 @@ For Python:
 | contract | `pytest tests/contract` | gate |
 ```
 
-- Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then all the others. It stops after a stage that fails.
+- Once the rules that need no test are met, dod runs the unit layer, then the integration and property layers, then all the others. It stops after a stage that fails. It also stops before that last group when changed lines are already untested and no test there could count for them.
 - A layer passes when at least one of its tests ran and every one passed.
 - Property tests are written with proptest, as scripts that `dod prop` runs, or [for pytest](#property-and-fuzz-tests-in-python). dod has each one try 256 inputs and refuses one that tried fewer, so leave `cases` out of the `Config` of a `TestRunner`.
 - The tests run with no network too.

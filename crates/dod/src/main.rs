@@ -131,7 +131,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use dod_core::{File, Language, Site, commit_day};
+use dod_core::{File, Language, Site, Status, commit_day};
 
 use adapters::Adapters;
 use asked_for::AskedFor;
@@ -685,11 +685,15 @@ fn judged(
             only_static: asked.only_static,
             notes: coverage.notes(),
         };
-        let (judged, layers) = tests_run::check(&of_layers, &checks);
+        let (judged, mut layers) = tests_run::check(&of_layers, &checks);
         let before = coverage.read(&judged);
         let left = |last: &_| coverage.left(&judged, &before, last);
+        let settled = coverage.settled(&judged, &before);
+        if settled.iter().flatten().any(|c| c.status == Status::Fail) {
+            layers.stop_over(coverage::RULE);
+        }
         let last = layers.last(judged.waits.clone(), &before.of_tests, left);
-        let covered = coverage.check(&judged, before, &last);
+        let covered = settled.unwrap_or_else(|| coverage.check(&judged, &before, Some(&last)));
         let honest_tests = checks.iter_mut().find(|c| c.rule == honest_tests::RULE);
         if let Some(check) = honest_tests {
             check.listed.extend(judged.alone);
