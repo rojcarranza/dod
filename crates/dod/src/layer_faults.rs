@@ -5,6 +5,7 @@ use dod_core::{Layer, UNIT_MILLISECONDS, fewest_inputs, is_generated};
 
 use crate::issues::Issue;
 use crate::layer_table::Command;
+use crate::prop;
 use crate::report::{Fix, Listed};
 use crate::runners::{Ran, Selection};
 use crate::sides::Tree;
@@ -125,7 +126,9 @@ impl Faults {
                 "add a test that the command finds",
             );
         }
-        let failed = failed(ran);
+        let (unmarked, failed): (Vec<_>, Vec<_>) = failed(ran)
+            .into_iter()
+            .partition(|name| ran.unmarked.contains_key(*name));
         if !failed.is_empty() {
             let (saw, each, write) = match layer {
                 Layer::Model => (
@@ -150,6 +153,9 @@ impl Faults {
                 let own = known.name.clone().unwrap_or_default();
                 self.issue(&format!("{own} {each}"), write, known);
             }
+        }
+        if !unmarked.is_empty() {
+            self.unmarked(&unmarked, ran, tree);
         }
         let must_fail = ran.tests.iter().any(|(_, test)| test.must_fail);
         if layer == Layer::Model && !ran.tests.is_empty() && !must_fail {
@@ -181,6 +187,28 @@ impl Faults {
         }
         if !few.is_empty() {
             self.few(layer, &few, generated.few);
+        }
+    }
+
+    /// Scripts that may not be started, each for want of the executable mark on a file.
+    fn unmarked(&mut self, names: &[&str], ran: &Ran, tree: &Tree) {
+        let file = |name: &&str| ran.unmarked[*name].clone();
+        let mut files: Vec<String> = names.iter().map(file).collect();
+        files.sort();
+        files.dedup();
+        self.add(
+            &format!(
+                "tests that did not start, with no executable mark: {}",
+                names.join(", ")
+            ),
+            &prop::mark(&files),
+        );
+        for name in names {
+            self.issue(
+                &format!("{name} did not start: it has no executable mark"),
+                &prop::mark(&[file(name)]),
+                failure(name, &ran.said[*name], tree),
+            );
         }
     }
 

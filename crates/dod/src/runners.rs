@@ -121,6 +121,8 @@ pub struct Ran {
     pub tests: Vec<(String, Test)>,
     /// What each failed test said, by the same name.
     pub said: BTreeMap<String, String>,
+    /// Each script that may not be started, with the file that lacks the executable mark.
+    pub unmarked: BTreeMap<String, String>,
     /// What the run shows that refuses nothing.
     pub noted: Vec<Listed>,
     pub milliseconds: u64,
@@ -131,6 +133,7 @@ impl Ran {
         Self {
             tests: Vec::new(),
             said: BTreeMap::new(),
+            unmarked: BTreeMap::new(),
             noted: Vec::new(),
             milliseconds: 0,
         }
@@ -276,7 +279,7 @@ impl<'a> Runners<'a> {
             },
             Selection::Bats(chosen) => self.bats().run(chosen, layer),
             Selection::Prop(chosen) => {
-                let (ran, log) = prop::run(&self.tree.root, chosen, self.notes);
+                let (ran, log) = prop::run(&self.tree.root, self.project, chosen, self.notes);
                 (Ok(ran), log)
             }
             Selection::Pytest(chosen) => match self.pytest() {

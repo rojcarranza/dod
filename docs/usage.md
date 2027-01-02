@@ -178,7 +178,8 @@ Hypothesis stops early where there are fewer than 256 inputs to try, such as for
 
 ### Property tests in Shell
 
-A property test in Shell is a script that starts with `#!` and may be started (`chmod +x`).
+A property test in Shell is a script that starts with `#!` and has Git's executable mark.
+`git add --chmod=+x <file>` sets the mark, and on Linux and macOS `chmod +x <file>` has the checkout show it.
 `dod prop` runs it on 256 texts, the same ones each time, and hands it each as `$1`.
 The script ends with 0 when what it says holds for that text:
 
@@ -452,6 +453,7 @@ dod check
 - Commit before you run dod. It reads an edit that is not committed as the file stands, so shfmt and shellcheck object to its Windows line endings until the commit takes them out, and Coverage counts each of its lines as changed and not only the edited ones.
 - Commit with Git for Windows, since it made that checkout. Git in WSL would commit the Windows line endings, and dod then counts each line of the file as changed. To commit from WSL too, run `git config core.autocrlf true` in the checkout first.
 - No setting of your clone changes how dod reads line endings. A file that needs Windows line endings, such as test data, says so in a tracked `.gitattributes`: `lines.txt text eol=crlf`.
+- Git for Windows adds a new script with no executable mark, and `chmod` does nothing there. Run `git add --chmod=+x <file>` for each property and fuzz test in Shell. On the Windows drive such a script starts all the same and on Linux it does not, so dod refuses it in both places.
 - A checkout inside WSL, such as under `~/code`, is quicker to read than one on the Windows drive.
 
 More: [which files count as edited](design/checks.md#files).
