@@ -3,6 +3,7 @@
 #
 # GitHub's Linux judges every change. Its Mac judges only the change of a fork. For a branch of dod
 # itself, scripts/mac-check.sh does that on a Mac of the owner, and the job `verdict` waits for its result.
+# It waits for none where the change touches documents alone and Linux passed it.
 name: gate
 
 on:
@@ -174,10 +175,22 @@ jobs:
           pattern: last-*
           path: ${{ runner.temp }}/results/last
 
+      # Documents run on no Mac, so such a change that Linux passed is answered here (rule R11).
+      - name: Take documents alone without the own Mac
+        id: documents
+        if: env.OWN_MAC && needs.check.result == 'success'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if scripts/documents-alone.sh "$HEAD_SHA" "$RUNNER_TEMP/results" "$RELEASE" "$RUNNER_TEMP/report.md"; then
+            echo "alone=true" >>"$GITHUB_OUTPUT"
+            cat "$RUNNER_TEMP/report.md" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
       # Nothing that Linux refused can pass, so its author hears of that at once, with what the own Mac
       # found by then.
       - name: Wait for the own Mac
-        if: env.OWN_MAC
+        if: env.OWN_MAC && !steps.documents.outputs.alone
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MINUTES: ${{ needs.check.result == 'success' && 300 || 0 }}
@@ -185,7 +198,7 @@ jobs:
           scripts/own-mac-result.sh "$HEAD_SHA" "$RUNNER_TEMP/results" "$MINUTES"
 
       - name: Judge the change over every system
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !steps.documents.outputs.alone }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

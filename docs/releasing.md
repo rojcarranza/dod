@@ -59,6 +59,7 @@ Every project's gate installs the newest release each time it runs, so a wrong o
 ## The Mac that judges a change to dod
 
 A pull request from a branch of dod itself waits up to five hours for a result from a Mac of the owner ([decision 0015](decisions/0015-the-owners-mac-before-a-merge.md)). GitHub's Mac judges only the change of a fork.
+One that touches documents alone needs no such run: once Linux passed it, the gate says so in its comment and does not wait ([decision 0017](decisions/0017-documents-alone.md)).
 
 1. Push the commit that is meant to merge, on top of main's newest one.
 2. In a clone of dod on a Mac, with [rustup](https://rustup.rs) and Bash 4.4 or later first on the search path, run `scripts/mac-check.sh <commit>`.
