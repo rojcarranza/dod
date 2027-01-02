@@ -491,7 +491,16 @@ Which lines and tests count:
 
 What leaves the check not run, beside the network: a main that is not known, an issue that GitHub does not show or that moved to another project, and a clone that is cut off at a commit of the change.
 
-A project of documents alone has no test to name, so this rule refuses each of its changes.
+### A change of words alone
+
+Piece 96 builds this ([decision 0017](../decisions/0017-words-alone.md)). Until then each line names a test.
+
+- A change of words alone touches Markdown files only, by their `.md` names, before and after it. A file that a first line makes a program is code, not words.
+- In such a change a line may end with ``Adds: `words` in `path` `` or ``Removes: `words` in `path` `` in place of `Test: <name>`.
+- `Adds:` is met when the file at that path holds the words more often than main's newest copy of it does, and `Removes:` when it holds them less often. A file that is not there holds them no times.
+- Each run of spaces and line ends counts as one space, so words that wrap still match. Empty words meet nothing.
+- A line that names a test is judged as in any change.
+- In any other change such a line names no test, and refuses.
 
 Anyone may write an issue. So the report prints at most 100 characters of a line or a name, and a space for each character that a terminal takes for an order.
 

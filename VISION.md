@@ -14,7 +14,7 @@ It owns exactly one thing: the verdict on whether a project is done.
 
 Every rule in the standard is there because it helps make a project ready for production, or shows that it is built well.
 A rule about how an agent works, such as the size of the rule file or of a code file, is a rule like any other: an agent follows every rule, and none is advice.
-Done includes what was asked for: each change names its issue, each acceptance line in that issue names a test, and dod checks that those tests exist and passed.
+Done includes what was asked for: each change names its issue, each acceptance line in that issue names a test, and dod checks that those tests exist and passed. In a change of words alone, a line may quote the words the change adds or removes, and dod checks those.
 Done includes the release: a version and a tag, a changelog entry, release notes, a written way to roll back, and crash reports where the project needs them.
 A project is done when it meets every rule that applies to it and that a program can check, and until then the report says exactly what is left.
 A project that joins with older gaps is done once every change since then passes the gate, and the report lists the older gaps.
